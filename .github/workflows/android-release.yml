@@ -285,7 +285,7 @@ jobs:
             exit 1
           fi
 
-          RELEASE_APK="output-release/EnglishAI-v${VERSION_NAME}-release.apk"
+          RELEASE_APK="output-release/EnglishAI-latest.apk"
 
           cp "$APK_FILE" "$RELEASE_APK"
 

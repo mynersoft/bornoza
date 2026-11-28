@@ -308,7 +308,7 @@ jobs:
           rm -f "$KEYSTORE_PATH"
 
       # 14. Upload signed release artifact
-      - name: Upload Release APK Artifact
+      - name: Upload Releases APK Artifact
         if: steps.release_build.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:

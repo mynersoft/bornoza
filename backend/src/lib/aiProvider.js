@@ -29,7 +29,7 @@ function getDefaultModelForProvider(provider) {
 function getProviderHeaders(provider, apiKey) {
   const headers = { Authorization: `Bearer ${apiKey}` };
   if (provider === "openrouter") {
-    headers["HTTP-Referer"] = process.env.API_BASE_URL || "https://englishwithai.app";
+    headers["HTTP-Referer"] = process.env.BACKEND_BASE_URL || "https://englishwithai.app";
     headers["X-Title"] = "EnglishWithAI";
   }
   return headers;

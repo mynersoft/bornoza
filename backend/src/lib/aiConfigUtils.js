@@ -612,7 +612,7 @@ export function evaluateQuotaDecision({
       allowed: false,
       statusCode: 503,
       code: "AI_DISABLED",
-      message: "AI features are temporarily paused by the administrator.",
+      message: "AI features are temporarily paused by the admin.",
     };
   }
 
@@ -622,7 +622,7 @@ export function evaluateQuotaDecision({
       allowed: false,
       statusCode: 503,
       code: "AI_FEATURE_DISABLED",
-      message: "AI speaking practice is currently paused by the administrator.",
+      message: "AI speaking practice is currently paused by the admin",
     };
   }
   if ((feature === "chat_grammar" || feature === "chat_ocr") && conv.chatGrammarEnabled === false) {
@@ -630,7 +630,7 @@ export function evaluateQuotaDecision({
       allowed: false,
       statusCode: 503,
       code: "AI_FEATURE_DISABLED",
-      message: "AI chat grammar features are currently paused by the administrator.",
+      message: "AI chat grammar features are currently paused by the admin.",
     };
   }
   if (feature === "vocab_sentence" && conv.vocabEvalEnabled === false) {
@@ -638,7 +638,7 @@ export function evaluateQuotaDecision({
       allowed: false,
       statusCode: 503,
       code: "AI_FEATURE_DISABLED",
-      message: "AI vocabulary sentence evaluation is currently paused by the administrator.",
+      message: "AI vocabulary sentence evaluation is currently paused by the admin",
     };
   }
 
@@ -653,7 +653,7 @@ export function evaluateQuotaDecision({
       allowed: false,
       statusCode: 429,
       code: "AI_DAILY_BUDGET_REACHED",
-      message: "Daily AI budget cap has been reached. Please try again tomorrow.",
+      message: "Daily AI budget cap has been reached. Please try again tomorrow or try premium.",
     };
   }
 
@@ -667,7 +667,7 @@ export function evaluateQuotaDecision({
       statusCode: 429,
       code: "AI_DAILY_LIMIT_REACHED",
       message: userIsPremium
-        ? `You have reached today's AI limit (${userDailyLimit} requests). Try again tomorrow.`
+        ? `You have reached today's AI limit (${userDailyLimit} requests). Try again tomorrow or try premium`
         : `Daily free AI limit (${userDailyLimit} requests) reached. Upgrade or try again tomorrow.`,
     };
   }

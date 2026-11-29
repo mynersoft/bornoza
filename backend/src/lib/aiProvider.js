@@ -1,4 +1,6 @@
+
 import { AppError } from "./errors.js";
+
 import {
   PROVIDER_CATALOG,
   calculateEstimatedCostUsd,
@@ -7,11 +9,16 @@ import {
   normalizeAiProviderId,
   resolveProviderApiKey,
 } from "./aiConfigUtils.js";
+
 import {
   enforceAiQuota,
   getEffectiveAiConfig,
   recordAiUsageLog,
 } from "../modules/ai/aiConfig.service.js";
+
+// ==========================================
+// PROVIDER ENDPOINTS
+// ==========================================
 
 const OPENAI_COMPATIBLE_ENDPOINTS = {
   groq: "https://api.groq.com/openai/v1/chat/completions",
@@ -22,58 +29,158 @@ const OPENAI_COMPATIBLE_ENDPOINTS = {
 
 const DEFAULT_TIMEOUT_MS = 25_000;
 
+// ==========================================
+// ENVIRONMENT CONFIGURATION
+// ==========================================
+
+function getEnvNumber(name, fallback) {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) ? value : fallback;
+}
+
 function getDefaultModelForProvider(provider) {
-  return PROVIDER_CATALOG[provider]?.defaultModel || "gemini-2.0-flash";
+  return (
+    PROVIDER_CATALOG[provider]?.defaultModel ||
+    "gemini-2.0-flash"
+  );
 }
 
 function getProviderHeaders(provider, apiKey) {
-  const headers = { Authorization: `Bearer ${apiKey}` };
+  const headers = {
+    Authorization: `Bearer ${apiKey}`,
+  };
+
   if (provider === "openrouter") {
-    headers["HTTP-Referer"] = process.env.BACKEND_BASE_URL || "https://englishwithai.app";
+    const referer = process.env.BACKEND_BASE_URL?.trim();
+
+    if (referer) {
+      headers["HTTP-Referer"] = referer;
+    }
+
     headers["X-Title"] = "EnglishWithAI";
   }
+
   return headers;
 }
 
-async function postJson(url, headers, body, timeoutMs = DEFAULT_TIMEOUT_MS) {
+// ==========================================
+// COMMON HTTP REQUEST HANDLER
+// ==========================================
+
+async function postJson(
+  url,
+  headers,
+  body,
+  timeoutMs = DEFAULT_TIMEOUT_MS
+) {
   const controller = new AbortController();
-  const safeTimeout = Math.max(5000, Math.min(60_000, Number(timeoutMs || DEFAULT_TIMEOUT_MS)));
-  const timer = setTimeout(() => controller.abort(), safeTimeout);
+
+  const requestedTimeout = Number(timeoutMs);
+  const safeTimeout = Math.max(
+    5000,
+    Math.min(
+      60_000,
+      Number.isFinite(requestedTimeout)
+        ? requestedTimeout
+        : DEFAULT_TIMEOUT_MS
+    )
+  );
+
+  const timer = setTimeout(
+    () => controller.abort(),
+    safeTimeout
+  );
+
   try {
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+      },
       body: JSON.stringify(body),
       signal: controller.signal,
     });
+
     if (res.status === 429) {
-      throw new AppError(429, "AI_BUSY", "The AI teacher is busy right now. Please try again in a minute.");
+      throw new AppError(
+        429,
+        "AI_BUSY",
+        "The AI teacher is busy right now. Please try again in a minute."
+      );
     }
+
     if (!res.ok) {
-      console.error("AI provider error:", res.status, (await res.text()).slice(0, 300));
-      throw new AppError(502, "AI_UNAVAILABLE", "The AI teacher is not available right now.");
+      console.error(
+        "AI provider error:",
+        res.status,
+        (await res.text()).slice(0, 300)
+      );
+
+      throw new AppError(
+        502,
+        "AI_UNAVAILABLE",
+        "The AI teacher is not available right now."
+      );
     }
+
     return await res.json();
   } catch (err) {
-    if (err instanceof AppError) throw err;
-    if (err?.name === "AbortError") throw new AppError(504, "AI_TIMEOUT", "The AI teacher took too long to answer.");
+    if (err instanceof AppError) {
+      throw err;
+    }
+
+    if (err?.name === "AbortError") {
+      throw new AppError(
+        504,
+        "AI_TIMEOUT",
+        "The AI teacher took too long to answer."
+      );
+    }
+
     console.error("AI request failed:", err);
-    throw new AppError(502, "AI_UNAVAILABLE", "The AI teacher is not available right now.");
+
+    throw new AppError(
+      502,
+      "AI_UNAVAILABLE",
+      "The AI teacher is not available right now."
+    );
   } finally {
     clearTimeout(timer);
   }
 }
 
+// ==========================================
+// TOKEN FALLBACK
+// ==========================================
+
 function buildFallbackInputString(system, messages = []) {
-  return [String(system || ""), ...messages.map((m) => String(m?.content || ""))].join("\n");
+  return [
+    String(system || ""),
+    ...messages.map((m) => String(m?.content || "")),
+  ].join("\n");
 }
 
+// ==========================================
+// GENERATE TEXT
+// ==========================================
+
 /**
- * @param {string} system   instructions
- * @param {{role:"user"|"assistant", content:string}[]} messages  conversation, last one is the user's
- * @param {{json?:boolean, maxTokens?:number, temperature?:number, feature?:string, userId?:string, isPremium?:boolean, bypassQuota?:boolean}} opts
- * @returns {Promise<string>} model text
+ * @param {string} system Instructions
+ * @param {{role:"user"|"assistant", content:string}[]} messages
+ * @param {{
+ *  json?:boolean,
+ *  maxTokens?:number,
+ *  temperature?:number,
+ *  feature?:string,
+ *  userId?:string,
+ *  isPremium?:boolean,
+ *  bypassQuota?:boolean
+ * }} opts
+ *
+ * @returns {Promise<string>}
  */
+
 export async function generateText({
   system,
   messages,
@@ -85,57 +192,152 @@ export async function generateText({
   isPremium = false,
   bypassQuota = false,
 }) {
+  // ----------------------------------------
+  // QUOTA AND CONFIGURATION
+  // ----------------------------------------
+
   const config = bypassQuota
     ? await getEffectiveAiConfig()
-    : await enforceAiQuota({ userId, feature, isPremium });
+    : await enforceAiQuota({
+        userId,
+        feature,
+        isPremium,
+      });
 
-  const provider = normalizeAiProviderId(config?.provider || process.env.AI_PROVIDER || "gemini") || "gemini";
-  const apiKey = resolveProviderApiKey(provider, process.env);
+  // ----------------------------------------
+  // PROVIDER
+  // ----------------------------------------
+
+  const provider =
+    normalizeAiProviderId(
+      config?.provider ||
+      process.env.AI_PROVIDER ||
+      "gemini"
+    ) || "gemini";
+
+  const apiKey = resolveProviderApiKey(
+    provider,
+    process.env
+  );
+
   if (!apiKey) {
     const envVar = getProviderPrimaryEnvVar(provider);
+
     throw new AppError(
       503,
       "AI_NOT_CONFIGURED",
       `AI provider "${provider}" is not configured. Set ${envVar} in backend/Vercel environment variables.`
     );
   }
-  const model = config?.model || process.env.AI_MODEL || getDefaultModelForProvider(provider);
-  if (!model) throw new AppError(500, "AI_NOT_CONFIGURED", `Unknown AI provider "${provider}".`);
+
+  // ----------------------------------------
+  // MODEL
+  // ----------------------------------------
+
+  const model =
+    config?.model ||
+    process.env.AI_MODEL ||
+    getDefaultModelForProvider(provider);
+
+  if (!model) {
+    throw new AppError(
+      500,
+      "AI_NOT_CONFIGURED",
+      `Unknown AI provider "${provider}".`
+    );
+  }
+
+  // ----------------------------------------
+  // GENERATION SETTINGS
+  // ----------------------------------------
 
   const effectiveTemp =
-    temperature !== undefined ? Number(temperature) : Number(config?.temperature ?? 0.6);
+    temperature !== undefined
+      ? Number(temperature)
+      : Number(
+          config?.temperature ??
+          getEnvNumber("AI_TEMPERATURE", 0.6)
+        );
+
   const effectiveMaxTokens =
-    maxTokens !== undefined ? Number(maxTokens) : Number(config?.maxOutputTokens ?? 500);
-  const timeoutMs = Number(config?.requestTimeoutMs || DEFAULT_TIMEOUT_MS);
+    maxTokens !== undefined
+      ? Number(maxTokens)
+      : Number(
+          config?.maxOutputTokens ??
+          getEnvNumber("AI_MAX_OUTPUT_TOKENS", 500)
+        );
+
+  const timeoutMs = Number(
+    config?.requestTimeoutMs ||
+    getEnvNumber(
+      "AI_REQUEST_TIMEOUT_MS",
+      DEFAULT_TIMEOUT_MS
+    )
+  );
 
   const startedAt = Date.now();
+
   let rawData = null;
   let outputText = "";
 
   try {
+    // ======================================
+    // GOOGLE GEMINI
+    // ======================================
+
     if (provider === "gemini") {
       rawData = await postJson(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        { "x-goog-api-key": apiKey },
         {
-          systemInstruction: { parts: [{ text: system }] },
+          "x-goog-api-key": apiKey,
+        },
+        {
+          systemInstruction: {
+            parts: [{ text: system }],
+          },
+
           contents: messages.map((m) => ({
-            role: m.role === "assistant" ? "model" : "user",
+            role:
+              m.role === "assistant"
+                ? "model"
+                : "user",
             parts: [{ text: m.content }],
           })),
+
           generationConfig: {
             temperature: effectiveTemp,
             maxOutputTokens: effectiveMaxTokens,
-            ...(json ? { responseMimeType: "application/json" } : {}),
+
+            ...(json
+              ? {
+                  responseMimeType: "application/json",
+                }
+              : {}),
+
             ...(json && model.startsWith("gemini-2.5-flash")
-              ? { thinkingConfig: { thinkingBudget: 0 } }
+              ? {
+                  thinkingConfig: {
+                    thinkingBudget: 0,
+                  },
+                }
               : {}),
           },
         },
         timeoutMs
       );
-      outputText = rawData?.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
-    } else if (OPENAI_COMPATIBLE_ENDPOINTS[provider]) {
+
+      outputText =
+        rawData?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text)
+          .join("") || "";
+    }
+
+    // ======================================
+    // OPENAI COMPATIBLE PROVIDERS
+    // GROQ / XAI / OPENROUTER / OPENAI
+    // ======================================
+
+    else if (OPENAI_COMPATIBLE_ENDPOINTS[provider]) {
       rawData = await postJson(
         OPENAI_COMPATIBLE_ENDPOINTS[provider],
         getProviderHeaders(provider, apiKey),
@@ -143,23 +345,72 @@ export async function generateText({
           model,
           temperature: effectiveTemp,
           max_tokens: effectiveMaxTokens,
-          messages: [{ role: "system", content: system }, ...messages],
-          ...(json && provider !== "openrouter" ? { response_format: { type: "json_object" } } : {}),
+
+          messages: [
+            {
+              role: "system",
+              content: system,
+            },
+            ...messages,
+          ],
+
+          ...(json && provider !== "openrouter"
+            ? {
+                response_format: {
+                  type: "json_object",
+                },
+              }
+            : {}),
         },
         timeoutMs
       );
-      outputText = rawData?.choices?.[0]?.message?.content || "";
-    } else if (provider === "anthropic") {
+
+      outputText =
+        rawData?.choices?.[0]?.message?.content || "";
+    }
+
+    // ======================================
+    // ANTHROPIC CLAUDE
+    // ======================================
+
+    else if (provider === "anthropic") {
       rawData = await postJson(
         "https://api.anthropic.com/v1/messages",
-        { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-        { model, max_tokens: effectiveMaxTokens, temperature: effectiveTemp, system, messages },
+        {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        {
+          model,
+          max_tokens: effectiveMaxTokens,
+          temperature: effectiveTemp,
+          system,
+          messages,
+        },
         timeoutMs
       );
-      outputText = rawData?.content?.map((b) => b.text || "").join("") || "";
-    } else {
-      throw new AppError(500, "AI_NOT_CONFIGURED", `Unknown AI provider "${provider}".`);
+
+      outputText =
+        rawData?.content
+          ?.map((b) => b.text || "")
+          .join("") || "";
     }
+
+    // ======================================
+    // UNKNOWN PROVIDER
+    // ======================================
+
+    else {
+      throw new AppError(
+        500,
+        "AI_NOT_CONFIGURED",
+        `Unknown AI provider "${provider}".`
+      );
+    }
+
+    // ======================================
+    // TOKEN USAGE
+    // ======================================
 
     const usage = extractTokenUsage(
       provider,
@@ -167,6 +418,11 @@ export async function generateText({
       buildFallbackInputString(system, messages),
       outputText
     );
+
+    // ======================================
+    // COST CALCULATION
+    // ======================================
+
     const estimatedCostUsd = calculateEstimatedCostUsd({
       provider,
       model,
@@ -175,33 +431,52 @@ export async function generateText({
       pricingOverride: config?.pricing,
     });
 
+    // ======================================
+    // SUCCESS LOG
+    // ======================================
+
     await recordAiUsageLog({
       userId,
       feature,
       provider,
       model,
+
       promptTokens: usage.promptTokens,
       completionTokens: usage.completionTokens,
       totalTokens: usage.totalTokens,
+
       estimatedCostUsd,
+
       latencyMs: Date.now() - startedAt,
       status: "success",
     });
 
     return outputText;
+
   } catch (err) {
+    // ======================================
+    // ERROR LOG
+    // ======================================
+
     await recordAiUsageLog({
       userId,
       feature,
       provider,
       model,
+
       latencyMs: Date.now() - startedAt,
+
       status: "error",
       errorCode: err?.code || "AI_ERROR",
     });
+
     throw err;
   }
 }
+
+// ==========================================
+// GENERATE TEXT FROM IMAGE
+// ==========================================
 
 export async function generateTextFromImage({
   system,
@@ -215,72 +490,170 @@ export async function generateTextFromImage({
   userId = "system",
   isPremium = false,
 }) {
-  const config = await enforceAiQuota({ userId, feature, isPremium });
-  const provider = normalizeAiProviderId(config?.provider || process.env.AI_PROVIDER || "gemini") || "gemini";
-  const apiKey = resolveProviderApiKey(provider, process.env);
+  // ----------------------------------------
+  // QUOTA
+  // ----------------------------------------
+
+  const config = await enforceAiQuota({
+    userId,
+    feature,
+    isPremium,
+  });
+
+  // ----------------------------------------
+  // PROVIDER
+  // ----------------------------------------
+
+  const provider =
+    normalizeAiProviderId(
+      config?.provider ||
+      process.env.AI_PROVIDER ||
+      "gemini"
+    ) || "gemini";
+
+  const apiKey = resolveProviderApiKey(
+    provider,
+    process.env
+  );
+
   if (!apiKey) {
     const envVar = getProviderPrimaryEnvVar(provider);
+
     throw new AppError(
       503,
       "AI_NOT_CONFIGURED",
       `AI provider "${provider}" is not configured. Set ${envVar} in backend/Vercel environment variables.`
     );
   }
-  const model = config?.model || process.env.AI_MODEL || getDefaultModelForProvider(provider);
-  const timeoutMs = Number(config?.requestTimeoutMs || DEFAULT_TIMEOUT_MS);
+
+  // ----------------------------------------
+  // MODEL
+  // ----------------------------------------
+
+  const model =
+    config?.model ||
+    process.env.AI_MODEL ||
+    getDefaultModelForProvider(provider);
+
+  const timeoutMs = Number(
+    config?.requestTimeoutMs ||
+    getEnvNumber(
+      "AI_REQUEST_TIMEOUT_MS",
+      DEFAULT_TIMEOUT_MS
+    )
+  );
 
   const startedAt = Date.now();
+
   let rawData = null;
   let outputText = "";
 
   try {
+    // ======================================
+    // GOOGLE GEMINI VISION
+    // ======================================
+
     if (provider === "gemini") {
       rawData = await postJson(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        { "x-goog-api-key": apiKey },
         {
-          systemInstruction: { parts: [{ text: system }] },
+          "x-goog-api-key": apiKey,
+        },
+        {
+          systemInstruction: {
+            parts: [{ text: system }],
+          },
+
           contents: [
             {
               role: "user",
               parts: [
                 { text: prompt },
-                { inlineData: { mimeType, data: imageBase64 } },
+                {
+                  inlineData: {
+                    mimeType,
+                    data: imageBase64,
+                  },
+                },
               ],
             },
           ],
+
           generationConfig: {
             temperature,
             maxOutputTokens: maxTokens,
-            ...(json ? { responseMimeType: "application/json" } : {}),
+
+            ...(json
+              ? {
+                  responseMimeType: "application/json",
+                }
+              : {}),
           },
         },
         timeoutMs
       );
-      outputText = rawData?.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
-    } else if (provider === "anthropic") {
+
+      outputText =
+        rawData?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text)
+          .join("") || "";
+    }
+
+    // ======================================
+    // ANTHROPIC CLAUDE VISION
+    // ======================================
+
+    else if (provider === "anthropic") {
       rawData = await postJson(
         "https://api.anthropic.com/v1/messages",
-        { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+        },
         {
           model,
           max_tokens: maxTokens,
           temperature,
           system,
+
           messages: [
             {
               role: "user",
               content: [
-                { type: "image", source: { type: "base64", media_type: mimeType, data: imageBase64 } },
-                { type: "text", text: prompt },
+                {
+                  type: "image",
+                  source: {
+                    type: "base64",
+                    media_type: mimeType,
+                    data: imageBase64,
+                  },
+                },
+                {
+                  type: "text",
+                  text: prompt,
+                },
               ],
             },
           ],
         },
         timeoutMs
       );
-      outputText = rawData?.content?.map((b) => b.text || "").join("") || "";
-    } else if (provider === "openrouter" || provider === "openai" || provider === "xai") {
+
+      outputText =
+        rawData?.content
+          ?.map((b) => b.text || "")
+          .join("") || "";
+    }
+
+    // ======================================
+    // OPENROUTER / OPENAI / XAI VISION
+    // ======================================
+
+    else if (
+      provider === "openrouter" ||
+      provider === "openai" ||
+      provider === "xai"
+    ) {
       rawData = await postJson(
         OPENAI_COMPATIBLE_ENDPOINTS[provider],
         getProviderHeaders(provider, apiKey),
@@ -288,21 +661,41 @@ export async function generateTextFromImage({
           model,
           temperature,
           max_tokens: maxTokens,
+
           messages: [
-            { role: "system", content: system },
+            {
+              role: "system",
+              content: system,
+            },
             {
               role: "user",
               content: [
-                { type: "text", text: prompt },
-                { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
+                {
+                  type: "text",
+                  text: prompt,
+                },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: `data:${mimeType};base64,${imageBase64}`,
+                  },
+                },
               ],
             },
           ],
         },
         timeoutMs
       );
-      outputText = rawData?.choices?.[0]?.message?.content || "";
-    } else {
+
+      outputText =
+        rawData?.choices?.[0]?.message?.content || "";
+    }
+
+    // ======================================
+    // UNSUPPORTED VISION PROVIDER
+    // ======================================
+
+    else {
       throw new AppError(
         400,
         "VISION_NOT_SUPPORTED",
@@ -310,7 +703,21 @@ export async function generateTextFromImage({
       );
     }
 
-    const usage = extractTokenUsage(provider, rawData, `${system}\n${prompt}`, outputText);
+    // ======================================
+    // TOKEN USAGE
+    // ======================================
+
+    const usage = extractTokenUsage(
+      provider,
+      rawData,
+      `${system}\n${prompt}`,
+      outputText
+    );
+
+    // ======================================
+    // COST CALCULATION
+    // ======================================
+
     const estimatedCostUsd = calculateEstimatedCostUsd({
       provider,
       model,
@@ -319,30 +726,45 @@ export async function generateTextFromImage({
       pricingOverride: config?.pricing,
     });
 
+    // ======================================
+    // SUCCESS LOG
+    // ======================================
+
     await recordAiUsageLog({
       userId,
       feature,
       provider,
       model,
+
       promptTokens: usage.promptTokens,
       completionTokens: usage.completionTokens,
       totalTokens: usage.totalTokens,
+
       estimatedCostUsd,
+
       latencyMs: Date.now() - startedAt,
       status: "success",
     });
 
     return outputText;
+
   } catch (err) {
+    // ======================================
+    // ERROR LOG
+    // ======================================
+
     await recordAiUsageLog({
       userId,
       feature,
       provider,
       model,
+
       latencyMs: Date.now() - startedAt,
+
       status: "error",
       errorCode: err?.code || "AI_OCR_ERROR",
     });
+
     throw err;
   }
 }

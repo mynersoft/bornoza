@@ -146,7 +146,7 @@ export async function initCourseSslCommerzPayment({ userDoc, courseId, cusPhone 
   }
 }
 
-async function verifyAndFinalizePaidOrder(purchase, valId) {
+export async function verifyAndFinalizePaidOrder(purchase, valId) {
   if (purchase.status === "paid") {
     return purchase;
   }

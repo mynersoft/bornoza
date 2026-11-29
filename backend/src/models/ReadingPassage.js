@@ -56,7 +56,6 @@ const readingPassageSchema = new mongoose.Schema(
     summary: { type: String, default: "", trim: true, maxlength: 300 },
     englishText: { type: String, required: true, trim: true },
     bengaliTranslation: { type: String, default: "", trim: true },
-    audioUrl: { type: String, default: null, trim: true },
     estimatedMinutes: { type: Number, default: 3, min: 1, max: 60 },
     sentences: { type: [readingSentenceSchema], default: [] },
     vocabulary: { type: [readingVocabItemSchema], default: [] },

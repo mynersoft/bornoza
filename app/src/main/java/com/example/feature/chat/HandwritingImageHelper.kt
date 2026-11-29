@@ -49,9 +49,13 @@ object HandwritingImageHelper {
             val resolver = context.contentResolver
 
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { stream ->
+            val opened = resolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: throw IOException("Could not read captured photo.")
+                true
+            } ?: false
+            if (!opened) {
+                throw IOException("Could not read captured photo.")
+            }
 
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
                 throw IOException("Invalid image captured.")

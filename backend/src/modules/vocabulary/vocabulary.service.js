@@ -194,7 +194,6 @@ function serializeWord(word, progress = null, categoryName = "") {
     slug: word.slug,
     meaning: word.meaning,
     pronunciation: word.pronunciation || "",
-    audioUrl: word.audioUrl || null,
     imageUrl: word.imageUrl || null,
     partOfSpeech: word.partOfSpeech || "noun",
     level: word.level || "A1",
@@ -916,7 +915,6 @@ export async function generateQuizSession({
         questionType: "bn_to_en",
         prompt: w.meaning,
         hint: w.partOfSpeech || "",
-        audioUrl: null,
         options,
       };
     }
@@ -935,7 +933,6 @@ export async function generateQuizSession({
         questionType: "fill_blank",
         prompt: maskedSentence,
         hint: ex?.bn || w.meaning,
-        audioUrl: null,
         options,
       };
     }
@@ -945,9 +942,8 @@ export async function generateQuizSession({
       return {
         vocabularyId: String(w._id),
         questionType: "listening",
-        prompt: w.word, // Used strictly by client audio/TTS player, hidden in UI until submitted
+        prompt: w.word, // Used strictly by client TTS player, hidden in UI until submitted
         hint: w.meaning,
-        audioUrl: w.audioUrl || null,
         options,
       };
     }
@@ -959,7 +955,6 @@ export async function generateQuizSession({
       questionType: "en_to_bn",
       prompt: w.word,
       hint: w.pronunciation || w.partOfSpeech || "",
-      audioUrl: w.audioUrl || null,
       options,
     };
   });

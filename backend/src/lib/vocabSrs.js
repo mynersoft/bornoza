@@ -2,6 +2,7 @@
  * Pure vocabulary learning logic: SM-2 inspired spaced repetition,
  * local-timezone day formatting, streak computation, quiz scoring, and CSV parsing.
  */
+import { canonicalCsvHeaderKey, parseCsvWithAliases } from "./csvUtils.js";
 
 export const MIN_DAILY_NEW_WORDS = 5;
 export const DEFAULT_DAILY_NEW_WORDS = 5;
@@ -207,14 +208,13 @@ const CSV_HEADER_ALIASES = {
   difficulty: "difficulty",
   ispublished: "isPublished",
   published: "isPublished",
-  audiourl: "audioUrl",
   imageurl: "imageUrl",
   sortorder: "sortOrder",
 };
 
 function canonicalCsvHeader(rawHeader) {
   const trimmed = String(rawHeader || "").replace(/^\uFEFF/, "").trim();
-  const key = trimmed.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const key = canonicalCsvHeaderKey(trimmed);
   return CSV_HEADER_ALIASES[key] || trimmed;
 }
 
@@ -224,57 +224,7 @@ function canonicalCsvHeader(rawHeader) {
  * word,meaning,pronunciation,partOfSpeech,level,category,example1En,example1Bn,example2En,example2Bn,synonyms,antonyms,tags,difficulty,isPublished
  */
 export function parseVocabularyCsv(csvText) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let inQuotes = false;
-  const text = String(csvText || "")
-    .replace(/^\uFEFF/, "")
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n");
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        cell += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ",") {
-      row.push(cell.trim());
-      cell = "";
-    } else if (ch === "\n") {
-      row.push(cell.trim());
-      if (row.some((c) => c.length > 0)) rows.push(row);
-      row = [];
-      cell = "";
-    } else {
-      cell += ch;
-    }
-  }
-  row.push(cell.trim());
-  if (row.some((c) => c.length > 0)) rows.push(row);
-
-  if (rows.length < 2) {
-    return { headers: rows[0] || [], records: [] };
-  }
-
-  const headers = rows[0].map(canonicalCsvHeader);
-  const records = rows.slice(1).map((cols, idx) => {
-    const obj = { _rowNumber: idx + 2 };
-    headers.forEach((h, colIdx) => {
-      if (h) obj[h] = cols[colIdx] ?? "";
-    });
-    return obj;
-  });
-
-  return { headers, records };
+  return parseCsvWithAliases(csvText, canonicalCsvHeader);
 }
 
 export function normalizeVocabularyPayload(input = {}) {
@@ -313,7 +263,6 @@ export function normalizeVocabularyPayload(input = {}) {
     slug: slugify(input.slug || word),
     meaning,
     pronunciation: String(input.pronunciation || "").trim(),
-    audioUrl: input.audioUrl ? String(input.audioUrl).trim() : null,
     imageUrl: input.imageUrl ? String(input.imageUrl).trim() : null,
     partOfSpeech: String(input.partOfSpeech || "noun").trim().toLowerCase() || "noun",
     level,

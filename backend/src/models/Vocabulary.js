@@ -14,7 +14,6 @@ const vocabularySchema = new mongoose.Schema(
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     meaning: { type: String, required: true, trim: true, maxlength: 200 },
     pronunciation: { type: String, default: "", trim: true, maxlength: 120 },
-    audioUrl: { type: String, default: null },
     imageUrl: { type: String, default: null },
     partOfSpeech: {
       type: String,

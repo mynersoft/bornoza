@@ -11,6 +11,7 @@ import User from "@/models/User";
 import UserVocabularyProgress from "@/models/UserVocabularyProgress";
 import UserPatternProgress from "@/models/UserPatternProgress";
 import UserReadingProgress from "@/models/UserReadingProgress";
+import CoursePurchase from "@/models/CoursePurchase";
 
 function assertStudentObjectId(id) {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
@@ -137,7 +138,13 @@ export async function adminGetStudentDetail(studentId) {
     throw new AppError(404, "STUDENT_NOT_FOUND", "Student not found.");
   }
 
-  const dashboard = await buildStudentDashboardData({ userDoc });
+  const [dashboard, purchaseDocs] = await Promise.all([
+    buildStudentDashboardData({ userDoc }),
+    CoursePurchase.find({ userId: userDoc.firebaseUid })
+      .sort({ createdAt: -1 })
+      .limit(25)
+      .lean(),
+  ]);
   const summary = serializeAdminStudentSummary(userDoc, {
     vocabularyLearned: dashboard.stats?.vocabularyLearned || 0,
     patternsPracticed: dashboard.stats?.patternsPracticed || 0,
@@ -150,6 +157,20 @@ export async function adminGetStudentDetail(studentId) {
     stats: dashboard.stats,
     readingReport: dashboard.readingReport,
     courseReport: dashboard.courseReport,
+    coursePurchases: purchaseDocs.map((doc) => ({
+      purchaseId: String(doc._id),
+      tranId: String(doc.tranId || ""),
+      courseId: String(doc.courseId || ""),
+      courseTitle: String(doc.courseTitle || "Course"),
+      gateway: String(doc.gateway || "sslcommerz"),
+      status: String(doc.status || "pending"),
+      amount: Math.max(0, Number(doc.amount || 0)),
+      currency: String(doc.currency || "BDT"),
+      cardType: String(doc.cardType || ""),
+      cardIssuer: String(doc.cardIssuer || ""),
+      paidAt: doc.paidAt ? new Date(doc.paidAt).toISOString() : null,
+      createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : null,
+    })),
     streakCalendar: {
       currentStreak: dashboard.stats?.streakDays || 0,
       longestStreak: dashboard.streakCalendar?.longestStreak || 0,

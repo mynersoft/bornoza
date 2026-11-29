@@ -7,6 +7,12 @@ import {
   validateMediaUpload,
   validateStudentAvatarUpload,
 } from "./courseUtils.js";
+import {
+  buildSafePdfFilename,
+  hasPdfMagicBytes,
+  isSafeExternalPdfUrl,
+  parseCloudinaryUrl,
+} from "./coursePdfUtils.js";
 
 export { validateMediaUpload, validateStudentAvatarUpload };
 
@@ -182,4 +188,113 @@ export async function uploadStudentAvatar({ buffer, mimeType = "", fileName = ""
     storage: "cloudinary",
     bytes: Number(result.bytes || bytes),
   };
+}
+
+const MAX_PDF_PROXY_BYTES = 30 * 1024 * 1024;
+
+export async function fetchCoursePdfDocument({
+  url = "",
+  publicId = "",
+  title = "lesson_document",
+} = {}) {
+  const cleanUrl = String(url || "").trim();
+  const cleanPublicId = String(publicId || "").trim();
+  const parsedCloudinary = parseCloudinaryUrl(cleanUrl);
+  const candidates = [];
+
+  if (hasCloudinaryConfig() && (cleanPublicId || parsedCloudinary)) {
+    ensureCloudinary();
+    const targetPublicId = cleanPublicId || parsedCloudinary?.publicId || "";
+    const resourceType = parsedCloudinary?.resourceType || "raw";
+    const deliveryType = parsedCloudinary?.deliveryType || "upload";
+    const format =
+      resourceType === "raw"
+        ? ""
+        : parsedCloudinary?.format || "pdf";
+
+    if (targetPublicId) {
+      const expiresAt = Math.floor(Date.now() / 1000) + 300;
+      const privateDownloadUrl = cloudinary.utils.private_download_url(
+        targetPublicId,
+        format,
+        {
+          resource_type: resourceType,
+          type: deliveryType,
+          expires_at: expiresAt,
+        }
+      );
+      if (privateDownloadUrl) {
+        candidates.push(privateDownloadUrl);
+      }
+
+      const signedDeliveryUrl = cloudinary.url(targetPublicId, {
+        resource_type: resourceType,
+        type: deliveryType,
+        ...(format ? { format } : {}),
+        sign_url: true,
+        secure: true,
+      });
+      if (signedDeliveryUrl) {
+        candidates.push(signedDeliveryUrl);
+      }
+    }
+  }
+
+  if (cleanUrl && isSafeExternalPdfUrl(cleanUrl)) {
+    candidates.push(cleanUrl);
+  }
+
+  const uniqueCandidates = Array.from(new Set(candidates.filter(Boolean)));
+  if (!uniqueCandidates.length) {
+    throw new AppError(400, "INVALID_PDF_SOURCE", "No valid PDF source URL is available.");
+  }
+
+  let lastStatus = 0;
+  let lastError = "Unable to retrieve PDF document.";
+
+  for (const candidateUrl of uniqueCandidates) {
+    try {
+      const response = await fetch(candidateUrl, {
+        method: "GET",
+        redirect: "follow",
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!response.ok) {
+        lastStatus = response.status;
+        lastError = `Upstream storage returned HTTP ${response.status}.`;
+        continue;
+      }
+
+      const arrayBuf = await response.arrayBuffer();
+      const buffer = Buffer.from(arrayBuf);
+      if (buffer.length === 0) {
+        lastError = "Upstream PDF response was empty.";
+        continue;
+      }
+      if (buffer.length > MAX_PDF_PROXY_BYTES) {
+        throw new AppError(413, "PDF_TOO_LARGE", "PDF exceeds the maximum supported size.");
+      }
+
+      const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+      if (!hasPdfMagicBytes(buffer) && !contentType.includes("application/pdf")) {
+        lastError = "Upstream resource is not a valid PDF document.";
+        continue;
+      }
+
+      return {
+        buffer,
+        fileName: buildSafePdfFilename(title),
+        contentType: "application/pdf",
+      };
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      lastError = err?.message || "Failed to fetch PDF resource.";
+    }
+  }
+
+  throw new AppError(
+    lastStatus === 404 ? 404 : 502,
+    "PDF_FETCH_FAILED",
+    lastError
+  );
 }

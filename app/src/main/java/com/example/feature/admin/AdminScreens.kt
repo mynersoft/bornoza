@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Translate
@@ -129,7 +130,8 @@ fun AdminRoute(
     readingAdminVm: ReadingAdminViewModel = viewModel(),
     studentsAdminVm: AdminStudentsViewModel = viewModel(),
     courseAdminVm: AdminCourseViewModel = viewModel(),
-    aiAdminVm: AdminAiManagementViewModel = viewModel()
+    aiAdminVm: AdminAiManagementViewModel = viewModel(),
+    purchasesAdminVm: AdminPurchasesViewModel = viewModel()
 ) {
     val access by vm.access.collectAsStateWithLifecycle()
     val dashboardState by dashboardVm.state.collectAsStateWithLifecycle()
@@ -142,9 +144,10 @@ fun AdminRoute(
     val courseDetailState by courseAdminVm.detailState.collectAsStateWithLifecycle()
     val lessonEditorState by courseAdminVm.editorState.collectAsStateWithLifecycle()
     val aiState by aiAdminVm.state.collectAsStateWithLifecycle()
+    val purchasesState by purchasesAdminVm.state.collectAsStateWithLifecycle()
 
     var showPatternEditor by rememberSaveable { mutableStateOf(false) }
-    var activeSectionTab by rememberSaveable { mutableIntStateOf(0) } // 0=Overview, 1=Patterns, 2=Vocabulary, 3=Reading, 4=Students, 5=Courses, 6=AI
+    var activeSectionTab by rememberSaveable { mutableIntStateOf(0) } // 0=Overview, 1=Patterns, 2=Vocabulary, 3=Reading, 4=Students, 5=Courses, 6=AI, 7=Purchases
     var vocabSubTab by rememberSaveable { mutableIntStateOf(0) }
     var openAddWordTrigger by remember { mutableIntStateOf(0) }
     var openCreateCourseTrigger by remember { mutableIntStateOf(0) }
@@ -161,6 +164,7 @@ fun AdminRoute(
             studentsAdminVm.loadInitial()
             courseAdminVm.loadInitial()
             aiAdminVm.loadInitial()
+            purchasesAdminVm.loadInitial()
         }
     }
 
@@ -298,6 +302,7 @@ fun AdminRoute(
                         studentsState = studentsState,
                         courseListState = courseListState,
                         aiState = aiState,
+                        purchasesState = purchasesState,
                         vocabSubTab = vocabSubTab,
                         openAddWordTrigger = openAddWordTrigger,
                         openCreateCourseTrigger = openCreateCourseTrigger,
@@ -312,6 +317,7 @@ fun AdminRoute(
                             studentsAdminVm.refresh()
                             courseAdminVm.loadInitial()
                             aiAdminVm.loadInitial(forceRefresh = true)
+                            purchasesAdminVm.refresh()
                         },
                         onNewPattern = {
                             vm.openNew()
@@ -356,12 +362,16 @@ fun AdminRoute(
                         onQuickManageAi = {
                             activeSectionTab = 6
                         },
+                        onQuickManagePurchases = {
+                            activeSectionTab = 7
+                        },
                         onClearReadingMessage = { readingAdminVm.clearBanner() },
                         vocabAdminVm = vocabAdminVm,
                         readingAdminVm = readingAdminVm,
                         studentsAdminVm = studentsAdminVm,
                         courseAdminVm = courseAdminVm,
-                        aiAdminVm = aiAdminVm
+                        aiAdminVm = aiAdminVm,
+                        purchasesAdminVm = purchasesAdminVm
                     )
                 }
             }
@@ -458,6 +468,7 @@ private fun AdminDashboardHub(
     studentsState: AdminStudentsUiState,
     courseListState: AdminCourseListUiState,
     aiState: AdminAiManagementUiState,
+    purchasesState: AdminPurchasesUiState,
     vocabSubTab: Int,
     openAddWordTrigger: Int,
     openCreateCourseTrigger: Int,
@@ -478,12 +489,14 @@ private fun AdminDashboardHub(
     onQuickManageCourses: () -> Unit,
     onQuickCreateCourse: () -> Unit,
     onQuickManageAi: () -> Unit,
+    onQuickManagePurchases: () -> Unit,
     onClearReadingMessage: () -> Unit,
     vocabAdminVm: VocabAdminViewModel,
     readingAdminVm: ReadingAdminViewModel,
     studentsAdminVm: AdminStudentsViewModel,
     courseAdminVm: AdminCourseViewModel,
-    aiAdminVm: AdminAiManagementViewModel
+    aiAdminVm: AdminAiManagementViewModel,
+    purchasesAdminVm: AdminPurchasesViewModel
 ) {
     val snackbar = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -533,6 +546,14 @@ private fun AdminDashboardHub(
         }
     }
 
+    LaunchedEffect(purchasesState.message, purchasesState.error) {
+        val msg = purchasesState.message ?: purchasesState.error
+        if (!msg.isNullOrBlank()) {
+            snackbar.showSnackbar(msg)
+            purchasesAdminVm.clearBanner()
+        }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 840.dp
 
@@ -546,6 +567,7 @@ private fun AdminDashboardHub(
                 readingCount = readingState.total,
                 studentCount = studentsState.counts.totalStudents,
                 courseCount = courseListState.pagination.total,
+                purchasesBadge = "${purchasesState.summary.paidCount}",
                 aiBadge = if (aiState.draftConfig.isEnabled) "On" else "Off",
                 onSelectTab = { idx ->
                     onSelectTab(idx)
@@ -591,6 +613,7 @@ private fun AdminDashboardHub(
                                         4 -> "Student Management"
                                         5 -> "Courses & Lessons"
                                         6 -> "AI Management & Costs"
+                                        7 -> "Course Purchase History"
                                         else -> "Overview & Quick Actions"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -711,6 +734,12 @@ private fun AdminDashboardHub(
                                 text = { Text("AI") },
                                 modifier = Modifier.testTag("admin_tab_ai")
                             )
+                            Tab(
+                                selected = activeTab == 7,
+                                onClick = { onSelectTab(7) },
+                                text = { Text("Purchases (${purchasesState.summary.totalOrders})") },
+                                modifier = Modifier.testTag("admin_tab_purchases")
+                            )
                         }
                     }
 
@@ -723,6 +752,7 @@ private fun AdminDashboardHub(
                             readingCount = readingState.total,
                             studentCount = studentsState.counts.totalStudents,
                             courseCount = courseListState.pagination.total,
+                            purchaseCount = purchasesState.summary.paidCount,
                             onRefreshDashboard = onRefreshDashboard,
                             onPostNewPattern = onNewPattern,
                             onOpenPatterns = { onSelectTab(1) },
@@ -734,7 +764,8 @@ private fun AdminDashboardHub(
                             onManageStudents = onQuickManageStudents,
                             onCreateCourse = onQuickCreateCourse,
                             onManageCourses = onQuickManageCourses,
-                            onManageAi = onQuickManageAi
+                            onManageAi = onQuickManageAi,
+                            onManagePurchases = onQuickManagePurchases
                         )
                         1 -> AdminPatternsListTab(
                             state = patternState,
@@ -850,6 +881,28 @@ private fun AdminDashboardHub(
                                 onResetSection = { section -> aiAdminVm.resetSection(section) }
                             )
                         }
+                        7 -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            AdminPurchasesPanel(
+                                state = purchasesState,
+                                onSearchQueryChange = { purchasesAdminVm.onSearchQueryChange(it) },
+                                onStatusFilterChange = { purchasesAdminVm.setStatusFilter(it) },
+                                onCourseFilterChange = { purchasesAdminVm.setCourseFilter(it) },
+                                onPageChange = { p -> purchasesAdminVm.loadPurchases(p) },
+                                onOpenPurchaseDetail = { item -> purchasesAdminVm.openPurchaseDetail(item) },
+                                onDismissDetail = { purchasesAdminVm.closePurchaseDetail() },
+                                onPerformAction = { pid, action, note, bankTranId ->
+                                    purchasesAdminVm.performOrderAction(pid, action, note, bankTranId)
+                                },
+                                onOpenManualGrant = { purchasesAdminVm.openManualGrantDialog() },
+                                onDismissManualGrant = { purchasesAdminVm.closeManualGrantDialog() },
+                                onSubmitManualGrant = { emailOrId, courseId, amount, method, note ->
+                                    purchasesAdminVm.createManualGrant(emailOrId, courseId, amount, method, note)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -933,6 +986,7 @@ private fun AdminSidebarDrawerContent(
     readingCount: Int,
     studentCount: Int,
     courseCount: Int,
+    purchasesBadge: String,
     aiBadge: String,
     onSelectTab: (Int) -> Unit,
     onRefreshAll: () -> Unit,
@@ -1025,6 +1079,7 @@ private fun AdminSidebarDrawerContent(
             val entries = listOf(
                 NavEntry(0, "Overview", Icons.Filled.Dashboard, null, "admin_drawer_overview"),
                 NavEntry(5, "Courses & Lessons", Icons.Filled.School, "$courseCount", "admin_drawer_courses"),
+                NavEntry(7, "Course Purchases", Icons.Filled.ReceiptLong, purchasesBadge, "admin_drawer_purchases"),
                 NavEntry(1, "Sentence Patterns", Icons.AutoMirrored.Filled.MenuBook, "$patternCount", "admin_drawer_patterns"),
                 NavEntry(2, "Vocabulary", Icons.Filled.Translate, "$vocabCount", "admin_drawer_vocabulary"),
                 NavEntry(3, "Reading Practice", Icons.Filled.AutoStories, "$readingCount", "admin_drawer_reading"),
@@ -1144,6 +1199,7 @@ private fun AdminOverviewTab(
     readingCount: Int,
     studentCount: Int,
     courseCount: Int,
+    purchaseCount: Int,
     onRefreshDashboard: () -> Unit,
     onPostNewPattern: () -> Unit,
     onOpenPatterns: () -> Unit,
@@ -1155,7 +1211,8 @@ private fun AdminOverviewTab(
     onManageStudents: () -> Unit,
     onCreateCourse: () -> Unit,
     onManageCourses: () -> Unit,
-    onManageAi: () -> Unit
+    onManageAi: () -> Unit,
+    onManagePurchases: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -1173,7 +1230,8 @@ private fun AdminOverviewTab(
                 fallbackReadingCount = readingCount,
                 onRetry = onRefreshDashboard,
                 onOpenStudents = onManageStudents,
-                onOpenAiManagement = onManageAi
+                onOpenAiManagement = onManageAi,
+                onOpenPurchases = onManagePurchases
             )
         }
 
@@ -1183,6 +1241,16 @@ private fun AdminOverviewTab(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+
+        item {
+            AdminActionCard(
+                icon = Icons.Filled.ReceiptLong,
+                title = "Course Purchase History ($purchaseCount paid)",
+                subtitle = "Track SSLCOMMERZ orders, revenue, verify callbacks & unlock courses manually",
+                testTag = "admin_quick_manage_purchases",
+                onClick = onManagePurchases
             )
         }
 

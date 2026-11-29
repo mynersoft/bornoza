@@ -86,7 +86,8 @@ data class AdminStudentDetailedStats(
 data class AdminStudentDetail(
     val student: AdminStudentSummary,
     val stats: AdminStudentDetailedStats = AdminStudentDetailedStats(),
-    val modules: List<AdminStudentModuleProgress> = emptyList()
+    val modules: List<AdminStudentModuleProgress> = emptyList(),
+    val coursePurchases: List<AdminPurchaseItem> = emptyList()
 )
 
 object AdminStudentsApi {
@@ -133,6 +134,7 @@ object AdminStudentsApi {
         val readingObj = data.optJSONObject("readingReport") ?: JSONObject()
         val courseObj = data.optJSONObject("courseReport") ?: JSONObject()
         val modulesArr = courseObj.optJSONArray("modules") ?: JSONArray()
+        val purchasesArr = data.optJSONArray("coursePurchases") ?: JSONArray()
 
         AdminStudentDetail(
             student = student,
@@ -158,6 +160,9 @@ object AdminStudentsApi {
                     percent = m.optInt("percent", 0),
                     summary = m.optString("summary")
                 )
+            },
+            coursePurchases = List(purchasesArr.length()) { i ->
+                AdminPurchasesApi.parsePurchaseItemJson(purchasesArr.getJSONObject(i))
             }
         )
     }

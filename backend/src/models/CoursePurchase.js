@@ -7,7 +7,7 @@ const coursePurchaseSchema = new mongoose.Schema(
     courseId: { type: mongoose.Schema.Types.ObjectId, ref: "Course", required: true, index: true },
     courseTitle: { type: String, default: "", trim: true, maxlength: 200 },
     tranId: { type: String, required: true, unique: true, index: true },
-    gateway: { type: String, enum: ["sslcommerz"], default: "sslcommerz" },
+    gateway: { type: String, enum: ["sslcommerz", "manual"], default: "sslcommerz" },
     status: {
       type: String,
       enum: ["pending", "paid", "failed", "cancelled", "validation_failed"],
@@ -24,6 +24,8 @@ const coursePurchaseSchema = new mongoose.Schema(
     cardIssuer: { type: String, default: "" },
     storeAmount: { type: Number, default: 0 },
     failureReason: { type: String, default: "", trim: true, maxlength: 400 },
+    adminNote: { type: String, default: "", trim: true, maxlength: 300 },
+    updatedByAdminUid: { type: String, default: "" },
     paidAt: { type: Date, default: null },
     validatedAt: { type: Date, default: null },
   },
@@ -32,5 +34,7 @@ const coursePurchaseSchema = new mongoose.Schema(
 
 coursePurchaseSchema.index({ userId: 1, courseId: 1, status: 1 });
 coursePurchaseSchema.index({ userId: 1, createdAt: -1 });
+coursePurchaseSchema.index({ status: 1, createdAt: -1 });
+coursePurchaseSchema.index({ createdAt: -1 });
 
 export default mongoose.models.CoursePurchase || mongoose.model("CoursePurchase", coursePurchaseSchema);

@@ -117,12 +117,42 @@ data class AdminDashboardSystemHealth(
 )
 
 @Immutable
+data class AdminDashboardRecentPurchase(
+    val purchaseId: String = "",
+    val tranId: String = "",
+    val courseTitle: String = "",
+    val studentName: String = "Student",
+    val status: String = "pending",
+    val amount: Double = 0.0,
+    val currency: String = "BDT",
+    val gateway: String = "sslcommerz",
+    val cardIssuer: String = "",
+    val paidAt: String? = null,
+    val createdAt: String? = null
+)
+
+@Immutable
+data class AdminDashboardPurchases(
+    val totalRevenue: Double = 0.0,
+    val monthRevenue: Double = 0.0,
+    val todayRevenue: Double = 0.0,
+    val totalOrders: Int = 0,
+    val paidCount: Int = 0,
+    val pendingCount: Int = 0,
+    val failedCount: Int = 0,
+    val cancelledCount: Int = 0,
+    val currency: String = "BDT",
+    val recentPurchases: List<AdminDashboardRecentPurchase> = emptyList()
+)
+
+@Immutable
 data class AdminDashboardOverview(
     val generatedAt: String = "",
     val students: AdminDashboardStudentsMetrics = AdminDashboardStudentsMetrics(),
     val courseCompletion: AdminDashboardCourseCompletion = AdminDashboardCourseCompletion(),
     val aiUsage: AdminDashboardAiUsage = AdminDashboardAiUsage(),
     val subscriptions: AdminDashboardSubscriptions = AdminDashboardSubscriptions(),
+    val purchases: AdminDashboardPurchases = AdminDashboardPurchases(),
     val systemHealth: AdminDashboardSystemHealth = AdminDashboardSystemHealth()
 )
 
@@ -157,6 +187,9 @@ object AdminDashboardApi {
         val subObj = data.optJSONObject("subscriptions") ?: JSONObject()
         val byStatusArr = subObj.optJSONArray("byStatus") ?: JSONArray()
         val byPlanArr = subObj.optJSONArray("byPlan") ?: JSONArray()
+
+        val purchasesObj = data.optJSONObject("purchases") ?: JSONObject()
+        val recentPurchasesArr = purchasesObj.optJSONArray("recentPurchases") ?: JSONArray()
 
         val healthObj = data.optJSONObject("systemHealth") ?: JSONObject()
         val checksArr = healthObj.optJSONArray("checks") ?: JSONArray()
@@ -232,6 +265,33 @@ object AdminDashboardApi {
                 expiringSoonCount = subObj.optInt("expiringSoonCount", 0),
                 byStatus = parseBuckets(byStatusArr),
                 byPlan = parseBuckets(byPlanArr)
+            ),
+            purchases = AdminDashboardPurchases(
+                totalRevenue = purchasesObj.optDouble("totalRevenue", 0.0),
+                monthRevenue = purchasesObj.optDouble("monthRevenue", 0.0),
+                todayRevenue = purchasesObj.optDouble("todayRevenue", 0.0),
+                totalOrders = purchasesObj.optInt("totalOrders", 0),
+                paidCount = purchasesObj.optInt("paidCount", 0),
+                pendingCount = purchasesObj.optInt("pendingCount", 0),
+                failedCount = purchasesObj.optInt("failedCount", 0),
+                cancelledCount = purchasesObj.optInt("cancelledCount", 0),
+                currency = purchasesObj.optString("currency", "BDT"),
+                recentPurchases = List(recentPurchasesArr.length()) { i ->
+                    val rp = recentPurchasesArr.getJSONObject(i)
+                    AdminDashboardRecentPurchase(
+                        purchaseId = rp.optString("purchaseId"),
+                        tranId = rp.optString("tranId"),
+                        courseTitle = rp.optString("courseTitle", "Course"),
+                        studentName = rp.optString("studentName", "Student"),
+                        status = rp.optString("status", "pending"),
+                        amount = rp.optDouble("amount", 0.0),
+                        currency = rp.optString("currency", "BDT"),
+                        gateway = rp.optString("gateway", "sslcommerz"),
+                        cardIssuer = rp.optString("cardIssuer"),
+                        paidAt = if (rp.isNull("paidAt")) null else rp.optString("paidAt").takeIf { it.isNotBlank() && it != "null" },
+                        createdAt = if (rp.isNull("createdAt")) null else rp.optString("createdAt").takeIf { it.isNotBlank() && it != "null" }
+                    )
+                }
             ),
             systemHealth = AdminDashboardSystemHealth(
                 status = healthObj.optString("status", "healthy"),

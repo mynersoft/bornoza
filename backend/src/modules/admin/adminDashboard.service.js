@@ -22,7 +22,9 @@ import VocabularySpeakingSession from "@/models/VocabularySpeakingSession";
 import VocabularyQuizAttempt from "@/models/VocabularyQuizAttempt";
 import ReadingAttempt from "@/models/ReadingAttempt";
 import ChatMessage from "@/models/ChatMessage";
+import CoursePurchase from "@/models/CoursePurchase";
 import { getEffectiveAiConfig } from "@/modules/ai/aiConfig.service";
+import { getAdminPurchasesSummary } from "@/modules/admin/adminPurchases.service";
 
 function getStartOfUtcDay(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -120,6 +122,19 @@ export async function getAdminDashboardOverview(now = new Date()) {
         chatMistakesFixedTotal: 0,
       },
       subscriptions: buildSubscriptionBreakdown({}),
+      purchases: {
+        totalRevenue: 0,
+        monthRevenue: 0,
+        todayRevenue: 0,
+        totalOrders: 0,
+        paidCount: 0,
+        pendingCount: 0,
+        failedCount: 0,
+        cancelledCount: 0,
+        currency: "BDT",
+        topCourses: [],
+        recentPurchases: [],
+      },
       systemHealth: evaluateSystemHealth({
         mongoConnected: false,
         mongoPingMs: null,
@@ -383,12 +398,18 @@ export async function getAdminDashboardOverview(now = new Date()) {
     ]),
   ]);
 
-  const [subPlanRows, studentUsersForActivity] = await Promise.all([
+  const [subPlanRows, studentUsersForActivity, purchasesSummary, recentPurchaseDocs] = await Promise.all([
     User.aggregate([
       { $match: { role: "student" } },
       { $group: { _id: "$subscriptionPlan", count: { $sum: 1 } } },
     ]),
-    User.find({ role: "student" }).select("_id firebaseUid lastLoginAt").lean(),
+    User.find({ role: "student" }).select("_id name firebaseUid lastLoginAt").lean(),
+    getAdminPurchasesSummary(now),
+    CoursePurchase.find({})
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .select("_id userId userObjectId courseId courseTitle tranId status amount currency gateway cardIssuer paidAt createdAt")
+      .lean(),
   ]);
 
   // Build exact student ID lookups so DAU/WAU never double-counts or counts admins.
@@ -596,6 +617,27 @@ export async function getAdminDashboardOverview(now = new Date()) {
       chatMistakesFixedTotal,
     },
     subscriptions,
+    purchases: {
+      ...purchasesSummary,
+      recentPurchases: recentPurchaseDocs.map((p) => {
+        const uid = String(p.userId || "");
+        const matched = studentUsersForActivity.find((s) => String(s.firebaseUid || "") === uid);
+        return {
+          purchaseId: String(p._id),
+          tranId: String(p.tranId || ""),
+          courseTitle: String(p.courseTitle || "Course"),
+          studentUid: uid,
+          studentName: String(matched?.name || "Student"),
+          status: String(p.status || "pending"),
+          amount: Math.max(0, Number(p.amount || 0)),
+          currency: String(p.currency || "BDT"),
+          gateway: String(p.gateway || "sslcommerz"),
+          cardIssuer: String(p.cardIssuer || ""),
+          paidAt: p.paidAt ? new Date(p.paidAt).toISOString() : null,
+          createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : null,
+        };
+      }),
+    },
     systemHealth,
   };
 }

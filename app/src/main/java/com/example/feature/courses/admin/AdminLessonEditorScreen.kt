@@ -535,7 +535,11 @@ fun AdminLessonEditorScreen(
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                        LessonBlockCard(block = previewBlk)
+                        LessonBlockCard(
+                            block = previewBlk,
+                            lessonId = state.lessonId.orEmpty(),
+                            isPreview = true
+                        )
                     }
                 }
             }

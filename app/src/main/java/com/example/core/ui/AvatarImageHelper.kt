@@ -3,9 +3,11 @@ package com.example.core.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -60,36 +62,26 @@ object AvatarImageHelper {
         runCatching {
             val resolver = context.contentResolver
 
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: throw IOException("Could not open the selected image.")
-
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw IOException("Selected file is not a valid image.")
+            val oriented: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching {
+                    val source = ImageDecoder.createSource(resolver, uri)
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        val sample = calculateSampleSize(info.size.width, info.size.height, maxDim)
+                        if (sample > 1) {
+                            decoder.setTargetSampleSize(sample)
+                        }
+                    }
+                }.getOrElse {
+                    decodeAndOrientWithBitmapFactory(resolver, uri, maxDim)
+                }
+            } else {
+                decodeAndOrientWithBitmapFactory(resolver, uri, maxDim)
             }
 
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
-            }
-            val rawBitmap = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: throw IOException("Could not decode the selected photo.")
-
-            val orientation = runCatching {
-                resolver.openInputStream(uri)?.use { exifStream ->
-                    ExifInterface(exifStream).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
-                    )
-                } ?: ExifInterface.ORIENTATION_NORMAL
-            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-
-            val oriented = applyExifRotation(rawBitmap, orientation)
             val squareCropped = centerCropSquare(oriented)
             val finalBitmap = scaleDownIfNeeded(squareCropped, maxDim)
 
-            if (oriented !== rawBitmap && !rawBitmap.isRecycled) rawBitmap.recycle()
             if (squareCropped !== oriented && !oriented.isRecycled) oriented.recycle()
             if (finalBitmap !== squareCropped && !squareCropped.isRecycled) squareCropped.recycle()
 
@@ -144,6 +136,47 @@ object AvatarImageHelper {
             val bytes = Base64.decode(b64, Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }.getOrNull()
+    }
+
+    private fun decodeAndOrientWithBitmapFactory(
+        resolver: android.content.ContentResolver,
+        uri: Uri,
+        maxDim: Int
+    ): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val opened = resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+            true
+        } ?: false
+        if (!opened) {
+            throw IOException("Could not open the selected image.")
+        }
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IOException("Selected file is not a valid image.")
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
+        }
+        val rawBitmap = resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: throw IOException("Could not decode the selected photo.")
+
+        val orientation = runCatching {
+            resolver.openInputStream(uri)?.use { exifStream ->
+                ExifInterface(exifStream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+        val oriented = applyExifRotation(rawBitmap, orientation)
+        if (oriented !== rawBitmap && !rawBitmap.isRecycled) {
+            rawBitmap.recycle()
+        }
+        return oriented
     }
 
     private fun sanitizeUidForFile(userId: String): String {

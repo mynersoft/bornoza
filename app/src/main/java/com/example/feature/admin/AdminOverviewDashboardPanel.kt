@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.WarningAmber
@@ -67,7 +68,8 @@ fun AdminDashboardAnalyticsSection(
     fallbackReadingCount: Int,
     onRetry: () -> Unit,
     onOpenStudents: () -> Unit,
-    onOpenAiManagement: () -> Unit
+    onOpenAiManagement: () -> Unit,
+    onOpenPurchases: () -> Unit = {}
 ) {
     val overview = state.data
 
@@ -167,6 +169,11 @@ fun AdminDashboardAnalyticsSection(
             SubscriptionStatsCard(
                 subs = overview.subscriptions,
                 onOpenStudents = onOpenStudents
+            )
+
+            CoursePurchasesOverviewCard(
+                purchases = overview.purchases,
+                onOpenPurchases = onOpenPurchases
             )
         } else if (!state.loading) {
             // Minimal safe summary row while retrying on failure
@@ -886,6 +893,112 @@ private fun SubscriptionStatsCard(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoursePurchasesOverviewCard(
+    purchases: AdminDashboardPurchases,
+    onOpenPurchases: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_course_purchases_overview_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SectionCardHeader(
+                icon = Icons.Filled.ReceiptLong,
+                iconBg = EmeraldContainer,
+                iconTint = EmeraldSuccess,
+                title = "Course Purchases & Revenue",
+                subtitle = "${purchases.paidCount} paid · ${purchases.pendingCount} pending · ${purchases.failedCount} failed",
+                actionLabel = "View History",
+                onAction = onOpenPurchases
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BigKpiBox(
+                    value = AdminPurchaseRules.formatMoney(purchases.totalRevenue, purchases.currency),
+                    label = "Total Revenue",
+                    sublabel = "Month ${AdminPurchaseRules.formatMoney(purchases.monthRevenue, purchases.currency)}",
+                    accentColor = EmeraldSuccess,
+                    modifier = Modifier.weight(1f)
+                )
+                BigKpiBox(
+                    value = purchases.paidCount.toString(),
+                    label = "Paid Orders",
+                    sublabel = "${purchases.totalOrders} total orders",
+                    accentColor = CyanAccent,
+                    modifier = Modifier.weight(1f)
+                )
+                BigKpiBox(
+                    value = purchases.pendingCount.toString(),
+                    label = "Pending",
+                    sublabel = "${purchases.failedCount + purchases.cancelledCount} closed",
+                    accentColor = AmberWarning,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (purchases.recentPurchases.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Recent Course Orders",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    purchases.recentPurchases.take(3).forEach { rp ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = rp.courseTitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${rp.studentName} · ${AdminPurchaseRules.formatTimestamp(rp.paidAt ?: rp.createdAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = AdminPurchaseRules.formatMoney(rp.amount, rp.currency),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    PurchaseStatusBadge(status = rp.status)
+                                }
+                            }
                         }
                     }
                 }

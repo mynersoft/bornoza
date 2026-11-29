@@ -4,12 +4,37 @@ import { AppError } from "@/lib/errors";
 import {
   createSignedCourseMediaUploadParams,
   deleteCourseMedia,
+  fetchCoursePdfDocument,
   uploadCourseMedia,
 } from "@/lib/cloudinaryMedia";
 import { readJson } from "@/validators/auth.validator";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+export const GET = withAdmin(async (req) => {
+  const { searchParams } = new URL(req.url);
+  const url = searchParams.get("url") || "";
+  const publicId = searchParams.get("publicId") || "";
+  const title = searchParams.get("title") || "lesson_document";
+
+  const { buffer, fileName, contentType } = await fetchCoursePdfDocument({
+    url,
+    publicId,
+    title,
+  });
+
+  return new Response(buffer, {
+    status: 200,
+    headers: {
+      "Content-Type": contentType,
+      "Content-Disposition": `inline; filename="${fileName}"`,
+      "Content-Length": String(buffer.length),
+      "Cache-Control": "private, max-age=600",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}, { limit: 60 });
 
 export const POST = withAdmin(async (req) => {
   const { searchParams } = new URL(req.url);

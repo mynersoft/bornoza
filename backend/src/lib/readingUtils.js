@@ -49,17 +49,6 @@ export function normalizeReadingGoalMinutes(raw) {
   return Math.max(5, Math.min(120, n));
 }
 
-export function isValidOptionalAudioUrl(raw) {
-  const s = String(raw || "").trim();
-  if (!s) return true;
-  try {
-    const u = new URL(s);
-    return u.protocol === "https:" || u.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
 export function splitTextIntoSentences(englishText, existingSentences = []) {
   const cleaned = String(englishText || "").replace(/\r\n/g, "\n").trim();
   if (!cleaned) return [];

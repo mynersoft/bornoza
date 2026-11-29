@@ -2,15 +2,10 @@ package com.example.feature.courses.ui
 
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
-import android.graphics.pdf.PdfRenderer
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.widget.Toast
 import android.widget.VideoView
@@ -60,7 +55,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,7 +79,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -249,6 +242,8 @@ fun LessonContentRenderer(
 
                     LessonBlockCard(
                         block = block,
+                        lessonId = lesson.id,
+                        isPreview = isPreview,
                         initialVideoPositionSeconds = resumeSeconds,
                         onVideoProgress = if (isPreview) null else onVideoProgress
                     )
@@ -406,6 +401,8 @@ private fun LessonHeaderCard(
 @Composable
 fun LessonBlockCard(
     block: LessonContentBlock,
+    lessonId: String = "",
+    isPreview: Boolean = false,
     initialVideoPositionSeconds: Int = 0,
     onVideoProgress: ((blockId: String, positionSeconds: Int, durationSeconds: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -431,7 +428,20 @@ fun LessonBlockCard(
                     onVideoProgress = onVideoProgress
                 )
 
-                ContentBlockType.PDF -> PdfBlockContent(block = block)
+                ContentBlockType.PDF -> CoursePdfBlockContent(
+                    lessonId = lessonId,
+                    isPreview = isPreview,
+                    block = block,
+                    onSaveToDevice = { ctx, cachedFile, title ->
+                        saveCachedFileToDownloads(
+                            context = ctx,
+                            cached = cachedFile,
+                            baseTitle = title,
+                            mimeType = "application/pdf",
+                            defaultExt = ".pdf"
+                        )
+                    }
+                )
 
                 ContentBlockType.TEXT -> {
                     if (block.description.isNotBlank()) {
@@ -832,252 +842,6 @@ private fun VideoBlockContent(
 }
 
 @Composable
-private fun PdfBlockContent(block: LessonContentBlock) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var pdfFile by remember(block.url) {
-        mutableStateOf<File?>(CourseMediaFileCache.getCachedFileIfExists(context, block.url, ".pdf"))
-    }
-    var isLoading by remember(block.url) { mutableStateOf(false) }
-    var loadError by remember(block.url) { mutableStateOf<String?>(null) }
-    var pageCount by remember(block.url) { mutableIntStateOf(0) }
-    var currentPageIndex by remember(block.url) { mutableIntStateOf(0) }
-    var pageBitmap by remember(block.url, currentPageIndex) { mutableStateOf<Bitmap?>(null) }
-    var isFullscreenPdf by remember(block.id) { mutableStateOf(false) }
-    var isDownloading by remember(block.id) { mutableStateOf(false) }
-
-    LaunchedEffect(block.url) {
-        if (block.url.isBlank()) {
-            loadError = "No PDF URL provided."
-            return@LaunchedEffect
-        }
-        if (pdfFile == null) {
-            isLoading = true
-            loadError = null
-            val res = runCatching { CourseMediaFileCache.downloadAndCache(context, block.url, ".pdf") }
-            isLoading = false
-            res.onSuccess { pdfFile = it }
-                .onFailure { loadError = it.message ?: "Failed to load PDF" }
-        }
-    }
-
-    LaunchedEffect(pdfFile, currentPageIndex) {
-        val file = pdfFile ?: return@LaunchedEffect
-        isLoading = true
-        val renderResult = withContext(Dispatchers.IO) {
-            runCatching {
-                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        val count = renderer.pageCount.coerceAtLeast(0)
-                        if (count == 0) {
-                            Pair(0, null as Bitmap?)
-                        } else {
-                            val safeIndex = currentPageIndex.coerceIn(0, count - 1)
-                            renderer.openPage(safeIndex).use { page ->
-                                val width = 1080
-                                val height = ((page.height.toFloat() / page.width.coerceAtLeast(1)) * width)
-                                    .toInt()
-                                    .coerceIn(320, 2200)
-                                val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                                bmp.eraseColor(AndroidColor.WHITE)
-                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                Pair(count, bmp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        isLoading = false
-        renderResult.onSuccess { (count, bmp) ->
-            pageCount = count
-            pageBitmap = bmp
-            loadError = if (count == 0) "This PDF has no pages." else null
-        }.onFailure { err ->
-            loadError = err.message ?: "Unable to render PDF."
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 240.dp, max = 460.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (LocalIsDarkTheme.current) Color(0xFF1E293B) else Color(0xFFF3F4F6)),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                loadError != null -> {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(loadError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        FilledTonalButton(onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(block.url)))
-                            }
-                        }) {
-                            Text("Open in PDF App")
-                        }
-                    }
-                }
-
-                pageBitmap != null -> {
-                    Image(
-                        bitmap = pageBitmap!!.asImageBitmap(),
-                        contentDescription = "${block.title.ifBlank { "PDF" }} page ${currentPageIndex + 1}",
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { isFullscreenPdf = true }
-                    )
-                }
-
-                isLoading -> CircularProgressIndicator()
-            }
-        }
-
-        if (pageCount > 0) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                OutlinedButton(
-                    onClick = { if (currentPageIndex > 0) currentPageIndex -= 1 },
-                    enabled = currentPageIndex > 0,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Prev")
-                }
-
-                Text(
-                    text = "Page ${currentPageIndex + 1} of $pageCount",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                OutlinedButton(
-                    onClick = { if (currentPageIndex < pageCount - 1) currentPageIndex += 1 },
-                    enabled = currentPageIndex < pageCount - 1,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text("Next")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (pageBitmap != null) {
-                FilledTonalButton(
-                    onClick = { isFullscreenPdf = true },
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(Icons.Filled.Fullscreen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Expand Reader")
-                }
-            }
-
-            if (block.isDownloadable && block.url.isNotBlank()) {
-                OutlinedButton(
-                    onClick = {
-                        if (!isDownloading) {
-                            isDownloading = true
-                            scope.launch {
-                                val res = runCatching {
-                                    downloadFileForUser(context, block.url, block.title.ifBlank { "lesson_document" }, "application/pdf", ".pdf")
-                                }
-                                isDownloading = false
-                                val msg = res.fold(
-                                    onSuccess = { "PDF saved ($it)" },
-                                    onFailure = { "Download failed: ${it.message ?: "error"}" }
-                                )
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
-                    enabled = !isDownloading,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isDownloading) "Saving..." else "Download PDF")
-                }
-            }
-        }
-    }
-
-    if (isFullscreenPdf && pageBitmap != null) {
-        Dialog(
-            onDismissRequest = { isFullscreenPdf = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF111827)) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "${block.title.ifBlank { "PDF" }} (${currentPageIndex + 1}/$pageCount)",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(onClick = { isFullscreenPdf = false }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close PDF", tint = Color.White)
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            bitmap = pageBitmap!!.asImageBitmap(),
-                            contentDescription = "Fullscreen PDF page",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        Button(
-                            onClick = { if (currentPageIndex > 0) currentPageIndex -= 1 },
-                            enabled = currentPageIndex > 0
-                        ) { Text("Previous Page") }
-                        Button(
-                            onClick = { if (currentPageIndex < pageCount - 1) currentPageIndex += 1 },
-                            enabled = currentPageIndex < pageCount - 1
-                        ) { Text("Next Page") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ImageBlockContent(block: LessonContentBlock) {
     val context = LocalContext.current
     val localImage = remember(block.url) {
@@ -1275,6 +1039,16 @@ private suspend fun downloadFileForUser(
     defaultExt: String
 ): String {
     val cached = CourseMediaFileCache.downloadAndCache(context, url, defaultExt)
+    return saveCachedFileToDownloads(context, cached, baseTitle, mimeType, defaultExt)
+}
+
+private suspend fun saveCachedFileToDownloads(
+    context: Context,
+    cached: File,
+    baseTitle: String,
+    mimeType: String,
+    defaultExt: String
+): String {
     val safeName = baseTitle.lowercase()
         .replace(Regex("[^a-z0-9_-]+"), "_")
         .trim('_')

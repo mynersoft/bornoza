@@ -156,7 +156,6 @@ class PassageReaderViewModel(
 
                     audioManager.setSentences(
                         sentences = detail.sentences,
-                        mp3Url = detail.audioUrl,
                         initialIndex = initialIdx
                     ) { idx, sentence ->
                         markSentenceRead(idx, sentence.sentenceId)
@@ -252,10 +251,6 @@ class PassageReaderViewModel(
         val startIdx = audioState.value.activeSentenceIndex.coerceIn(0, (sentences.size - 1).coerceAtLeast(0))
         sentences.getOrNull(startIdx)?.let { markSentenceRead(startIdx, it.sentenceId) }
         audioManager.playFullPassage(startIdx)
-    }
-
-    fun playOptionalMp3() {
-        audioManager.playOptionalMp3()
     }
 
     fun pauseAudio() = audioManager.pause()

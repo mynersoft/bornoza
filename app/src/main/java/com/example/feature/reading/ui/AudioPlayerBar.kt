@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -64,9 +63,7 @@ import com.example.feature.reading.audio.TtsVoiceOption
 fun AudioPlayerBar(
     audioState: AudioManagerState,
     sentenceCount: Int,
-    hasAudioUrl: Boolean,
     onPlayPassage: () -> Unit,
-    onPlayMp3: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
@@ -232,7 +229,7 @@ fun AudioPlayerBar(
                 }
             }
 
-            // Speed & optional MP3 selector row
+            // Speed selector row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -248,20 +245,6 @@ fun AudioPlayerBar(
                         label = { Text("${spd}x") },
                         modifier = Modifier.testTag("audio_speed_${spd}")
                     )
-                }
-
-                if (hasAudioUrl) {
-                    OutlinedButton(
-                        onClick = onPlayMp3,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .height(34.dp)
-                            .testTag("audio_play_mp3_button")
-                    ) {
-                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Play MP3", style = MaterialTheme.typography.labelMedium)
-                    }
                 }
             }
         }

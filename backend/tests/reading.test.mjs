@@ -7,14 +7,26 @@ import { fileURLToPath } from "node:url";
 import {
   buildEnglishWordCandidates,
   evaluateComprehensionAnswers,
-  isValidOptionalAudioUrl,
   normalizeAccent,
   normalizeReadingGoalMinutes,
   normalizeSpeed,
   splitTextIntoSentences,
 } from "../src/lib/readingUtils.js";
+import {
+  normalizeReadingCsvPayload,
+  parseReadingCsv,
+} from "../src/lib/readingCsvUtils.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+test("ReadingPassage model and reading.service omit removed audioUrl and summary keys", () => {
+  const modelSrc = fs.readFileSync(path.join(__dirname, "../src/models/ReadingPassage.js"), "utf8");
+  const serviceSrc = fs.readFileSync(path.join(__dirname, "../src/modules/reading/reading.service.js"), "utf8");
+  assert.ok(!/\baudioUrl\b/.test(modelSrc), "ReadingPassage schema must not define audioUrl");
+  assert.ok(!/\bsummary\b/.test(modelSrc), "ReadingPassage schema must not define summary");
+  assert.ok(!/\baudioUrl\b|\bhasAudioUrl\b/.test(serviceSrc), "reading.service must not read/write audioUrl");
+  assert.ok(!/body\.summary|norm\.summary/.test(serviceSrc), "reading.service must not read/write summary");
+});
 
 test("splitTextIntoSentences creates stable IDs and preserves abbreviations", () => {
   const text = "Mr. Karim wakes up early. He drinks tea at 7.30 a.m.! Does he read books?";
@@ -77,7 +89,7 @@ test("evaluateComprehensionAnswers grades MCQ, True/False, and Short Answer accu
   assert.equal(evalRes.answers[2].isCorrect, true);
 });
 
-test("Reading normalization and optional MP3 URL validation behave safely", () => {
+test("Reading normalization helpers enforce valid speeds, accents, and goals", () => {
   assert.equal(normalizeSpeed(0.8), 0.75);
   assert.equal(normalizeSpeed(1.4), 1.5);
   assert.equal(normalizeAccent("en-BD"), "en-BD");
@@ -87,9 +99,36 @@ test("Reading normalization and optional MP3 URL validation behave safely", () =
   assert.equal(normalizeAccent("fr-FR"), "en-US");
   assert.equal(normalizeReadingGoalMinutes(2), 5);
   assert.equal(normalizeReadingGoalMinutes(200), 120);
-  assert.equal(isValidOptionalAudioUrl(""), true);
-  assert.equal(isValidOptionalAudioUrl("https://cdn.example.com/audio.mp3"), true);
-  assert.equal(isValidOptionalAudioUrl("javascript:alert(1)"), false);
+});
+
+test("parseReadingCsv & normalizeReadingCsvPayload handle quoted passages, vocab, questions, and ignore audioUrl", () => {
+  const csv = [
+    "\uFEFFTitle,CEFR,Topic,English,Bangla,AudioUrl,Vocabulary,Quiz,Published",
+    '"Morning Walk","a2","Daily Life","Rina wakes up early. She walks in the park.","রিনা সকালে ঘুম থেকে ওঠে। সে পার্কে হাঁটে।","https://ignored.example.com/a.mp3","park:পার্ক|noun|She walks in the park.","mcq|When does Rina walk?|Morning;Noon;Night|Morning|সকালে","true"',
+    '"Invalid Level","","General","Hello world.","","","","","false"',
+  ].join("\n");
+
+  const { records } = parseReadingCsv(csv);
+  assert.equal(records.length, 2);
+
+  const first = normalizeReadingCsvPayload(records[0]);
+  assert.equal(first.title, "Morning Walk");
+  assert.equal(first.level, "A2");
+  assert.equal(first.category, "Daily Life");
+  assert.equal(first.sentences.length, 2);
+  assert.equal(first.vocabulary.length, 1);
+  assert.equal(first.vocabulary[0].word, "park");
+  assert.equal(first.vocabulary[0].meaningBn, "পার্ক");
+  assert.equal(first.questions.length, 1);
+  assert.equal(first.questions[0].correctAnswer, "Morning");
+  assert.equal(first.isPublished, true);
+  assert.equal("audioUrl" in first, false);
+  assert.equal("summary" in first, false);
+
+  const second = normalizeReadingCsvPayload(records[1]);
+  assert.equal(second.title, "Invalid Level");
+  assert.equal(second.level, "A1");
+  assert.equal(second.isPublished, false);
 });
 
 test("All student & admin reading routes enforce withAuth / withAdmin and never trust client userId", () => {
@@ -111,6 +150,7 @@ test("All student & admin reading routes enforce withAuth / withAdmin and never 
 
   const adminRoutes = [
     "../src/app/api/v1/admin/reading/passages/route.js",
+    "../src/app/api/v1/admin/reading/passages/import/route.js",
     "../src/app/api/v1/admin/reading/passages/[id]/route.js",
     "../src/app/api/v1/admin/reading/categories/route.js",
     "../src/app/api/v1/admin/reading/categories/[id]/route.js",

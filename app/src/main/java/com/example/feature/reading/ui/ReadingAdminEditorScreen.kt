@@ -236,13 +236,6 @@ fun ReadingAdminEditorScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = colors.onSurface
                                 )
-                                if (editorState.summary.isNotBlank()) {
-                                    Text(
-                                        text = editorState.summary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant
-                                    )
-                                }
                                 Text(
                                     text = "Split Sentences (${editorState.previewSentences.size})",
                                     style = MaterialTheme.typography.labelMedium,
@@ -349,16 +342,6 @@ fun ReadingAdminEditorScreen(
 
                     item {
                         OutlinedTextField(
-                            value = editorState.summary,
-                            onValueChange = { v -> onUpdate { it.copy(summary = v) } },
-                            label = { Text("Short Summary") },
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    item {
-                        OutlinedTextField(
                             value = editorState.englishText,
                             onValueChange = { v -> onUpdate { it.copy(englishText = v) } },
                             label = { Text("English Passage Text * (${editorState.previewSentences.size} sentences)") },
@@ -382,26 +365,16 @@ fun ReadingAdminEditorScreen(
                     }
 
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = editorState.audioUrl,
-                                onValueChange = { v -> onUpdate { it.copy(audioUrl = v) } },
-                                label = { Text("Optional MP3 URL") },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier.weight(2f)
-                            )
-                            OutlinedTextField(
-                                value = editorState.estimatedMinutes.toString(),
-                                onValueChange = { v ->
-                                    onUpdate { it.copy(estimatedMinutes = v.filter(Char::isDigit).toIntOrNull() ?: 3) }
-                                },
-                                label = { Text("Minutes") },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        OutlinedTextField(
+                            value = editorState.estimatedMinutes.toString(),
+                            onValueChange = { v ->
+                                onUpdate { it.copy(estimatedMinutes = v.filter(Char::isDigit).toIntOrNull() ?: 3) }
+                            },
+                            label = { Text("Estimated Reading Minutes") },
+                            singleLine = true,
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     item {

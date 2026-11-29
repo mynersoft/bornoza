@@ -2,6 +2,7 @@ import { ok } from "@/lib/response";
 import { withAuth } from "@/middleware/auth";
 import { readJson } from "@/validators/auth.validator";
 import VocabularySpeakingSession from "@/models/VocabularySpeakingSession";
+import { isActiveAiConfigured } from "@/modules/ai/aiConfig.service";
 import {
   evaluateSpeakingPractice,
   getUserVocabSettings,
@@ -15,13 +16,16 @@ export const maxDuration = 30;
 export const GET = withAuth(async (request, { decoded }) => {
   const { searchParams } = new URL(request.url);
   const limit = Math.max(1, Math.min(30, Number(searchParams.get("limit")) || 15));
-  const sessions = await VocabularySpeakingSession.find({ userId: decoded.uid })
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .lean();
+  const [sessions, aiConfigured] = await Promise.all([
+    VocabularySpeakingSession.find({ userId: decoded.uid })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean(),
+    isActiveAiConfigured(),
+  ]);
 
   return ok({
-    aiConfigured: Boolean(process.env.AI_API_KEY),
+    aiConfigured,
     sessions: sessions.map((s) => ({
       id: String(s._id),
       transcript: s.transcript,

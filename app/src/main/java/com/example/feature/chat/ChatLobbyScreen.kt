@@ -198,7 +198,7 @@ private fun ChatLobbyScreen(
                         Text(
                             text = when (state.aiConfigured) {
                                 true -> "Practice with learners · AI grammar fix active"
-                                false -> "Practice with learners · Set AI_API_KEY for AI fixes"
+                                false -> "Practice with learners · Set active AI key on server"
                                 null -> "Practice with learners"
                             },
                             style = MaterialTheme.typography.labelSmall,

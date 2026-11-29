@@ -33,10 +33,10 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -391,77 +391,63 @@ fun WordDetailDeckScreen(
                             }
                         }
 
-                        // Action Buttons: Don't Know / I Know + Prev / Next
+                        // Navigation Buttons: Previous + Next (marks current word as known)
                         item {
-                            val isSavedKnown = currentWord.progress.isKnown ||
-                                currentWord.progress.status.equals("mastered", ignoreCase = true)
+                            val isLastWord = currentIndex >= deck.lastIndex
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 OutlinedButton(
-                                    onClick = { onKnowWord(currentWord.id, false) },
-                                    enabled = !feedback.busy,
+                                    onClick = { onMove(-1) },
+                                    enabled = currentIndex > 0 && !feedback.busy,
                                     shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = pal.danger),
-                                    border = BorderStroke(1.dp, pal.danger.copy(alpha = 0.5f)),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(52.dp)
                                         .minimumInteractiveComponentSize()
-                                        .testTag("vocab_dont_know_button")
+                                        .testTag("vocab_previous_button")
                                 ) {
-                                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Don't Know", fontWeight = FontWeight.SemiBold)
+                                    Text("Previous", fontWeight = FontWeight.SemiBold)
                                 }
                                 Button(
                                     onClick = { onKnowWord(currentWord.id, true) },
                                     enabled = !feedback.busy,
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSavedKnown) pal.primaryContainer else pal.primary,
-                                        contentColor = if (isSavedKnown) pal.primary else pal.onPrimary
+                                        containerColor = pal.primary,
+                                        contentColor = pal.onPrimary
                                     ),
-                                    border = if (isSavedKnown) BorderStroke(1.dp, pal.primary) else null,
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(52.dp)
                                         .minimumInteractiveComponentSize()
-                                        .testTag("vocab_know_button")
+                                        .testTag("vocab_next_button")
                                 ) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
+                                    if (feedback.busy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = pal.onPrimary
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
                                     Text(
-                                        text = if (isSavedKnown) "Saved as Known" else "I Know",
+                                        text = if (isLastWord) "Finish" else "Next",
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                }
-                            }
-                        }
-
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                OutlinedButton(
-                                    onClick = { onMove(-1) },
-                                    enabled = currentIndex > 0,
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Previous")
-                                }
-                                OutlinedButton(
-                                    onClick = { onMove(1) },
-                                    enabled = currentIndex < deck.lastIndex,
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Text("Next")
-                                    Spacer(Modifier.width(6.dp))
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        imageVector = if (isLastWord) Icons.Filled.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }

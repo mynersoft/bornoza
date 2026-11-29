@@ -1111,7 +1111,11 @@ export async function evaluateSentenceWithAi({
   const trimmed = String(sentence || "").trim();
   const containsWord = trimmed.toLowerCase().includes(wordObj.word.toLowerCase());
 
-  if (!process.env.AI_API_KEY) {
+  const { isAiProviderConfigured } = await import("@/lib/aiConfigUtils");
+  const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
+  const config = await getEffectiveAiConfig();
+
+  if (config?.isEnabled === false || !isAiProviderConfigured(config?.provider || "gemini", process.env)) {
     return {
       aiConfigured: false,
       isValidBasic: trimmed.length >= 3 && containsWord,
@@ -1122,9 +1126,6 @@ export async function evaluateSentenceWithAi({
         : `AI মূল্যায়ন কনফিগার করা নেই। বেসিক চেক: বাক্যে "${wordObj.word}" শব্দটি ব্যবহার করুন।`,
     };
   }
-
-  const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
-  const config = await getEffectiveAiConfig();
   const baseInstr = String(
     config?.instructions?.vocabSentencePrompt ||
       'You are a friendly English teacher for Bengali-speaking beginners.\nEvaluate the student\'s English sentence using the target word "{{word}}" (Bengali meaning: "{{meaning}}").'
@@ -1203,11 +1204,16 @@ export async function evaluateSpeakingPractice({
     throw new AppError(400, "TRANSCRIPT_REQUIRED", "Speaking transcript cannot be empty.");
   }
 
-  if (!process.env.AI_API_KEY) {
+  const { getProviderPrimaryEnvVar, isAiProviderConfigured } = await import("@/lib/aiConfigUtils");
+  const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
+  const config = await getEffectiveAiConfig();
+
+  if (!isAiProviderConfigured(config?.provider || "gemini", process.env)) {
+    const missingEnv = getProviderPrimaryEnvVar(config?.provider || "gemini");
     throw new AppError(
       503,
       "AI_NOT_CONFIGURED",
-      "AI speaking evaluation is not configured on the server yet (missing AI_API_KEY)."
+      `AI speaking evaluation needs ${missingEnv} in backend environment variables (active provider: ${config?.provider || "gemini"}).`
     );
   }
 
@@ -1224,8 +1230,6 @@ export async function evaluateSpeakingPractice({
     ? targetWords.map((w) => `${w.word} (${w.meaning})`).join(", ")
     : "general daily English";
 
-  const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
-  const config = await getEffectiveAiConfig();
   const baseEvalPrompt = String(
     config?.instructions?.speakingEvalPrompt ||
       'You are "English AI", an encouraging spoken-English coach for Bengali learners.\nEvaluate the student\'s spoken transcript. Target words to practice: {{words}}.\nIgnore missing punctuation from speech-to-text.'

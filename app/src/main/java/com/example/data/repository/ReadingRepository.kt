@@ -6,6 +6,7 @@ import com.example.domain.model.PaginatedReadingPassages
 import com.example.domain.model.ReadingAttemptAnswerResult
 import com.example.domain.model.ReadingAttemptRecord
 import com.example.domain.model.ReadingCategory
+import com.example.domain.model.ReadingCsvImportSummary
 import com.example.domain.model.ReadingDashboardData
 import com.example.domain.model.ReadingDashboardStats
 import com.example.domain.model.ReadingPassageBundle
@@ -371,10 +372,8 @@ class ReadingRepository {
             .put("title", detail.summary.title)
             .put("level", detail.summary.level)
             .put("categoryId", detail.summary.categoryId)
-            .put("summary", detail.summary.summary)
             .put("englishText", detail.englishText)
             .put("bengaliTranslation", detail.bengaliTranslation)
-            .put("audioUrl", detail.audioUrl.orEmpty())
             .put("estimatedMinutes", detail.summary.estimatedMinutes)
             .put("isPublished", detail.summary.isPublished)
             .put("vocabulary", JSONArray().apply {
@@ -430,6 +429,33 @@ class ReadingRepository {
         Unit
     }
 
+    suspend fun adminImportPassagesCsv(
+        csvText: String,
+        defaultCategoryId: String = "",
+        defaultIsPublished: Boolean = true
+    ): Result<ReadingCsvImportSummary> = safeCall {
+        val payload = JSONObject()
+            .put("csv", csvText)
+            .put("defaultIsPublished", defaultIsPublished)
+        if (defaultCategoryId.isNotBlank()) {
+            payload.put("defaultCategoryId", defaultCategoryId)
+        }
+        val data = requestJson(
+            method = "POST",
+            path = "/api/v1/admin/reading/passages/import",
+            body = payload,
+            useAdminClient = true
+        )
+        val errArr = data.optJSONArray("errors") ?: JSONArray()
+        ReadingCsvImportSummary(
+            totalRows = data.optInt("totalRows", 0),
+            inserted = data.optInt("inserted", 0),
+            duplicates = data.optInt("duplicates", 0),
+            createdCategories = data.optInt("createdCategories", 0),
+            errors = List(errArr.length()) { i -> errArr.optString(i) }.filter { it.isNotBlank() }
+        )
+    }
+
     // ---------- PARSING & NETWORK ----------
 
     private fun parsePassageBundle(data: JSONObject): ReadingPassageBundle {
@@ -443,7 +469,6 @@ class ReadingRepository {
             summary = summary,
             englishText = pObj.optString("englishText"),
             bengaliTranslation = pObj.optString("bengaliTranslation"),
-            audioUrl = pObj.optStringOrNull("audioUrl"),
             sentences = List(sArr.length()) { i ->
                 val s = sArr.getJSONObject(i)
                 ReadingSentence(
@@ -496,12 +521,10 @@ class ReadingRepository {
         level = o.optString("level", "A1"),
         categoryId = o.optString("categoryId"),
         categoryName = o.optString("categoryName"),
-        summary = o.optString("summary"),
         estimatedMinutes = o.optInt("estimatedMinutes", 3),
         sentenceCount = o.optInt("sentenceCount", 0),
         vocabCount = o.optInt("vocabCount", 0),
         questionCount = o.optInt("questionCount", 0),
-        hasAudioUrl = o.optBoolean("hasAudioUrl", false),
         isPublished = o.optBoolean("isPublished", true),
         status = o.optString("status", "not_started"),
         lastSentenceIndex = o.optInt("lastSentenceIndex", 0),

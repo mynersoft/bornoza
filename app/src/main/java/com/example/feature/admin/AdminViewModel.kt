@@ -23,6 +23,8 @@ sealed interface AdminAccessState {
 data class AdminListState(
     val loading: Boolean = false,
     val patterns: List<AdminPatternSummary> = emptyList(),
+    val importingCsv: Boolean = false,
+    val csvImportSummary: PatternCsvImportSummary? = null,
     val message: String? = null
 )
 
@@ -86,6 +88,60 @@ class AdminViewModel : ViewModel() {
                 loadList()
             } catch (e: Exception) {
                 _list.update { it.copy(message = e.toUserFriendlyBackendMessage("Could not delete pattern. Please try again.")) }
+            }
+        }
+    }
+
+    fun importPatternsCsv(
+        csvText: String,
+        defaultCategoryName: String = "All",
+        defaultIsPremium: Boolean = false
+    ) {
+        if (_list.value.importingCsv) return
+        val chunks = PatternCsvImportHelper.splitIntoChunks(csvText, maxRowsPerChunk = 200)
+        if (chunks.isEmpty()) {
+            _list.update { it.copy(message = "Please paste CSV content or choose a .csv file.") }
+            return
+        }
+        viewModelScope.launch {
+            _list.update { it.copy(importingCsv = true, csvImportSummary = null) }
+            try {
+                var totalRows = 0
+                var inserted = 0
+                var duplicates = 0
+                val errors = mutableListOf<String>()
+                chunks.forEach { chunk ->
+                    val batch = AdminApi.importPatternsCsv(
+                        csvText = chunk,
+                        defaultCategoryName = defaultCategoryName,
+                        defaultIsPremium = defaultIsPremium
+                    )
+                    totalRows += batch.totalRows
+                    inserted += batch.inserted
+                    duplicates += batch.duplicates
+                    errors.addAll(batch.errors)
+                }
+                val summary = PatternCsvImportSummary(
+                    totalRows = totalRows,
+                    inserted = inserted,
+                    duplicates = duplicates,
+                    errors = errors
+                )
+                _list.update {
+                    it.copy(
+                        importingCsv = false,
+                        csvImportSummary = summary,
+                        message = "Imported ${summary.inserted} of ${summary.totalRows} pattern(s)"
+                    )
+                }
+                loadList()
+            } catch (e: Exception) {
+                _list.update {
+                    it.copy(
+                        importingCsv = false,
+                        message = e.toUserFriendlyBackendMessage("Pattern CSV import failed. Please try again.")
+                    )
+                }
             }
         }
     }

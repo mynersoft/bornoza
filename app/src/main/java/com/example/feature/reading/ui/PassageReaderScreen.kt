@@ -217,9 +217,7 @@ fun PassageReaderScreen(
                         AudioPlayerBar(
                             audioState = audioState,
                             sentenceCount = totalSentences,
-                            hasAudioUrl = !passage.audioUrl.isNullOrBlank(),
                             onPlayPassage = viewModel::playFullPassage,
-                            onPlayMp3 = viewModel::playOptionalMp3,
                             onPause = viewModel::pauseAudio,
                             onResume = viewModel::resumeAudio,
                             onStop = viewModel::stopAudio,

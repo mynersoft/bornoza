@@ -64,6 +64,13 @@ data class PatternForm(
     val examples: List<ExampleForm> = listOf(ExampleForm())
 )
 
+data class PatternCsvImportSummary(
+    val totalRows: Int = 0,
+    val inserted: Int = 0,
+    val duplicates: Int = 0,
+    val errors: List<String> = emptyList()
+)
+
 /** target: "title" | "meaning" | "example"  (index + lang "en"/"bn" for example) */
 data class AudioTarget(val target: String, val index: Int? = null, val lang: String? = null) {
     fun busyId() = when (target) {
@@ -256,6 +263,28 @@ object AdminApi {
 
     suspend fun deletePattern(id: String) {
         call("patterns/$id", "DELETE")
+    }
+
+    suspend fun importPatternsCsv(
+        csvText: String,
+        defaultCategoryName: String = "All",
+        defaultIsPremium: Boolean = false
+    ): PatternCsvImportSummary {
+        val body = JSONObject().apply {
+            put("csv", csvText)
+            put("defaultCategoryName", defaultCategoryName.trim().ifBlank { "All" })
+            put("defaultIsPremium", defaultIsPremium)
+        }
+        val root = JSONObject(call("patterns/import", "POST", json(body)))
+        val data = root.optJSONObject("data") ?: root
+        val errArr = data.optJSONArray("errors") ?: JSONArray()
+        val errors = List(errArr.length()) { i -> errArr.optString(i) }.filter { it.isNotBlank() }
+        return PatternCsvImportSummary(
+            totalRows = data.optInt("totalRows", 0),
+            inserted = data.optInt("inserted", 0),
+            duplicates = data.optInt("duplicates", 0),
+            errors = errors
+        )
     }
 
     // ----- audio -----

@@ -655,9 +655,6 @@ private fun PassageSummaryCard(
             }
 
             Text(passage.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = pal.textPrimary)
-            if (passage.summary.isNotBlank()) {
-                Text(passage.summary, style = MaterialTheme.typography.bodySmall, color = pal.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

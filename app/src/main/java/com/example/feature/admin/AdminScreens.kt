@@ -1,6 +1,9 @@
 package com.example.feature.admin
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,7 +43,10 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.People
@@ -65,6 +71,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -72,7 +79,9 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -92,6 +101,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -122,6 +132,8 @@ import com.example.ui.theme.EnglishAITheme
 fun AdminRoute(
     onBack: () -> Unit,
     onLogout: () -> Unit = { Firebase.auth.signOut() },
+    onChatStudent: (AdminStudentSummary) -> Unit = {},
+    onCallStudent: (AdminStudentSummary) -> Unit = {},
     adminEmail: String = Firebase.auth.currentUser?.email.orEmpty(),
     adminName: String = Firebase.auth.currentUser?.displayName.orEmpty(),
     vm: AdminViewModel = viewModel(),
@@ -328,6 +340,9 @@ fun AdminRoute(
                             showPatternEditor = true
                         },
                         onDeletePattern = { id -> vm.deletePattern(id) },
+                        onImportPatternsCsv = { csv, cat, prem ->
+                            vm.importPatternsCsv(csv, cat, prem)
+                        },
                         onClearPatternMessage = { vm.clearListMessage() },
                         onQuickAddVocabulary = {
                             vocabSubTab = 0
@@ -366,6 +381,8 @@ fun AdminRoute(
                             activeSectionTab = 7
                         },
                         onClearReadingMessage = { readingAdminVm.clearBanner() },
+                        onChatStudent = onChatStudent,
+                        onCallStudent = onCallStudent,
                         vocabAdminVm = vocabAdminVm,
                         readingAdminVm = readingAdminVm,
                         studentsAdminVm = studentsAdminVm,
@@ -479,6 +496,7 @@ private fun AdminDashboardHub(
     onNewPattern: () -> Unit,
     onEditPattern: (String) -> Unit,
     onDeletePattern: (String) -> Unit,
+    onImportPatternsCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean) -> Unit,
     onClearPatternMessage: () -> Unit,
     onQuickAddVocabulary: () -> Unit,
     onQuickManageCategories: () -> Unit,
@@ -491,6 +509,8 @@ private fun AdminDashboardHub(
     onQuickManageAi: () -> Unit,
     onQuickManagePurchases: () -> Unit,
     onClearReadingMessage: () -> Unit,
+    onChatStudent: (AdminStudentSummary) -> Unit,
+    onCallStudent: (AdminStudentSummary) -> Unit,
     vocabAdminVm: VocabAdminViewModel,
     readingAdminVm: ReadingAdminViewModel,
     studentsAdminVm: AdminStudentsViewModel,
@@ -501,6 +521,7 @@ private fun AdminDashboardHub(
     val snackbar = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    var patternsSubTab by rememberSaveable { mutableIntStateOf(0) }
     var confirmDeletePattern by remember { mutableStateOf<AdminPatternSummary?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
 
@@ -669,7 +690,7 @@ private fun AdminDashboardHub(
                     )
                 },
                 floatingActionButton = {
-                    if (activeTab == 1) {
+                    if (activeTab == 1 && patternsSubTab == 0) {
                         FloatingActionButton(
                             onClick = onNewPattern,
                             modifier = Modifier.testTag("admin_fab_new_pattern")
@@ -769,9 +790,12 @@ private fun AdminDashboardHub(
                         )
                         1 -> AdminPatternsListTab(
                             state = patternState,
+                            subTab = patternsSubTab,
+                            onSelectSubTab = { patternsSubTab = it },
                             onNewPattern = onNewPattern,
                             onEditPattern = onEditPattern,
-                            onRequestDelete = { confirmDeletePattern = it }
+                            onRequestDelete = { confirmDeletePattern = it },
+                            onImportCsv = onImportPatternsCsv
                         )
                         2 -> Box(
                             modifier = Modifier.fillMaxSize(),
@@ -806,12 +830,15 @@ private fun AdminDashboardHub(
                         ) {
                             AdminStudentsPanel(
                                 state = studentsState,
+                                currentUserUid = Firebase.auth.currentUser?.uid.orEmpty(),
                                 onSearchQueryChange = { studentsAdminVm.onSearchQueryChange(it) },
                                 onAccountFilterChange = { studentsAdminVm.setAccountStatusFilter(it) },
                                 onSubscriptionFilterChange = { studentsAdminVm.setSubscriptionFilter(it) },
                                 onPageChange = { studentsAdminVm.loadStudents(it) },
                                 onSelectStudent = { studentsAdminVm.openStudentDetail(it) },
                                 onCloseDetail = { studentsAdminVm.closeStudentDetail() },
+                                onChatStudent = onChatStudent,
+                                onCallStudent = onCallStudent,
                                 onUpdateAccountStatus = { id, st -> studentsAdminVm.updateAccountStatus(id, st) },
                                 onUpdateSubscription = { id, st, pl, exp ->
                                     studentsAdminVm.updateSubscription(id, st, pl, exp)
@@ -1418,43 +1445,408 @@ private fun AdminActionCard(
 @Composable
 private fun AdminPatternsListTab(
     state: AdminListState,
+    subTab: Int,
+    onSelectSubTab: (Int) -> Unit,
     onNewPattern: () -> Unit,
     onEditPattern: (String) -> Unit,
-    onRequestDelete: (AdminPatternSummary) -> Unit
+    onRequestDelete: (AdminPatternSummary) -> Unit,
+    onImportCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean) -> Unit
 ) {
-    Box(
+    Column(
         modifier = Modifier
             .widthIn(max = 600.dp)
             .fillMaxSize()
     ) {
-        when {
-            state.loading && state.patterns.isEmpty() ->
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
+        TabRow(selectedTabIndex = subTab) {
+            Tab(
+                selected = subTab == 0,
+                onClick = { onSelectSubTab(0) },
+                text = { Text("Patterns (${state.patterns.size})") },
+                modifier = Modifier.testTag("admin_patterns_subtab_list")
+            )
+            Tab(
+                selected = subTab == 1,
+                onClick = { onSelectSubTab(1) },
+                text = { Text("Import CSV") },
+                modifier = Modifier.testTag("admin_patterns_subtab_csv")
+            )
+        }
 
-            state.patterns.isEmpty() ->
-                Column(
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("No patterns yet. Post your first sentence pattern.")
-                    Button(onClick = onNewPattern) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Post New Pattern")
+        if (subTab == 0) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                when {
+                    state.loading && state.patterns.isEmpty() ->
+                        CircularProgressIndicator(Modifier.align(Alignment.Center))
+
+                    state.patterns.isEmpty() ->
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text("No patterns yet. Post your first sentence pattern or import via CSV.")
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = onNewPattern) {
+                                    Icon(Icons.Default.Add, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Post New Pattern")
+                                }
+                                OutlinedButton(onClick = { onSelectSubTab(1) }) {
+                                    Icon(Icons.Default.UploadFile, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Import CSV")
+                                }
+                            }
+                        }
+
+                    else -> LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(state.patterns, key = { it.id }) { p ->
+                            PatternCard(
+                                p = p,
+                                onEdit = { onEditPattern(p.id) },
+                                onDelete = { onRequestDelete(p) }
+                            )
+                        }
                     }
                 }
+            }
+        } else {
+            AdminPatternsCsvImportTab(
+                importing = state.importingCsv,
+                summary = state.csvImportSummary,
+                onImportCsv = onImportCsv
+            )
+        }
+    }
+}
 
-            else -> LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+@Composable
+private fun AdminPatternsCsvImportTab(
+    importing: Boolean,
+    summary: PatternCsvImportSummary?,
+    onImportCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var csvText by remember { mutableStateOf("${PatternCsvImportHelper.DEFAULT_HEADER}\n") }
+    var selectedFileName by remember { mutableStateOf<String?>(null) }
+    var largeFileCsv by remember { mutableStateOf<String?>(null) }
+    var readingFile by remember { mutableStateOf(false) }
+    var fileError by remember { mutableStateOf<String?>(null) }
+    var defaultCategoryName by rememberSaveable { mutableStateOf("All") }
+    var defaultIsPremium by rememberSaveable { mutableStateOf(false) }
+
+    val activeCsv = largeFileCsv ?: csvText
+    val detectedRows = remember(activeCsv) { PatternCsvImportHelper.countDataRows(activeCsv) }
+
+    val csvFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        readingFile = true
+        fileError = null
+        scope.launch {
+            PatternCsvImportHelper.readCsvFromUri(context, uri)
+                .onSuccess { (name, content) ->
+                    selectedFileName = name
+                    if (content.length > 60_000) {
+                        largeFileCsv = content
+                        csvText = content.lineSequence().take(15).joinToString("\n")
+                    } else {
+                        largeFileCsv = null
+                        csvText = content
+                    }
+                    readingFile = false
+                }
+                .onFailure { err ->
+                    readingFile = false
+                    fileError = err.message ?: "Could not read CSV file."
+                }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                items(state.patterns, key = { it.id }) { p ->
-                    PatternCard(
-                        p = p,
-                        onEdit = { onEditPattern(p.id) },
-                        onDelete = { onRequestDelete(p) }
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Import Sentence Patterns from .CSV",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface
                     )
+                    Text(
+                        text = "Columns: title, meaning, categoryName, explanation, isPremium, order, example1En, example1Bn, example2En, example2Bn (or pipe-separated examples). Duplicate titles are skipped automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                csvFilePicker.launch(
+                                    arrayOf(
+                                        "text/csv",
+                                        "text/comma-separated-values",
+                                        "application/csv",
+                                        "application/vnd.ms-excel",
+                                        "text/plain"
+                                    )
+                                )
+                            },
+                            enabled = !importing && !readingFile,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("pattern_admin_pick_csv_button")
+                        ) {
+                            if (readingFile) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (readingFile) "Reading..." else "Choose .csv File")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                selectedFileName = null
+                                largeFileCsv = null
+                                fileError = null
+                                csvText = PatternCsvImportHelper.SAMPLE_CSV
+                            },
+                            enabled = !importing && !readingFile,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("pattern_admin_sample_csv_button")
+                        ) {
+                            Text("Sample")
+                        }
+                    }
+
+                    selectedFileName?.let { fileName ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.primaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.Description,
+                                    contentDescription = null,
+                                    tint = colors.primary
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = fileName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$detectedRows pattern row(s) ready" +
+                                            if (largeFileCsv != null) " (showing first 15 lines below)" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onPrimaryContainer
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        selectedFileName = null
+                                        largeFileCsv = null
+                                        fileError = null
+                                        csvText = "${PatternCsvImportHelper.DEFAULT_HEADER}\n"
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Clear selected file",
+                                        tint = colors.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    fileError?.let { err ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = defaultCategoryName,
+                        onValueChange = { defaultCategoryName = it },
+                        label = { Text("Default Category (when CSV omits categoryName)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pattern_admin_csv_default_category")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Mark imported patterns as Premium by default",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = defaultIsPremium,
+                            onCheckedChange = { defaultIsPremium = it },
+                            modifier = Modifier.testTag("pattern_admin_csv_default_premium")
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = csvText,
+                onValueChange = {
+                    largeFileCsv = null
+                    fileError = null
+                    csvText = it
+                },
+                label = {
+                    Text(
+                        if (detectedRows > 0) "CSV Content ($detectedRows pattern${if (detectedRows == 1) "" else "s"})"
+                        else "CSV Content"
+                    )
+                },
+                minLines = 7,
+                maxLines = 12,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pattern_admin_csv_input")
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { onImportCsv(activeCsv, defaultCategoryName, defaultIsPremium) },
+                enabled = !importing && !readingFile && detectedRows >= 1,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("pattern_admin_import_csv_button")
+            ) {
+                if (importing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.onPrimary
+                    )
+                } else {
+                    Icon(Icons.Filled.UploadFile, contentDescription = null)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        importing -> "Importing Patterns..."
+                        detectedRows > 0 -> "Import $detectedRows Pattern${if (detectedRows == 1) "" else "s"}"
+                        else -> "Import CSV Patterns"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        summary?.let { s ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.primaryContainer,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Pattern Import Summary",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Total rows: ${s.totalRows} · Inserted: ${s.inserted} · Duplicates skipped: ${s.duplicates}",
+                            color = colors.onPrimaryContainer
+                        )
+                        s.errors.take(10).forEach { err ->
+                            Text(
+                                text = "Error: $err",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.error
+                            )
+                        }
+                    }
                 }
             }
         }

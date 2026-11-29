@@ -6,13 +6,18 @@ import {
   READING_CEFR_LEVELS,
   buildEnglishWordCandidates,
   evaluateComprehensionAnswers,
-  isValidOptionalAudioUrl,
   normalizeAccent,
   normalizeReadingGoalMinutes,
   normalizeSpeed,
   slugifyReadingText,
   splitTextIntoSentences,
 } from "@/lib/readingUtils";
+import {
+  READING_CSV_MAX_BYTES,
+  READING_CSV_MAX_ROWS,
+  normalizeReadingCsvPayload,
+  parseReadingCsv,
+} from "@/lib/readingCsvUtils";
 import User from "@/models/User";
 import UserSettings from "@/models/UserSettings";
 import ReadingCategory from "@/models/ReadingCategory";
@@ -162,7 +167,7 @@ export async function updateUserReadingSettings(userDoc, body = {}) {
 }
 
 const PASSAGE_SUMMARY_FIELDS =
-  "title slug level categoryId summary estimatedMinutes audioUrl isPublished sortOrder createdAt updatedAt sentences.sentenceId vocabulary.word questions.questionId";
+  "title slug level categoryId estimatedMinutes isPublished sortOrder createdAt updatedAt sentences.sentenceId vocabulary.word questions.questionId";
 
 function formatPassageSummary(p, progressDoc = null, categoryNameMap = null) {
   const catIdStr = String(p.categoryId?._id || p.categoryId || "");
@@ -178,7 +183,6 @@ function formatPassageSummary(p, progressDoc = null, categoryNameMap = null) {
     level: p.level,
     categoryId: catIdStr,
     categoryName: resolvedCatName,
-    summary: p.summary || "",
     estimatedMinutes: p.estimatedMinutes || 3,
     sentenceCount:
       typeof p.sentenceCount === "number"
@@ -198,8 +202,6 @@ function formatPassageSummary(p, progressDoc = null, categoryNameMap = null) {
         : Array.isArray(p.questions)
         ? p.questions.length
         : 0,
-    hasAudioUrl:
-      typeof p.hasAudioUrl === "boolean" ? p.hasAudioUrl : Boolean(p.audioUrl),
     isPublished: Boolean(p.isPublished),
     status: progressDoc?.status || "not_started",
     lastSentenceIndex: progressDoc?.lastSentenceIndex || 0,
@@ -399,7 +401,7 @@ export async function listReadingPassages({
   const cleanSearch = String(search || "").trim();
   if (cleanSearch) {
     const rx = new RegExp(cleanSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    filter.$or = [{ title: rx }, { summary: rx }];
+    filter.title = rx;
   }
 
   const [docs, total, categories] = await Promise.all([
@@ -414,13 +416,11 @@ export async function listReadingPassages({
           slug: 1,
           level: 1,
           categoryId: 1,
-          summary: 1,
           estimatedMinutes: 1,
           isPublished: 1,
           sentenceCount: { $size: { $ifNull: ["$sentences", []] } },
           vocabCount: { $size: { $ifNull: ["$vocabulary", []] } },
           questionCount: { $size: { $ifNull: ["$questions", []] } },
-          hasAudioUrl: { $gt: [{ $strLenCP: { $ifNull: ["$audioUrl", ""] } }, 0] },
         },
       },
     ]),
@@ -470,7 +470,6 @@ export async function getReadingPassageDetail({ userId, passageId, includeUnpubl
       ...formatPassageSummary(p, progress),
       englishText: p.englishText,
       bengaliTranslation: p.bengaliTranslation || "",
-      audioUrl: p.audioUrl || null,
       sentences: sentences.map((s, idx) => ({
         sentenceId: s.sentenceId,
         order: s.order ?? idx,
@@ -979,7 +978,7 @@ export async function adminListPassages({
   const cleanSearch = String(search || "").trim();
   if (cleanSearch) {
     const rx = new RegExp(cleanSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    filter.$or = [{ title: rx }, { summary: rx }];
+    filter.title = rx;
   }
 
   const [docs, total, categories] = await Promise.all([
@@ -994,13 +993,11 @@ export async function adminListPassages({
           slug: 1,
           level: 1,
           categoryId: 1,
-          summary: 1,
           estimatedMinutes: 1,
           isPublished: 1,
           sentenceCount: { $size: { $ifNull: ["$sentences", []] } },
           vocabCount: { $size: { $ifNull: ["$vocabulary", []] } },
           questionCount: { $size: { $ifNull: ["$questions", []] } },
-          hasAudioUrl: { $gt: [{ $strLenCP: { $ifNull: ["$audioUrl", ""] } }, 0] },
         },
       },
     ]),
@@ -1075,11 +1072,6 @@ export async function adminSavePassage({ id = null, adminUid = null, body = {} }
   const catExists = await ReadingCategory.exists({ _id: categoryId });
   if (!catExists) throw new AppError(404, "CATEGORY_NOT_FOUND", "Selected reading category does not exist.");
 
-  const audioUrlRaw = body.audioUrl ? String(body.audioUrl).trim() : null;
-  if (audioUrlRaw && !isValidOptionalAudioUrl(audioUrlRaw)) {
-    throw new AppError(400, "INVALID_AUDIO_URL", "Optional MP3 URL must start with http:// or https://");
-  }
-
   let existingPassage = null;
   if (id) {
     const objId = assertReadingObjectId(id, "passageId");
@@ -1122,10 +1114,8 @@ export async function adminSavePassage({ id = null, adminUid = null, body = {} }
     slug,
     level,
     categoryId,
-    summary: String(body.summary || "").trim().slice(0, 300),
     englishText,
     bengaliTranslation: String(body.bengaliTranslation || "").trim(),
-    audioUrl: audioUrlRaw || null,
     estimatedMinutes,
     sentences,
     vocabulary: sanitizeVocabulary(body.vocabulary),
@@ -1165,4 +1155,157 @@ export async function adminDeletePassage(id) {
     ReadingAttempt.deleteMany({ passageId: objId }),
   ]);
   return { deleted: true };
+}
+
+export async function adminImportPassagesCsv({
+  csvText,
+  defaultCategoryId = "",
+  defaultIsPublished = true,
+  adminUid = null,
+}) {
+  const cleanCsv = String(csvText || "").trim();
+  if (!cleanCsv) {
+    throw new AppError(400, "CSV_REQUIRED", "CSV content is required.");
+  }
+  if (Buffer.byteLength(cleanCsv, "utf8") > READING_CSV_MAX_BYTES) {
+    throw new AppError(400, "CSV_TOO_LARGE", "CSV content exceeds the 2.5 MB limit.");
+  }
+
+  const { records } = parseReadingCsv(cleanCsv);
+  if (records.length === 0) {
+    throw new AppError(400, "EMPTY_CSV", "No reading passage rows found in CSV.");
+  }
+  if (records.length > READING_CSV_MAX_ROWS) {
+    throw new AppError(
+      400,
+      "CSV_TOO_MANY_ROWS",
+      `Maximum ${READING_CSV_MAX_ROWS} passage rows per import.`
+    );
+  }
+
+  const [existingCategories, existingPassages] = await Promise.all([
+    ReadingCategory.find().select("_id name slug").lean(),
+    ReadingPassage.find().select("slug").lean(),
+  ]);
+
+  const catById = new Map();
+  const catByKey = new Map();
+  for (const c of existingCategories) {
+    catById.set(String(c._id), c._id);
+    if (c.slug) catByKey.set(String(c.slug).toLowerCase(), c._id);
+    if (c.name) catByKey.set(String(c.name).trim().toLowerCase(), c._id);
+  }
+
+  let resolvedDefaultCatId = null;
+  if (defaultCategoryId && mongoose.Types.ObjectId.isValid(String(defaultCategoryId))) {
+    resolvedDefaultCatId = catById.get(String(defaultCategoryId)) || null;
+  }
+
+  const existingSlugs = new Set(
+    existingPassages.map((p) => String(p.slug || "").toLowerCase()).filter(Boolean)
+  );
+  const batchSlugs = new Set();
+
+  let createdCategories = 0;
+  async function getOrCreateCategoryByName(rawName) {
+    const cleanName = String(rawName || "").trim().slice(0, 60) || "General";
+    const key = cleanName.toLowerCase();
+    const slugKey = slugifyReadingText(cleanName);
+    let found = catByKey.get(key) || catByKey.get(slugKey);
+    if (found) return found;
+
+    try {
+      const created = await ReadingCategory.create({
+        name: cleanName,
+        slug: slugKey,
+        isActive: true,
+      });
+      createdCategories += 1;
+      catById.set(String(created._id), created._id);
+      catByKey.set(created.slug.toLowerCase(), created._id);
+      catByKey.set(created.name.trim().toLowerCase(), created._id);
+      return created._id;
+    } catch {
+      const retry = await ReadingCategory.findOne({ slug: slugKey }).select("_id name slug").lean();
+      if (retry) {
+        catById.set(String(retry._id), retry._id);
+        catByKey.set(String(retry.slug).toLowerCase(), retry._id);
+        catByKey.set(String(retry.name).trim().toLowerCase(), retry._id);
+        return retry._id;
+      }
+      return null;
+    }
+  }
+
+  const toInsert = [];
+  const errors = [];
+  let duplicates = 0;
+
+  for (const rec of records) {
+    const rowNum = rec._rowNumber;
+    const norm = normalizeReadingCsvPayload(rec, { defaultIsPublished });
+
+    if (!norm.title) {
+      errors.push(`Row ${rowNum}: title is required.`);
+      continue;
+    }
+    if (!norm.englishText || norm.sentences.length === 0) {
+      errors.push(`Row ${rowNum} (${norm.title}): englishText is required.`);
+      continue;
+    }
+    if (!norm.level) {
+      errors.push(`Row ${rowNum} (${norm.title}): invalid CEFR level (use A1..C2).`);
+      continue;
+    }
+    if (existingSlugs.has(norm.slug) || batchSlugs.has(norm.slug)) {
+      duplicates += 1;
+      continue;
+    }
+
+    let catId = null;
+    if (norm.categoryId && mongoose.Types.ObjectId.isValid(norm.categoryId)) {
+      catId = catById.get(norm.categoryId) || null;
+    }
+    if (!catId && norm.category) {
+      catId = await getOrCreateCategoryByName(norm.category);
+    }
+    if (!catId) {
+      catId = resolvedDefaultCatId || (await getOrCreateCategoryByName("General"));
+    }
+    if (!catId) {
+      errors.push(`Row ${rowNum} (${norm.title}): could not resolve category.`);
+      continue;
+    }
+
+    batchSlugs.add(norm.slug);
+    toInsert.push({
+      title: norm.title,
+      slug: norm.slug,
+      level: norm.level,
+      categoryId: catId,
+      englishText: norm.englishText,
+      bengaliTranslation: norm.bengaliTranslation,
+      estimatedMinutes: norm.estimatedMinutes,
+      sentences: norm.sentences,
+      vocabulary: norm.vocabulary,
+      questions: norm.questions,
+      isPublished: norm.isPublished,
+      sortOrder: norm.sortOrder,
+      createdByUid: adminUid || null,
+    });
+  }
+
+  let inserted = 0;
+  if (toInsert.length > 0) {
+    const docs = await ReadingPassage.insertMany(toInsert, { ordered: false });
+    inserted = docs.length;
+  }
+
+  return {
+    totalRows: records.length,
+    inserted,
+    duplicates,
+    createdCategories,
+    errors,
+  };
 }

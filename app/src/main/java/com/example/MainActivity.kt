@@ -1041,6 +1041,27 @@ private fun AuthenticatedNavGraph(
             AdminRoute(
                 onBack = { navController.popBackStack() },
                 onLogout = performSignOut,
+                onChatStudent = { student ->
+                    dashboardViewModel.clearBanner()
+                    selectedTab = AppMainTab.CHAT
+                    navController.popBackStack(AppRoutes.MAIN_TABS, inclusive = false)
+                    chatViewModel.startDirectChat(student.id) { room ->
+                        chatViewModel.openRoom(room)
+                    }
+                },
+                onCallStudent = { student ->
+                    runWithGlobalCallPermissions { videoEnabled ->
+                        callViewModel.startDirectCall(
+                            context = context,
+                            targetUserId = student.id,
+                            topic = "1-on-1 Session with ${student.name}",
+                            videoEnabled = videoEnabled
+                        )
+                        navController.navigate(AppRoutes.VIDEO_CALLS) {
+                            launchSingleTop = true
+                        }
+                    }
+                },
                 adminEmail = loadedProfile?.email ?: dashboardViewModel.currentEmail(),
                 adminName = loadedProfile?.displayName ?: "Administrator"
             )

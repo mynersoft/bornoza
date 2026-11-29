@@ -53,7 +53,6 @@ const readingPassageSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    summary: { type: String, default: "", trim: true, maxlength: 300 },
     englishText: { type: String, required: true, trim: true },
     bengaliTranslation: { type: String, default: "", trim: true },
     estimatedMinutes: { type: Number, default: 3, min: 1, max: 60 },
@@ -70,7 +69,7 @@ const readingPassageSchema = new mongoose.Schema(
 readingPassageSchema.index({ isPublished: 1, sortOrder: 1, createdAt: -1 });
 readingPassageSchema.index({ isPublished: 1, level: 1, categoryId: 1, sortOrder: 1, _id: -1 });
 readingPassageSchema.index({ updatedAt: -1, sortOrder: 1 });
-readingPassageSchema.index({ title: "text", summary: "text" });
+readingPassageSchema.index({ title: "text" });
 
 export default mongoose.models.ReadingPassage ||
   mongoose.model("ReadingPassage", readingPassageSchema);

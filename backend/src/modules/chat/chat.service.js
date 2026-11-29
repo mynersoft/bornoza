@@ -10,6 +10,7 @@ import {
 } from "@/lib/chatNotifications";
 import { slugify } from "@/lib/vocabSrs";
 import { correctEnglishChatMessage } from "@/lib/chatCorrection";
+import { isActiveAiConfigured } from "@/modules/ai/aiConfig.service";
 import User from "@/models/User";
 import Pattern from "@/models/Pattern";
 import ChatRoom from "@/models/ChatRoom";
@@ -218,8 +219,10 @@ export async function listRoomsAndStarters(userDoc) {
     8
   );
 
+  const aiConfigured = await isActiveAiConfigured();
+
   return {
-    aiConfigured: Boolean(process.env.AI_API_KEY),
+    aiConfigured,
     groupRooms: groupRooms.map(serializeRoom),
     directRooms: directRooms.map(serializeRoom),
     starterChips: starters,
@@ -421,8 +424,10 @@ export async function getRoomMessages(userDoc, roomIdRaw, { afterIso, limit = 50
     }
   }
 
+  const aiConfigured = await isActiveAiConfigured();
+
   return {
-    aiConfigured: Boolean(process.env.AI_API_KEY),
+    aiConfigured,
     room: {
       id: String(room._id),
       name: displayName,

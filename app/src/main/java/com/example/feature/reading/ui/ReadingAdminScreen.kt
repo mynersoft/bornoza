@@ -1,5 +1,8 @@
 package com.example.feature.reading.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,11 +28,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Publish
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Unpublished
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,10 +68,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,8 +82,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.domain.model.ReadingCategory
 import com.example.domain.model.ReadingCefrLevel
+import com.example.domain.model.ReadingCsvImportSummary
 import com.example.domain.model.ReadingPassageSummary
 import com.example.feature.reading.ReadingAdminViewModel
+import com.example.feature.reading.ReadingCsvImportHelper
+import kotlinx.coroutines.launch
 
 @Composable
 private fun readingAdminFieldColors() = OutlinedTextFieldDefaults.colors(
@@ -247,8 +259,14 @@ fun ReadingAdminPanel(
                     containerColor = colors.background,
                     contentColor = colors.primary
                 ) {
-                    Tab(selected = subTab == 0, onClick = { subTab = 0 }, text = { Text("Passages (${listState.total})") })
-                    Tab(selected = subTab == 1, onClick = { subTab = 1 }, text = { Text("Categories (${listState.categories.size})") })
+                    Tab(selected = subTab == 0, onClick = { subTab = 0 }, text = { Text("Passages (${listState.total})", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    Tab(selected = subTab == 1, onClick = { subTab = 1 }, text = { Text("Categories (${listState.categories.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    Tab(
+                        selected = subTab == 2,
+                        onClick = { subTab = 2 },
+                        modifier = Modifier.testTag("reading_admin_csv_tab"),
+                        text = { Text("Import CSV", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
                 }
 
                 if (subTab == 0) {
@@ -257,22 +275,39 @@ fun ReadingAdminPanel(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            Button(
-                                onClick = vm::openNewPassage,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.primary,
-                                    contentColor = colors.onPrimary
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("admin_new_reading_passage_button")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Filled.Add, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Create Reading Passage")
+                                Button(
+                                    onClick = vm::openNewPassage,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.primary,
+                                        contentColor = colors.onPrimary
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("admin_new_reading_passage_button")
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("New Passage", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = { subTab = 2 },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("admin_open_reading_csv_button")
+                                ) {
+                                    Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("CSV")
+                                }
                             }
                         }
 
@@ -423,7 +458,7 @@ fun ReadingAdminPanel(
                             }
                         }
                     }
-                } else {
+                } else if (subTab == 1) {
                     LazyColumn(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -484,6 +519,15 @@ fun ReadingAdminPanel(
                             }
                         }
                     }
+                } else {
+                    ReadingCsvImportTab(
+                        categories = listState.categories,
+                        importing = listState.importingCsv,
+                        summary = listState.csvImportSummary,
+                        onImportCsv = { csv, defaultCatId, defaultPub ->
+                            vm.importPassagesCsv(csv, defaultCatId, defaultPub)
+                        }
+                    )
                 }
             }
         }
@@ -576,4 +620,361 @@ private fun CategoryEditDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun ReadingCsvImportTab(
+    categories: List<ReadingCategory>,
+    importing: Boolean,
+    summary: ReadingCsvImportSummary?,
+    onImportCsv: (csvText: String, defaultCategoryId: String, defaultIsPublished: Boolean) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val fieldColors = readingAdminFieldColors()
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = colors.surface,
+        labelColor = colors.onSurface,
+        selectedContainerColor = colors.primaryContainer,
+        selectedLabelColor = colors.onPrimaryContainer
+    )
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var csvText by remember { mutableStateOf("${ReadingCsvImportHelper.DEFAULT_HEADER}\n") }
+    var selectedFileName by remember { mutableStateOf<String?>(null) }
+    var largeFileCsv by remember { mutableStateOf<String?>(null) }
+    var readingFile by remember { mutableStateOf(false) }
+    var fileError by remember { mutableStateOf<String?>(null) }
+    var defaultCategoryId by rememberSaveable { mutableStateOf("") }
+    var defaultIsPublished by rememberSaveable { mutableStateOf(true) }
+
+    val activeCsv = largeFileCsv ?: csvText
+    val detectedRows = remember(activeCsv) { ReadingCsvImportHelper.countDataRows(activeCsv) }
+
+    val csvFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        readingFile = true
+        fileError = null
+        scope.launch {
+            ReadingCsvImportHelper.readCsvFromUri(context, uri)
+                .onSuccess { (name, content) ->
+                    selectedFileName = name
+                    if (content.length > 60_000) {
+                        largeFileCsv = content
+                        csvText = content.lineSequence().take(15).joinToString("\n")
+                    } else {
+                        largeFileCsv = null
+                        csvText = content
+                    }
+                    readingFile = false
+                }
+                .onFailure { err ->
+                    readingFile = false
+                    fileError = err.message ?: "Could not read CSV file."
+                }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Import Reading Passages from .CSV",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface
+                    )
+                    Text(
+                        text = "Columns: title, level (A1..C2), category, englishText, bengaliTranslation, estimatedMinutes, isPublished, vocabulary, questions. Sentences split automatically and duplicate slugs are skipped.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                csvFilePicker.launch(
+                                    arrayOf(
+                                        "text/csv",
+                                        "text/comma-separated-values",
+                                        "application/csv",
+                                        "application/vnd.ms-excel",
+                                        "text/plain"
+                                    )
+                                )
+                            },
+                            enabled = !importing && !readingFile,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("reading_admin_pick_csv_button")
+                        ) {
+                            if (readingFile) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (readingFile) "Reading..." else "Choose .csv File")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                selectedFileName = null
+                                largeFileCsv = null
+                                fileError = null
+                                csvText = ReadingCsvImportHelper.SAMPLE_CSV
+                            },
+                            enabled = !importing && !readingFile,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("reading_admin_sample_csv_button")
+                        ) {
+                            Text("Sample")
+                        }
+                    }
+
+                    selectedFileName?.let { fileName ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.primaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.Description,
+                                    contentDescription = null,
+                                    tint = colors.primary
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = fileName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$detectedRows passage row(s) ready" +
+                                            if (largeFileCsv != null) " (showing first 15 lines below)" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onPrimaryContainer
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        selectedFileName = null
+                                        largeFileCsv = null
+                                        fileError = null
+                                        csvText = "${ReadingCsvImportHelper.DEFAULT_HEADER}\n"
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Clear selected file",
+                                        tint = colors.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    fileError?.let { err ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Default Category (used when row omits category)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = defaultCategoryId.isBlank(),
+                            onClick = { defaultCategoryId = "" },
+                            label = { Text("Auto (from CSV / General)") },
+                            colors = chipColors
+                        )
+                        categories.forEach { cat ->
+                            FilterChip(
+                                selected = defaultCategoryId == cat.id,
+                                onClick = { defaultCategoryId = cat.id },
+                                label = { Text(cat.name) },
+                                colors = chipColors
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Publish imported passages immediately",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.onSurface
+                        )
+                        Switch(
+                            checked = defaultIsPublished,
+                            onCheckedChange = { defaultIsPublished = it }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = csvText,
+                onValueChange = {
+                    largeFileCsv = null
+                    fileError = null
+                    csvText = it
+                },
+                label = {
+                    Text(
+                        if (detectedRows > 0) "CSV Content ($detectedRows passage${if (detectedRows == 1) "" else "s"})"
+                        else "CSV Content"
+                    )
+                },
+                colors = fieldColors,
+                minLines = 7,
+                maxLines = 12,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("reading_admin_csv_input")
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { onImportCsv(activeCsv, defaultCategoryId, defaultIsPublished) },
+                enabled = !importing && !readingFile && detectedRows >= 1,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("reading_admin_import_csv_button")
+            ) {
+                if (importing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.onPrimary
+                    )
+                } else {
+                    Icon(Icons.Filled.UploadFile, contentDescription = null)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        importing -> "Importing Passages..."
+                        detectedRows > 0 -> "Import $detectedRows Passage${if (detectedRows == 1) "" else "s"}"
+                        else -> "Import CSV Passages"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        summary?.let { s ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.primaryContainer,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Reading Import Summary",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Total rows: ${s.totalRows} · Inserted: ${s.inserted} · Duplicates skipped: ${s.duplicates}" +
+                                if (s.createdCategories > 0) " · New categories: ${s.createdCategories}" else "",
+                            color = colors.onPrimaryContainer
+                        )
+                        s.errors.take(10).forEach { err ->
+                            Text(
+                                text = "Error: $err",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.error
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

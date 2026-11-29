@@ -108,12 +108,26 @@ function parsePatternExamples(input = {}) {
   return examples;
 }
 
-export function normalizePatternCsvPayload(input = {}) {
+export const PATTERN_CSV_MAX_BYTES = 2_500_000;
+export const PATTERN_CSV_MAX_ROWS = 500;
+
+export function normalizePatternTitleKey(title = "") {
+  return String(title || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+export function normalizePatternCsvPayload(input = {}, options = {}) {
+  const defaultCategoryName = String(options?.defaultCategoryName || "").trim() || "All";
+  const defaultIsPremium =
+    typeof options?.defaultIsPremium === "boolean" ? options.defaultIsPremium : false;
+
   const title = String(input.title || "").trim();
   const meaning = String(input.meaning || "").trim();
-  const categoryName = String(input.categoryName || "").trim() || "All";
+  const categoryName = String(input.categoryName || "").trim() || defaultCategoryName;
   const explanation = String(input.explanation || "").trim();
-  const isPremium = parseCsvBoolean(input.isPremium, false);
+  const isPremium = parseCsvBoolean(input.isPremium, defaultIsPremium);
   const order = parseCsvInteger(input.order, 0);
   const examples = parsePatternExamples(input);
 

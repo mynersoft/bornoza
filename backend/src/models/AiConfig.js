@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { DEFAULT_AI_CONFIG } from "@/lib/aiConfigUtils";
+import { AI_PROVIDERS, DEFAULT_AI_CONFIG } from "@/lib/aiConfigUtils";
 
 const aiConfigSchema = new mongoose.Schema(
   {
@@ -7,7 +7,7 @@ const aiConfigSchema = new mongoose.Schema(
     isEnabled: { type: Boolean, default: DEFAULT_AI_CONFIG.isEnabled },
     provider: {
       type: String,
-      enum: ["gemini", "groq", "anthropic"],
+      enum: AI_PROVIDERS,
       default: DEFAULT_AI_CONFIG.provider,
     },
     model: { type: String, default: DEFAULT_AI_CONFIG.model, trim: true },

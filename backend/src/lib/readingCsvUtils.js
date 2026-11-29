@@ -22,9 +22,6 @@ const READING_CSV_HEADER_ALIASES = {
   categoryname: "category",
   topic: "category",
   categoryid: "categoryId",
-  summary: "summary",
-  shortdescription: "summary",
-  description: "summary",
   englishtext: "englishText",
   english: "englishText",
   passage: "englishText",
@@ -180,13 +177,17 @@ function parseReadingQuestionsField(raw) {
     .filter(Boolean);
 }
 
-export function normalizeReadingCsvPayload(input = {}) {
+export const READING_CSV_MAX_BYTES = 2_500_000;
+export const READING_CSV_MAX_ROWS = 300;
+
+export function normalizeReadingCsvPayload(input = {}, options = {}) {
+  const defaultIsPublished =
+    typeof options.defaultIsPublished === "boolean" ? options.defaultIsPublished : true;
   const title = String(input.title || "").trim().slice(0, 160);
   const englishText = String(input.englishText || "").trim();
   const levelRaw = String(input.level || "A1").trim().toUpperCase() || "A1";
   const level = READING_CEFR_LEVELS.includes(levelRaw) ? levelRaw : null;
 
-  const summary = String(input.summary || "").trim().slice(0, 300);
   const bengaliTranslation = String(input.bengaliTranslation || "").trim();
   const wordEstimate = englishText ? Math.ceil(englishText.split(/\s+/).length / 100) : 3;
   const rawMinutes = parseCsvInteger(input.estimatedMinutes, wordEstimate);
@@ -200,14 +201,13 @@ export function normalizeReadingCsvPayload(input = {}) {
     level,
     categoryId: input.categoryId ? String(input.categoryId).trim() : "",
     category: input.category ? String(input.category).trim() : "",
-    summary,
     englishText,
     bengaliTranslation,
     estimatedMinutes,
     sentences,
     vocabulary: parseReadingVocabularyField(input.vocabulary),
     questions: parseReadingQuestionsField(input.questions),
-    isPublished: parseCsvBoolean(input.isPublished, true),
+    isPublished: parseCsvBoolean(input.isPublished, defaultIsPublished),
     sortOrder: parseCsvInteger(input.sortOrder, 0),
   };
 }

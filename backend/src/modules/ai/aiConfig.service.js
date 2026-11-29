@@ -10,8 +10,10 @@ import {
   SPEAKING_TOPICS,
   buildDefaultAiConfig,
   evaluateQuotaDecision,
+  getProviderKeyStatuses,
+  getProviderPrimaryEnvVar,
+  isAiProviderConfigured,
   normalizeAiConfigPatch,
-  resolveEnvDefaultProviderAndModel,
 } from "@/lib/aiConfigUtils";
 import AiConfig from "@/models/AiConfig";
 import AiUsageLog from "@/models/AiUsageLog";
@@ -30,11 +32,11 @@ function getUtcDayStart(date = new Date()) {
 
 function sanitizeConfigDoc(doc) {
   const defaults = buildDefaultAiConfig(process.env);
-  const envInfo = resolveEnvDefaultProviderAndModel(process.env);
   if (!doc) {
     return {
       ...defaults,
-      apiKeyConfigured: envInfo.apiKeyConfigured,
+      apiKeyConfigured: isAiProviderConfigured(defaults.provider, process.env),
+      activeKeyEnvVar: getProviderPrimaryEnvVar(defaults.provider),
       updatedBy: "",
       updatedAt: null,
     };
@@ -53,10 +55,16 @@ function sanitizeConfigDoc(doc) {
   });
   return {
     ...merged,
-    apiKeyConfigured: envInfo.apiKeyConfigured,
+    apiKeyConfigured: isAiProviderConfigured(merged.provider, process.env),
+    activeKeyEnvVar: getProviderPrimaryEnvVar(merged.provider),
     updatedBy: String(doc.updatedBy || ""),
     updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : null,
   };
+}
+
+export async function isActiveAiConfigured() {
+  const cfg = await getEffectiveAiConfig();
+  return cfg?.isEnabled !== false && isAiProviderConfigured(cfg?.provider || "gemini", process.env);
 }
 
 export function invalidateAiConfigCache() {
@@ -465,6 +473,8 @@ export async function getAdminAiManagementOverview({ windowDays = 7 } = {}) {
     Number(legacyEvalCount || 0) +
     Number(legacyChatCount || 0);
 
+  const keyStatuses = getProviderKeyStatuses(process.env);
+
   return {
     generatedAt: now.toISOString(),
     config,
@@ -472,6 +482,9 @@ export async function getAdminAiManagementOverview({ windowDays = 7 } = {}) {
       providers: Object.entries(PROVIDER_CATALOG).map(([key, info]) => ({
         id: key,
         label: info.label,
+        envVar: info.envVar || keyStatuses[key]?.envVar || "AI_API_KEY",
+        keyConfigured: Boolean(keyStatuses[key]?.configured),
+        supportsFreeTier: Boolean(info.supportsFreeTier),
         defaultModel: info.defaultModel,
         models: info.models,
       })),

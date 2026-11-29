@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -418,17 +420,87 @@ fun AiModelAndConversationTabContent(
             ) {
                 val options = providers.ifEmpty {
                     listOf(
-                        AiProviderOption("gemini", "Google Gemini", "gemini-2.0-flash"),
-                        AiProviderOption("groq", "Groq Cloud", "llama-3.3-70b-versatile"),
-                        AiProviderOption("anthropic", "Anthropic Claude", "claude-haiku-5-5")
+                        AiProviderOption("gemini", "Google Gemini", "gemini-2.0-flash", envVar = "GEMINI_API_KEY", supportsFreeTier = true),
+                        AiProviderOption("groq", "Groq Cloud", "llama-3.3-70b-versatile", envVar = "GROQ_API_KEY", supportsFreeTier = true),
+                        AiProviderOption("openrouter", "OpenRouter (Free/All)", "google/gemini-2.0-flash-exp:free", envVar = "OPENROUTER_API_KEY", supportsFreeTier = true),
+                        AiProviderOption("xai", "xAI Grok", "grok-3-mini", envVar = "XAI_API_KEY"),
+                        AiProviderOption("anthropic", "Anthropic Claude", "claude-haiku-4-5-20251001", envVar = "ANTHROPIC_API_KEY"),
+                        AiProviderOption("openai", "OpenAI", "gpt-4o-mini", envVar = "OPENAI_API_KEY")
                     )
                 }
                 options.forEach { p ->
                     FilterChip(
                         selected = draft.provider == p.id,
                         onClick = { onSelectProvider(p.id) },
+                        leadingIcon = if (p.keyConfigured) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Key configured",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
                         label = { Text(p.label) },
                         modifier = Modifier.testTag("ai_provider_chip_${p.id}")
+                    )
+                }
+            }
+
+            val selectedEnvVar = activeProviderOption?.envVar?.ifBlank { null }
+                ?: draft.activeKeyEnvVar.ifBlank {
+                    when (draft.provider) {
+                        "groq" -> "GROQ_API_KEY"
+                        "openrouter" -> "OPENROUTER_API_KEY"
+                        "xai" -> "XAI_API_KEY"
+                        "anthropic" -> "ANTHROPIC_API_KEY"
+                        "openai" -> "OPENAI_API_KEY"
+                        else -> "GEMINI_API_KEY"
+                    }
+                }
+            val selectedKeyReady = activeProviderOption?.keyConfigured ?: draft.apiKeyConfigured
+            val isFreeTierSupported = activeProviderOption?.supportsFreeTier == true
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (selectedKeyReady) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                } else {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (selectedKeyReady) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                    } else {
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ai_provider_env_status_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (selectedKeyReady) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
+                        contentDescription = null,
+                        tint = if (selectedKeyReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (selectedKeyReady) {
+                            "$selectedEnvVar is set on backend/Vercel" +
+                                if (isFreeTierSupported) " · Free-tier models supported" else ""
+                        } else {
+                            "Missing server env var: Set $selectedEnvVar in Vercel -> Settings -> Environment Variables & redeploy."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }

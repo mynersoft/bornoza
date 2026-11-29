@@ -1,8 +1,19 @@
-export const AI_PROVIDERS = ["gemini", "groq", "anthropic"];
+export const AI_PROVIDERS = ["gemini", "groq", "anthropic", "xai", "openrouter", "openai"];
+
+export const PROVIDER_KEY_ENV_MAP = {
+  gemini: { primary: "GEMINI_API_KEY", aliases: ["GOOGLE_GEMINI_API_KEY", "GOOGLE_API_KEY"] },
+  groq: { primary: "GROQ_API_KEY", aliases: [] },
+  anthropic: { primary: "ANTHROPIC_API_KEY", aliases: ["CLAUDE_API_KEY"] },
+  xai: { primary: "XAI_API_KEY", aliases: ["GROK_API_KEY"] },
+  openrouter: { primary: "OPENROUTER_API_KEY", aliases: [] },
+  openai: { primary: "OPENAI_API_KEY", aliases: [] },
+};
 
 export const PROVIDER_CATALOG = {
   gemini: {
     label: "Google Gemini",
+    envVar: "GEMINI_API_KEY",
+    supportsFreeTier: true,
     defaultModel: "gemini-2.0-flash",
     models: [
       { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash", inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4 },
@@ -13,22 +24,133 @@ export const PROVIDER_CATALOG = {
   },
   groq: {
     label: "Groq Cloud",
+    envVar: "GROQ_API_KEY",
+    supportsFreeTier: true,
     defaultModel: "llama-3.3-70b-versatile",
     models: [
       { id: "llama-3.3-70b-versatile", label: "Llama 3.3 70B Versatile", inputPerMillionUsd: 0.59, outputPerMillionUsd: 0.79 },
       { id: "llama-3.1-8b-instant", label: "Llama 3.1 8B Instant", inputPerMillionUsd: 0.05, outputPerMillionUsd: 0.08 },
-      { id: "mixtral-8x7b-32768", label: "Mixtral 8x7B", inputPerMillionUsd: 0.24, outputPerMillionUsd: 0.24 },
+      { id: "meta-llama/llama-4-scout-17b-16e-instruct", label: "Llama 4 Scout 17B", inputPerMillionUsd: 0.11, outputPerMillionUsd: 0.34 },
+    ],
+  },
+  openrouter: {
+    label: "OpenRouter (Free/All)",
+    envVar: "OPENROUTER_API_KEY",
+    supportsFreeTier: true,
+    defaultModel: "google/gemini-2.0-flash-exp:free",
+    models: [
+      { id: "google/gemini-2.0-flash-exp:free", label: "Gemini 2.0 Flash (Free)", inputPerMillionUsd: 0.0, outputPerMillionUsd: 0.0 },
+      { id: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B (Free)", inputPerMillionUsd: 0.0, outputPerMillionUsd: 0.0 },
+      { id: "deepseek/deepseek-chat-v3-0324:free", label: "DeepSeek V3 (Free)", inputPerMillionUsd: 0.0, outputPerMillionUsd: 0.0 },
+      { id: "anthropic/claude-3.5-haiku", label: "Claude 3.5 Haiku (OR)", inputPerMillionUsd: 0.8, outputPerMillionUsd: 4.0 },
+    ],
+  },
+  xai: {
+    label: "xAI Grok",
+    envVar: "XAI_API_KEY",
+    supportsFreeTier: false,
+    defaultModel: "grok-3-mini",
+    models: [
+      { id: "grok-3-mini", label: "Grok 3 Mini", inputPerMillionUsd: 0.3, outputPerMillionUsd: 0.5 },
+      { id: "grok-3-fast", label: "Grok 3 Fast", inputPerMillionUsd: 5.0, outputPerMillionUsd: 25.0 },
+      { id: "grok-2-vision-1212", label: "Grok 2 Vision", inputPerMillionUsd: 2.0, outputPerMillionUsd: 10.0 },
     ],
   },
   anthropic: {
     label: "Anthropic Claude",
-    defaultModel: "claude-haiku-5-5",
+    envVar: "ANTHROPIC_API_KEY",
+    supportsFreeTier: false,
+    defaultModel: "claude-haiku-4-5-20251001",
     models: [
-      { id: "claude-haiku-5-5", label: "Claude Haiku", inputPerMillionUsd: 0.8, outputPerMillionUsd: 4.0 },
+      { id: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5", inputPerMillionUsd: 0.8, outputPerMillionUsd: 4.0 },
       { id: "claude-sonnet-4-5", label: "Claude Sonnet 4.5", inputPerMillionUsd: 3.0, outputPerMillionUsd: 15.0 },
+      { id: "claude-3-5-haiku-latest", label: "Claude 3.5 Haiku", inputPerMillionUsd: 0.8, outputPerMillionUsd: 4.0 },
+    ],
+  },
+  openai: {
+    label: "OpenAI",
+    envVar: "OPENAI_API_KEY",
+    supportsFreeTier: false,
+    defaultModel: "gpt-4o-mini",
+    models: [
+      { id: "gpt-4o-mini", label: "GPT-4o Mini", inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 },
+      { id: "gpt-4.1-mini", label: "GPT-4.1 Mini", inputPerMillionUsd: 0.4, outputPerMillionUsd: 1.6 },
+      { id: "gpt-4o", label: "GPT-4o", inputPerMillionUsd: 2.5, outputPerMillionUsd: 10.0 },
     ],
   },
 };
+
+export function normalizeAiProviderId(rawProvider) {
+  const cleaned = String(rawProvider || "").trim().toLowerCase();
+  if (cleaned === "grok") return "xai";
+  if (cleaned === "claude") return "anthropic";
+  return cleaned;
+}
+
+function detectProviderFromKeyPrefix(apiKey) {
+  const key = String(apiKey || "").trim();
+  if (!key) return null;
+  if (key.startsWith("AIza")) return "gemini";
+  if (key.startsWith("gsk_")) return "groq";
+  if (key.startsWith("sk-ant-")) return "anthropic";
+  if (key.startsWith("xai-")) return "xai";
+  if (key.startsWith("sk-or-")) return "openrouter";
+  return null;
+}
+
+export function getProviderPrimaryEnvVar(provider) {
+  const normalized = normalizeAiProviderId(provider) || "gemini";
+  return PROVIDER_KEY_ENV_MAP[normalized]?.primary || "AI_API_KEY";
+}
+
+export function resolveProviderApiKey(provider, env = process.env) {
+  const normalized = normalizeAiProviderId(provider) || "gemini";
+  const mapping = PROVIDER_KEY_ENV_MAP[normalized];
+  if (mapping && env && typeof env === "object") {
+    const candidates = [mapping.primary, ...(mapping.aliases || [])];
+    for (const envName of candidates) {
+      const val = String(env[envName] || "").trim();
+      if (val) return val;
+    }
+  }
+
+  // Backward-compatible fallback for legacy single AI_API_KEY deployments.
+  const sharedKey = String(env?.AI_API_KEY || "").trim();
+  if (!sharedKey) return "";
+
+  const detectedProvider = detectProviderFromKeyPrefix(sharedKey);
+  if (detectedProvider) {
+    return detectedProvider === normalized ? sharedKey : "";
+  }
+
+  const rawEnvProvider = normalizeAiProviderId(env?.AI_PROVIDER);
+  if (rawEnvProvider && AI_PROVIDERS.includes(rawEnvProvider)) {
+    return rawEnvProvider === normalized ? sharedKey : "";
+  }
+
+  return sharedKey;
+}
+
+export function isAiProviderConfigured(provider, env = process.env) {
+  return Boolean(resolveProviderApiKey(provider, env));
+}
+
+export function hasAnyAiProviderKey(env = process.env) {
+  return AI_PROVIDERS.some((provider) => isAiProviderConfigured(provider, env));
+}
+
+export function getProviderKeyStatuses(env = process.env) {
+  const statuses = {};
+  for (const id of AI_PROVIDERS) {
+    const mapping = PROVIDER_KEY_ENV_MAP[id];
+    statuses[id] = {
+      configured: isAiProviderConfigured(id, env),
+      envVar: mapping.primary,
+      aliases: [...mapping.aliases],
+    };
+  }
+  return statuses;
+}
 
 export const SPEAKING_TOPICS = [
   "Daily Life",
@@ -101,7 +223,7 @@ export const DEFAULT_AI_CONFIG = {
 };
 
 export function resolveEnvDefaultProviderAndModel(env = process.env) {
-  const rawProvider = String(env?.AI_PROVIDER || "gemini").trim().toLowerCase();
+  const rawProvider = normalizeAiProviderId(env?.AI_PROVIDER || "gemini");
   const provider = AI_PROVIDERS.includes(rawProvider) ? rawProvider : "gemini";
   const catalog = PROVIDER_CATALOG[provider] || PROVIDER_CATALOG.gemini;
   const rawModel = String(env?.AI_MODEL || "").trim();
@@ -112,7 +234,7 @@ export function resolveEnvDefaultProviderAndModel(env = process.env) {
     model,
     inputPerMillionUsd: modelEntry ? modelEntry.inputPerMillionUsd : 0.1,
     outputPerMillionUsd: modelEntry ? modelEntry.outputPerMillionUsd : 0.4,
-    apiKeyConfigured: Boolean(String(env?.AI_API_KEY || "").trim()),
+    apiKeyConfigured: isAiProviderConfigured(provider, env),
   };
 }
 
@@ -151,7 +273,8 @@ function cleanText(value, fallback, maxLen = 4000) {
 }
 
 export function lookupModelPricing(provider, model) {
-  const catalog = PROVIDER_CATALOG[provider];
+  const normalized = normalizeAiProviderId(provider);
+  const catalog = PROVIDER_CATALOG[normalized];
   if (!catalog) return { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4 };
   const found = catalog.models.find((m) => m.id === model);
   if (found) {
@@ -169,7 +292,7 @@ export function lookupModelPricing(provider, model) {
 
 export function normalizeAiConfigPatch(currentConfig, patch = {}, env = process.env) {
   const base = currentConfig ? { ...buildDefaultAiConfig(env), ...currentConfig } : buildDefaultAiConfig(env);
-  const nextProviderRaw = patch.provider !== undefined ? String(patch.provider || "").trim().toLowerCase() : base.provider;
+  const nextProviderRaw = patch.provider !== undefined ? normalizeAiProviderId(patch.provider) : normalizeAiProviderId(base.provider);
   if (!AI_PROVIDERS.includes(nextProviderRaw)) {
     throw new Error(`Unsupported AI provider "${nextProviderRaw}". Allowed: ${AI_PROVIDERS.join(", ")}.`);
   }
@@ -422,15 +545,19 @@ Return ONLY valid JSON:
 export function extractTokenUsage(provider, rawResponse, fallbackInputText = "", fallbackOutputText = "") {
   let promptTokens = 0;
   let completionTokens = 0;
+  const normalized = normalizeAiProviderId(provider);
 
   if (rawResponse && typeof rawResponse === "object") {
-    if (provider === "gemini" && rawResponse.usageMetadata) {
+    if (normalized === "gemini" && rawResponse.usageMetadata) {
       promptTokens = Number(rawResponse.usageMetadata.promptTokenCount || 0);
       completionTokens = Number(rawResponse.usageMetadata.candidatesTokenCount || 0);
-    } else if (provider === "groq" && rawResponse.usage) {
+    } else if (
+      ["groq", "xai", "openrouter", "openai"].includes(normalized) &&
+      rawResponse.usage
+    ) {
       promptTokens = Number(rawResponse.usage.prompt_tokens || 0);
       completionTokens = Number(rawResponse.usage.completion_tokens || 0);
-    } else if (provider === "anthropic" && rawResponse.usage) {
+    } else if (normalized === "anthropic" && rawResponse.usage) {
       promptTokens = Number(rawResponse.usage.input_tokens || 0);
       completionTokens = Number(rawResponse.usage.output_tokens || 0);
     }

@@ -85,6 +85,7 @@ data class AiPricingConfig(
 data class AiConfigModel(
     val isEnabled: Boolean = true,
     val apiKeyConfigured: Boolean = false,
+    val activeKeyEnvVar: String = "GEMINI_API_KEY",
     val provider: String = "gemini",
     val model: String = "gemini-2.0-flash",
     val temperature: Float = 0.6f,
@@ -111,6 +112,9 @@ data class AiProviderOption(
     val id: String,
     val label: String,
     val defaultModel: String,
+    val envVar: String = "",
+    val keyConfigured: Boolean = false,
+    val supportsFreeTier: Boolean = false,
     val models: List<AiModelOption> = emptyList()
 )
 
@@ -237,6 +241,7 @@ object AdminAiManagementParser {
         val config = AiConfigModel(
             isEnabled = cfgObj.optBoolean("isEnabled", true),
             apiKeyConfigured = cfgObj.optBoolean("apiKeyConfigured", false),
+            activeKeyEnvVar = cfgObj.optString("activeKeyEnvVar", ""),
             provider = cfgObj.optString("provider", "gemini"),
             model = cfgObj.optString("model", "gemini-2.0-flash"),
             temperature = cfgObj.optDouble("temperature", 0.6).toFloat().coerceIn(0f, 1.5f),
@@ -289,6 +294,9 @@ object AdminAiManagementParser {
                 id = p.optString("id"),
                 label = p.optString("label"),
                 defaultModel = p.optString("defaultModel"),
+                envVar = p.optString("envVar", ""),
+                keyConfigured = p.optBoolean("keyConfigured", false),
+                supportsFreeTier = p.optBoolean("supportsFreeTier", false),
                 models = List(mArr.length()) { j ->
                     val m = mArr.getJSONObject(j)
                     AiModelOption(

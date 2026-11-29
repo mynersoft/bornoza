@@ -1,4 +1,10 @@
 import { decodeUnicodeEscapes, parseAiJsonObject } from "./speakingJson.js";
+import {
+  buildChatGrammarSystemPrompt,
+  getProviderPrimaryEnvVar,
+  hasAnyAiProviderKey,
+  isAiProviderConfigured,
+} from "./aiConfigUtils.js";
 
 /**
  * Computes word-level diff tokens between an original English chat message and the
@@ -78,18 +84,17 @@ export async function correctEnglishChatMessage(text, { userId = "system", isPre
     };
   }
 
-  if (!process.env.AI_API_KEY) {
+  if (!hasAnyAiProviderKey(process.env)) {
     return {
       status: "unavailable",
       hasMistake: false,
       correctedText: "",
       tokens: [],
-      explanationBn: "AI grammar correction is not configured on the server.",
+      explanationBn: "AI grammar correction is not configured on the server (set GEMINI_API_KEY, GROQ_API_KEY, etc.).",
     };
   }
 
   try {
-    const { buildChatGrammarSystemPrompt } = await import("@/lib/aiConfigUtils");
     const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
     const config = await getEffectiveAiConfig();
 
@@ -104,6 +109,17 @@ export async function correctEnglishChatMessage(text, { userId = "system", isPre
         correctedText: "",
         tokens: [],
         explanationBn: "",
+      };
+    }
+
+    if (!isAiProviderConfigured(config?.provider || "gemini", process.env)) {
+      const missingEnv = getProviderPrimaryEnvVar(config?.provider || "gemini");
+      return {
+        status: "unavailable",
+        hasMistake: false,
+        correctedText: "",
+        tokens: [],
+        explanationBn: `AI provider (${config?.provider || "gemini"}) key missing on server (${missingEnv}).`,
       };
     }
 
@@ -199,12 +215,24 @@ export async function extractHandwritingTextFromImage({
     return { aiConfigured: true, text: "", errorCode: "INVALID_MIME", errorMessage: "Unsupported image format. Use JPEG, PNG, or WebP." };
   }
 
-  if (!process.env.AI_API_KEY) {
+  if (!hasAnyAiProviderKey(process.env)) {
     return {
       aiConfigured: false,
       text: "",
       errorCode: "AI_NOT_CONFIGURED",
-      errorMessage: "Handwriting recognition is not configured on the server (missing AI_API_KEY).",
+      errorMessage: "Handwriting recognition is not configured on the server (set GEMINI_API_KEY, ANTHROPIC_API_KEY, or OPENROUTER_API_KEY).",
+    };
+  }
+
+  const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
+  const config = await getEffectiveAiConfig();
+  if (!isAiProviderConfigured(config?.provider || "gemini", process.env)) {
+    const missingEnv = getProviderPrimaryEnvVar(config?.provider || "gemini");
+    return {
+      aiConfigured: false,
+      text: "",
+      errorCode: "AI_NOT_CONFIGURED",
+      errorMessage: `Handwriting recognition needs ${missingEnv} in backend environment variables (active provider: ${config?.provider || "gemini"}).`,
     };
   }
 

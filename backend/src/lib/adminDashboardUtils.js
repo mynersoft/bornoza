@@ -1,3 +1,9 @@
+import {
+  PROVIDER_CATALOG,
+  isAiProviderConfigured,
+  normalizeAiProviderId,
+} from "./aiConfigUtils.js";
+
 const SUBSCRIPTION_STATUS_META = [
   { key: "active", label: "Active Paid" },
   { key: "trial", label: "Trial" },
@@ -12,12 +18,6 @@ const SUBSCRIPTION_PLAN_META = [
   { key: "yearly", label: "Yearly" },
   { key: "lifetime", label: "Lifetime" },
 ];
-
-const DEFAULT_PROVIDER_MODELS = {
-  gemini: "gemini-2.0-flash",
-  groq: "llama-3.3-70b-versatile",
-  anthropic: "claude-haiku-5-5",
-};
 
 export function safePercent(numerator, denominator) {
   const num = Number(numerator || 0);
@@ -37,13 +37,16 @@ export function formatUptimeLabel(uptimeSeconds) {
   return `${secs}s`;
 }
 
-export function resolveSafeAiDescriptor(env = process.env) {
-  const provider = String(env.AI_PROVIDER || "gemini").trim().toLowerCase() || "gemini";
+export function resolveSafeAiDescriptor(env = process.env, liveAiConfig = null) {
+  const provider =
+    normalizeAiProviderId(liveAiConfig?.provider || env.AI_PROVIDER || "gemini") || "gemini";
   const model =
+    String(liveAiConfig?.model || "").trim() ||
     String(env.AI_MODEL || "").trim() ||
-    DEFAULT_PROVIDER_MODELS[provider] ||
+    PROVIDER_CATALOG[provider]?.defaultModel ||
     "configured-model";
-  const configured = Boolean(String(env.AI_API_KEY || "").trim());
+  const configured =
+    isAiProviderConfigured(provider, env) && liveAiConfig?.isEnabled !== false;
   return { provider, model, configured };
 }
 

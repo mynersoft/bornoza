@@ -11,8 +11,11 @@ import {
   calculateEstimatedCostUsd,
   evaluateQuotaDecision,
   extractTokenUsage,
+  getProviderKeyStatuses,
+  isAiProviderConfigured,
   lookupModelPricing,
   normalizeAiConfigPatch,
+  resolveProviderApiKey,
 } from "../src/lib/aiConfigUtils.js";
 import {
   normalizeSpeakingModelOutput,
@@ -222,3 +225,69 @@ test("parseAiJsonObject repairs fenced and truncated chat grammar JSON", () => {
   assert.equal(parsed.correctedText, "I feel like going");
   assert.equal(parsed.explanationBn, "ঠিক বাক্য: I feel like going");
 });
+
+test("resolveProviderApiKey resolves separate Vercel env keys per provider without cross-provider leakage", () => {
+  const env = {
+    GEMINI_API_KEY: "AIza-gemini-test-key",
+    GROQ_API_KEY: "gsk_groq_test_key",
+    ANTHROPIC_API_KEY: "sk-ant-claude-test-key",
+    XAI_API_KEY: "xai-grok-test-key",
+    OPENROUTER_API_KEY: "sk-or-openrouter-test-key",
+    OPENAI_API_KEY: "sk-proj-openai-test-key",
+  };
+
+  assert.equal(resolveProviderApiKey("gemini", env), "AIza-gemini-test-key");
+  assert.equal(resolveProviderApiKey("groq", env), "gsk_groq_test_key");
+  assert.equal(resolveProviderApiKey("anthropic", env), "sk-ant-claude-test-key");
+  assert.equal(resolveProviderApiKey("xai", env), "xai-grok-test-key");
+  assert.equal(resolveProviderApiKey("grok", env), "xai-grok-test-key");
+  assert.equal(resolveProviderApiKey("openrouter", env), "sk-or-openrouter-test-key");
+  assert.equal(resolveProviderApiKey("openai", env), "sk-proj-openai-test-key");
+
+  // Alias keys work too (e.g. GROK_API_KEY, GOOGLE_API_KEY)
+  assert.equal(resolveProviderApiKey("xai", { GROK_API_KEY: "xai-alias" }), "xai-alias");
+  assert.equal(resolveProviderApiKey("gemini", { GOOGLE_API_KEY: "AIza-google" }), "AIza-google");
+
+  // Prefix isolation prevents sending a Gemini AI_API_KEY to Anthropic/Grok
+  const legacyGeminiOnly = { AI_API_KEY: "AIza-legacy-gemini" };
+  assert.equal(isAiProviderConfigured("gemini", legacyGeminiOnly), true);
+  assert.equal(isAiProviderConfigured("anthropic", legacyGeminiOnly), false);
+  assert.equal(isAiProviderConfigured("xai", legacyGeminiOnly), false);
+
+  // Key status helper never exposes actual API key strings
+  const statuses = getProviderKeyStatuses(env);
+  const serialized = JSON.stringify(statuses);
+  for (const secret of Object.values(env)) {
+    assert.equal(serialized.includes(secret), false);
+  }
+  assert.equal(statuses.openrouter.configured, true);
+  assert.equal(statuses.openrouter.envVar, "OPENROUTER_API_KEY");
+});
+
+test("xai, openrouter, and openai providers normalize cleanly and extract OpenAI-style usage", () => {
+  const base = buildDefaultAiConfig({});
+  const openrouterCfg = normalizeAiConfigPatch(base, {
+    provider: "openrouter",
+    model: "google/gemini-2.0-flash-exp:free",
+  });
+  assert.equal(openrouterCfg.provider, "openrouter");
+  assert.equal(openrouterCfg.pricing.inputPerMillionUsd, 0);
+  assert.equal(openrouterCfg.pricing.outputPerMillionUsd, 0);
+
+  const grokCfg = normalizeAiConfigPatch(base, {
+    provider: "grok", // alias normalizes to xai
+    model: "grok-3-mini",
+  });
+  assert.equal(grokCfg.provider, "xai");
+  assert.equal(grokCfg.model, "grok-3-mini");
+
+  const xaiUsage = extractTokenUsage("xai", {
+    usage: { prompt_tokens: 320, completion_tokens: 80 },
+  });
+  assert.deepEqual(xaiUsage, { promptTokens: 320, completionTokens: 80, totalTokens: 400 });
+
+  assert.equal(AI_PROVIDERS.includes("xai"), true);
+  assert.equal(AI_PROVIDERS.includes("openrouter"), true);
+  assert.equal(AI_PROVIDERS.includes("openai"), true);
+});
+

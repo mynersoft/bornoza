@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.ReadingRepository
 import com.example.domain.model.ReadingCategory
+import com.example.domain.model.ReadingCsvImportSummary
 import com.example.domain.model.ReadingPassageDetail
 import com.example.domain.model.ReadingPassageSummary
 import com.example.domain.model.ReadingQuestion
@@ -29,6 +30,8 @@ data class ReadingAdminListState(
     val page: Int = 1,
     val totalPages: Int = 1,
     val total: Int = 0,
+    val importingCsv: Boolean = false,
+    val csvImportSummary: ReadingCsvImportSummary? = null,
     val message: String? = null,
     val error: String? = null
 )
@@ -42,10 +45,8 @@ data class ReadingPassageEditorState(
     val title: String = "",
     val level: String = "A1",
     val categoryId: String = "",
-    val summary: String = "",
     val englishText: String = "",
     val bengaliTranslation: String = "",
-    val audioUrl: String = "",
     val estimatedMinutes: Int = 3,
     val isPublished: Boolean = true,
     val previewSentences: List<ReadingSentence> = emptyList(),
@@ -156,10 +157,8 @@ class ReadingAdminViewModel(
                         title = d.summary.title,
                         level = d.summary.level,
                         categoryId = d.summary.categoryId,
-                        summary = d.summary.summary,
                         englishText = d.englishText,
                         bengaliTranslation = d.bengaliTranslation,
-                        audioUrl = d.audioUrl.orEmpty(),
                         estimatedMinutes = d.summary.estimatedMinutes,
                         isPublished = d.summary.isPublished,
                         previewSentences = d.sentences,
@@ -234,14 +233,6 @@ class ReadingAdminViewModel(
             _editorState.update { it.copy(validationError = "English passage text is required.") }
             return
         }
-        val audioUrlTrimmed = ed.audioUrl.trim()
-        if (audioUrlTrimmed.isNotEmpty() &&
-            !audioUrlTrimmed.startsWith("http://") &&
-            !audioUrlTrimmed.startsWith("https://")
-        ) {
-            _editorState.update { it.copy(validationError = "Audio URL must start with http:// or https://") }
-            return
-        }
 
         val detail = ReadingPassageDetail(
             summary = ReadingPassageSummary(
@@ -249,13 +240,11 @@ class ReadingAdminViewModel(
                 title = ed.title.trim(),
                 level = ed.level,
                 categoryId = ed.categoryId,
-                summary = ed.summary.trim(),
                 estimatedMinutes = ed.estimatedMinutes.coerceIn(1, 120),
                 isPublished = ed.isPublished
             ),
             englishText = ed.englishText.trim(),
             bengaliTranslation = ed.bengaliTranslation.trim(),
-            audioUrl = audioUrlTrimmed.ifBlank { null },
             sentences = ReadingSentenceSplitter.splitEnglishText(ed.englishText),
             vocabulary = ed.vocabulary,
             questions = ed.questions
@@ -358,5 +347,94 @@ class ReadingAdminViewModel(
 
     fun clearBanner() {
         _listState.update { it.copy(message = null, error = null) }
+    }
+
+    fun clearCsvSummary() {
+        _listState.update { it.copy(csvImportSummary = null) }
+    }
+
+    fun reportImportError(message: String) {
+        _listState.update { it.copy(error = message) }
+    }
+
+    fun importPassagesCsv(
+        csvText: String,
+        defaultCategoryId: String = "",
+        defaultIsPublished: Boolean = true
+    ) {
+        val chunks = ReadingCsvImportHelper.splitIntoChunks(csvText)
+        if (chunks.isEmpty()) {
+            _listState.update {
+                it.copy(error = "CSV must contain a header row and at least 1 passage row.")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _listState.update {
+                it.copy(importingCsv = true, error = null, message = null, csvImportSummary = null)
+            }
+            var totalRows = 0
+            var totalInserted = 0
+            var totalDuplicates = 0
+            var totalCreatedCategories = 0
+            val allErrors = mutableListOf<String>()
+
+            for ((index, chunk) in chunks.withIndex()) {
+                val res = repository.adminImportPassagesCsv(
+                    csvText = chunk,
+                    defaultCategoryId = defaultCategoryId,
+                    defaultIsPublished = defaultIsPublished
+                )
+                if (res.isFailure) {
+                    val err = res.exceptionOrNull()
+                    val partial = if (totalRows > 0) {
+                        ReadingCsvImportSummary(
+                            totalRows = totalRows,
+                            inserted = totalInserted,
+                            duplicates = totalDuplicates,
+                            createdCategories = totalCreatedCategories,
+                            errors = allErrors
+                        )
+                    } else null
+                    _listState.update {
+                        it.copy(
+                            importingCsv = false,
+                            csvImportSummary = partial,
+                            error = err?.message ?: "Import failed on batch ${index + 1}"
+                        )
+                    }
+                    if (totalInserted > 0 || totalCreatedCategories > 0) {
+                        loadCategories()
+                        loadPassages(1)
+                    }
+                    return@launch
+                }
+
+                val s = res.getOrThrow()
+                totalRows += s.totalRows
+                totalInserted += s.inserted
+                totalDuplicates += s.duplicates
+                totalCreatedCategories += s.createdCategories
+                allErrors.addAll(s.errors)
+            }
+
+            val summary = ReadingCsvImportSummary(
+                totalRows = totalRows,
+                inserted = totalInserted,
+                duplicates = totalDuplicates,
+                createdCategories = totalCreatedCategories,
+                errors = allErrors
+            )
+            _listState.update {
+                it.copy(
+                    importingCsv = false,
+                    csvImportSummary = summary,
+                    message = "Imported $totalInserted passages ($totalDuplicates duplicates skipped)."
+                )
+            }
+            loadCategories()
+            loadPassages(1)
+        }
     }
 }

@@ -1,7 +1,11 @@
 import { AppError } from "@/lib/errors";
 import {
+  PROVIDER_CATALOG,
   calculateEstimatedCostUsd,
   extractTokenUsage,
+  getProviderPrimaryEnvVar,
+  normalizeAiProviderId,
+  resolveProviderApiKey,
 } from "@/lib/aiConfigUtils";
 import {
   enforceAiQuota,
@@ -9,13 +13,27 @@ import {
   recordAiUsageLog,
 } from "@/modules/ai/aiConfig.service";
 
-const DEFAULT_MODELS = {
-  gemini: "gemini-2.0-flash",
-  groq: "llama-3.3-70b-versatile",
-  anthropic: "claude-haiku-5-5",
+const OPENAI_COMPATIBLE_ENDPOINTS = {
+  groq: "https://api.groq.com/openai/v1/chat/completions",
+  xai: "https://api.x.ai/v1/chat/completions",
+  openrouter: "https://openrouter.ai/api/v1/chat/completions",
+  openai: "https://api.openai.com/v1/chat/completions",
 };
 
 const DEFAULT_TIMEOUT_MS = 25_000;
+
+function getDefaultModelForProvider(provider) {
+  return PROVIDER_CATALOG[provider]?.defaultModel || "gemini-2.0-flash";
+}
+
+function getProviderHeaders(provider, apiKey) {
+  const headers = { Authorization: `Bearer ${apiKey}` };
+  if (provider === "openrouter") {
+    headers["HTTP-Referer"] = process.env.API_BASE_URL || "https://englishwithai.app";
+    headers["X-Title"] = "EnglishWithAI";
+  }
+  return headers;
+}
 
 async function postJson(url, headers, body, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -71,11 +89,18 @@ export async function generateText({
     ? await getEffectiveAiConfig()
     : await enforceAiQuota({ userId, feature, isPremium });
 
-  const provider = (config?.provider || process.env.AI_PROVIDER || "gemini").toLowerCase();
-  const apiKey = process.env.AI_API_KEY;
-  if (!apiKey) throw new AppError(500, "AI_NOT_CONFIGURED", "AI is not configured on the server.");
-  const model = config?.model || process.env.AI_MODEL || DEFAULT_MODELS[provider];
-  if (!model) throw new AppError(500, "AI_NOT_CONFIGURED", `Unknown AI_PROVIDER "${provider}".`);
+  const provider = normalizeAiProviderId(config?.provider || process.env.AI_PROVIDER || "gemini") || "gemini";
+  const apiKey = resolveProviderApiKey(provider, process.env);
+  if (!apiKey) {
+    const envVar = getProviderPrimaryEnvVar(provider);
+    throw new AppError(
+      503,
+      "AI_NOT_CONFIGURED",
+      `AI provider "${provider}" is not configured. Set ${envVar} in backend/Vercel environment variables.`
+    );
+  }
+  const model = config?.model || process.env.AI_MODEL || getDefaultModelForProvider(provider);
+  if (!model) throw new AppError(500, "AI_NOT_CONFIGURED", `Unknown AI provider "${provider}".`);
 
   const effectiveTemp =
     temperature !== undefined ? Number(temperature) : Number(config?.temperature ?? 0.6);
@@ -110,16 +135,16 @@ export async function generateText({
         timeoutMs
       );
       outputText = rawData?.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
-    } else if (provider === "groq") {
+    } else if (OPENAI_COMPATIBLE_ENDPOINTS[provider]) {
       rawData = await postJson(
-        "https://api.groq.com/openai/v1/chat/completions",
-        { Authorization: `Bearer ${apiKey}` },
+        OPENAI_COMPATIBLE_ENDPOINTS[provider],
+        getProviderHeaders(provider, apiKey),
         {
           model,
           temperature: effectiveTemp,
           max_tokens: effectiveMaxTokens,
           messages: [{ role: "system", content: system }, ...messages],
-          ...(json ? { response_format: { type: "json_object" } } : {}),
+          ...(json && provider !== "openrouter" ? { response_format: { type: "json_object" } } : {}),
         },
         timeoutMs
       );
@@ -133,7 +158,7 @@ export async function generateText({
       );
       outputText = rawData?.content?.map((b) => b.text || "").join("") || "";
     } else {
-      throw new AppError(500, "AI_NOT_CONFIGURED", `Unknown AI_PROVIDER "${provider}".`);
+      throw new AppError(500, "AI_NOT_CONFIGURED", `Unknown AI provider "${provider}".`);
     }
 
     const usage = extractTokenUsage(
@@ -191,10 +216,17 @@ export async function generateTextFromImage({
   isPremium = false,
 }) {
   const config = await enforceAiQuota({ userId, feature, isPremium });
-  const provider = (config?.provider || process.env.AI_PROVIDER || "gemini").toLowerCase();
-  const apiKey = process.env.AI_API_KEY;
-  if (!apiKey) throw new AppError(500, "AI_NOT_CONFIGURED", "AI is not configured on the server.");
-  const model = config?.model || process.env.AI_MODEL || DEFAULT_MODELS[provider];
+  const provider = normalizeAiProviderId(config?.provider || process.env.AI_PROVIDER || "gemini") || "gemini";
+  const apiKey = resolveProviderApiKey(provider, process.env);
+  if (!apiKey) {
+    const envVar = getProviderPrimaryEnvVar(provider);
+    throw new AppError(
+      503,
+      "AI_NOT_CONFIGURED",
+      `AI provider "${provider}" is not configured. Set ${envVar} in backend/Vercel environment variables.`
+    );
+  }
+  const model = config?.model || process.env.AI_MODEL || getDefaultModelForProvider(provider);
   const timeoutMs = Number(config?.requestTimeoutMs || DEFAULT_TIMEOUT_MS);
 
   const startedAt = Date.now();
@@ -248,11 +280,33 @@ export async function generateTextFromImage({
         timeoutMs
       );
       outputText = rawData?.content?.map((b) => b.text || "").join("") || "";
+    } else if (provider === "openrouter" || provider === "openai" || provider === "xai") {
+      rawData = await postJson(
+        OPENAI_COMPATIBLE_ENDPOINTS[provider],
+        getProviderHeaders(provider, apiKey),
+        {
+          model,
+          temperature,
+          max_tokens: maxTokens,
+          messages: [
+            { role: "system", content: system },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
+              ],
+            },
+          ],
+        },
+        timeoutMs
+      );
+      outputText = rawData?.choices?.[0]?.message?.content || "";
     } else {
       throw new AppError(
         400,
         "VISION_NOT_SUPPORTED",
-        `Handwriting photo OCR requires Gemini or Anthropic provider (current: ${provider}).`
+        `Handwriting photo OCR requires Gemini, Anthropic, OpenRouter, xAI Vision, or OpenAI (current: ${provider}).`
       );
     }
 

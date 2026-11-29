@@ -296,8 +296,18 @@ private fun AiEngineMasterStatusCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val envLabel = config.activeKeyEnvVar.ifBlank {
+                            when (config.provider) {
+                                "groq" -> "GROQ_API_KEY"
+                                "openrouter" -> "OPENROUTER_API_KEY"
+                                "xai" -> "XAI_API_KEY"
+                                "anthropic" -> "ANTHROPIC_API_KEY"
+                                "openai" -> "OPENAI_API_KEY"
+                                else -> "GEMINI_API_KEY"
+                            }
+                        }
                         StatusBadgePill(
-                            text = if (config.apiKeyConfigured) "Server Key Ready" else "API Key Missing",
+                            text = if (config.apiKeyConfigured) "Ready · $envLabel" else "Set $envLabel",
                             textColor = if (config.apiKeyConfigured) EmeraldColor else AmberColor,
                             bgColor = if (config.apiKeyConfigured) EmeraldBg else AmberBg
                         )

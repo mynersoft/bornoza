@@ -26,7 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -66,12 +68,15 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AdminStudentsPanel(
     state: AdminStudentsUiState,
+    currentUserUid: String = "",
     onSearchQueryChange: (String) -> Unit,
     onAccountFilterChange: (String) -> Unit,
     onSubscriptionFilterChange: (String) -> Unit,
     onPageChange: (Int) -> Unit,
     onSelectStudent: (String) -> Unit,
     onCloseDetail: () -> Unit,
+    onChatStudent: (AdminStudentSummary) -> Unit = {},
+    onCallStudent: (AdminStudentSummary) -> Unit = {},
     onUpdateAccountStatus: (String, String) -> Unit,
     onUpdateSubscription: (String, String, String, String?) -> Unit
 ) {
@@ -80,20 +85,26 @@ fun AdminStudentsPanel(
         AdminStudentDetailView(
             loading = state.detailLoading,
             detail = detail,
+            currentUserUid = currentUserUid,
             updatingStatus = state.updatingStatus,
             updatingSubscription = state.updatingSubscription,
             onBack = onCloseDetail,
+            onChatStudent = onChatStudent,
+            onCallStudent = onCallStudent,
             onUpdateAccountStatus = onUpdateAccountStatus,
             onUpdateSubscription = onUpdateSubscription
         )
     } else {
         AdminStudentsListView(
             state = state,
+            currentUserUid = currentUserUid,
             onSearchQueryChange = onSearchQueryChange,
             onAccountFilterChange = onAccountFilterChange,
             onSubscriptionFilterChange = onSubscriptionFilterChange,
             onPageChange = onPageChange,
-            onSelectStudent = onSelectStudent
+            onSelectStudent = onSelectStudent,
+            onChatStudent = onChatStudent,
+            onCallStudent = onCallStudent
         )
     }
 }
@@ -101,11 +112,14 @@ fun AdminStudentsPanel(
 @Composable
 private fun AdminStudentsListView(
     state: AdminStudentsUiState,
+    currentUserUid: String,
     onSearchQueryChange: (String) -> Unit,
     onAccountFilterChange: (String) -> Unit,
     onSubscriptionFilterChange: (String) -> Unit,
     onPageChange: (Int) -> Unit,
-    onSelectStudent: (String) -> Unit
+    onSelectStudent: (String) -> Unit,
+    onChatStudent: (AdminStudentSummary) -> Unit,
+    onCallStudent: (AdminStudentSummary) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -255,7 +269,10 @@ private fun AdminStudentsListView(
             items(state.items, key = { it.id }) { student ->
                 AdminStudentCard(
                     student = student,
-                    onClick = { onSelectStudent(student.id) }
+                    currentUserUid = currentUserUid,
+                    onClick = { onSelectStudent(student.id) },
+                    onChat = { onChatStudent(student) },
+                    onCall = { onCallStudent(student) }
                 )
             }
 
@@ -329,7 +346,10 @@ private fun StudentStatBox(
 @Composable
 private fun AdminStudentCard(
     student: AdminStudentSummary,
-    onClick: () -> Unit
+    currentUserUid: String,
+    onClick: () -> Unit,
+    onChat: () -> Unit,
+    onCall: () -> Unit
 ) {
     val initials = student.name
         .trim()
@@ -424,6 +444,55 @@ private fun AdminStudentCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            val canCommunicate = student.status == "active" &&
+                (currentUserUid.isBlank() || student.firebaseUid != currentUserUid)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onChat,
+                    enabled = canCommunicate,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("admin_student_chat_btn_${student.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Chat,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Chat", fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = onCall,
+                    enabled = canCommunicate,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF0E7A4D),
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("admin_student_call_btn_${student.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Call,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Call", fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
@@ -433,9 +502,12 @@ private fun AdminStudentCard(
 private fun AdminStudentDetailView(
     loading: Boolean,
     detail: AdminStudentDetail?,
+    currentUserUid: String,
     updatingStatus: Boolean,
     updatingSubscription: Boolean,
     onBack: () -> Unit,
+    onChatStudent: (AdminStudentSummary) -> Unit,
+    onCallStudent: (AdminStudentSummary) -> Unit,
     onUpdateAccountStatus: (String, String) -> Unit,
     onUpdateSubscription: (String, String, String, String?) -> Unit
 ) {
@@ -539,6 +611,53 @@ private fun AdminStudentDetailView(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                        val canCommunicate = s.status == "active" &&
+                            (currentUserUid.isBlank() || s.firebaseUid != currentUserUid)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onChatStudent(s) },
+                                enabled = canCommunicate,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("admin_student_detail_chat_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Chat", fontWeight = FontWeight.SemiBold)
+                            }
+                            Button(
+                                onClick = { onCallStudent(s) },
+                                enabled = canCommunicate,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF0E7A4D),
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("admin_student_detail_call_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Call,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Call", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

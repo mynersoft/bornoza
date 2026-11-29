@@ -73,13 +73,8 @@ export async function getAdminDashboardOverview(now = new Date()) {
     fcmReady = false;
   }
 
-  const envAiDescriptor = resolveSafeAiDescriptor(process.env);
   const liveAiConfig = mongoConnected ? await getEffectiveAiConfig() : null;
-  const aiDescriptor = {
-    provider: liveAiConfig?.provider || envAiDescriptor.provider,
-    model: liveAiConfig?.model || envAiDescriptor.model,
-    configured: envAiDescriptor.configured && (liveAiConfig?.isEnabled !== false),
-  };
+  const aiDescriptor = resolveSafeAiDescriptor(process.env, liveAiConfig);
   const mem = process.memoryUsage();
   const memoryUsedMb = mem.heapUsed / (1024 * 1024);
   const memoryRssMb = mem.rss / (1024 * 1024);

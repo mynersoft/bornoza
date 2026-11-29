@@ -82,14 +82,27 @@ class AdminAiManagementViewModel : ViewModel() {
         val chosen = providers.firstOrNull { it.id == providerId }
         val defaultModel = chosen?.defaultModel ?: when (providerId) {
             "groq" -> "llama-3.3-70b-versatile"
-            "anthropic" -> "claude-haiku-5-5"
+            "openrouter" -> "google/gemini-2.0-flash-exp:free"
+            "xai" -> "grok-3-mini"
+            "anthropic" -> "claude-haiku-4-5-20251001"
+            "openai" -> "gpt-4o-mini"
             else -> "gemini-2.0-flash"
+        }
+        val fallbackEnvVar = when (providerId) {
+            "groq" -> "GROQ_API_KEY"
+            "openrouter" -> "OPENROUTER_API_KEY"
+            "xai" -> "XAI_API_KEY"
+            "anthropic" -> "ANTHROPIC_API_KEY"
+            "openai" -> "OPENAI_API_KEY"
+            else -> "GEMINI_API_KEY"
         }
         val modelPricing = chosen?.models?.firstOrNull { it.id == defaultModel }
         updateDraft { cfg ->
             cfg.copy(
                 provider = providerId,
                 model = defaultModel,
+                apiKeyConfigured = chosen?.keyConfigured ?: cfg.apiKeyConfigured,
+                activeKeyEnvVar = chosen?.envVar?.ifBlank { fallbackEnvVar } ?: fallbackEnvVar,
                 pricing = if (modelPricing != null) {
                     AiPricingConfig(
                         inputPerMillionUsd = modelPricing.inputPerMillionUsd,

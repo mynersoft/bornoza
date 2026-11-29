@@ -62,12 +62,10 @@ data class ReadingPassageSummary(
     val level: String = "A1",
     val categoryId: String = "",
     val categoryName: String = "",
-    val summary: String = "",
     val estimatedMinutes: Int = 3,
     val sentenceCount: Int = 0,
     val vocabCount: Int = 0,
     val questionCount: Int = 0,
-    val hasAudioUrl: Boolean = false,
     val isPublished: Boolean = true,
     val status: String = "not_started", // not_started | in_progress | completed
     val lastSentenceIndex: Int = 0,
@@ -81,10 +79,17 @@ data class ReadingPassageDetail(
     val summary: ReadingPassageSummary,
     val englishText: String,
     val bengaliTranslation: String = "",
-    val audioUrl: String? = null,
     val sentences: List<ReadingSentence> = emptyList(),
     val vocabulary: List<ReadingVocabItem> = emptyList(),
     val questions: List<ReadingQuestion> = emptyList()
+)
+
+data class ReadingCsvImportSummary(
+    val totalRows: Int = 0,
+    val inserted: Int = 0,
+    val duplicates: Int = 0,
+    val createdCategories: Int = 0,
+    val errors: List<String> = emptyList()
 )
 
 data class ReadingUserProgress(

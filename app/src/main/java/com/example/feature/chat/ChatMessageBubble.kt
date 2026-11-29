@@ -530,7 +530,7 @@ private fun OutgoingAiSection(
 
         ai.status == "unavailable" -> {
             Text(
-                text = "AI correction not configured on server",
+                text = ai.explanationBn.ifBlank { "AI correction not configured on server" },
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.78f)
             )

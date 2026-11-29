@@ -1,17 +1,17 @@
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
+import { AppError } from "../../lib/errors.js";
 import {
   buildAdminStudentSearchFilter,
   normalizeAccountStatus,
   normalizeSubscriptionInput,
   serializeAdminStudentSummary,
-} from "@/lib/adminStudentUtils";
-import { buildStudentDashboardData } from "@/modules/student/student.service";
-import User from "@/models/User";
-import UserVocabularyProgress from "@/models/UserVocabularyProgress";
-import UserPatternProgress from "@/models/UserPatternProgress";
-import UserReadingProgress from "@/models/UserReadingProgress";
-import CoursePurchase from "@/models/CoursePurchase";
+} from "../../lib/adminStudentUtils.js";
+import { buildStudentDashboardData } from "../student/student.service.js";
+import User from "../../models/User.js";
+import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
+import UserPatternProgress from "../../models/UserPatternProgress.js";
+import UserReadingProgress from "../../models/UserReadingProgress.js";
+import CoursePurchase from "../../models/CoursePurchase.js";
 
 function assertStudentObjectId(id) {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {

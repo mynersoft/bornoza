@@ -1,8 +1,8 @@
-import { AppError } from "@/lib/errors";
-import { apiHandler } from "@/lib/apiHandler";
-import { connectDB } from "@/lib/db";
-import { adminAuth } from "@/lib/firebaseAdmin";
-import User from "@/models/User";
+import { AppError } from "./errors.js";
+import { apiHandler } from "./apiHandler.js";
+import { connectDB } from "./db.js";
+import { adminAuth } from "./firebaseAdmin.js";
+import User from "../models/User.js";
 
 export async function resolveAdminCaller(req, { rethrowServerErrors = false } = {}) {
   const adminKey = process.env.ADMIN_KEY;

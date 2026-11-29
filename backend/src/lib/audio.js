@@ -1,9 +1,9 @@
 import textToSpeech from "@google-cloud/text-to-speech";
 import { v2 as cloudinary } from "cloudinary";
-import { connectDB } from "@/lib/db";
-import { isAdmin } from "@/lib/adminGuard";
-import { AppError } from "@/lib/errors";
-import { listSlots, pickSlots, publicIdFor } from "@/lib/patternSlots";
+import { connectDB } from "./db.js";
+import { isAdmin } from "./adminGuard.js";
+import { AppError } from "./errors.js";
+import { listSlots, pickSlots, publicIdFor } from "./patternSlots.js";
 
 export { connectDB, isAdmin, listSlots, pickSlots, publicIdFor };
 

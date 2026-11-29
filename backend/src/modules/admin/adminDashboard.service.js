@@ -1,30 +1,30 @@
 import mongoose from "mongoose";
-import { connectDB } from "@/lib/db";
-import { adminAuth, adminMessaging } from "@/lib/firebaseAdmin";
-import { DEFAULT_TIMEZONE, getLocalDateString } from "@/lib/vocabSrs";
+import { connectDB } from "../../lib/db.js";
+import { adminAuth, adminMessaging } from "../../lib/firebaseAdmin.js";
+import { DEFAULT_TIMEZONE, getLocalDateString } from "../../lib/vocabSrs.js";
 import {
   buildLastNDays,
   buildSubscriptionBreakdown,
   evaluateSystemHealth,
   resolveSafeAiDescriptor,
   safePercent,
-} from "@/lib/adminDashboardUtils";
-import User from "@/models/User";
-import Vocabulary from "@/models/Vocabulary";
-import Pattern from "@/models/Pattern";
-import ReadingPassage from "@/models/ReadingPassage";
-import UserVocabularyProgress from "@/models/UserVocabularyProgress";
-import UserPatternProgress from "@/models/UserPatternProgress";
-import UserReadingProgress from "@/models/UserReadingProgress";
-import VocabularyDailyActivity from "@/models/VocabularyDailyActivity";
-import ReadingDailyActivity from "@/models/ReadingDailyActivity";
-import VocabularySpeakingSession from "@/models/VocabularySpeakingSession";
-import VocabularyQuizAttempt from "@/models/VocabularyQuizAttempt";
-import ReadingAttempt from "@/models/ReadingAttempt";
-import ChatMessage from "@/models/ChatMessage";
-import CoursePurchase from "@/models/CoursePurchase";
-import { getEffectiveAiConfig } from "@/modules/ai/aiConfig.service";
-import { getAdminPurchasesSummary } from "@/modules/admin/adminPurchases.service";
+} from "../../lib/adminDashboardUtils.js";
+import User from "../../models/User.js";
+import Vocabulary from "../../models/Vocabulary.js";
+import Pattern from "../../models/Pattern.js";
+import ReadingPassage from "../../models/ReadingPassage.js";
+import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
+import UserPatternProgress from "../../models/UserPatternProgress.js";
+import UserReadingProgress from "../../models/UserReadingProgress.js";
+import VocabularyDailyActivity from "../../models/VocabularyDailyActivity.js";
+import ReadingDailyActivity from "../../models/ReadingDailyActivity.js";
+import VocabularySpeakingSession from "../../models/VocabularySpeakingSession.js";
+import VocabularyQuizAttempt from "../../models/VocabularyQuizAttempt.js";
+import ReadingAttempt from "../../models/ReadingAttempt.js";
+import ChatMessage from "../../models/ChatMessage.js";
+import CoursePurchase from "../../models/CoursePurchase.js";
+import { getEffectiveAiConfig } from "../ai/aiConfig.service.js";
+import { getAdminPurchasesSummary } from "./adminPurchases.service.js";
 
 function getStartOfUtcDay(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));

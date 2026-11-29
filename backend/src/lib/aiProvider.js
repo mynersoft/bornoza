@@ -1,4 +1,4 @@
-import { AppError } from "@/lib/errors";
+import { AppError } from "./errors.js";
 import {
   PROVIDER_CATALOG,
   calculateEstimatedCostUsd,
@@ -6,12 +6,12 @@ import {
   getProviderPrimaryEnvVar,
   normalizeAiProviderId,
   resolveProviderApiKey,
-} from "@/lib/aiConfigUtils";
+} from "./aiConfigUtils.js";
 import {
   enforceAiQuota,
   getEffectiveAiConfig,
   recordAiUsageLog,
-} from "@/modules/ai/aiConfig.service";
+} from "../modules/ai/aiConfig.service.js";
 
 const OPENAI_COMPATIBLE_ENDPOINTS = {
   groq: "https://api.groq.com/openai/v1/chat/completions",

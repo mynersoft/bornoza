@@ -1,9 +1,9 @@
 import mongoose from "mongoose";
-import { connectDB } from "@/lib/db";
-import { AppError } from "@/lib/errors";
-import { rateLimit } from "@/lib/rateLimit";
-import { buildLastNDays } from "@/lib/adminDashboardUtils";
-import { DEFAULT_TIMEZONE, getLocalDateString } from "@/lib/vocabSrs";
+import { connectDB } from "../../lib/db.js";
+import { AppError } from "../../lib/errors.js";
+import { rateLimit } from "../../lib/rateLimit.js";
+import { buildLastNDays } from "../../lib/adminDashboardUtils.js";
+import { DEFAULT_TIMEZONE, getLocalDateString } from "../../lib/vocabSrs.js";
 import {
   AI_FEATURE_LABELS,
   PROVIDER_CATALOG,
@@ -14,13 +14,13 @@ import {
   getProviderPrimaryEnvVar,
   isAiProviderConfigured,
   normalizeAiConfigPatch,
-} from "@/lib/aiConfigUtils";
-import AiConfig from "@/models/AiConfig";
-import AiUsageLog from "@/models/AiUsageLog";
-import User from "@/models/User";
-import VocabularyDailyActivity from "@/models/VocabularyDailyActivity";
-import VocabularySpeakingSession from "@/models/VocabularySpeakingSession";
-import ChatMessage from "@/models/ChatMessage";
+} from "../../lib/aiConfigUtils.js";
+import AiConfig from "../../models/AiConfig.js";
+import AiUsageLog from "../../models/AiUsageLog.js";
+import User from "../../models/User.js";
+import VocabularyDailyActivity from "../../models/VocabularyDailyActivity.js";
+import VocabularySpeakingSession from "../../models/VocabularySpeakingSession.js";
+import ChatMessage from "../../models/ChatMessage.js";
 
 const CACHE_TTL_MS = 10_000;
 let cachedConfig = null;

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { v2 as cloudinary } from "cloudinary";
-import { AppError } from "@/lib/errors";
-import { UPLOAD_RULES } from "@/lib/courseUtils";
+import { AppError } from "./errors.js";
+import { UPLOAD_RULES } from "./courseUtils.js";
 
 let cloudinaryReady = false;
 

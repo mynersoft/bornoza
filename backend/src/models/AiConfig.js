@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { AI_PROVIDERS, DEFAULT_AI_CONFIG } from "@/lib/aiConfigUtils";
+import { AI_PROVIDERS, DEFAULT_AI_CONFIG } from "../lib/aiConfigUtils.js";
 
 const aiConfigSchema = new mongoose.Schema(
   {

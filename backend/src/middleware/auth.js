@@ -1,9 +1,9 @@
-import { AppError } from "@/lib/errors";
-import { adminAuth } from "@/lib/firebaseAdmin";
-import { connectDB } from "@/lib/db";
-import { apiHandler } from "@/lib/apiHandler";
-import User from "@/models/User";
-import { upsertUserFromToken } from "@/modules/auth/auth.service";
+import { AppError } from "../lib/errors.js";
+import { adminAuth } from "../lib/firebaseAdmin.js";
+import { connectDB } from "../lib/db.js";
+import { apiHandler } from "../lib/apiHandler.js";
+import User from "../models/User.js";
+import { upsertUserFromToken } from "../modules/auth/auth.service.js";
 
 export function extractBearerToken(request) {
   const header = request.headers.get("authorization") || "";

@@ -162,6 +162,15 @@ android {
         includeInApk = false
         includeInBundle = true
     }
+
+    packaging {
+        resources {
+            excludes += listOf(
+                "backend/**",
+                "**/backend/**"
+            )
+        }
+    }
 }
 
 // Secrets Gradle Plugin

@@ -1,4 +1,4 @@
-import { AppError } from "@/lib/errors";
+import { AppError } from "../lib/errors.js";
 
 const LEVELS = ["beginner", "intermediate", "advanced"];
 const TOPICS = [

@@ -1,4 +1,4 @@
-import { AppError } from "@/lib/errors";
+import { AppError } from "../lib/errors.js";
 
 export async function readJson(request) {
   let raw;

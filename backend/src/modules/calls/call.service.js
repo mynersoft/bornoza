@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
-import { adminMessaging } from "@/lib/firebaseAdmin";
-import { extractInvalidFcmTokens } from "@/lib/chatNotifications";
+import { AppError } from "../../lib/errors.js";
+import { adminMessaging } from "../../lib/firebaseAdmin.js";
+import { extractInvalidFcmTokens } from "../../lib/chatNotifications.js";
 import {
   buildCallInvitePushPayload,
   buildClientJoinTransportConfig,
@@ -11,11 +11,11 @@ import {
   normalizeRoomCode,
   pickRandomFreeCandidate,
   resolveCallProviderConfig,
-} from "@/lib/callProvider";
-import CallRoom from "@/models/CallRoom";
-import CallSignal from "@/models/CallSignal";
-import ChatPresence from "@/models/ChatPresence";
-import User from "@/models/User";
+} from "../../lib/callProvider.js";
+import CallRoom from "../../models/CallRoom.js";
+import CallSignal from "../../models/CallSignal.js";
+import ChatPresence from "../../models/ChatPresence.js";
+import User from "../../models/User.js";
 
 const RINGING_TIMEOUT_MS = 65_000;
 const RANDOM_RINGING_TIMEOUT_MS = 25_000;

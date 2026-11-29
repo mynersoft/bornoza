@@ -1,13 +1,13 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
+import { AppError } from "../../lib/errors.js";
 import {
   normalizeCoursePayload,
   normalizeLessonPayload,
   slugifyCourseTitle,
-} from "@/lib/courseUtils";
-import Course from "@/models/Course";
-import CourseLesson from "@/models/CourseLesson";
+} from "../../lib/courseUtils.js";
+import Course from "../../models/Course.js";
+import CourseLesson from "../../models/CourseLesson.js";
 
 function escapeRegex(value) {
   return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

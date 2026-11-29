@@ -1,5 +1,5 @@
-import { AppError } from "@/lib/errors";
-import { hasStudentPremiumAccess } from "@/lib/courseUtils";
+import { AppError } from "../../lib/errors.js";
+import { hasStudentPremiumAccess } from "../../lib/courseUtils.js";
 import {
   generateSslCommerzTranId,
   getSslCommerzConfig,
@@ -7,10 +7,10 @@ import {
   resolveCourseCheckoutAmount,
   validateSslCommerzOrder,
   verifySslCommerzValidationPayload,
-} from "@/lib/sslcommerz";
-import { assertCourseObjectId } from "@/modules/courses/course.service";
-import Course from "@/models/Course";
-import CoursePurchase from "@/models/CoursePurchase";
+} from "../../lib/sslcommerz.js";
+import { assertCourseObjectId } from "../courses/course.service.js";
+import Course from "../../models/Course.js";
+import CoursePurchase from "../../models/CoursePurchase.js";
 
 function formatPurchaseDoc(doc) {
   if (!doc) return null;

@@ -13,6 +13,22 @@
 .externalNativeBuild
 .cxx
 .env
+.env.*
+!.env.example
 
+*.keystore
+*.jks
+*.p12
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+google-tts-credentials*.json
+
+.gradle/
+.kotlin/
+.build-outputs/
+node_modules/
+.next/
+.vercel/
 *-debug.log
 

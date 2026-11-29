@@ -1,7 +1,7 @@
-import { generateText } from "@/lib/aiProvider";
-import { buildSpeakingSystemPrompt } from "@/lib/aiConfigUtils";
-import { normalizeSpeakingModelOutput } from "@/lib/speakingJson";
-import { getEffectiveAiConfig } from "@/modules/ai/aiConfig.service";
+import { generateText } from "../../lib/aiProvider.js";
+import { buildSpeakingSystemPrompt } from "../../lib/aiConfigUtils.js";
+import { normalizeSpeakingModelOutput } from "../../lib/speakingJson.js";
+import { getEffectiveAiConfig } from "./aiConfig.service.js";
 
 /** One conversation turn: AI reply + grammar correction of the student's message. */
 export async function speakingTurn({

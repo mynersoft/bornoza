@@ -1,17 +1,17 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
+import { AppError } from "../../lib/errors.js";
 import {
   buildAdminPurchaseFilter,
   escapeRegex,
   serializeAdminPurchase,
   validateAdminPurchaseActionInput,
   validateManualGrantInput,
-} from "@/lib/adminPurchaseUtils";
-import { verifyAndFinalizePaidOrder } from "@/modules/payments/sslcommerz.service";
-import Course from "@/models/Course";
-import CoursePurchase from "@/models/CoursePurchase";
-import User from "@/models/User";
+} from "../../lib/adminPurchaseUtils.js";
+import { verifyAndFinalizePaidOrder } from "../payments/sslcommerz.service.js";
+import Course from "../../models/Course.js";
+import CoursePurchase from "../../models/CoursePurchase.js";
+import User from "../../models/User.js";
 
 function assertObjectId(id, code = "INVALID_ID", label = "ID") {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {

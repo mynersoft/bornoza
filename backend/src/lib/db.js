@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
+import { AppError } from "./errors.js";
 
 const globalForMongoose = globalThis;
 

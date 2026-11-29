@@ -1,8 +1,8 @@
 import crypto from "crypto";
-import { AppError } from "@/lib/errors";
-import { fail } from "@/lib/response";
-import { clientIp, rateLimit } from "@/lib/rateLimit";
-import { normalizeApiError, sanitizeServerText } from "./errorMapper";
+import { AppError } from "./errors.js";
+import { fail } from "./response.js";
+import { clientIp, rateLimit } from "./rateLimit.js";
+import { normalizeApiError, sanitizeServerText } from "./errorMapper.js";
 
 export { normalizeApiError };
 

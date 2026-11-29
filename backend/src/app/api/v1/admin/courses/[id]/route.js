@@ -1,5 +1,6 @@
 import { ok } from "@/lib/response";
 import { withAdmin } from "@/lib/adminGuard";
+import { readJson } from "@/validators/auth.validator";
 import {
   adminDeleteCourse,
   adminGetCourseDetail,
@@ -17,7 +18,7 @@ export const GET = withAdmin(async (_req, { params }) => {
 
 export const PATCH = withAdmin(async (req, { params }) => {
   const { id } = await params;
-  const body = await req.json();
+  const body = await readJson(req);
   const data = await adminUpdateCourse({ courseId: id, body });
   return ok(data);
 }, { limit: 40 });

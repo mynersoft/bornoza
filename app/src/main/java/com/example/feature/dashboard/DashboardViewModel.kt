@@ -156,6 +156,10 @@ class DashboardViewModel(
 
     fun isEmailVerified(): Boolean = authRepository.currentUser()?.isEmailVerified ?: false
 
+    fun clearBackendSyncError() {
+        _actionState.update { it.copy(backendSyncError = null) }
+    }
+
     fun clearBanner() {
         _actionState.update { it.copy(bannerMessage = null) }
     }

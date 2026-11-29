@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { adminAuth } from "@/lib/firebaseAdmin";
+import { sanitizeServerText } from "@/lib/errorMapper";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,21 +13,31 @@ export async function GET() {
     ok: true,
     firebaseAdmin: "ready",
     mongodb: "connected",
+    mongoPingMs: null,
+    region: process.env.VERCEL_REGION || "local",
   };
 
   try {
     adminAuth();
   } catch (err) {
     status.ok = false;
-    status.firebaseAdmin = err?.message || "misconfigured";
+    status.firebaseAdmin = sanitizeServerText(err?.message || "misconfigured");
   }
 
   try {
+    const start = Date.now();
     await connectDB();
+    if (mongoose.connection?.db) {
+      await mongoose.connection.db.admin().ping();
+    }
+    status.mongoPingMs = Date.now() - start;
   } catch (err) {
     status.ok = false;
-    status.mongodb = err?.message || "connection failed";
+    status.mongodb = sanitizeServerText(err?.message || "connection failed");
   }
 
-  return NextResponse.json(status, { status: status.ok ? 200 : 500 });
+  return NextResponse.json(status, {
+    status: status.ok ? 200 : 503,
+    headers: { "Cache-Control": "no-store" },
+  });
 }

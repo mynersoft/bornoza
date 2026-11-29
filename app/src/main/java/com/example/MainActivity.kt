@@ -523,6 +523,12 @@ private fun AuthenticatedNavGraph(
         }
     }
 
+    LaunchedEffect(studentDashboardState) {
+        if (studentDashboardState is UiState.Success && actionState.backendSyncError != null) {
+            dashboardViewModel.clearBackendSyncError()
+        }
+    }
+
     LaunchedEffect(isOnline) {
         if (isOnline && wasOffline) {
             dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)

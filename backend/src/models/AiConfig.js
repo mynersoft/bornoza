@@ -3,7 +3,7 @@ import { AI_PROVIDERS, DEFAULT_AI_CONFIG } from "@/lib/aiConfigUtils";
 
 const aiConfigSchema = new mongoose.Schema(
   {
-    key: { type: String, default: "default", unique: true, index: true },
+    key: { type: String, default: "default", unique: true },
     isEnabled: { type: Boolean, default: DEFAULT_AI_CONFIG.isEnabled },
     provider: {
       type: String,

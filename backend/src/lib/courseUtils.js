@@ -296,3 +296,317 @@ export function resolvePrevNextLessons(orderedLessons = [], currentLessonId) {
       : null,
   };
 }
+
+export const UPLOAD_RULES = {
+  pdf: {
+    ...MEDIA_UPLOAD_RULES.pdf,
+  },
+  video: {
+    ...MEDIA_UPLOAD_RULES.video,
+  },
+  image: {
+    ...MEDIA_UPLOAD_RULES.image,
+  },
+  audio: {
+    resourceType: "video",
+    folder: "english-ai/courses/audio",
+    maxBytes: 25 * 1024 * 1024, // 25 MB
+    mimeTypes: new Set([
+      "audio/mpeg",
+      "audio/mp3",
+      "audio/wav",
+      "audio/x-wav",
+      "audio/ogg",
+      "audio/webm",
+      "audio/mp4",
+      "audio/aac",
+      "audio/m4a",
+      "audio/x-m4a",
+    ]),
+    extensions: new Set([".mp3", ".wav", ".ogg", ".webm", ".m4a", ".aac"]),
+  },
+};
+
+export function slugifyCourseTitle(title) {
+  return slugifyCourseText(title);
+}
+
+function isPrivateOrLoopbackHost(hostname) {
+  const host = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (/^127\./.test(host) || /^10\./.test(host) || /^169\.254\./.test(host) || /^0\./.test(host)) {
+    return true;
+  }
+  if (/^192\.168\./.test(host)) return true;
+  const m172 = host.match(/^172\.(\d{1,3})\./);
+  if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+  if (/^(fc|fd)[0-9a-f:]+$/i.test(host) || /^fe80:/i.test(host)) return true;
+  return false;
+}
+
+export function validateExternalMediaUrl(rawUrl) {
+  const clean = String(rawUrl || "").trim();
+  if (!clean) {
+    return { error: "Media URL is required." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return { error: "Media URL must be a valid http or https URL." };
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return { error: "Only http and https media URLs are supported." };
+  }
+  if (isPrivateOrLoopbackHost(parsed.hostname)) {
+    return { error: "Private, loopback, or internal network URLs are not allowed." };
+  }
+  return { url: parsed.toString() };
+}
+
+export function validateUploadFile({ kind, mimeType = "", fileName = "", sizeBytes = 0 }) {
+  const safeKind = String(kind || "").trim().toLowerCase();
+  const rule = UPLOAD_RULES[safeKind];
+  if (!rule) {
+    return { error: `Unsupported upload kind "${safeKind}". Expected pdf, video, image, or audio.` };
+  }
+
+  const baseName = String(fileName || `${safeKind}-file`)
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.\.+/g, "")
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .slice(0, 120) || `${safeKind}-file`;
+
+  const normalizedMime = String(mimeType || "").trim().toLowerCase().split(";")[0];
+  const extMatch = baseName.toLowerCase().match(/(\.[a-z0-9]+)$/);
+  const ext = extMatch ? extMatch[1] : "";
+
+  const mimeOk = normalizedMime && rule.mimeTypes.has(normalizedMime);
+  const extOk = ext && rule.extensions.has(ext);
+  if (!mimeOk && !extOk) {
+    return {
+      error: `Unsupported ${safeKind} format. Allowed: ${Array.from(rule.extensions).join(", ")}.`,
+    };
+  }
+
+  const bytes = Number(sizeBytes || 0);
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return { error: "Uploaded file cannot be empty." };
+  }
+  if (bytes > rule.maxBytes) {
+    const maxMb = Math.round(rule.maxBytes / (1024 * 1024));
+    return { error: `${safeKind.toUpperCase()} exceeds the ${maxMb} MB limit.` };
+  }
+
+  return {
+    kind: safeKind,
+    fileName: baseName,
+    mimeType: normalizedMime || "application/octet-stream",
+    sizeBytes: bytes,
+  };
+}
+
+export function normalizeCoursePayload(body = {}, { partial = false } = {}) {
+  const errors = [];
+  const data = {};
+
+  if (!partial || body?.title !== undefined) {
+    const title = String(body?.title || "").trim().slice(0, 160);
+    if (title.length < 2) {
+      errors.push("Course title must be at least 2 characters.");
+    } else {
+      data.title = title;
+    }
+  }
+
+  if (body?.subtitle !== undefined) {
+    data.subtitle = String(body.subtitle || "").trim().slice(0, 240);
+  }
+  if (body?.description !== undefined) {
+    data.description = String(body.description || "").trim().slice(0, 4000);
+  }
+  if (body?.category !== undefined) {
+    data.category = String(body.category || "General").trim().slice(0, 80) || "General";
+  }
+  if (!partial || body?.level !== undefined) {
+    data.level = normalizeCourseLevel(body?.level, "Beginner");
+  }
+  if (!partial || body?.durationDays !== undefined) {
+    const days = Number(body?.durationDays ?? 30);
+    if (!Number.isFinite(days) || days < 1 || days > 365) {
+      errors.push("durationDays must be between 1 and 365.");
+    } else {
+      data.durationDays = Math.round(days);
+    }
+  }
+  if (body?.price !== undefined) {
+    const price = Number(body.price);
+    if (!Number.isFinite(price) || price < 0) {
+      errors.push("Course price must be 0 or higher.");
+    } else {
+      data.price = Math.round(price);
+    }
+  }
+  if (body?.isPremium !== undefined) {
+    data.isPremium = Boolean(body.isPremium);
+  }
+  if (body?.isPublished !== undefined) {
+    data.isPublished = Boolean(body.isPublished);
+  }
+  if (body?.thumbnailUrl !== undefined || body?.coverImageUrl !== undefined) {
+    const rawThumb = String(body?.thumbnailUrl ?? body?.coverImageUrl ?? "").trim();
+    if (!rawThumb) {
+      data.thumbnailUrl = "";
+    } else {
+      const checked = validateExternalMediaUrl(rawThumb);
+      if (checked.error) {
+        errors.push(checked.error);
+      } else {
+        data.thumbnailUrl = checked.url;
+      }
+    }
+  }
+
+  return { errors, data };
+}
+
+export function normalizeLessonPayload(body = {}, { partial = false, maxDays = 365 } = {}) {
+  const errors = [];
+  const data = {};
+  const safeMaxDays = Math.max(1, Math.min(365, Number(maxDays || 365)));
+
+  if (!partial || body?.title !== undefined) {
+    const title = String(body?.title || "").trim().slice(0, 160);
+    if (title.length < 2) {
+      errors.push("Lesson title must be at least 2 characters.");
+    } else {
+      data.title = title;
+    }
+  }
+
+  if (!partial || body?.dayNumber !== undefined) {
+    const day = Number(body?.dayNumber ?? 1);
+    if (!Number.isFinite(day) || day < 1 || day > safeMaxDays) {
+      errors.push(`dayNumber must be between 1 and ${safeMaxDays}.`);
+    } else {
+      data.dayNumber = Math.round(day);
+    }
+  }
+
+  if (body?.orderInDay !== undefined) {
+    const ord = Number(body.orderInDay);
+    data.orderInDay = Number.isFinite(ord) && ord >= 1 ? Math.round(ord) : 1;
+  }
+  if (body?.summary !== undefined) {
+    data.summary = String(body.summary || "").trim().slice(0, 400);
+  }
+  if (body?.textContent !== undefined) {
+    data.textContent = sanitizeRichText(body.textContent).slice(0, 25000);
+  }
+  if (body?.estimatedMinutes !== undefined) {
+    const mins = Number(body.estimatedMinutes);
+    data.estimatedMinutes = Number.isFinite(mins) ? Math.max(1, Math.min(240, Math.round(mins))) : 15;
+  }
+  if (body?.isFreePreview !== undefined) {
+    data.isFreePreview = Boolean(body.isFreePreview);
+  }
+  if (body?.isPublished !== undefined) {
+    data.isPublished = Boolean(body.isPublished);
+  }
+
+  if (body?.grammarTopic !== undefined && body.grammarTopic && typeof body.grammarTopic === "object") {
+    const gt = body.grammarTopic;
+    data.grammarTopic = {
+      title: String(gt.title || "").trim().slice(0, 160),
+      formula: String(gt.formula || "").trim().slice(0, 240),
+      explanation: sanitizeRichText(gt.explanation || "").slice(0, 4000),
+      examples: Array.isArray(gt.examples)
+        ? gt.examples
+            .filter((ex) => ex && String(ex.en || "").trim())
+            .slice(0, 20)
+            .map((ex) => ({
+              en: String(ex.en || "").trim().slice(0, 400),
+              bn: String(ex.bn || "").trim().slice(0, 400),
+            }))
+        : [],
+    };
+  }
+
+  if (Array.isArray(body?.vocabularyItems)) {
+    data.vocabularyItems = body.vocabularyItems
+      .filter((v) => v && String(v.word || "").trim() && String(v.meaningBn || "").trim())
+      .slice(0, 100)
+      .map((v) => ({
+        word: String(v.word || "").trim().slice(0, 100),
+        meaningBn: String(v.meaningBn || "").trim().slice(0, 240),
+        pronunciation: String(v.pronunciation || "").trim().slice(0, 120),
+        partOfSpeech: String(v.partOfSpeech || "noun").trim().slice(0, 40) || "noun",
+        exampleEn: String(v.exampleEn || "").trim().slice(0, 400),
+        exampleBn: String(v.exampleBn || "").trim().slice(0, 400),
+      }));
+  }
+
+  if (Array.isArray(body?.quizQuestions)) {
+    const normalizedQuestions = [];
+    for (let i = 0; i < Math.min(50, body.quizQuestions.length); i += 1) {
+      const q = body.quizQuestions[i];
+      if (!q || typeof q !== "object") continue;
+      const prompt = String(q.prompt || "").trim().slice(0, 500);
+      const correctAnswer = String(q.correctAnswer || "").trim().slice(0, 300);
+      if (!prompt || !correctAnswer) {
+        errors.push(`Quiz question #${i + 1} requires prompt and correctAnswer.`);
+        continue;
+      }
+      const rawType = String(q.type || "mcq").trim().toLowerCase();
+      const type = ["mcq", "true_false", "short_answer"].includes(rawType) ? rawType : "mcq";
+      normalizedQuestions.push({
+        questionId: String(q.questionId || "").trim() || `q_${crypto.randomBytes(4).toString("hex")}`,
+        type,
+        prompt,
+        options: Array.isArray(q.options)
+          ? q.options.map((opt) => String(opt || "").trim()).filter(Boolean).slice(0, 8)
+          : [],
+        correctAnswer,
+        explanationBn: String(q.explanationBn || "").trim().slice(0, 600),
+      });
+    }
+    data.quizQuestions = normalizedQuestions;
+  }
+
+  if (Array.isArray(body?.attachments)) {
+    const normalizedAttachments = [];
+    for (let i = 0; i < Math.min(20, body.attachments.length); i += 1) {
+      const att = body.attachments[i];
+      if (!att || typeof att !== "object") continue;
+      const urlCheck = validateExternalMediaUrl(att.url);
+      if (urlCheck.error) {
+        errors.push(`Attachment #${i + 1}: ${urlCheck.error}`);
+        continue;
+      }
+      const rawType = String(att.type || "link").trim().toLowerCase();
+      const type = ["pdf", "video", "image", "audio", "link"].includes(rawType) ? rawType : "link";
+      normalizedAttachments.push({
+        attachmentId: String(att.attachmentId || "").trim() || `att_${crypto.randomBytes(4).toString("hex")}`,
+        type,
+        title: String(att.title || "").trim().slice(0, 160),
+        url: urlCheck.url,
+        publicId: att.publicId ? String(att.publicId).trim().slice(0, 300) : null,
+        mimeType: String(att.mimeType || "").trim().slice(0, 120),
+        sizeBytes: Math.max(0, Math.round(Number(att.sizeBytes || 0) || 0)),
+      });
+    }
+    data.attachments = normalizedAttachments;
+  }
+
+  return { errors, data };
+}

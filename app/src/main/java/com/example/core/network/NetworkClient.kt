@@ -42,9 +42,9 @@ object NetworkClient {
         OkHttpClient.Builder()
             .dispatcher(sharedDispatcher)
             .connectionPool(sharedPool)
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(18, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }

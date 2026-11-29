@@ -2,14 +2,19 @@ import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getMessaging } from "firebase-admin/messaging";
 
+let cachedAuth = null;
+let cachedMessaging = null;
+
 function getPrivateKey() {
   const raw = process.env.FIREBASE_PRIVATE_KEY;
   if (!raw) return undefined;
-  return raw.replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
+  return raw.trim().replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
 }
 
 function getAdminApp() {
-  if (getApps().length) return getApps()[0];
+  const existing = getApps();
+  if (existing.length) return existing[0];
+
   const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
   const privateKey = getPrivateKey();
@@ -24,9 +29,15 @@ function getAdminApp() {
 }
 
 export function adminAuth() {
-  return getAuth(getAdminApp());
+  if (!cachedAuth) {
+    cachedAuth = getAuth(getAdminApp());
+  }
+  return cachedAuth;
 }
 
 export function adminMessaging() {
-  return getMessaging(getAdminApp());
+  if (!cachedMessaging) {
+    cachedMessaging = getMessaging(getAdminApp());
+  }
+  return cachedMessaging;
 }

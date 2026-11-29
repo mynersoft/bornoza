@@ -25,22 +25,23 @@ export function assertProvider(decoded, expected) {
   }
 }
 
-/** Creates the MongoDB profile on first sign-in, updates it on later ones. Safe to call repeatedly. */
+async function ensureUserSettings(userId) {
+  try {
+    await UserSettings.updateOne(
+      { user: userId },
+      { $setOnInsert: { user: userId } },
+      { upsert: true }
+    );
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+  }
+}
+
+/** Creates the MongoDB profile on first sign-in, updates it on later ones. Concurrency-safe. */
 export async function upsertUserFromToken(decoded, { name } = {}) {
   const email = decoded.email?.toLowerCase();
   if (!email) throw new AppError(400, "EMAIL_REQUIRED", "Your account has no email address.");
   const provider = decoded.firebase?.sign_in_provider || "unknown";
-
-  // Single indexed lookup across firebaseUid / email instead of two sequential round-trips.
-  const existing = await User.findOne({
-    $or: [{ firebaseUid: decoded.uid }, { email }],
-  })
-    .select("_id firebaseUid email photoUrl role status")
-    .lean();
-
-  if (existing && existing.status !== "active") {
-    throw new AppError(403, "ACCOUNT_DISABLED", "This account is deactivated.");
-  }
 
   const allowedAdmins = (process.env.ADMIN_EMAILS || "")
     .split(",")
@@ -51,47 +52,74 @@ export async function upsertUserFromToken(decoded, { name } = {}) {
   const rawName = (name || decoded.name || email.split("@")[0] || "Learner").trim();
   const safeName = (rawName.length >= 1 ? rawName : "Learner").slice(0, 80);
 
-  let user;
-  let isNewUser = false;
-  if (existing) {
+  const applyExistingUpdate = async (existingDoc) => {
+    if (existingDoc.status !== "active") {
+      throw new AppError(403, "ACCOUNT_DISABLED", "This account is deactivated.");
+    }
     const setFields = {
       firebaseUid: decoded.uid,
       lastLoginAt: new Date(),
     };
-    if (decoded.picture && !existing.photoUrl) setFields.photoUrl = decoded.picture;
-    if (isAdminEmail && existing.role !== "admin") setFields.role = "admin";
-    user = await User.findByIdAndUpdate(
-      existing._id,
+    if (decoded.picture && !existingDoc.photoUrl) setFields.photoUrl = decoded.picture;
+    if (isAdminEmail && existingDoc.role !== "admin") setFields.role = "admin";
+    return User.findByIdAndUpdate(
+      existingDoc._id,
       {
         $set: setFields,
         $addToSet: { authProviders: provider },
       },
       { new: true }
     ).lean();
+  };
+
+  // Single indexed lookup across firebaseUid / email instead of two sequential round-trips.
+  const existing = await User.findOne({
+    $or: [{ firebaseUid: decoded.uid }, { email }],
+  })
+    .select("_id firebaseUid email photoUrl role status")
+    .lean();
+
+  let user;
+  let isNewUser = false;
+
+  if (existing) {
+    user = await applyExistingUpdate(existing);
   } else {
     isNewUser = true;
     const setFields = { lastLoginAt: new Date() };
     if (isAdminEmail) setFields.role = "admin";
-    user = await User.findOneAndUpdate(
-      { firebaseUid: decoded.uid },
-      {
-        $setOnInsert: {
-          firebaseUid: decoded.uid,
-          email,
-          name: safeName,
-          photoUrl: decoded.picture || null,
+    try {
+      user = await User.findOneAndUpdate(
+        { firebaseUid: decoded.uid },
+        {
+          $setOnInsert: {
+            firebaseUid: decoded.uid,
+            email,
+            name: safeName,
+            photoUrl: decoded.picture || null,
+          },
+          $set: setFields,
+          $addToSet: { authProviders: provider },
         },
-        $set: setFields,
-        $addToSet: { authProviders: provider },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    ).lean();
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      ).lean();
+    } catch (err) {
+      // Handle concurrent first-launch API fan-out racing to insert the same uid or email.
+      if (err?.code === 11000) {
+        isNewUser = false;
+        const winner = await User.findOne({
+          $or: [{ firebaseUid: decoded.uid }, { email }],
+        })
+          .select("_id firebaseUid email photoUrl role status")
+          .lean();
+        if (!winner) throw err;
+        user = await applyExistingUpdate(winner);
+      } else {
+        throw err;
+      }
+    }
 
-    await UserSettings.updateOne(
-      { user: user._id },
-      { $setOnInsert: { user: user._id } },
-      { upsert: true }
-    );
+    await ensureUserSettings(user._id);
   }
 
   return { user, isNewUser };

@@ -5,11 +5,14 @@ const TRANSIENT_MONGO_NAMES = new Set([
   "MongoNotConnectedError",
   "MongoWaitQueueTimeoutError",
   "MongooseServerSelectionError",
+  "MongoTopologyClosedError",
+  "MongoPoolClearedError",
 ]);
 
 export function sanitizeServerText(msg) {
   return String(msg || "")
     .replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, "mongodb$1://***@")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer ***")
     .slice(0, 200);
 }
 
@@ -72,7 +75,9 @@ export function normalizeApiError(
 
   if (
     TRANSIENT_MONGO_NAMES.has(err?.name) ||
-    /timed?\s*out|econnreset|etimedout/i.test(String(err?.message || ""))
+    /timed?\s*out|econnreset|etimedout|econnrefused|topology was destroyed|client must be connected/i.test(
+      String(err?.message || "")
+    )
   ) {
     return {
       status: 503,

@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const chatRoomSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 60 },
-    slug: { type: String, required: true, unique: true, index: true },
+    slug: { type: String, required: true, unique: true },
     description: { type: String, trim: true, maxlength: 200, default: "" },
     avatarEmoji: { type: String, trim: true, maxlength: 12, default: "🦁" },
     roomType: {

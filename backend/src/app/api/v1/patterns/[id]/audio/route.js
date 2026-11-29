@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import mongoose from "mongoose";
 import Pattern from "@/models/Pattern";
+import { normalizeApiError } from "@/lib/apiHandler";
 import {
   connectDB,
   isAdmin,
@@ -37,6 +39,9 @@ export async function POST(req, { params }) {
       req.json().catch(() => null),
     ]);
     if (!adminOk) return unauthorized();
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return NextResponse.json({ error: "Invalid pattern ID.", code: "INVALID_ID" }, { status: 400 });
+    }
     if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
 
     await connectDB();
@@ -79,10 +84,11 @@ export async function POST(req, { params }) {
     }
     return NextResponse.json({ generated, skipped });
   } catch (err) {
-    console.error("POST /api/v1/patterns/[id]/audio failed:", err);
+    console.error("POST /api/v1/patterns/[id]/audio failed:", err?.message || err);
+    const mapped = normalizeApiError(err, "Failed to generate audio");
     return NextResponse.json(
-      { error: err?.message || "Failed to generate audio" },
-      { status: err?.status || 500 }
+      { error: mapped.message, code: mapped.code },
+      mapped.headers ? { status: mapped.status, headers: mapped.headers } : { status: mapped.status }
     );
   }
 }
@@ -92,13 +98,18 @@ export async function PUT(req, { params }) {
   try {
     const [{ id }, adminOk] = await Promise.all([params, isAdmin(req)]);
     if (!adminOk) return unauthorized();
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return NextResponse.json({ error: "Invalid pattern ID.", code: "INVALID_ID" }, { status: 400 });
+    }
 
     const [, form] = await Promise.all([connectDB(), req.formData()]);
     const file = form.get("file");
     const target = form.get("target");
     const index = form.get("index") !== null ? Number(form.get("index")) : undefined;
     const lang = form.get("lang") || undefined;
-    if (!file) return NextResponse.json({ error: "file required" }, { status: 400 });
+    if (!file || typeof file.arrayBuffer !== "function") {
+      return NextResponse.json({ error: "file required" }, { status: 400 });
+    }
 
     const p = await Pattern.findById(id);
     if (!p) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -116,10 +127,11 @@ export async function PUT(req, { params }) {
     await p.save();
     return NextResponse.json({ key: s.key, url: result.secure_url });
   } catch (err) {
-    console.error("PUT /api/v1/patterns/[id]/audio failed:", err);
+    console.error("PUT /api/v1/patterns/[id]/audio failed:", err?.message || err);
+    const mapped = normalizeApiError(err, "Failed to upload audio");
     return NextResponse.json(
-      { error: err?.message || "Failed to upload audio" },
-      { status: err?.status || 500 }
+      { error: mapped.message, code: mapped.code },
+      mapped.headers ? { status: mapped.status, headers: mapped.headers } : { status: mapped.status }
     );
   }
 }
@@ -133,6 +145,9 @@ export async function DELETE(req, { params }) {
       req.json().catch(() => null),
     ]);
     if (!adminOk) return unauthorized();
+    if (!mongoose.Types.ObjectId.isValid(String(id))) {
+      return NextResponse.json({ error: "Invalid pattern ID.", code: "INVALID_ID" }, { status: 400 });
+    }
     if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
 
     await connectDB();
@@ -146,10 +161,11 @@ export async function DELETE(req, { params }) {
     await Promise.all([deleteAudio(publicId), p.save()]);
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("DELETE /api/v1/patterns/[id]/audio failed:", err);
+    console.error("DELETE /api/v1/patterns/[id]/audio failed:", err?.message || err);
+    const mapped = normalizeApiError(err, "Failed to delete audio");
     return NextResponse.json(
-      { error: err?.message || "Failed to delete audio" },
-      { status: err?.status || 500 }
+      { error: mapped.message, code: mapped.code },
+      mapped.headers ? { status: mapped.status, headers: mapped.headers } : { status: mapped.status }
     );
   }
 }

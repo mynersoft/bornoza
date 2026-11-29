@@ -2,6 +2,7 @@ import textToSpeech from "@google-cloud/text-to-speech";
 import { v2 as cloudinary } from "cloudinary";
 import { connectDB } from "@/lib/db";
 import { isAdmin } from "@/lib/adminGuard";
+import { AppError } from "@/lib/errors";
 import { listSlots, pickSlots, publicIdFor } from "@/lib/patternSlots";
 
 export { connectDB, isAdmin, listSlots, pickSlots, publicIdFor };
@@ -10,9 +11,32 @@ export { connectDB, isAdmin, listSlots, pickSlots, publicIdFor };
 let ttsClient = null;
 function getTtsClient() {
   if (!ttsClient) {
-    ttsClient = new textToSpeech.TextToSpeechClient({
-      credentials: JSON.parse(process.env.GOOGLE_TTS_CREDENTIALS || "{}"),
-    });
+    const rawCreds = String(process.env.GOOGLE_TTS_CREDENTIALS || "").trim();
+    if (!rawCreds) {
+      throw new AppError(
+        503,
+        "TTS_NOT_CONFIGURED",
+        "Google Cloud TTS credentials are not configured on the server."
+      );
+    }
+    let credentials;
+    try {
+      credentials = JSON.parse(rawCreds);
+    } catch {
+      throw new AppError(
+        500,
+        "TTS_MISCONFIGURED",
+        "GOOGLE_TTS_CREDENTIALS is not valid JSON."
+      );
+    }
+    if (!credentials?.client_email || !credentials?.private_key) {
+      throw new AppError(
+        500,
+        "TTS_MISCONFIGURED",
+        "GOOGLE_TTS_CREDENTIALS is missing client_email or private_key."
+      );
+    }
+    ttsClient = new textToSpeech.TextToSpeechClient({ credentials });
   }
   return ttsClient;
 }
@@ -24,7 +48,7 @@ const VOICES = {
 
 // "I'd like to + Verb" -> "I'd like to, plus Verb"; "আমি ... করতে চাই" -> no "..."
 export function cleanForSpeech(text) {
-  return text
+  return String(text || "")
     .replace(/\.\.\./g, " ")
     .replace(/\+/g, ", plus ")
     .replace(/[()]/g, ", ")
@@ -33,9 +57,13 @@ export function cleanForSpeech(text) {
 }
 
 export async function synthesize(text, lang) {
+  const voice = VOICES[lang];
+  if (!voice) {
+    throw new AppError(400, "INVALID_LANG", "Audio language must be 'en' or 'bn'.");
+  }
   const [res] = await getTtsClient().synthesizeSpeech({
     input: { text: cleanForSpeech(text) },
-    voice: VOICES[lang],
+    voice,
     audioConfig: { audioEncoding: "MP3", speakingRate: lang === "en" ? 0.9 : 0.95 },
   });
   return Buffer.from(res.audioContent);
@@ -44,11 +72,22 @@ export async function synthesize(text, lang) {
 // ---------- Lazy Cloudinary config ----------
 let cloudinaryReady = false;
 function ensureCloudinary() {
+  const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+  const apiKey = String(process.env.CLOUDINARY_API_KEY || "").trim();
+  const apiSecret = String(process.env.CLOUDINARY_API_SECRET || "").trim();
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new AppError(
+      503,
+      "STORAGE_NOT_CONFIGURED",
+      "Cloudinary media storage is not configured on the server."
+    );
+  }
   if (!cloudinaryReady) {
     cloudinary.config({
-      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-      api_key: process.env.CLOUDINARY_API_KEY,
-      api_secret: process.env.CLOUDINARY_API_SECRET,
+      cloud_name: cloudName,
+      api_key: apiKey,
+      api_secret: apiSecret,
+      secure: true,
     });
     cloudinaryReady = true;
   }
@@ -69,10 +108,10 @@ export function uploadAudio(buffer, publicId) {
 
 export async function deleteAudio(publicId) {
   if (!publicId) return;
-  ensureCloudinary();
   try {
+    ensureCloudinary();
     await cloudinary.uploader.destroy(publicId, { resource_type: "video", invalidate: true });
   } catch (e) {
-    console.error("cloudinary delete failed", e);
+    console.error("cloudinary delete failed", e?.message || e);
   }
 }

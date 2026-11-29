@@ -256,8 +256,7 @@ class AuthRepository(
         val user = auth.currentUser
             ?: return Result.failure(IllegalStateException("No signed-in Firebase user."))
         return try {
-            val tokenResult = user.getIdToken(false).await()
-            val token = tokenResult.token
+            val token = user.getIdToken(false).await().token
                 ?: return Result.failure(IllegalStateException("Firebase ID token is empty."))
             val safeName = (preferredName ?: user.displayName ?: user.email?.substringBefore("@") ?: "Learner")
                 .trim()
@@ -266,9 +265,9 @@ class AuthRepository(
             val payload = JSONObject().put("name", safeName).toString()
 
             withContext(Dispatchers.IO) {
-                var response = executeAuthSyncCall(baseUrl, primaryPath, token, payload)
+                var response = executeAuthSyncCall(baseUrl, primaryPath, user, token, payload)
                 if (!response.isSuccess && isRegistration && (response.code == 400 || response.code == 404)) {
-                    val unifiedRes = executeAuthSyncCall(baseUrl, "/api/v1/auth/sync", token, payload)
+                    val unifiedRes = executeAuthSyncCall(baseUrl, "/api/v1/auth/sync", user, token, payload)
                     if (unifiedRes.isSuccess) {
                         response = unifiedRes
                     }
@@ -320,27 +319,65 @@ class AuthRepository(
         }.getOrNull()
     }
 
-    private fun executeAuthSyncCall(
+    private suspend fun executeAuthSyncCall(
         baseUrl: String,
         path: String,
-        token: String,
+        user: FirebaseUser,
+        initialToken: String,
         payload: String
     ): SyncResponse {
-        val request = Request.Builder()
-            .url("$baseUrl$path")
-            .header("Authorization", "Bearer $token")
-            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
-        return NetworkClient.standard.newCall(request).execute().use { res ->
-            val raw = res.body?.string().orEmpty()
-            val cleanedRaw = if (raw.trimStart().startsWith("<")) "Server error (${res.code})" else raw.take(160)
-            val errMsg = runCatching {
-                val j = JSONObject(raw)
-                j.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
-                    ?: j.optString("error").takeIf { it.isNotBlank() }
-                    ?: cleanedRaw
-            }.getOrDefault(cleanedRaw).ifBlank { res.message }
-            SyncResponse(res.isSuccessful, res.code, errMsg)
+        var token = initialToken
+        var refreshedToken = false
+        var attempt = 0
+        val maxAttempts = 2
+        val transientCodes = setOf(408, 502, 503, 504)
+
+        while (true) {
+            attempt += 1
+            val request = Request.Builder()
+                .url("$baseUrl$path")
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            try {
+                NetworkClient.standard.newCall(request).execute().use { res ->
+                    val raw = res.body?.string().orEmpty()
+
+                    if (res.code == 401 && !refreshedToken) {
+                        refreshedToken = true
+                        val fresh = runCatching { user.getIdToken(true).await().token }.getOrNull()
+                        if (!fresh.isNullOrBlank()) {
+                            token = fresh
+                            attempt -= 1
+                            return@use
+                        }
+                    }
+
+                    if (res.code in transientCodes && attempt < maxAttempts) {
+                        kotlinx.coroutines.delay(350L)
+                        return@use
+                    }
+
+                    val cleanedRaw = if (raw.trimStart().startsWith("<")) "Server error (${res.code})" else raw.take(160)
+                    val errMsg = runCatching {
+                        val j = JSONObject(raw)
+                        j.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                            ?: j.optString("error").takeIf { it.isNotBlank() }
+                            ?: cleanedRaw
+                    }.getOrDefault(cleanedRaw).ifBlank { res.message }
+                    return SyncResponse(res.isSuccessful, res.code, errMsg)
+                }
+            } catch (e: IOException) {
+                val isTransient = e is java.io.EOFException ||
+                    e is java.net.SocketTimeoutException ||
+                    e.message.orEmpty().contains("reset", ignoreCase = true)
+                if (isTransient && attempt < maxAttempts) {
+                    kotlinx.coroutines.delay(350L)
+                    continue
+                }
+                throw e
+            }
         }
     }
 

@@ -6,7 +6,7 @@ const coursePurchaseSchema = new mongoose.Schema(
     userObjectId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     courseId: { type: mongoose.Schema.Types.ObjectId, ref: "Course", required: true, index: true },
     courseTitle: { type: String, default: "", trim: true, maxlength: 200 },
-    tranId: { type: String, required: true, unique: true, index: true },
+    tranId: { type: String, required: true, unique: true },
     gateway: { type: String, enum: ["sslcommerz", "manual"], default: "sslcommerz" },
     status: {
       type: String,

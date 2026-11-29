@@ -284,19 +284,31 @@ export async function getOrCreateDirectRoom(userDoc, peerUserIdRaw) {
 
   let room = await ChatRoom.findOne({ roomType: "direct", directPairKey }).lean();
   if (!room) {
-    room = await ChatRoom.create({
-      name: peer.name,
-      slug: `dm-${pairIds[0]}-${pairIds[1]}`,
-      description: userBadgeLabel(peer) || "Student",
-      avatarEmoji: "💬",
-      roomType: "direct",
-      createdBy: userDoc._id,
-      memberIds: [userDoc._id, peer._id],
-      directPairKey,
-      maxMembers: 2,
-      isDefault: false,
-    });
-    room = room.toObject();
+    try {
+      room = await ChatRoom.findOneAndUpdate(
+        { roomType: "direct", directPairKey },
+        {
+          $setOnInsert: {
+            name: peer.name,
+            slug: `dm-${pairIds[0]}-${pairIds[1]}`,
+            description: userBadgeLabel(peer) || "Student",
+            avatarEmoji: "💬",
+            roomType: "direct",
+            createdBy: userDoc._id,
+            memberIds: [userDoc._id, peer._id],
+            directPairKey,
+            maxMembers: 2,
+            isDefault: false,
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      ).lean();
+    } catch (err) {
+      if (err?.code === 11000) {
+        room = await ChatRoom.findOne({ roomType: "direct", directPairKey }).lean();
+      }
+      if (!room) throw err;
+    }
   }
 
   const onlineMap = await getOnlineCountMap([room._id]);

@@ -60,9 +60,15 @@ test("normalizeApiError returns 503 with Retry-After on transient DB timeouts an
   assert.equal(internal.code, "INTERNAL_ERROR");
   assert.doesNotMatch(internal.message, /mongodb|secret|undefined/i);
 
-  const redacted = sanitizeServerText("Error connecting mongodb+srv://admin:pass123@db.example.net/prod");
+  const redacted = sanitizeServerText("Error connecting mongodb+srv://admin:pass123@db.example.net/prod with Bearer secret.jwt.token");
   assert.doesNotMatch(redacted, /admin:pass123/);
+  assert.doesNotMatch(redacted, /secret\.jwt\.token/);
   assert.match(redacted, /mongodb\+srv:\/\/\*\*\*@/);
+  assert.match(redacted, /Bearer \*\*\*/);
+
+  const topoErr = normalizeApiError({ name: "MongoTopologyClosedError", message: "Topology is closed" });
+  assert.equal(topoErr.status, 503);
+  assert.equal(topoErr.code, "SERVICE_UNAVAILABLE");
 });
 
 test("Backend performance optimizations preserve required indexes and exclude heavy blobs in summary queries", () => {
@@ -70,8 +76,17 @@ test("Backend performance optimizations preserve required indexes and exclude he
   const vocabSrc = fs.readFileSync(path.join(root, "backend/src/modules/vocabulary/vocabulary.service.js"), "utf8");
   const readingSrc = fs.readFileSync(path.join(root, "backend/src/modules/reading/reading.service.js"), "utf8");
   const authSrc = fs.readFileSync(path.join(root, "backend/src/middleware/auth.js"), "utf8");
+  const dbSrc = fs.readFileSync(path.join(root, "backend/src/lib/db.js"), "utf8");
+  const authServiceSrc = fs.readFileSync(path.join(root, "backend/src/modules/auth/auth.service.js"), "utf8");
+  const chatServiceSrc = fs.readFileSync(path.join(root, "backend/src/modules/chat/chat.service.js"), "utf8");
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(root, "backend/vercel.json"), "utf8"));
 
   assert.match(vocabSrc, /\$group/);
   assert.match(readingSrc, /sentenceCount:\s*\{\s*\$size/);
   assert.match(authSrc, /\.select\("-fcmTokens"\)/);
+  assert.match(dbSrc, /readyState === 1/);
+  assert.match(dbSrc, /maxPoolSize:\s*5/);
+  assert.match(authServiceSrc, /11000/);
+  assert.match(chatServiceSrc, /11000/);
+  assert.ok((vercelCfg.functions?.["src/app/api/**/*.js"]?.maxDuration || 0) >= 30);
 });

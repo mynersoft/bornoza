@@ -1,5 +1,12 @@
 package com.example.feature.reading.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +60,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +76,7 @@ import com.example.domain.model.ReadingPassageDetail
 import com.example.domain.model.ReadingPracticeMode
 import com.example.domain.model.ReadingSentence
 import com.example.feature.reading.PassageReaderViewModel
+import com.example.feature.reading.ReadingSentenceSplitter
 import com.example.feature.reading.audio.TextMatchComparator
 
 @Composable
@@ -283,9 +293,11 @@ fun PassageReaderScreen(
                                         passage = passage,
                                         activeSentenceIndex = audioState.activeSentenceIndex,
                                         readSentenceIds = uiState.readSentenceIds,
+                                        expandedBengaliSentenceIds = uiState.expandedBengaliSentenceIds,
                                         showBengali = uiState.showBengali,
                                         isCompleted = uiState.progress?.status == "completed",
                                         onPlaySentence = viewModel::playSentence,
+                                        onToggleSentenceBengali = viewModel::toggleSentenceBengali,
                                         onWordTap = viewModel::onWordTapped,
                                         onMarkCompleted = viewModel::markPassageCompleted
                                     )
@@ -339,13 +351,15 @@ fun PassageReaderScreen(
 }
 
 @Composable
-private fun ListenAndReadContent(
+internal fun ListenAndReadContent(
     passage: ReadingPassageDetail,
     activeSentenceIndex: Int,
     readSentenceIds: Set<String>,
+    expandedBengaliSentenceIds: Set<String>,
     showBengali: Boolean,
     isCompleted: Boolean,
     onPlaySentence: (Int) -> Unit,
+    onToggleSentenceBengali: (String) -> Unit,
     onWordTap: (String) -> Unit,
     onMarkCompleted: () -> Unit
 ) {
@@ -353,13 +367,17 @@ private fun ListenAndReadContent(
     val listState = rememberLazyListState()
     var vocabExpanded by remember { mutableStateOf(false) }
 
+    val resolvedSentences = remember(passage.sentences, passage.bengaliTranslation) {
+        ReadingSentenceSplitter.alignSentenceTranslations(passage.sentences, passage.bengaliTranslation)
+    }
+
     val highlightedWords = remember(passage.vocabulary) {
         passage.vocabulary.map { TextMatchComparator.normalizeWord(it.word) }.filter { it.isNotBlank() }.toSet()
     }
 
     // Auto-scroll active sentence smoothly into view during full-passage or sentence playback
     LaunchedEffect(activeSentenceIndex) {
-        if (activeSentenceIndex in passage.sentences.indices) {
+        if (activeSentenceIndex in resolvedSentences.indices) {
             runCatching { listState.animateScrollToItem(activeSentenceIndex + 1) }
         }
     }
@@ -371,21 +389,22 @@ private fun ListenAndReadContent(
     ) {
         item {
             Text(
-                text = "Tap any word for Bengali meaning & save · Tap Play on a sentence to listen",
+                text = "Tap any word for meaning · Tap Bn under a sentence for Bangla",
                 style = MaterialTheme.typography.labelSmall,
                 color = pal.textSecondary
             )
         }
 
-        itemsIndexed(passage.sentences, key = { _, s -> s.sentenceId }) { index, sentence ->
+        itemsIndexed(resolvedSentences, key = { _, s -> s.sentenceId }) { index, sentence ->
             SentenceReaderCard(
                 index = index,
                 sentence = sentence,
                 isActive = index == activeSentenceIndex,
                 isRead = readSentenceIds.contains(sentence.sentenceId),
-                showBengali = showBengali,
+                isBengaliExpanded = expandedBengaliSentenceIds.contains(sentence.sentenceId),
                 highlightedWords = highlightedWords,
                 onPlay = { onPlaySentence(index) },
+                onToggleBengali = { onToggleSentenceBengali(sentence.sentenceId) },
                 onWordTap = onWordTap
             )
         }
@@ -515,12 +534,14 @@ private fun SentenceReaderCard(
     sentence: ReadingSentence,
     isActive: Boolean,
     isRead: Boolean,
-    showBengali: Boolean,
+    isBengaliExpanded: Boolean,
     highlightedWords: Set<String>,
     onPlay: () -> Unit,
+    onToggleBengali: () -> Unit,
     onWordTap: (String) -> Unit
 ) {
     val pal = readingPalette()
+    val hasBengali = sentence.bn.isNotBlank()
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (isActive) pal.paperHighlight else pal.card,
@@ -563,22 +584,99 @@ private fun SentenceReaderCard(
                     onWordTap = onWordTap
                 )
 
-                if (showBengali && sentence.bn.isNotBlank()) {
-                    Text(
-                        text = sentence.bn,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = pal.textSecondary,
-                        lineHeight = 20.sp
-                    )
+                if (hasBengali || isRead) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (hasBengali) {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(
+                                        onClickLabel = if (isBengaliExpanded) "Hide Bengali translation" else "Show Bengali translation",
+                                        onClick = onToggleBengali
+                                    )
+                                    .semantics {
+                                        contentDescription = if (isBengaliExpanded) {
+                                            "Hide Bengali translation for sentence ${index + 1}"
+                                        } else {
+                                            "Show Bengali translation for sentence ${index + 1}"
+                                        }
+                                    }
+                                    .testTag("sentence_bn_button_$index")
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isBengaliExpanded) pal.primaryContainer else pal.background,
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (isBengaliExpanded) pal.primary else pal.border
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Translate,
+                                            contentDescription = null,
+                                            tint = if (isBengaliExpanded) pal.primary else pal.textSecondary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Bn",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isBengaliExpanded) pal.primary else pal.textSecondary
+                                        )
+                                        Icon(
+                                            imageVector = if (isBengaliExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = null,
+                                            tint = if (isBengaliExpanded) pal.primary else pal.textSecondary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (isRead) {
+                            Text(
+                                text = "Read ✓",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = pal.matched,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
 
-                if (isRead) {
-                    Text(
-                        text = "Read ✓",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = pal.matched,
-                        fontWeight = FontWeight.Medium
-                    )
+                AnimatedVisibility(
+                    visible = isBengaliExpanded && hasBengali,
+                    enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                    exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = pal.primaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, pal.primary.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sentence_bn_text_$index")
+                    ) {
+                        Text(
+                            text = sentence.bn,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = pal.textPrimary,
+                            lineHeight = 22.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }

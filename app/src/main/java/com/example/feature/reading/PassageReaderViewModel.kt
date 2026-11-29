@@ -64,6 +64,7 @@ data class PassageReaderUiState(
     val attempts: List<ReadingAttemptRecord> = emptyList(),
     val mode: ReadingPracticeMode = ReadingPracticeMode.LISTEN_AND_READ,
     val showBengali: Boolean = true,
+    val expandedBengaliSentenceIds: Set<String> = emptySet(),
     val readSentenceIds: Set<String> = emptySet(),
     val lastSentenceIndex: Int = 0,
     val totalSessionSeconds: Int = 0,
@@ -170,6 +171,7 @@ class PassageReaderViewModel(
                             progress = prog,
                             attempts = bundle.attempts,
                             readSentenceIds = readIds,
+                            expandedBengaliSentenceIds = emptySet(),
                             lastSentenceIndex = initialIdx,
                             totalSessionSeconds = prog?.totalSeconds ?: 0,
                             readAloud = it.readAloud.copy(
@@ -238,6 +240,18 @@ class PassageReaderViewModel(
 
     fun toggleBengali() {
         _uiState.update { it.copy(showBengali = !it.showBengali) }
+    }
+
+    fun toggleSentenceBengali(sentenceId: String) {
+        if (sentenceId.isBlank()) return
+        _uiState.update { state ->
+            val updated = if (state.expandedBengaliSentenceIds.contains(sentenceId)) {
+                state.expandedBengaliSentenceIds - sentenceId
+            } else {
+                state.expandedBengaliSentenceIds + sentenceId
+            }
+            state.copy(expandedBengaliSentenceIds = updated)
+        }
     }
 
     fun playSentence(index: Int) {

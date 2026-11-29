@@ -22,6 +22,7 @@ import com.example.domain.model.ReadingVocabItem
 import com.example.domain.model.ReadingWeeklyDay
 import com.example.domain.model.ReadingWordLookup
 import com.example.domain.model.TextMatchingSummary
+import com.example.feature.reading.ReadingSentenceSplitter
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -465,19 +466,21 @@ class ReadingRepository {
         val vArr = pObj.optJSONArray("vocabulary") ?: JSONArray()
         val qArr = pObj.optJSONArray("questions") ?: JSONArray()
 
+        val bengaliTranslation = pObj.optString("bengaliTranslation")
+        val rawSentences = List(sArr.length()) { i ->
+            val s = sArr.getJSONObject(i)
+            ReadingSentence(
+                sentenceId = s.optString("sentenceId", "s_$i"),
+                order = s.optInt("order", i),
+                en = s.optString("en"),
+                bn = s.optString("bn")
+            )
+        }
         val detail = ReadingPassageDetail(
             summary = summary,
             englishText = pObj.optString("englishText"),
-            bengaliTranslation = pObj.optString("bengaliTranslation"),
-            sentences = List(sArr.length()) { i ->
-                val s = sArr.getJSONObject(i)
-                ReadingSentence(
-                    sentenceId = s.optString("sentenceId", "s_$i"),
-                    order = s.optInt("order", i),
-                    en = s.optString("en"),
-                    bn = s.optString("bn")
-                )
-            },
+            bengaliTranslation = bengaliTranslation,
+            sentences = ReadingSentenceSplitter.alignSentenceTranslations(rawSentences, bengaliTranslation),
             vocabulary = List(vArr.length()) { i ->
                 val v = vArr.getJSONObject(i)
                 ReadingVocabItem(

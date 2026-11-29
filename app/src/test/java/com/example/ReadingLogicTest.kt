@@ -2,6 +2,7 @@ package com.example
 
 import com.example.domain.model.ReadingCefrLevel
 import com.example.domain.model.ReadingQuestionType
+import com.example.domain.model.ReadingSentence
 import com.example.domain.model.WordMatchStatus
 import com.example.feature.reading.ReadingSentenceSplitter
 import com.example.feature.reading.audio.AudioProviderConfig
@@ -112,5 +113,22 @@ class ReadingLogicTest {
         val adminCtor = com.example.feature.reading.ReadingAdminViewModel::class.java
             .getConstructor()
         assertTrue(settingsCtor != null && readerCtor != null && dashboardCtor != null && adminCtor != null)
+    }
+
+    @Test
+    fun `bengali splitter and alignment pair multi-line passage translation onto sentences missing bn`() {
+        val sentences = listOf(
+            ReadingSentence("s_1", 0, "My best friend is Sumon.", ""),
+            ReadingSentence("s_2", 1, "He is ten years old.", ""),
+            ReadingSentence("s_3", 2, "He helps me with my lessons.", "সে আমাকে পড়াশোনায় সাহায্য করে।")
+        )
+        val aligned = ReadingSentenceSplitter.alignSentenceTranslations(
+            sentences = sentences,
+            bengaliTranslation = "আমার সবচেয়ে ভালো বন্ধু সুমন।\nতার বয়স দশ বছর।\nঅন্য বাক্য।"
+        )
+        assertEquals("আমার সবচেয়ে ভালো বন্ধু সুমন।", aligned[0].bn)
+        assertEquals("তার বয়স দশ বছর।", aligned[1].bn)
+        // Preserve already-present sentence.bn
+        assertEquals("সে আমাকে পড়াশোনায় সাহায্য করে।", aligned[2].bn)
     }
 }

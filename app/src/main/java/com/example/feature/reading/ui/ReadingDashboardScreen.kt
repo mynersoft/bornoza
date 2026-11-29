@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -42,7 +41,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,8 +55,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +68,6 @@ import com.example.domain.model.ReadingCategory
 import com.example.domain.model.ReadingCefrLevel
 import com.example.domain.model.ReadingDashboardData
 import com.example.domain.model.ReadingPassageSummary
-import com.example.domain.model.ReadingWeeklyDay
 import com.example.feature.reading.ReadingDashboardFilterState
 import com.example.feature.reading.ReadingDashboardSection
 import com.example.feature.reading.ReadingDashboardViewModel
@@ -197,7 +192,7 @@ fun ReadingDashboardScreen(
 }
 
 @Composable
-private fun ReadingDashboardBody(
+internal fun ReadingDashboardBody(
     data: ReadingDashboardData,
     filterState: ReadingDashboardFilterState,
     onSelectSection: (ReadingDashboardSection) -> Unit,
@@ -209,84 +204,15 @@ private fun ReadingDashboardBody(
     onOpenPassage: (String) -> Unit
 ) {
     val pal = readingPalette()
-    val stats = data.stats
 
     LazyColumn(
         modifier = Modifier
             .widthIn(max = 600.dp)
-            .fillMaxSize(),
+            .fillMaxSize()
+            .testTag("reading_dashboard_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Daily goal + key stats hero
-        item {
-            val goalRatio = if (stats.dailyGoalMinutes > 0) {
-                (stats.todayMinutes.toFloat() / stats.dailyGoalMinutes.toFloat()).coerceIn(0f, 1f)
-            } else 0f
-
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .background(Brush.linearGradient(listOf(Color(0xFF14643E), Color(0xFF1E8352))))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Today's Reading Goal",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                            Text(
-                                text = "${stats.todayMinutes} / ${stats.dailyGoalMinutes} min",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                        Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.16f)) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Filled.LocalFireDepartment, null, tint = Color(0xFFFDE68A), modifier = Modifier.size(16.dp))
-                                Text("${stats.streakDays}d streak", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-
-                    LinearProgressIndicator(
-                        progress = { goalRatio },
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.25f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MiniStatChip("Completed", "${stats.completedPassagesCount}/${stats.totalPublishedPassages}", Modifier.weight(1f))
-                        MiniStatChip("Total Time", "${stats.totalReadingMinutes} min", Modifier.weight(1f))
-                        MiniStatChip("Best Streak", "${stats.longestStreak} d", Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
         // Continue Reading card
         data.continueReading?.let { resume ->
             item {
@@ -322,16 +248,6 @@ private fun ReadingDashboardBody(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = pal.primary)
                     }
                 }
-            }
-        }
-
-        // Weekly Activity Strip
-        if (data.weeklyActivity.isNotEmpty()) {
-            item {
-                WeeklyReadingActivityCard(
-                    weekLabel = data.weekRangeLabel,
-                    days = data.weeklyActivity
-                )
             }
         }
 
@@ -449,70 +365,6 @@ private fun ReadingDashboardBody(
                 } else {
                     items(data.history, key = { it.id }) { attempt ->
                         AttemptHistoryRow(attempt = attempt, onOpenPassage = onOpenPassage)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniStatChip(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White.copy(alpha = 0.14f),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
-        }
-    }
-}
-
-@Composable
-private fun WeeklyReadingActivityCard(weekLabel: String, days: List<ReadingWeeklyDay>) {
-    val pal = readingPalette()
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = pal.card,
-        border = BorderStroke(1.dp, pal.border),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Weekly Activity", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = pal.textPrimary)
-                Text(weekLabel, style = MaterialTheme.typography.labelSmall, color = pal.textSecondary)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                days.forEach { d ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("${d.minutes}m", style = MaterialTheme.typography.labelSmall, color = if (d.isActive) pal.primary else pal.textSecondary)
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        d.isActive -> pal.primary
-                                        d.isToday -> pal.primaryContainer
-                                        else -> pal.border.copy(alpha = 0.55f)
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = d.dayNumber,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (d.isActive) pal.onPrimary else pal.textPrimary
-                            )
-                        }
-                        Text(d.dayShort, style = MaterialTheme.typography.labelSmall, color = pal.textSecondary)
                     }
                 }
             }

@@ -228,6 +228,9 @@ fun DashboardScreen(
                             )
                         }
                         item {
+                            HomeAdMobBanner(isOnline = isOnline)
+                        }
+                        item {
                             AccountControlsSection(
                                 activeSessionsCount = activeSessionsCount,
                                 isAdmin = actionState.isAdmin,
@@ -301,6 +304,11 @@ fun DashboardScreen(
                                 onOpenVideoCalls = onOpenVideoCalls,
                                 onOpenProgress = onOpenProgress
                             )
+                        }
+
+                        // Google AdMob Banner (Home Screen Only)
+                        item {
+                            HomeAdMobBanner(isOnline = isOnline)
                         }
 
                         // Account, Security & Admin Dashboard (Admin shown strictly to admins)

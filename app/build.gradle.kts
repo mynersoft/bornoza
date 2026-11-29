@@ -95,6 +95,44 @@ android {
             "BACKEND_BASE_URL",
             "\"$escapedBackendUrl\""
         )
+
+        // Google AdMob configuration (defaults to Google's official test IDs for safe dev testing;
+        // override ADMOB_APP_ID and ADMOB_HOME_BANNER_AD_UNIT_ID via Secrets / .env for production)
+        fun readEnvConfigValue(key: String, defaultValue: String): String {
+            fun readKey(file: java.io.File): String? {
+                if (!file.exists()) return null
+                return file.readLines()
+                    .firstOrNull { line ->
+                        val trimmed = line.trimStart()
+                        !trimmed.startsWith("#") && trimmed.startsWith("$key=")
+                    }
+                    ?.substringAfter("=")
+                    ?.trim()
+                    ?.trim('"', '\'')
+            }
+            val fromEnv = readKey(rootProject.file(".env"))
+            val fromSystem = System.getenv(key)?.trim()
+            val fromExample = readKey(rootProject.file(".env.example"))
+            return listOfNotNull(fromEnv, fromSystem, fromExample, defaultValue)
+                .map { it.trim() }
+                .firstOrNull { it.isNotBlank() }
+                ?: defaultValue
+        }
+
+        val admobAppId = readEnvConfigValue(
+            key = "ADMOB_APP_ID",
+            defaultValue = "ca-app-pub-3940256099942544~3347511713"
+        )
+        val admobHomeBannerId = readEnvConfigValue(
+            key = "ADMOB_HOME_BANNER_AD_UNIT_ID",
+            defaultValue = "ca-app-pub-3940256099942544/9214589741"
+        )
+        manifestPlaceholders["admobAppId"] = admobAppId
+        buildConfigField(
+            "String",
+            "ADMOB_HOME_BANNER_AD_UNIT_ID",
+            "\"${admobHomeBannerId.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+        )
     }
 
     // Signing configurations
@@ -214,7 +252,9 @@ secrets {
             "SSLCOMMERZ_STORE_PASSWORD",
             "SSLCOMMERZ_SANDBOX",
             "SSLCOMMERZ_CURRENCY",
-            "SSLCOMMERZ_DEFAULT_PRICE"
+            "SSLCOMMERZ_DEFAULT_PRICE",
+            "ADMOB_APP_ID",
+            "ADMOB_HOME_BANNER_AD_UNIT_ID"
         )
     )
 }
@@ -263,10 +303,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
 
-    // Network & Media
+    // Network, Media & Home AdMob
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.stream.webrtc.android)
+    implementation(libs.play.services.ads)
 
     // Room Offline Storage
     implementation(libs.androidx.room.runtime)

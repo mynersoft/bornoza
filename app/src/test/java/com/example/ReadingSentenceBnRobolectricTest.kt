@@ -10,10 +10,15 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.example.domain.model.ReadingDashboardData
+import com.example.domain.model.ReadingDashboardStats
 import com.example.domain.model.ReadingPassageDetail
 import com.example.domain.model.ReadingPassageSummary
 import com.example.domain.model.ReadingSentence
+import com.example.domain.model.ReadingWeeklyDay
+import com.example.feature.reading.ReadingDashboardFilterState
 import com.example.feature.reading.ui.ListenAndReadContent
+import com.example.feature.reading.ui.ReadingDashboardBody
 import com.example.ui.theme.EnglishAITheme
 import com.example.ui.theme.LocalIsDarkTheme
 import org.junit.Rule
@@ -85,5 +90,56 @@ class ReadingSentenceBnRobolectricTest {
         composeRule.onNodeWithTag("sentence_bn_button_0").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("sentence_bn_text_0").assertDoesNotExist()
+    }
+
+    @Test
+    fun readingDashboardBody_omitsTodaysAndWeeklyActivityCards() {
+        val sampleData = ReadingDashboardData(
+            stats = ReadingDashboardStats(
+                dailyGoalMinutes = 15,
+                todayMinutes = 10,
+                completedPassagesCount = 2,
+                totalPublishedPassages = 10,
+                streakDays = 3,
+                longestStreak = 5,
+                totalReadingMinutes = 45
+            ),
+            continueReading = ReadingPassageSummary(
+                id = "p_1",
+                title = "My Best Friend",
+                level = "A1",
+                progressPercent = 40
+            ),
+            weekRangeLabel = "Nov 22 - Nov 28",
+            weeklyActivity = listOf(
+                ReadingWeeklyDay("2026-11-28", "28", "Sat", isToday = true, minutes = 10, completedCount = 1, isActive = true)
+            )
+        )
+
+        composeRule.setContent {
+            EnglishAITheme(darkTheme = false) {
+                CompositionLocalProvider(LocalIsDarkTheme provides false) {
+                    ReadingDashboardBody(
+                        data = sampleData,
+                        filterState = ReadingDashboardFilterState(
+                            isLoadingPassages = false,
+                            passages = listOf(sampleData.continueReading!!)
+                        ),
+                        onSelectSection = {},
+                        onSelectLevel = {},
+                        onSelectCategory = {},
+                        onSearchChange = {},
+                        onClearFilters = {},
+                        onLoadMore = {},
+                        onOpenPassage = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Today's Reading Goal").assertDoesNotExist()
+        composeRule.onNodeWithText("Weekly Activity").assertDoesNotExist()
+        composeRule.onNodeWithTag("continue_reading_card").assertIsDisplayed()
     }
 }

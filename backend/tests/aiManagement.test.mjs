@@ -187,8 +187,9 @@ test("evaluateQuotaDecision enforces global pause, feature toggles, cost cap, an
 });
 
 test("Admin AI route uses withAdmin guard and never reads client-sent secret keys", () => {
-  const routePath = path.resolve("backend/src/app/api/admin/ai/route.js");
+  const routePath = path.resolve("backend/src/routes/admin.routes.js");
   const content = fs.readFileSync(routePath, "utf8");
+  assert.equal(content.includes('"/ai"'), true);
   assert.equal(content.includes("withAdmin("), true);
   assert.equal(content.includes("AI_API_KEY"), false);
 });

@@ -121,20 +121,17 @@ test("buildCallInvitePushPayload builds safe call_invite payload", () => {
   assert.equal(payload.callerName, "Mahir");
 });
 
-test("All video call API routes wrap handlers with withAuth and never trust client userId", () => {
-  const callRoutes = collectRouteFiles(path.join(backendRoot, "src/app/api/calls"));
-  assert.ok(callRoutes.length >= 10, "Expected all 10 call API route files including random");
-  for (const file of callRoutes) {
-    const src = fs.readFileSync(file, "utf8");
-    assert.ok(
-      src.includes("withAuth("),
-      `Route ${path.relative(backendRoot, file)} must wrap handlers with withAuth`
-    );
-    assert.ok(
-      !src.includes('searchParams.get("userId")') && !src.includes("body.userId"),
-      `Route ${path.relative(backendRoot, file)} must not trust client-supplied userId`
-    );
-  }
+test("All video call Express routes wrap handlers with withAuth and never trust client userId", () => {
+  const callsRouteFile = path.join(backendRoot, "src/routes/calls.routes.js");
+  const src = fs.readFileSync(callsRouteFile, "utf8");
+  const handlerMatches = src.match(/withAuth\(/g) || [];
+  assert.ok(handlerMatches.length >= 11, "Expected all call endpoints including random & join-by-code wrapped with withAuth");
+  assert.ok(src.includes('"/random"'));
+  assert.ok(src.includes('"/rooms/join-by-code"'));
+  assert.ok(
+    !src.includes('searchParams.get("userId")') && !src.includes("body.userId"),
+    "calls.routes.js must not trust client-supplied userId"
+  );
 });
 
 test("collectBusyUserIdsFromRooms identifies users currently in active or ringing calls", () => {

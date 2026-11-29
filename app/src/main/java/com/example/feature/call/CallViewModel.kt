@@ -7,6 +7,7 @@ import com.example.core.call.ActiveCallTracker
 import com.example.core.call.CallInviteNotifier
 import com.example.data.repository.CallRepository
 import com.example.data.repository.ChatRepository
+import com.example.data.repository.StudentDashboardRepository
 import com.example.domain.model.CallMode
 import com.example.domain.model.CallProviderConfig
 import com.example.domain.model.CallProviderType
@@ -666,6 +667,7 @@ class CallViewModel(
 
     fun leaveActiveCall(endRoomForAll: Boolean = false) {
         val currentRoom = _activeCall.value.room
+        val elapsedSec = _activeCall.value.elapsedSeconds
         resetRandomSessionState()
         _lobby.update { it.copy(busy = false) }
         finishLocalCall(notice = null)
@@ -675,6 +677,9 @@ class CallViewModel(
                     callRepo.respondToCall(roomId = currentRoom.id, action = "cancel")
                 } else {
                     callRepo.leaveRoom(roomId = currentRoom.id, endRoom = endRoomForAll)
+                    if (elapsedSec >= 10) {
+                        runCatching { StudentDashboardRepository().recordVideoCallActivity(elapsedSec) }
+                    }
                 }
                 loadLobby(silent = true)
             }

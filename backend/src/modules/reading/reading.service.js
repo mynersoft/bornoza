@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
-import { DEFAULT_TIMEZONE, getLocalDateString, normalizeTimezone, shiftLocalDate } from "@/lib/vocabSrs";
-import { buildWeekWindow, computeStreaksFromActiveDates } from "@/lib/studentStats";
+import { AppError } from "../../lib/errors.js";
+import { DEFAULT_TIMEZONE, getLocalDateString, normalizeTimezone, shiftLocalDate } from "../../lib/vocabSrs.js";
+import { buildWeekWindow, computeStreaksFromActiveDates } from "../../lib/studentStats.js";
 import {
   READING_CEFR_LEVELS,
   buildEnglishWordCandidates,
@@ -11,23 +11,23 @@ import {
   normalizeSpeed,
   slugifyReadingText,
   splitTextIntoSentences,
-} from "@/lib/readingUtils";
+} from "../../lib/readingUtils.js";
 import {
   READING_CSV_MAX_BYTES,
   READING_CSV_MAX_ROWS,
   normalizeReadingCsvPayload,
   parseReadingCsv,
-} from "@/lib/readingCsvUtils";
-import User from "@/models/User";
-import UserSettings from "@/models/UserSettings";
-import ReadingCategory from "@/models/ReadingCategory";
-import ReadingPassage from "@/models/ReadingPassage";
-import UserReadingProgress from "@/models/UserReadingProgress";
-import ReadingAttempt from "@/models/ReadingAttempt";
-import ReadingDailyActivity from "@/models/ReadingDailyActivity";
-import Vocabulary from "@/models/Vocabulary";
-import VocabularyCategory from "@/models/VocabularyCategory";
-import UserVocabularyProgress from "@/models/UserVocabularyProgress";
+} from "../../lib/readingCsvUtils.js";
+import User from "../../models/User.js";
+import UserSettings from "../../models/UserSettings.js";
+import ReadingCategory from "../../models/ReadingCategory.js";
+import ReadingPassage from "../../models/ReadingPassage.js";
+import UserReadingProgress from "../../models/UserReadingProgress.js";
+import ReadingAttempt from "../../models/ReadingAttempt.js";
+import ReadingDailyActivity from "../../models/ReadingDailyActivity.js";
+import Vocabulary from "../../models/Vocabulary.js";
+import VocabularyCategory from "../../models/VocabularyCategory.js";
+import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
 
 export function assertReadingObjectId(id, label = "ID") {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {

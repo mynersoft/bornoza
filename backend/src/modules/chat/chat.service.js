@@ -1,21 +1,21 @@
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
-import { adminMessaging } from "@/lib/firebaseAdmin";
+import { AppError } from "../../lib/errors.js";
+import { adminMessaging } from "../../lib/firebaseAdmin.js";
 import {
   buildChatPushDataPayload,
   extractInvalidFcmTokens,
   mergeUserFcmTokens,
   removeUserFcmToken,
   sanitizeFcmToken,
-} from "@/lib/chatNotifications";
-import { slugify } from "@/lib/vocabSrs";
-import { correctEnglishChatMessage } from "@/lib/chatCorrection";
-import { isActiveAiConfigured } from "@/modules/ai/aiConfig.service";
-import User from "@/models/User";
-import Pattern from "@/models/Pattern";
-import ChatRoom from "@/models/ChatRoom";
-import ChatMessage from "@/models/ChatMessage";
-import ChatPresence from "@/models/ChatPresence";
+} from "../../lib/chatNotifications.js";
+import { slugify } from "../../lib/vocabSrs.js";
+import { correctEnglishChatMessage } from "../../lib/chatCorrection.js";
+import { isActiveAiConfigured } from "../ai/aiConfig.service.js";
+import User from "../../models/User.js";
+import Pattern from "../../models/Pattern.js";
+import ChatRoom from "../../models/ChatRoom.js";
+import ChatMessage from "../../models/ChatMessage.js";
+import ChatPresence from "../../models/ChatPresence.js";
 
 const ONLINE_WINDOW_MS = 120_000;
 let starterRoomsEnsured = false;

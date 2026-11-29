@@ -7,6 +7,7 @@ import com.example.domain.model.CourseReportModule
 import com.example.domain.model.PurchasedCourseItem
 import com.example.domain.model.ReadingReportRecentAttempt
 import com.example.domain.model.ReadingReportSummary
+import com.example.domain.model.RecentActivityItem
 import com.example.domain.model.RecommendedCourseItem
 import com.example.domain.model.StreakCalendarData
 import com.example.domain.model.StudentDashboardData
@@ -28,6 +29,60 @@ class StudentDashboardRepository(
     suspend fun fetchStudentDashboard(): Result<StudentDashboardData> = withContext(Dispatchers.IO) {
         try {
             val data = requestJson("GET", "/api/v1/student/dashboard")
+            val serverDashboard = parseDashboardData(data)
+            val localSpeaking = speakingTracker?.getStats()
+            Result.success(
+                if (localSpeaking != null) mergeSpeakingProgress(serverDashboard, localSpeaking) else serverDashboard
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e.sanitizeForBackendFailure())
+        }
+    }
+
+    suspend fun recordPatternPractice(patternId: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("type", "pattern")
+                .put("patternId", patternId)
+            requestJson("POST", "/api/v1/student/activity", payload)
+        }
+    }
+
+    suspend fun recordSpeakingActivity(durationSeconds: Int, topic: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("type", "speaking")
+                .put("durationSeconds", durationSeconds)
+                .put("topic", topic)
+            requestJson("POST", "/api/v1/student/activity", payload)
+        }
+    }
+
+    suspend fun recordVideoCallActivity(durationSeconds: Int) = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("type", "video_call")
+                .put("durationSeconds", durationSeconds)
+            requestJson("POST", "/api/v1/student/activity", payload)
+        }
+    }
+
+    private suspend fun requestJson(
+        method: String,
+        path: String,
+        body: JSONObject? = null
+    ): JSONObject = NetworkClient.executeAuthorizedJson(
+        method = method,
+        path = path,
+        body = body,
+        notFoundHint = "Student dashboard API not found on server (404). Deploy latest backend to Vercel."
+    )
+
+    companion object {
+
+        fun parseDashboardData(data: JSONObject): StudentDashboardData {
             val userObj = data.optJSONObject("user") ?: JSONObject()
             val statsObj = data.optJSONObject("stats") ?: JSONObject()
             val weekArr = data.optJSONArray("weeklyActivity") ?: JSONArray()
@@ -39,6 +94,7 @@ class StudentDashboardRepository(
             val modulesArr = reportObj.optJSONArray("modules") ?: JSONArray()
             val purchasedArr = data.optJSONArray("purchasedCourses") ?: JSONArray()
             val recommendedArr = data.optJSONArray("recommendedCourses") ?: JSONArray()
+            val recentActivitiesArr = data.optJSONArray("recentActivities") ?: JSONArray()
 
             val purchasedList = List(purchasedArr.length()) { i ->
                 val p = purchasedArr.getJSONObject(i)
@@ -74,7 +130,7 @@ class StudentDashboardRepository(
                 )
             }
 
-            val serverDashboard = StudentDashboardData(
+            return StudentDashboardData(
                 user = StudentProfileSummary(
                     id = userObj.optString("id"),
                     name = userObj.optString("name", "Learner"),
@@ -97,6 +153,10 @@ class StudentDashboardRepository(
                     activeChatRooms = statsObj.optInt("activeChatRooms", 0),
                     readingPassagesCompleted = statsObj.optInt("readingPassagesCompleted", 0),
                     readingMinutes = statsObj.optInt("readingMinutes", 0),
+                    videoCallSessions = statsObj.optInt("videoCallSessions", 0),
+                    videoCallMinutes = statsObj.optInt("videoCallMinutes", 0),
+                    todayActiveMinutes = statsObj.optInt("todayActiveMinutes", 0),
+                    todayGoalProgressPercent = statsObj.optInt("todayGoalProgressPercent", 0),
                     purchasedCoursesCount = statsObj.optInt("purchasedCoursesCount", purchasedList.size)
                 ),
                 purchasedCourses = purchasedList,
@@ -113,7 +173,8 @@ class StudentDashboardRepository(
                         speakingActive = d.optBoolean("speakingActive", false),
                         vocabularyActive = d.optBoolean("vocabularyActive", false),
                         readingActive = d.optBoolean("readingActive", false),
-                        practiceActive = d.optBoolean("practiceActive", false)
+                        practiceActive = d.optBoolean("practiceActive", false),
+                        videoCallActive = d.optBoolean("videoCallActive", false)
                     )
                 },
                 streakCalendar = StreakCalendarData(
@@ -164,50 +225,21 @@ class StudentDashboardRepository(
                             route = m.optString("route")
                         )
                     }
-                )
+                ),
+                recentActivities = List(recentActivitiesArr.length()) { i ->
+                    val a = recentActivitiesArr.getJSONObject(i)
+                    RecentActivityItem(
+                        id = a.optString("id"),
+                        type = a.optString("type"),
+                        title = a.optString("title"),
+                        subtitle = a.optString("subtitle"),
+                        detail = a.optString("detail"),
+                        route = a.optString("route"),
+                        createdAt = a.optString("createdAt")
+                    )
+                }
             )
-            val localSpeaking = speakingTracker?.getStats()
-            Result.success(
-                if (localSpeaking != null) mergeSpeakingProgress(serverDashboard, localSpeaking) else serverDashboard
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e.sanitizeForBackendFailure())
         }
-    }
-
-    suspend fun recordPatternPractice(patternId: String) = withContext(Dispatchers.IO) {
-        runCatching {
-            val payload = JSONObject()
-                .put("type", "pattern")
-                .put("patternId", patternId)
-            requestJson("POST", "/api/v1/student/activity", payload)
-        }
-    }
-
-    suspend fun recordSpeakingActivity(durationSeconds: Int, topic: String) = withContext(Dispatchers.IO) {
-        runCatching {
-            val payload = JSONObject()
-                .put("type", "speaking")
-                .put("durationSeconds", durationSeconds)
-                .put("topic", topic)
-            requestJson("POST", "/api/v1/student/activity", payload)
-        }
-    }
-
-    private suspend fun requestJson(
-        method: String,
-        path: String,
-        body: JSONObject? = null
-    ): JSONObject = NetworkClient.executeAuthorizedJson(
-        method = method,
-        path = path,
-        body = body,
-        notFoundHint = "Student dashboard API not found on server (404). Deploy latest backend to Vercel."
-    )
-
-    companion object {
 
         internal fun mergeSpeakingProgress(
             data: StudentDashboardData,

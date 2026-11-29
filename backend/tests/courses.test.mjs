@@ -170,34 +170,17 @@ test("validateMediaUpload enforces file type and size limits, and signed upload 
   assert.equal(JSON.stringify(signed).includes("top-secret-xyz"), false);
 });
 
-test("all course/module/lesson admin and student routes enforce auth & never trust client userId", () => {
-  const adminRoutes = [
-    "backend/src/app/api/admin/courses/route.js",
-    "backend/src/app/api/admin/courses/[id]/route.js",
-    "backend/src/app/api/admin/courses/media/route.js",
-    "backend/src/app/api/admin/modules/route.js",
-    "backend/src/app/api/admin/modules/[id]/route.js",
-    "backend/src/app/api/admin/lessons/route.js",
-    "backend/src/app/api/admin/lessons/[id]/route.js",
-    "backend/src/app/api/admin/lessons/[id]/duplicate/route.js",
-  ];
-
-  for (const rel of adminRoutes) {
-    const src = fs.readFileSync(path.resolve(rel), "utf8");
-    assert.match(src, /withAdmin\(/, `${rel} must guard every handler with withAdmin`);
-  }
-
-  const studentCoursesSrc = fs.readFileSync(path.resolve("backend/src/app/api/courses/route.js"), "utf8");
-  const studentCourseDetailSrc = fs.readFileSync(path.resolve("backend/src/app/api/courses/[id]/route.js"), "utf8");
-  const studentLessonSrc = fs.readFileSync(path.resolve("backend/src/app/api/lessons/[id]/route.js"), "utf8");
-  const studentProgressSrc = fs.readFileSync(path.resolve("backend/src/app/api/lessons/[id]/progress/route.js"), "utf8");
+test("all course/module/lesson admin and student Express routes enforce auth & never trust client userId", () => {
+  const adminSrc = fs.readFileSync(path.resolve("backend/src/routes/admin.routes.js"), "utf8");
+  const coursesSrc = fs.readFileSync(path.resolve("backend/src/routes/courses.routes.js"), "utf8");
   const serviceSrc = fs.readFileSync(path.resolve("backend/src/modules/courses/course.service.js"), "utf8");
 
-  assert.match(studentCoursesSrc, /withAuth\(/);
-  assert.match(studentCourseDetailSrc, /withAuth\(/);
-  assert.match(studentLessonSrc, /withAuth\(/);
-  assert.match(studentLessonSrc, /resolveAdminCaller\(/);
-  assert.match(studentProgressSrc, /withAuth\(/);
+  assert.ok((adminSrc.match(/withAdmin\(/g) || []).length >= 14);
+  assert.ok(adminSrc.includes('"/courses"'));
+  assert.ok(adminSrc.includes('"/modules"'));
+  assert.ok(adminSrc.includes('"/lessons/:id/duplicate"'));
+  assert.ok((coursesSrc.match(/withAuth\(/g) || []).length >= 5);
+  assert.match(coursesSrc, /resolveAdminCaller\(/);
   assert.equal(serviceSrc.includes("body.userId"), false);
   assert.match(serviceSrc, /userId:\s*userDoc\.firebaseUid/);
 });

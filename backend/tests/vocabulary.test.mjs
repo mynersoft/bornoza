@@ -124,20 +124,6 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendRoot = path.resolve(__dirname, "..");
 
-function collectRouteFiles(dir) {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...collectRouteFiles(full));
-    } else if (entry.isFile() && entry.name === "route.js") {
-      files.push(full);
-    }
-  }
-  return files;
-}
-
 test("CSV parser and normalizer handle quoted commas, UTF-8 BOM, header variants, and invalid inputs cleanly", () => {
   const csv = `\uFEFFWord,Bengali Meaning,IPA,part_of_speech,CEFR,Category Name,example1_en,example1_bn,Synonyms\r
 "polite","ভদ্র, বিনয়ী","/pəˈlaɪt/","adjective","a2","Communication","Be polite to elders.","বড়দের প্রতি ভদ্র হও।","courteous;respectful"`;
@@ -174,24 +160,21 @@ test("Due words filter selects only user-owned items with nextReviewAt <= now", 
 });
 
 test("All user vocabulary routes enforce withAuth and never trust client-sent userId", () => {
-  const userVocabRoutes = collectRouteFiles(path.join(backendRoot, "src/app/api/vocabulary"));
-  assert.ok(userVocabRoutes.length >= 14, "Expected all vocabulary user route files");
-  for (const file of userVocabRoutes) {
-    const src = fs.readFileSync(file, "utf8");
-    assert.ok(src.includes("withAuth("), `Route ${path.relative(backendRoot, file)} must wrap handlers with withAuth`);
-    assert.ok(
-      !src.includes("searchParams.get(\"userId\")") && !src.includes("body.userId"),
-      `Route ${path.relative(backendRoot, file)} must not accept client-supplied userId`
-    );
-  }
+  const src = fs.readFileSync(path.join(backendRoot, "src/routes/vocabulary.routes.js"), "utf8");
+  const authHandlers = src.match(/withAuth\(/g) || [];
+  assert.ok(authHandlers.length >= 15, "Expected all vocabulary user route handlers wrapped in withAuth");
+  assert.ok(
+    !src.includes("searchParams.get(\"userId\")") && !src.includes("body.userId"),
+    "vocabulary.routes.js must not accept client-supplied userId"
+  );
 });
 
 test("All admin vocabulary routes enforce withAdmin and adminGuard blocks non-admin / unauthenticated callers", () => {
-  const adminVocabRoutes = collectRouteFiles(path.join(backendRoot, "src/app/api/admin/vocabulary"));
-  assert.ok(adminVocabRoutes.length >= 5, "Expected all vocabulary admin route files");
-  for (const file of adminVocabRoutes) {
-    const src = fs.readFileSync(file, "utf8");
-    assert.ok(src.includes("withAdmin("), `Admin route ${path.relative(backendRoot, file)} must use withAdmin`);
+  const src = fs.readFileSync(path.join(backendRoot, "src/routes/admin.routes.js"), "utf8");
+  const adminHandlers = src.match(/withAdmin\(/g) || [];
+  assert.ok(adminHandlers.length >= 10, "Expected admin handlers wrapped in withAdmin");
+  for (const endpoint of ["/vocabulary/words", "/vocabulary/categories", "/vocabulary/import"]) {
+    assert.ok(src.includes(`"${endpoint}"`), `admin.routes.js must define ${endpoint}`);
   }
 
   const guardSrc = fs.readFileSync(path.join(backendRoot, "src/lib/adminGuard.js"), "utf8");

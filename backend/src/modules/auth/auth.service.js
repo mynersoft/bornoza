@@ -1,7 +1,7 @@
-import { AppError } from "@/lib/errors";
-import { adminAuth } from "@/lib/firebaseAdmin";
-import User from "@/models/User";
-import UserSettings from "@/models/UserSettings";
+import { AppError } from "../../lib/errors.js";
+import { adminAuth } from "../../lib/firebaseAdmin.js";
+import User from "../../models/User.js";
+import UserSettings from "../../models/UserSettings.js";
 
 export function toPublicUser(user) {
   return {

@@ -828,10 +828,7 @@ class VocabularyRepository(context: Context? = null) {
         return combined
     }
 
-    private fun settingsCacheKey(): String {
-        val uid = Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } ?: "default"
-        return "${KEY_SETTINGS_PREFIX}$uid"
-    }
+    private fun settingsCacheKey(): String = "${KEY_SETTINGS_PREFIX}${currentUidOrDefault()}"
 
     private fun cacheSettingsLocally(settings: VocabSettings) {
         if (prefs == null) return
@@ -873,7 +870,7 @@ class VocabularyRepository(context: Context? = null) {
     }
 
     private fun currentUidOrDefault(): String =
-        Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } ?: "default"
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
 
     private fun resolveTodayDateKey(serverDate: String?, timezoneOverride: String? = null): String {
         val uid = currentUidOrDefault()

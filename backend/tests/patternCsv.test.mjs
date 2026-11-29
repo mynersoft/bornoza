@@ -85,9 +85,10 @@ test("normalizePatternTitleKey normalizes spacing and case for deduplication", (
 
 test("Pattern CSV import route enforces withAdmin and size/row guards", () => {
   const routeSrc = fs.readFileSync(
-    path.join(__dirname, "../src/app/api/v1/patterns/import/route.js"),
+    path.join(__dirname, "../src/routes/patterns.routes.js"),
     "utf8"
   );
+  assert.ok(routeSrc.includes('"/import"'));
   assert.match(routeSrc, /withAdmin/);
   assert.match(routeSrc, /PATTERN_CSV_MAX_BYTES/);
   assert.match(routeSrc, /PATTERN_CSV_MAX_ROWS/);

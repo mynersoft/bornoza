@@ -88,5 +88,5 @@ test("Backend performance optimizations preserve required indexes and exclude he
   assert.match(dbSrc, /maxPoolSize:\s*5/);
   assert.match(authServiceSrc, /11000/);
   assert.match(chatServiceSrc, /11000/);
-  assert.ok((vercelCfg.functions?.["src/app/api/**/*.js"]?.maxDuration || 0) >= 30);
+  assert.ok((vercelCfg.functions?.["api/index.js"]?.maxDuration || 0) >= 30);
 });

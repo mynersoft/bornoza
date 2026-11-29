@@ -23,6 +23,10 @@ data class StudentDashboardStats(
     val activeChatRooms: Int = 0,
     val readingPassagesCompleted: Int = 0,
     val readingMinutes: Int = 0,
+    val videoCallSessions: Int = 0,
+    val videoCallMinutes: Int = 0,
+    val todayActiveMinutes: Int = 0,
+    val todayGoalProgressPercent: Int = 0,
     val purchasedCoursesCount: Int = 0
 )
 
@@ -63,7 +67,8 @@ data class WeeklyActivityDay(
     val speakingActive: Boolean,
     val vocabularyActive: Boolean,
     val readingActive: Boolean = false,
-    val practiceActive: Boolean
+    val practiceActive: Boolean,
+    val videoCallActive: Boolean = false
 )
 
 data class StreakCalendarData(
@@ -116,6 +121,16 @@ data class ReadingReportSummary(
     val recentAttempts: List<ReadingReportRecentAttempt> = emptyList()
 )
 
+data class RecentActivityItem(
+    val id: String = "",
+    val type: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val detail: String = "",
+    val route: String = "",
+    val createdAt: String = ""
+)
+
 data class StudentDashboardData(
     val user: StudentProfileSummary = StudentProfileSummary(),
     val stats: StudentDashboardStats = StudentDashboardStats(),
@@ -125,5 +140,6 @@ data class StudentDashboardData(
     val weeklyActivity: List<WeeklyActivityDay> = emptyList(),
     val streakCalendar: StreakCalendarData = StreakCalendarData(),
     val readingReport: ReadingReportSummary = ReadingReportSummary(),
-    val courseReport: CourseReportData = CourseReportData()
+    val courseReport: CourseReportData = CourseReportData(),
+    val recentActivities: List<RecentActivityItem> = emptyList()
 )

@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,8 +46,10 @@ import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.MenuBook
@@ -151,6 +155,13 @@ private fun dashTextMuted(): Color = if (LocalIsDarkTheme.current) Color(0xFF94A
 @Composable
 private fun dashBorder(): Color = if (LocalIsDarkTheme.current) Color(0xFF23304A) else Color(0xFFE5E7EB)
 
+private enum class UnifiedProgressFilter(val key: String, val label: String) {
+    ALL("all", "All"),
+    PROGRESS("progress", "Progress"),
+    ACTIVITY("activity", "Activity Log"),
+    COURSES("courses", "Courses")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudentProfileDashboardScreen(
@@ -176,12 +187,14 @@ fun StudentProfileDashboardScreen(
 ) {
     var showStreakCalendar by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var selectedSectionFilter by remember { mutableStateOf(UnifiedProgressFilter.ALL) }
     val expandedModules = remember { mutableStateMapOf<String, Boolean>() }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = dashBg(),
-        bottomBar = bottomBar
+        bottomBar = bottomBar,
+        modifier = Modifier.testTag("student_unified_activity_progress_screen")
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -293,10 +306,18 @@ fun StudentProfileDashboardScreen(
 
                 is UiState.Success -> {
                     val data = state.data
+                    val showProgress = selectedSectionFilter == UnifiedProgressFilter.ALL ||
+                        selectedSectionFilter == UnifiedProgressFilter.PROGRESS
+                    val showActivity = selectedSectionFilter == UnifiedProgressFilter.ALL ||
+                        selectedSectionFilter == UnifiedProgressFilter.ACTIVITY
+                    val showCourses = selectedSectionFilter == UnifiedProgressFilter.ALL ||
+                        selectedSectionFilter == UnifiedProgressFilter.COURSES
+
                     LazyColumn(
                         modifier = Modifier
                             .widthIn(max = 600.dp)
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .testTag("student_unified_activity_progress_list"),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
                         item {
@@ -325,88 +346,121 @@ fun StudentProfileDashboardScreen(
                         }
 
                         item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .background(dashBandBg())
+                            UnifiedFilterChipBar(
+                                selected = selectedSectionFilter,
+                                onSelect = { selectedSectionFilter = it }
                             )
                         }
 
-                        item {
-                            LearningReportOverviewSection(data = data)
+                        if (showProgress) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .background(dashBandBg())
+                                )
+                            }
+
+                            item {
+                                LearningReportOverviewSection(data = data)
+                            }
                         }
 
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .background(dashBandBg())
-                            )
+                        if (showActivity) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .background(dashBandBg())
+                                )
+                            }
+
+                            item {
+                                LearningActivitySection(
+                                    weekRangeLabel = data.weekRangeLabel,
+                                    weeklyActivity = data.weeklyActivity
+                                )
+                            }
+
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .background(dashBandBg())
+                                )
+                            }
+
+                            item {
+                                RecentActivityTimelineSection(
+                                    activities = data.recentActivities,
+                                    onOpenRoute = onNavigateRoute
+                                )
+                            }
                         }
 
-                        item {
-                            MyCoursesAndPurchasesSection(
-                                purchasedCourses = data.purchasedCourses,
-                                recommendedCourses = data.recommendedCourses,
-                                onOpenCoursesCatalog = { onNavigateRoute("courses") },
-                                onOpenCourseDetail = onOpenCourseDetail
-                            )
+                        if (showCourses) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .background(dashBandBg())
+                                )
+                            }
+
+                            item {
+                                MyCoursesAndPurchasesSection(
+                                    purchasedCourses = data.purchasedCourses,
+                                    recommendedCourses = data.recommendedCourses,
+                                    onOpenCoursesCatalog = { onNavigateRoute("courses") },
+                                    onOpenCourseDetail = onOpenCourseDetail
+                                )
+                            }
                         }
 
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .background(dashBandBg())
-                            )
+                        if (showProgress) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .background(dashBandBg())
+                                )
+                            }
+
+                            item {
+                                ReadingReportSection(
+                                    report = data.readingReport,
+                                    onOpenReading = { onNavigateRoute("reading") }
+                                )
+                            }
                         }
 
-                        item {
-                            LearningActivitySection(
-                                weekRangeLabel = data.weekRangeLabel,
-                                weeklyActivity = data.weeklyActivity
-                            )
-                        }
+                        if (showProgress || showCourses) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .background(dashBandBg())
+                                )
+                            }
 
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .background(dashBandBg())
-                            )
-                        }
-
-                        item {
-                            ReadingReportSection(
-                                report = data.readingReport,
-                                onOpenReading = { onNavigateRoute("reading") }
-                            )
-                        }
-
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .background(dashBandBg())
-                            )
-                        }
-
-                        item {
-                            CourseReportSection(
-                                overallPercent = data.courseReport.overallPercent,
-                                modules = data.courseReport.modules,
-                                speakingMinutes = data.stats.speakingMinutes,
-                                expandedMap = expandedModules,
-                                onToggleModule = { key ->
-                                    expandedModules[key] = !(expandedModules[key] ?: false)
-                                },
-                                onOpenModule = onNavigateRoute
-                            )
+                            item {
+                                CourseReportSection(
+                                    overallPercent = data.courseReport.overallPercent,
+                                    modules = data.courseReport.modules,
+                                    speakingMinutes = data.stats.speakingMinutes,
+                                    expandedMap = expandedModules,
+                                    onToggleModule = { key ->
+                                        expandedModules[key] = !(expandedModules[key] ?: false)
+                                    },
+                                    onOpenModule = onNavigateRoute
+                                )
+                            }
                         }
 
                         item {
@@ -1050,6 +1104,13 @@ private fun LearningActivitySection(
             label = "Practice",
             activeList = weeklyActivity.map { it.practiceActive }
         )
+        Spacer(modifier = Modifier.height(14.dp))
+        ActivityMatrixRow(
+            icon = Icons.Filled.Videocam,
+            iconTint = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
+            label = "Video Calls",
+            activeList = weeklyActivity.map { it.videoCallActive }
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -1209,6 +1270,8 @@ private fun CourseReportSection(
                 "patterns" -> Triple(Icons.Filled.GraphicEq, dashPatternsPurple(), if (isDark) Color(0xFF321B4D) else Color(0xFFF3E8FF))
                 "speaking" -> Triple(Icons.Filled.RecordVoiceOver, dashSpeakingIndigo(), if (isDark) Color(0xFF1F2752) else Color(0xFFEEF2FF))
                 "reading" -> Triple(Icons.Filled.AutoStories, dashEmerald(), if (isDark) Color(0xFF133A29) else Color(0xFFE6F4EC))
+                "courses" -> Triple(Icons.Filled.School, if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7), if (isDark) Color(0xFF122B3F) else Color(0xFFE0F2FE))
+                "video_calls" -> Triple(Icons.Filled.Videocam, if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48), if (isDark) Color(0xFF3A1824) else Color(0xFFFFE4E6))
                 else -> Triple(Icons.Filled.Forum, if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E), if (isDark) Color(0xFF133A36) else Color(0xFFCCFBF1))
             }
 
@@ -1499,6 +1562,46 @@ private fun SettingsSheetItem(
                 contentDescription = null,
                 tint = dashTextMuted()
             )
+        }
+    }
+}
+
+@Composable
+private fun UnifiedFilterChipBar(
+    selected: UnifiedProgressFilter,
+    onSelect: (UnifiedProgressFilter) -> Unit
+) {
+    val isDark = LocalIsDarkTheme.current
+    val chipBg = if (isDark) Color(0xFF131C31) else Color(0xFFF8FAFC)
+    val selectedBg = if (isDark) Color(0xFF133A29) else Color(0xFFE6F4EC)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(dashBg())
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        UnifiedProgressFilter.entries.forEach { filter ->
+            val isSelected = selected == filter
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) selectedBg else chipBg,
+                border = BorderStroke(1.dp, if (isSelected) dashEmerald() else dashBorder()),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelect(filter) }
+                    .testTag("progress_filter_${filter.key}")
+            ) {
+                Text(
+                    text = filter.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) dashEmerald() else dashTextMuted(),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
         }
     }
 }

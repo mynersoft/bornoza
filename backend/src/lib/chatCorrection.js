@@ -95,7 +95,7 @@ export async function correctEnglishChatMessage(text, { userId = "system", isPre
   }
 
   try {
-    const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
+    const { getEffectiveAiConfig } = await import("../modules/ai/aiConfig.service.js");
     const config = await getEffectiveAiConfig();
 
     if (
@@ -124,7 +124,7 @@ export async function correctEnglishChatMessage(text, { userId = "system", isPre
     }
 
     const system = buildChatGrammarSystemPrompt(config);
-    const { generateText } = await import("@/lib/aiProvider");
+    const { generateText } = await import("./aiProvider.js");
     const raw = await generateText({
       system,
       messages: [{ role: "user", content: original }],
@@ -224,7 +224,7 @@ export async function extractHandwritingTextFromImage({
     };
   }
 
-  const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
+  const { getEffectiveAiConfig } = await import("../modules/ai/aiConfig.service.js");
   const config = await getEffectiveAiConfig();
   if (!isAiProviderConfigured(config?.provider || "gemini", process.env)) {
     const missingEnv = getProviderPrimaryEnvVar(config?.provider || "gemini");
@@ -247,7 +247,7 @@ Rules:
   "text": "transcribed text (empty string if no readable text found)"
 }`;
 
-  const { generateTextFromImage } = await import("@/lib/aiProvider");
+  const { generateTextFromImage } = await import("./aiProvider.js");
   const raw = await generateTextFromImage({
     system,
     prompt: "Transcribe only the handwritten text from this photo as plain text JSON.",

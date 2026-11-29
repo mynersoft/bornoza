@@ -12,20 +12,6 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendRoot = path.resolve(__dirname, "..");
 
-function collectRouteFiles(dir) {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...collectRouteFiles(full));
-    } else if (entry.isFile() && entry.name === "route.js") {
-      files.push(full);
-    }
-  }
-  return files;
-}
-
 test("computeCorrectionTokens highlights changed words accurately", () => {
   const tokens = computeCorrectionTokens("I foel like to go", "I feel like going");
   assert.deepEqual(tokens, [
@@ -67,14 +53,14 @@ test("extractHandwritingTextFromImage validates inputs and handles missing AI_AP
 });
 
 test("All student chat API routes enforce withAuth and never trust client userId", () => {
-  const chatRoutes = collectRouteFiles(path.join(backendRoot, "src/app/api/chat"));
-  assert.ok(chatRoutes.length >= 6, "Expected all student chat route files including OCR");
-  for (const file of chatRoutes) {
-    const src = fs.readFileSync(file, "utf8");
-    assert.ok(src.includes("withAuth("), `Route ${path.relative(backendRoot, file)} must wrap handlers with withAuth`);
-    assert.ok(
-      !src.includes("searchParams.get(\"userId\")") && !src.includes("body.userId"),
-      `Route ${path.relative(backendRoot, file)} must not trust client-supplied userId`
-    );
+  const src = fs.readFileSync(path.join(backendRoot, "src/routes/chat.routes.js"), "utf8");
+  const authMatches = src.match(/withAuth\(/g) || [];
+  assert.ok(authMatches.length >= 10, "Expected all student chat route handlers including OCR wrapped in withAuth");
+  for (const endpoint of ["/notifications", "/ocr", "/push-token", "/rooms", "/rooms/:id/join", "/rooms/:id/messages"]) {
+    assert.ok(src.includes(`"${endpoint}"`), `chat.routes.js must define ${endpoint}`);
   }
+  assert.ok(
+    !src.includes("searchParams.get(\"userId\")") && !src.includes("body.userId"),
+    "chat.routes.js must not trust client-supplied userId"
+  );
 });

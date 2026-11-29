@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -24,13 +27,17 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
@@ -45,6 +52,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.PurchasedCourseItem
+import com.example.domain.model.RecentActivityItem
 import com.example.domain.model.RecommendedCourseItem
 import com.example.domain.model.StudentDashboardData
 import com.example.ui.theme.LocalIsDarkTheme
@@ -75,8 +87,16 @@ fun LearningReportOverviewSection(
     val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF111827)
     val textMuted = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280)
 
-    val totalStudyMinutes = data.stats.speakingMinutes + data.stats.readingMinutes
+    val totalStudyMinutes = data.stats.speakingMinutes + data.stats.readingMinutes + data.stats.videoCallMinutes
     val overallFraction = (data.courseReport.overallPercent.coerceIn(0, 100) / 100f)
+    val dailyGoalMin = data.user.dailyGoalMinutes.coerceAtLeast(5)
+    val todayMin = data.stats.todayActiveMinutes.coerceAtLeast(0)
+    val todayPercent = if (data.stats.todayGoalProgressPercent > 0) {
+        data.stats.todayGoalProgressPercent.coerceIn(0, 100)
+    } else {
+        ((todayMin * 100) / dailyGoalMin).coerceIn(0, 100)
+    }
+    val todayFraction = todayPercent / 100f
 
     Column(
         modifier = modifier
@@ -113,7 +133,7 @@ fun LearningReportOverviewSection(
                 color = emeraldSoft
             ) {
                 Text(
-                    text = "${data.user.learningLevel} · ${data.user.dailyGoalMinutes}m/day",
+                    text = "${data.user.learningLevel} · ${dailyGoalMin}m/day",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = emerald,
@@ -132,6 +152,37 @@ fun LearningReportOverviewSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Today's Study Goal ($todayMin / $dailyGoalMin min)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textPrimary
+                        )
+                        Text(
+                            text = "$todayPercent%",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (todayPercent >= 100) emerald else textMuted
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { todayFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                        trackColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
+                        strokeCap = StrokeCap.Round
+                    )
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -200,6 +251,282 @@ fun LearningReportOverviewSection(
                         label = "Courses Owned",
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ReportMetricChip(
+                        icon = Icons.Filled.Videocam,
+                        iconTint = if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5),
+                        value = "${data.stats.videoCallSessions} (${data.stats.videoCallMinutes}m)",
+                        label = "Video Calls",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ReportMetricChip(
+                        icon = Icons.Filled.AutoStories,
+                        iconTint = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
+                        value = "${data.stats.readingPassagesCompleted}",
+                        label = "Passages Done",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private enum class TimelineFilter(val key: String, val label: String) {
+    ALL("all", "All"),
+    STUDY("study", "Study"),
+    PRACTICE("practice", "Practice"),
+    SOCIAL("social", "Calls & Chat")
+}
+
+@Composable
+fun RecentActivityTimelineSection(
+    activities: List<RecentActivityItem>,
+    onOpenRoute: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalIsDarkTheme.current
+    val bg = if (isDark) Color(0xFF0B1120) else Color.White
+    val cardBg = if (isDark) Color(0xFF131C31) else Color(0xFFF8FBF9)
+    val border = if (isDark) Color(0xFF23304A) else Color(0xFFE5E7EB)
+    val emerald = if (isDark) Color(0xFF34D399) else Color(0xFF0E6B3B)
+    val emeraldSoft = if (isDark) Color(0xFF133A29) else Color(0xFFE6F4EC)
+    val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF111827)
+    val textMuted = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280)
+
+    var selectedFilter by remember { mutableStateOf(TimelineFilter.ALL) }
+    val filteredActivities = remember(activities, selectedFilter) {
+        when (selectedFilter) {
+            TimelineFilter.ALL -> activities
+            TimelineFilter.STUDY -> activities.filter { it.type in setOf("vocabulary", "course", "reading") }
+            TimelineFilter.PRACTICE -> activities.filter { it.type in setOf("quiz", "pattern", "speaking") }
+            TimelineFilter.SOCIAL -> activities.filter { it.type in setOf("video_call", "chat") }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(bg)
+            .padding(horizontal = 20.dp, vertical = 22.dp)
+            .testTag("student_recent_activity_timeline"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.History,
+                    contentDescription = null,
+                    tint = emerald,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = "Recent Activity Feed",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary
+                )
+            }
+            if (activities.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = emeraldSoft
+                ) {
+                    Text(
+                        text = "${activities.size} events",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = emerald,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TimelineFilter.entries.forEach { filter ->
+                val selected = selectedFilter == filter
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) emeraldSoft else cardBg,
+                    border = BorderStroke(1.dp, if (selected) emerald else border),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { selectedFilter = filter }
+                        .testTag("activity_timeline_filter_${filter.key}")
+                ) {
+                    Text(
+                        text = filter.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) emerald else textMuted,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+
+        if (filteredActivities.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (activities.isEmpty()) "No learning activity recorded yet" else "No activity in this category",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textPrimary
+                    )
+                    Text(
+                        text = "Practice vocabulary, patterns, reading, AI speaking, courses, or video calls to see all progress in one timeline.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textMuted
+                    )
+                }
+            }
+        } else {
+            filteredActivities.forEach { item ->
+                val (icon, tint, iconBg) = when (item.type) {
+                    "vocabulary" -> Triple(Icons.Filled.Style, emerald, emeraldSoft)
+                    "quiz" -> Triple(
+                        Icons.Filled.Quiz,
+                        if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
+                        if (isDark) Color(0xFF2D220B) else Color(0xFFFEF3C7)
+                    )
+                    "pattern" -> Triple(
+                        Icons.Filled.GraphicEq,
+                        if (isDark) Color(0xFFC084FC) else Color(0xFF7C3AED),
+                        if (isDark) Color(0xFF2D1B4E) else Color(0xFFF3E8FF)
+                    )
+                    "speaking" -> Triple(
+                        Icons.Filled.RecordVoiceOver,
+                        if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5),
+                        if (isDark) Color(0xFF1F2752) else Color(0xFFEEF2FF)
+                    )
+                    "reading" -> Triple(
+                        Icons.Filled.AutoStories,
+                        if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
+                        if (isDark) Color(0xFF123330) else Color(0xFFCCFBF1)
+                    )
+                    "course" -> Triple(
+                        Icons.Filled.School,
+                        if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                        if (isDark) Color(0xFF122B3F) else Color(0xFFE0F2FE)
+                    )
+                    "video_call" -> Triple(
+                        Icons.Filled.Videocam,
+                        if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
+                        if (isDark) Color(0xFF3A1824) else Color(0xFFFFE4E6)
+                    )
+                    else -> Triple(
+                        Icons.Filled.Forum,
+                        if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                        if (isDark) Color(0xFF122B3F) else Color(0xFFE0F2FE)
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            if (item.route.isNotBlank()) onOpenRoute(item.route)
+                        }
+                        .testTag("recent_activity_row_${item.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(iconBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = item.type,
+                                tint = tint,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = item.title.ifBlank { "Learning Activity" },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (item.subtitle.isNotBlank()) {
+                                Text(
+                                    text = item.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            val dateShort = item.createdAt.take(10)
+                            if (dateShort.isNotBlank()) {
+                                Text(
+                                    text = dateShort,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = textMuted.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+
+                        if (item.detail.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = iconBg
+                            ) {
+                                Text(
+                                    text = item.detail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tint,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

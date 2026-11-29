@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
-import { deleteCourseMedia } from "@/lib/cloudinaryMedia";
+import { AppError } from "../../lib/errors.js";
+import { deleteCourseMedia } from "../../lib/cloudinaryMedia.js";
 import {
   calculateCourseCompletionPercent,
   generateBlockId,
@@ -11,12 +11,12 @@ import {
   normalizeCourseLevel,
   resolvePrevNextLessons,
   slugifyCourseText,
-} from "@/lib/courseUtils";
-import Course from "@/models/Course";
-import CoursePurchase from "@/models/CoursePurchase";
-import Module from "@/models/Module";
-import Lesson from "@/models/Lesson";
-import LessonProgress from "@/models/LessonProgress";
+} from "../../lib/courseUtils.js";
+import Course from "../../models/Course.js";
+import CoursePurchase from "../../models/CoursePurchase.js";
+import Module from "../../models/Module.js";
+import Lesson from "../../models/Lesson.js";
+import LessonProgress from "../../models/LessonProgress.js";
 
 async function getPurchasedCourseIdSet(firebaseUid) {
   if (!firebaseUid) return new Set();

@@ -460,7 +460,7 @@ private fun StudentSidebarDrawerContent(
                     onClick = onOpenVideoCalls
                 ),
                 StudentSidebarEntry(
-                    label = "Progress & Reports",
+                    label = "All Activity & Progress",
                     icon = Icons.AutoMirrored.Filled.TrendingUp,
                     selected = selectedTab == AppMainTab.PROGRESS,
                     badge = "${streakDays}d",

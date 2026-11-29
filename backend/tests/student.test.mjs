@@ -45,12 +45,10 @@ test("buildMonthCalendar extracts active days for current month", () => {
   assert.deepEqual(cal.activeDaysOfMonth, [5, 25]);
 });
 
-test("Student dashboard, activity, avatar & pattern progress routes enforce withAuth", () => {
+test("Student dashboard, activity, avatar & pattern progress Express routes enforce withAuth", () => {
   const routes = [
-    "../src/app/api/v1/student/dashboard/route.js",
-    "../src/app/api/v1/student/activity/route.js",
-    "../src/app/api/v1/student/avatar/route.js",
-    "../src/app/api/v1/patterns/[id]/progress/route.js",
+    "../src/routes/student.routes.js",
+    "../src/routes/patterns.routes.js",
   ];
   for (const rel of routes) {
     const src = fs.readFileSync(path.join(__dirname, rel), "utf8");
@@ -83,13 +81,16 @@ test("validateStudentAvatarUpload enforces image MIME/extension and file size li
   );
 });
 
-test("Student dashboard service computes readingReport, readingActive, and reading module", () => {
+test("Student dashboard service computes readingReport, recentActivities, videoCalls, and modules", () => {
   const src = fs.readFileSync(path.join(__dirname, "../src/modules/student/student.service.js"), "utf8");
   assert.match(src, /readingReport\s*:/);
   assert.match(src, /readingActive\s*:/);
+  assert.match(src, /videoCallActive\s*:/);
+  assert.match(src, /recentActivities,/);
   assert.match(src, /key:\s*"reading"/);
+  assert.match(src, /key:\s*"video_calls"/);
   assert.match(src, /ReadingPassage/);
-  assert.match(src, /UserReadingProgress/);
-  assert.match(src, /ReadingAttempt/);
+  assert.match(src, /CallRoom/);
+  assert.match(src, /LessonProgress/);
 });
 

@@ -83,14 +83,9 @@ test("Admin student search filter and summary serialization behave cleanly", () 
 });
 
 test("All admin student management routes enforce withAdmin", () => {
-  const routes = [
-    "../src/app/api/v1/admin/students/route.js",
-    "../src/app/api/v1/admin/students/[id]/route.js",
-    "../src/app/api/v1/admin/students/[id]/status/route.js",
-    "../src/app/api/v1/admin/students/[id]/subscription/route.js",
-  ];
-  for (const rel of routes) {
-    const src = fs.readFileSync(path.join(__dirname, rel), "utf8");
-    assert.match(src, /withAdmin\(/, `${rel} must use withAdmin`);
+  const src = fs.readFileSync(path.join(__dirname, "../src/routes/adminV1.routes.js"), "utf8");
+  assert.match(src, /withAdmin\(/, "adminV1.routes.js must use withAdmin");
+  for (const endpoint of ["/students", "/students/:id", "/students/:id/status", "/students/:id/subscription"]) {
+    assert.ok(src.includes(`"${endpoint}"`), `adminV1.routes.js must define ${endpoint}`);
   }
 });

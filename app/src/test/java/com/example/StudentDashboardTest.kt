@@ -92,4 +92,28 @@ class StudentDashboardTest {
         assertEquals("hello world", combineDraftAndSpeech("", "hello world"))
         assertEquals("I want to practice", combineDraftAndSpeech("I want to", "practice"))
     }
+
+    @Test
+    fun `unified progress stats and recent activity defaults are safe`() {
+        val data = StudentDashboardData()
+        assertEquals(0, data.stats.videoCallSessions)
+        assertEquals(0, data.stats.videoCallMinutes)
+        assertEquals(0, data.stats.todayActiveMinutes)
+        assertEquals(0, data.stats.todayGoalProgressPercent)
+        assertTrue(data.recentActivities.isEmpty())
+
+        val day = WeeklyActivityDay(
+            date = "2026-11-28",
+            dayNumber = "28",
+            dayShort = "Sat",
+            isToday = true,
+            patternsActive = true,
+            speakingActive = false,
+            vocabularyActive = true,
+            readingActive = true,
+            practiceActive = false,
+            videoCallActive = true
+        )
+        assertTrue(day.videoCallActive)
+    }
 }

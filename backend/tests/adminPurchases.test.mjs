@@ -153,14 +153,11 @@ test("validateAdminPurchaseActionInput and validateManualGrantInput enforce allo
 });
 
 test("Admin purchase API routes enforce withAdmin authentication", () => {
-  const listRoute = fs.readFileSync(
-    path.join(__dirname, "../src/app/api/v1/admin/purchases/route.js"),
+  const adminV1Src = fs.readFileSync(
+    path.join(__dirname, "../src/routes/adminV1.routes.js"),
     "utf8"
   );
-  const itemRoute = fs.readFileSync(
-    path.join(__dirname, "../src/app/api/v1/admin/purchases/[id]/route.js"),
-    "utf8"
-  );
-  assert.match(listRoute, /withAdmin\(/);
-  assert.match(itemRoute, /withAdmin\(/);
+  assert.match(adminV1Src, /withAdmin\(/);
+  assert.ok(adminV1Src.includes('"/purchases"'));
+  assert.ok(adminV1Src.includes('"/purchases/:id"'));
 });

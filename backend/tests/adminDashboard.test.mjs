@@ -91,11 +91,12 @@ test("evaluateSystemHealth reports healthy, degraded, or issue accurately withou
 });
 
 test("admin dashboard route enforces withAdmin guard and never leaks raw secrets", () => {
-  const routePath = path.resolve("backend/src/app/api/v1/admin/dashboard/route.js");
+  const routePath = path.resolve("backend/src/routes/adminV1.routes.js");
   const servicePath = path.resolve("backend/src/modules/admin/adminDashboard.service.js");
   const routeSrc = fs.readFileSync(routePath, "utf8");
   const serviceSrc = fs.readFileSync(servicePath, "utf8");
 
+  assert.match(routeSrc, /"\/dashboard"/);
   assert.match(routeSrc, /withAdmin\(/);
   assert.equal(serviceSrc.includes("MONGODB_URI"), false);
   assert.equal(serviceSrc.includes("FIREBASE_PRIVATE_KEY"), false);

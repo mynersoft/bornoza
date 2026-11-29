@@ -119,15 +119,15 @@ test("normalizeCoursePayload and normalizeLessonPayload validate syllabus day ra
 });
 
 test("All admin course & lesson routes enforce withAdmin guard", () => {
-  const routeFiles = [
-    "backend/src/app/api/v1/admin/courses/route.js",
-    "backend/src/app/api/v1/admin/courses/[id]/route.js",
-    "backend/src/app/api/v1/admin/courses/[id]/lessons/route.js",
-    "backend/src/app/api/v1/admin/courses/[id]/lessons/[lessonId]/route.js",
-    "backend/src/app/api/v1/admin/courses/upload/route.js",
-  ];
-  for (const rel of routeFiles) {
-    const src = fs.readFileSync(path.resolve(rel), "utf8");
-    assert.match(src, /withAdmin\(/, `${rel} must enforce withAdmin`);
+  const src = fs.readFileSync(path.resolve("backend/src/routes/adminV1.routes.js"), "utf8");
+  assert.match(src, /withAdmin\(/, "adminV1.routes.js must enforce withAdmin");
+  for (const endpoint of [
+    "/courses",
+    "/courses/:id",
+    "/courses/:id/lessons",
+    "/courses/:id/lessons/:lessonId",
+    "/courses/upload",
+  ]) {
+    assert.ok(src.includes(`"${endpoint}"`), `adminV1.routes.js must define ${endpoint}`);
   }
 });

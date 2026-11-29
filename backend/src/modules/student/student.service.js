@@ -1,25 +1,37 @@
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
-import { DEFAULT_TIMEZONE, getLocalDateString, normalizeDailyGoal, normalizeTimezone, shiftLocalDate } from "@/lib/vocabSrs";
-import { buildMonthCalendar, buildWeekWindow, computeStreaksFromActiveDates, toLocalDateKey } from "@/lib/studentStats";
-import UserSettings from "@/models/UserSettings";
-import VocabularyDailyActivity from "@/models/VocabularyDailyActivity";
-import UserVocabularyProgress from "@/models/UserVocabularyProgress";
-import Vocabulary from "@/models/Vocabulary";
-import VocabularyQuizAttempt from "@/models/VocabularyQuizAttempt";
-import VocabularySpeakingSession from "@/models/VocabularySpeakingSession";
-import Pattern from "@/models/Pattern";
-import UserPatternProgress from "@/models/UserPatternProgress";
-import ChatMessage from "@/models/ChatMessage";
-import ChatRoom from "@/models/ChatRoom";
-import ReadingPassage from "@/models/ReadingPassage";
-import UserReadingProgress from "@/models/UserReadingProgress";
-import ReadingAttempt from "@/models/ReadingAttempt";
-import ReadingDailyActivity from "@/models/ReadingDailyActivity";
-import CoursePurchase from "@/models/CoursePurchase";
-import Course from "@/models/Course";
-import LessonProgress from "@/models/LessonProgress";
-import { normalizeReadingGoalMinutes } from "@/lib/readingUtils";
+import { AppError } from "../../lib/errors.js";
+import { normalizeReadingGoalMinutes } from "../../lib/readingUtils.js";
+import {
+  buildMonthCalendar,
+  buildWeekWindow,
+  computeStreaksFromActiveDates,
+  toLocalDateKey,
+} from "../../lib/studentStats.js";
+import {
+  DEFAULT_TIMEZONE,
+  getLocalDateString,
+  normalizeDailyGoal,
+  normalizeTimezone,
+  shiftLocalDate,
+} from "../../lib/vocabSrs.js";
+import CallRoom from "../../models/CallRoom.js";
+import ChatMessage from "../../models/ChatMessage.js";
+import ChatRoom from "../../models/ChatRoom.js";
+import Course from "../../models/Course.js";
+import CoursePurchase from "../../models/CoursePurchase.js";
+import LessonProgress from "../../models/LessonProgress.js";
+import Pattern from "../../models/Pattern.js";
+import ReadingAttempt from "../../models/ReadingAttempt.js";
+import ReadingDailyActivity from "../../models/ReadingDailyActivity.js";
+import ReadingPassage from "../../models/ReadingPassage.js";
+import UserPatternProgress from "../../models/UserPatternProgress.js";
+import UserReadingProgress from "../../models/UserReadingProgress.js";
+import UserSettings from "../../models/UserSettings.js";
+import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
+import Vocabulary from "../../models/Vocabulary.js";
+import VocabularyDailyActivity from "../../models/VocabularyDailyActivity.js";
+import VocabularyQuizAttempt from "../../models/VocabularyQuizAttempt.js";
+import VocabularySpeakingSession from "../../models/VocabularySpeakingSession.js";
 
 function formatLevelLabel(level) {
   const raw = String(level || "beginner").trim().toLowerCase();
@@ -28,7 +40,27 @@ function formatLevelLabel(level) {
   return "Beginner";
 }
 
-export async function recordStudentActivity({ userDoc, type, patternId = null, now = new Date() }) {
+function estimateCallDurationMinutes(room) {
+  const startMs = room?.startedAt ? new Date(room.startedAt).getTime() : new Date(room?.createdAt || 0).getTime();
+  const endMs = room?.endedAt
+    ? new Date(room.endedAt).getTime()
+    : room?.updatedAt
+      ? new Date(room.updatedAt).getTime()
+      : startMs;
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return room?.status === "active" || room?.status === "ended" ? 1 : 0;
+  }
+  const diffMin = Math.round((endMs - startMs) / 60000);
+  return Math.max(1, Math.min(180, diffMin));
+}
+
+export async function recordStudentActivity({
+  userDoc,
+  type,
+  patternId = null,
+  durationSeconds = 0,
+  now = new Date(),
+}) {
   const settingsDoc = await UserSettings.findOne({ user: userDoc._id }).select("vocabulary").lean();
   const timezone = normalizeTimezone(settingsDoc?.vocabulary?.timezone || DEFAULT_TIMEZONE);
   const dailyGoal = normalizeDailyGoal(settingsDoc?.vocabulary?.dailyGoal ?? 5);
@@ -45,6 +77,23 @@ export async function recordStudentActivity({ userDoc, type, patternId = null, n
       { upsert: true }
     );
     return { recorded: true, date: todayStr };
+  }
+
+  if (type === "speaking" || type === "video_call") {
+    const cleanSeconds = Math.max(0, Number(durationSeconds || 0));
+    const addedMinutes = cleanSeconds > 0 ? Math.max(1, Math.round(cleanSeconds / 60)) : 0;
+    const inc = {};
+    if (addedMinutes > 0) inc.speakingMinutes = addedMinutes;
+    if (type === "speaking" && addedMinutes > 0) inc.aiSpeakingTurns = 1;
+    await VocabularyDailyActivity.findOneAndUpdate(
+      { userId, date: todayStr },
+      {
+        $setOnInsert: { userId, date: todayStr, dailyGoal },
+        ...(Object.keys(inc).length > 0 ? { $inc: inc } : {}),
+      },
+      { upsert: true }
+    );
+    return { recorded: true, date: todayStr, addedMinutes };
   }
 
   if (type === "pattern") {
@@ -80,9 +129,12 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     vocabStatsAgg,
     totalPublishedWords,
     totalQuizAttempts,
+    recentQuizAttempts,
+    recentVocabProgress,
     vocabSpeakingSessions,
     totalPatternsCount,
     completedPatterns,
+    recentCompletedPatterns,
     chatMessagesTotal,
     recentChatMessages,
     activeChatRoomsCount,
@@ -93,6 +145,8 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     paidCoursePurchases,
     publishedCourses,
     lessonProgressDocs,
+    recentLessonProgress,
+    recentCallRooms,
   ] = await Promise.all([
     VocabularyDailyActivity.find({
       userId,
@@ -114,16 +168,36 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     ]),
     Vocabulary.countDocuments({ isPublished: true }),
     VocabularyQuizAttempt.countDocuments({ userId }),
+    VocabularyQuizAttempt.find({ userId })
+      .sort({ completedAt: -1, createdAt: -1 })
+      .limit(5)
+      .select("quizType score correctAnswers totalQuestions completedAt createdAt")
+      .lean(),
+    UserVocabularyProgress.find({ userId })
+      .sort({ updatedAt: -1 })
+      .limit(6)
+      .populate("vocabularyId", "word meaning level")
+      .select("vocabularyId status updatedAt learnedAt lastReviewedAt")
+      .lean(),
     VocabularySpeakingSession.find({ userId, createdAt: { $gte: sixtyDaysAgoDate } })
-      .select("createdAt grammarScore fluencyScore")
+      .sort({ createdAt: -1 })
+      .select("createdAt duration grammarScore fluencyScore transcript")
       .lean(),
     Pattern.countDocuments(),
     UserPatternProgress.find({ userId, isCompleted: true })
       .select("patternId completedAt updatedAt")
       .lean(),
+    UserPatternProgress.find({ userId, isCompleted: true })
+      .sort({ completedAt: -1, updatedAt: -1 })
+      .limit(5)
+      .populate("patternId", "title meaning")
+      .select("patternId completedAt updatedAt")
+      .lean(),
     ChatMessage.countDocuments({ senderId: userDoc._id }),
     ChatMessage.find({ senderId: userDoc._id, createdAt: { $gte: sixtyDaysAgoDate } })
-      .select("createdAt")
+      .sort({ createdAt: -1 })
+      .populate("roomId", "name roomType")
+      .select("text roomId createdAt")
       .lean(),
     ChatRoom.countDocuments({
       $or: [{ roomType: "group" }, { roomType: "direct", memberIds: userDoc._id }],
@@ -155,6 +229,21 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     LessonProgress.find({ userId })
       .select("courseId isCompleted")
       .lean(),
+    LessonProgress.find({ userId })
+      .sort({ updatedAt: -1 })
+      .limit(5)
+      .populate("lessonId", "title")
+      .populate("courseId", "title")
+      .select("lessonId courseId isCompleted progressPercentage updatedAt completedAt")
+      .lean(),
+    CallRoom.find({
+      $or: [{ hostUserId: userDoc._id }, { "participants.userId": userDoc._id }],
+      createdAt: { $gte: sixtyDaysAgoDate },
+    })
+      .sort({ updatedAt: -1 })
+      .limit(30)
+      .select("mode title topic status hostName targetName startedAt endedAt createdAt updatedAt")
+      .lean(),
   ]);
 
   const vocabStats = vocabStatsAgg[0] || {};
@@ -175,9 +264,11 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   }
   let patternSessionsCount = 0;
   let speakingTurnsTotal = 0;
+  let dailySpeakingMinutes = 0;
   for (const a of dailyActivities) {
     patternSessionsCount += Number(a.patternsPracticed || 0);
     speakingTurnsTotal += Number(a.aiSpeakingTurns || 0);
+    dailySpeakingMinutes += Number(a.speakingMinutes || 0);
     if (Array.isArray(a.practicedPatternIds)) {
       for (const pid of a.practicedPatternIds) uniquePatternIds.add(String(pid));
     }
@@ -188,6 +279,29 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     patternSessionsCount
   );
   const totalSpeakingSessions = vocabSpeakingSessions.length + speakingTurnsTotal;
+  const speakingSessionMinutes = Math.round(
+    vocabSpeakingSessions.reduce((sum, s) => sum + Number(s.duration || 0), 0) / 60
+  );
+  const totalSpeakingMinutes = Math.max(dailySpeakingMinutes, speakingSessionMinutes);
+
+  // Video Calls stats & local dates
+  const joinedOrHostedCalls = recentCallRooms.filter((r) => r.status !== "missed" && r.status !== "declined");
+  const videoCallSessions = joinedOrHostedCalls.length;
+  let videoCallMinutes = 0;
+  let todayVideoCallMinutes = 0;
+  const videoCallDates = new Set();
+  for (const call of joinedOrHostedCalls) {
+    const mins = estimateCallDurationMinutes(call);
+    videoCallMinutes += mins;
+    const callTs = call.startedAt || call.updatedAt || call.createdAt;
+    if (callTs) {
+      const dateKey = toLocalDateKey(callTs, timezone);
+      videoCallDates.add(dateKey);
+      if (dateKey === todayStr) {
+        todayVideoCallMinutes += mins;
+      }
+    }
+  }
 
   // Map speaking sessions & chat messages into local YYYY-MM-DD sets
   const vocabSpeakingDates = new Set();
@@ -252,6 +366,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   for (const d of chatDates) activeDates.add(d);
   for (const d of completedPatternDates) activeDates.add(d);
   for (const d of readingDates) activeDates.add(d);
+  for (const d of videoCallDates) activeDates.add(d);
 
   const { currentStreak, longestStreak } = computeStreaksFromActiveDates(activeDates, todayStr);
   const { weekRangeLabel, days } = buildWeekWindow(todayStr);
@@ -268,10 +383,30 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       vocabularyActive: Boolean(a && ((a.newWords || 0) > 0 || (a.reviewedWords || 0) > 0)),
       readingActive: readingDates.has(d.date),
       practiceActive: Boolean((a && (a.quizCount || 0) > 0) || chatDates.has(d.date)),
+      videoCallActive: videoCallDates.has(d.date),
     };
   });
 
   const calendar = buildMonthCalendar(todayStr, activeDates);
+
+  // Compute Today's unified goal progress across modules
+  const todayDailyDoc = activityByDate.get(todayStr);
+  const todayWordPracticeMinutes = Math.min(
+    15,
+    (todayDailyDoc?.newWords || 0) +
+      (todayDailyDoc?.reviewedWords || 0) +
+      (todayDailyDoc?.patternsPracticed || 0) * 2
+  );
+  const todayActiveMinutes =
+    readingTodayMinutes +
+    Number(todayDailyDoc?.speakingMinutes || 0) +
+    todayVideoCallMinutes +
+    todayWordPracticeMinutes;
+  const userDailyGoalMinutes = Math.max(5, Number(userDoc.dailyGoalMinutes || 20));
+  const todayGoalProgressPercent = Math.min(
+    100,
+    Math.round((todayActiveMinutes / userDailyGoalMinutes) * 100)
+  );
 
   // Compute percentage completion for Course Report cards
   const vocabPercent = totalPublishedWords > 0
@@ -283,23 +418,25 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const readingPercent = totalReadingPassages > 0
     ? Math.min(100, Math.round((readingCompletedCount / totalReadingPassages) * 100))
     : 0;
-  // Target benchmark of 20 speaking sessions & 30 chat messages for percentage display
   const speakingPercent = Math.min(100, Math.round((totalSpeakingSessions / 20) * 100));
   const chatPercent = Math.min(100, Math.round((chatMessagesTotal / 30) * 100));
-  const overallPercent = Math.round((vocabPercent + patternsPercent + readingPercent + speakingPercent + chatPercent) / 5);
+  const videoCallPercent = Math.min(100, Math.round((videoCallSessions / 10) * 100));
+  const overallPercent = Math.round(
+    (vocabPercent + patternsPercent + readingPercent + speakingPercent + chatPercent + videoCallPercent) / 6
+  );
 
   const levelLabel = formatLevelLabel(userDoc.learningLevel);
 
-  const top3Attempts = readingAttemptsDocs.slice(0, 3);
+  const topAttempts = readingAttemptsDocs.slice(0, 6);
   const topPassageIds = Array.from(
-    new Set(top3Attempts.map((a) => a.passageId).filter(Boolean).map((id) => String(id)))
+    new Set(topAttempts.map((a) => a.passageId).filter(Boolean).map((id) => String(id)))
   );
   const topPassages = topPassageIds.length
     ? await ReadingPassage.find({ _id: { $in: topPassageIds } }).select("title level").lean()
     : [];
   const passageMetaMap = new Map(topPassages.map((p) => [String(p._id), p]));
 
-  const recentReadingAttempts = top3Attempts.map((att) => {
+  const recentReadingAttempts = topAttempts.slice(0, 3).map((att) => {
     const pid = att.passageId ? String(att.passageId) : "";
     const meta = pid ? passageMetaMap.get(pid) : null;
     return {
@@ -312,6 +449,122 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       createdAt: att.createdAt ? new Date(att.createdAt).toISOString() : "",
     };
   });
+
+  // Build unified chronological recent activity timeline across all modules
+  const timeline = [];
+  for (const att of topAttempts.slice(0, 5)) {
+    const pid = att.passageId ? String(att.passageId) : "";
+    const meta = pid ? passageMetaMap.get(pid) : null;
+    const ts = att.createdAt ? new Date(att.createdAt).toISOString() : "";
+    timeline.push({
+      id: `reading_${att._id}`,
+      type: "reading",
+      title: meta?.title || "Reading Practice",
+      subtitle: att.mode === "read_aloud" ? "Read-Aloud Match" : "Comprehension Quiz",
+      detail: `${Number(att.scorePercent || 0)}%`,
+      route: "reading",
+      createdAt: ts,
+    });
+  }
+  for (const vp of recentVocabProgress) {
+    const ts = vp.learnedAt || vp.lastReviewedAt || vp.updatedAt;
+    if (!ts || !vp.vocabularyId?.word) continue;
+    timeline.push({
+      id: `vocab_${vp._id}`,
+      type: "vocabulary",
+      title: vp.vocabularyId.word,
+      subtitle: vp.vocabularyId.meaning || "Vocabulary word",
+      detail: vp.status === "mastered" ? "Mastered" : "Practiced",
+      route: "vocabulary",
+      createdAt: new Date(ts).toISOString(),
+    });
+  }
+  for (const q of recentQuizAttempts) {
+    const ts = q.completedAt || q.createdAt;
+    if (!ts) continue;
+    timeline.push({
+      id: `quiz_${q._id}`,
+      type: "quiz",
+      title: "Vocabulary Quiz",
+      subtitle: `${q.correctAnswers || 0}/${q.totalQuestions || 0} correct answers`,
+      detail: `${Math.round(Number(q.score || 0))}%`,
+      route: "vocabulary",
+      createdAt: new Date(ts).toISOString(),
+    });
+  }
+  for (const cp of recentCompletedPatterns) {
+    const ts = cp.completedAt || cp.updatedAt;
+    if (!ts) continue;
+    timeline.push({
+      id: `pattern_${cp._id}`,
+      type: "pattern",
+      title: cp.patternId?.title || "Sentence Pattern",
+      subtitle: cp.patternId?.meaning || "Completed pattern drill",
+      detail: "Completed",
+      route: "patterns",
+      createdAt: new Date(ts).toISOString(),
+    });
+  }
+  for (const ss of vocabSpeakingSessions.slice(0, 5)) {
+    if (!ss.createdAt) continue;
+    const avg = Math.round((Number(ss.grammarScore || 0) + Number(ss.fluencyScore || 0)) / 2);
+    timeline.push({
+      id: `speaking_${ss._id}`,
+      type: "speaking",
+      title: "AI Speaking Session",
+      subtitle: (ss.transcript || "").slice(0, 60) || "Spoken English practice",
+      detail: avg > 0 ? `${avg}% score` : "Practiced",
+      route: "speaking",
+      createdAt: new Date(ss.createdAt).toISOString(),
+    });
+  }
+  for (const lp of recentLessonProgress) {
+    const ts = lp.completedAt || lp.updatedAt;
+    if (!ts) continue;
+    timeline.push({
+      id: `course_${lp._id}`,
+      type: "course",
+      title: lp.lessonId?.title || "Course Lesson",
+      subtitle: lp.courseId?.title || "Structured Course",
+      detail: lp.isCompleted ? "Done" : `${Math.round(Number(lp.progressPercentage || 0))}%`,
+      route: "courses",
+      createdAt: new Date(ts).toISOString(),
+    });
+  }
+  for (const cm of recentChatMessages.slice(0, 4)) {
+    if (!cm.createdAt) continue;
+    const roomLabel = cm.roomId?.roomType === "group"
+      ? (cm.roomId?.name || "Group Room")
+      : "Direct English Chat";
+    timeline.push({
+      id: `chat_${cm._id}`,
+      type: "chat",
+      title: roomLabel,
+      subtitle: (cm.text || "").slice(0, 60) || "English chat message",
+      detail: "Sent",
+      route: "chat",
+      createdAt: new Date(cm.createdAt).toISOString(),
+    });
+  }
+  for (const call of joinedOrHostedCalls.slice(0, 5)) {
+    const ts = call.startedAt || call.updatedAt || call.createdAt;
+    if (!ts) continue;
+    const mins = estimateCallDurationMinutes(call);
+    timeline.push({
+      id: `call_${call._id}`,
+      type: "video_call",
+      title: call.title || "English Video Call",
+      subtitle: call.topic || (call.mode === "direct" ? "1-on-1 Practice" : "Group Room"),
+      detail: `${mins}m`,
+      route: "calls",
+      createdAt: new Date(ts).toISOString(),
+    });
+  }
+
+  const recentActivities = timeline
+    .filter((item) => item.createdAt)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 20);
 
   // Build purchased courses & recommended courses summary
   const completedLessonsByCourse = new Map();
@@ -399,7 +652,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       role: userDoc.role || "student",
       planLabel: resolvedPlanLabel,
       learningLevel: levelLabel,
-      dailyGoalMinutes: Number(userDoc.dailyGoalMinutes || 20),
+      dailyGoalMinutes: userDailyGoalMinutes,
       timezone,
     },
     stats: {
@@ -407,15 +660,21 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       vocabularyLearned: vocabLearnedCount,
       patternsPracticed: patternsPracticedCount,
       speakingSessions: totalSpeakingSessions,
+      speakingMinutes: totalSpeakingMinutes,
       chatMessagesSent: chatMessagesTotal,
       quizzesCompleted: totalQuizAttempts,
       activeChatRooms: activeChatRoomsCount,
       readingPassagesCompleted: readingCompletedCount,
       readingMinutes: readingTotalMinutes,
       purchasedCoursesCount: purchasedCourses.length,
+      videoCallSessions,
+      videoCallMinutes,
+      todayActiveMinutes,
+      todayGoalProgressPercent,
     },
     purchasedCourses,
     recommendedCourses,
+    recentActivities,
     weekRangeLabel,
     weeklyActivity,
     streakCalendar: {
@@ -474,6 +733,13 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
           percent: chatPercent,
           summary: `${chatMessagesTotal} English messages sent across ${activeChatRoomsCount} rooms`,
           route: "chat",
+        },
+        {
+          key: "video_calls",
+          title: "Video Calls",
+          percent: videoCallPercent,
+          summary: `${videoCallSessions} video sessions · ${videoCallMinutes} min spoken live`,
+          route: "calls",
         },
       ],
     },

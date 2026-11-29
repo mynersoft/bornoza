@@ -38,6 +38,7 @@ router.post(
           userDoc: user,
           type: body?.type || "pattern",
           patternId: body?.patternId || null,
+          durationSeconds: Number(body?.durationSeconds || 0),
         });
         return ok(data);
       },

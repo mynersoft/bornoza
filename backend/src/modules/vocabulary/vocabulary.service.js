@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
-import { AppError } from "@/lib/errors";
-import { generateText } from "@/lib/aiProvider";
+import { AppError } from "../../lib/errors.js";
+import { generateText } from "../../lib/aiProvider.js";
 import {
   CEFR_LEVELS,
   DEFAULT_DAILY_NEW_WORDS,
@@ -12,14 +12,14 @@ import {
   normalizeTimezone,
   selectWordOfTheDayFromPool,
   shiftLocalDate,
-} from "@/lib/vocabSrs";
-import UserSettings from "@/models/UserSettings";
-import VocabularyCategory from "@/models/VocabularyCategory";
-import Vocabulary from "@/models/Vocabulary";
-import UserVocabularyProgress from "@/models/UserVocabularyProgress";
-import VocabularyDailyActivity from "@/models/VocabularyDailyActivity";
-import VocabularyQuizAttempt from "@/models/VocabularyQuizAttempt";
-import VocabularySpeakingSession from "@/models/VocabularySpeakingSession";
+} from "../../lib/vocabSrs.js";
+import UserSettings from "../../models/UserSettings.js";
+import VocabularyCategory from "../../models/VocabularyCategory.js";
+import Vocabulary from "../../models/Vocabulary.js";
+import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
+import VocabularyDailyActivity from "../../models/VocabularyDailyActivity.js";
+import VocabularyQuizAttempt from "../../models/VocabularyQuizAttempt.js";
+import VocabularySpeakingSession from "../../models/VocabularySpeakingSession.js";
 
 export function assertObjectId(id, label = "ID") {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
@@ -1111,8 +1111,8 @@ export async function evaluateSentenceWithAi({
   const trimmed = String(sentence || "").trim();
   const containsWord = trimmed.toLowerCase().includes(wordObj.word.toLowerCase());
 
-  const { isAiProviderConfigured } = await import("@/lib/aiConfigUtils");
-  const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
+  const { isAiProviderConfigured } = await import("../../lib/aiConfigUtils.js");
+  const { getEffectiveAiConfig } = await import("../ai/aiConfig.service.js");
   const config = await getEffectiveAiConfig();
 
   if (config?.isEnabled === false || !isAiProviderConfigured(config?.provider || "gemini", process.env)) {
@@ -1204,8 +1204,8 @@ export async function evaluateSpeakingPractice({
     throw new AppError(400, "TRANSCRIPT_REQUIRED", "Speaking transcript cannot be empty.");
   }
 
-  const { getProviderPrimaryEnvVar, isAiProviderConfigured } = await import("@/lib/aiConfigUtils");
-  const { getEffectiveAiConfig } = await import("@/modules/ai/aiConfig.service");
+  const { getProviderPrimaryEnvVar, isAiProviderConfigured } = await import("../../lib/aiConfigUtils.js");
+  const { getEffectiveAiConfig } = await import("../ai/aiConfig.service.js");
   const config = await getEffectiveAiConfig();
 
   if (!isAiProviderConfigured(config?.provider || "gemini", process.env)) {

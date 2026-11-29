@@ -93,14 +93,14 @@ test("escapeHtml prevents XSS injection in callback HTML", () => {
 });
 
 test("SSLCOMMERZ payment routes enforce auth and server-side validation", () => {
-  const initSrc = fs.readFileSync(path.resolve("backend/src/app/api/payments/sslcommerz/init/route.js"), "utf8");
-  const statusSrc = fs.readFileSync(path.resolve("backend/src/app/api/payments/sslcommerz/status/route.js"), "utf8");
-  const coursesSrc = fs.readFileSync(path.resolve("backend/src/app/api/payments/courses/route.js"), "utf8");
+  const paymentsSrc = fs.readFileSync(path.resolve("backend/src/routes/payments.routes.js"), "utf8");
   const serviceSrc = fs.readFileSync(path.resolve("backend/src/modules/payments/sslcommerz.service.js"), "utf8");
 
-  assert.match(initSrc, /withAuth\(/);
-  assert.match(statusSrc, /withAuth\(/);
-  assert.match(coursesSrc, /withAuth\(/);
+  const authMatches = paymentsSrc.match(/withAuth\(/g) || [];
+  assert.ok(authMatches.length >= 3, "Expected init, status, and courses payment routes wrapped in withAuth");
+  assert.ok(paymentsSrc.includes('"/sslcommerz/init"'));
+  assert.ok(paymentsSrc.includes('"/sslcommerz/status"'));
+  assert.ok(paymentsSrc.includes('"/courses"'));
   assert.match(serviceSrc, /validateSslCommerzOrder/);
   assert.equal(serviceSrc.includes("body.amount"), false);
 });

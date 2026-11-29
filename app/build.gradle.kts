@@ -170,6 +170,12 @@ android {
                 "**/backend/**"
             )
         }
+        jniLibs {
+            excludes += listOf(
+                "backend/**",
+                "**/backend/**"
+            )
+        }
     }
 }
 

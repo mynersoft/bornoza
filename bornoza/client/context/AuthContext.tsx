@@ -59,6 +59,14 @@ function friendlyAuthError(err: unknown): string {
       return "Too many attempts. Please wait a minute before trying again.";
     case "auth/popup-closed-by-user":
       return "Google sign-in was cancelled.";
+    case "auth/popup-blocked":
+      return "Sign-in popup was blocked by your browser. Please allow popups and try again.";
+    case "auth/operation-not-allowed":
+      return "This sign-in method is not enabled in Firebase yet. Enable Email/Password and Google in Firebase Console -> Authentication -> Sign-in method.";
+    case "auth/unauthorized-domain":
+      return "This domain is not authorized for sign-in. Add your site domain under Firebase Console -> Authentication -> Settings -> Authorized domains.";
+    case "auth/user-disabled":
+      return "This account has been disabled. Please contact support.";
     case "auth/network-request-failed":
       return "Network error. Please check your internet connection.";
     default:

@@ -71,6 +71,12 @@ import com.example.ui.theme.LocalIsDarkTheme
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.core.ui.CompactDownloadControl
+import com.example.core.ui.CourseDownloadManagerCard
+import com.example.core.ui.OfflineSyncBanner
+import com.example.data.download.CourseDownloadSummary
+import com.example.data.local.DownloadedContentEntity
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.CourseDomainUtils
 import com.example.domain.model.EnrollmentStatus
 import com.example.domain.model.LessonSummary
@@ -80,10 +86,20 @@ import com.example.domain.model.ModuleWithLessons
 @Composable
 fun CourseDetailScreen(
     state: StudentCourseDetailUiState,
+    syncState: OfflineSyncUiState = OfflineSyncUiState(),
+    courseDownloads: List<DownloadedContentEntity> = emptyList(),
+    courseDownloadSummary: CourseDownloadSummary = CourseDownloadSummary(),
     isStartingCheckout: Boolean = false,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onSyncNow: () -> Unit = onRefresh,
     onDownloadOffline: () -> Unit,
+    onDownloadModuleOffline: (ModuleWithLessons) -> Unit = {},
+    onDownloadLessonOffline: (LessonSummary) -> Unit = {},
+    onPauseDownload: (String) -> Unit = {},
+    onResumeDownload: (String) -> Unit = {},
+    onDeleteCourseDownloads: () -> Unit = {},
+    onDeleteLessonDownloads: (String) -> Unit = {},
     onOpenLesson: (String) -> Unit,
     onPurchaseCourse: (cusPhone: String) -> Unit = {}
 ) {
@@ -153,6 +169,29 @@ fun CourseDetailScreen(
                     ) {
                         if (state.isLoading || state.isDownloadingOffline) {
                             item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+                        }
+
+                        if (!syncState.isOnline || syncState.pendingCount > 0 || syncState.isSyncing) {
+                            item {
+                                OfflineSyncBanner(
+                                    syncState = syncState,
+                                    onSyncNow = onSyncNow,
+                                    cachedHint = "Offline lessons and progress remain saved locally."
+                                )
+                            }
+                        }
+
+                        item(key = "course_download_manager") {
+                            CourseDownloadManagerCard(
+                                summary = courseDownloadSummary,
+                                downloads = courseDownloads,
+                                isQueueing = state.isDownloadingOffline,
+                                isOfflineAvailable = course.isOfflineAvailable,
+                                onDownloadCourse = onDownloadOffline,
+                                onPauseDownload = onPauseDownload,
+                                onResumeDownload = onResumeDownload,
+                                onDeleteCourseDownloads = onDeleteCourseDownloads
+                            )
                         }
 
                         if (!state.message.isNullOrBlank()) {
@@ -439,8 +478,20 @@ fun CourseDetailScreen(
 
                         // Modules & Lessons Hierarchy
                         items(state.modules, key = { it.id }) { mod ->
+                            val moduleDownloads = remember(courseDownloads, mod.id) {
+                                courseDownloads.filter { it.moduleId == mod.id }
+                            }
                             StudentModuleCard(
                                 module = mod,
+                                courseDownloads = moduleDownloads,
+                                onDownloadModule = { onDownloadModuleOffline(mod) },
+                                onDownloadLesson = onDownloadLessonOffline,
+                                onPauseDownload = onPauseDownload,
+                                onResumeDownload = onResumeDownload,
+                                onDeleteModuleDownloads = {
+                                    mod.lessons.forEach { onDeleteLessonDownloads(it.id) }
+                                },
+                                onDeleteLessonDownloads = onDeleteLessonDownloads,
                                 onLessonClick = { lesson ->
                                     if (lesson.isLocked) {
                                         lockedLessonDialog = lesson
@@ -492,6 +543,13 @@ fun CourseDetailScreen(
 @Composable
 private fun StudentModuleCard(
     module: ModuleWithLessons,
+    courseDownloads: List<DownloadedContentEntity> = emptyList(),
+    onDownloadModule: () -> Unit = {},
+    onDownloadLesson: (LessonSummary) -> Unit = {},
+    onPauseDownload: (String) -> Unit = {},
+    onResumeDownload: (String) -> Unit = {},
+    onDeleteModuleDownloads: () -> Unit = {},
+    onDeleteLessonDownloads: (String) -> Unit = {},
     onLessonClick: (LessonSummary) -> Unit
 ) {
     Card(
@@ -525,6 +583,16 @@ private fun StudentModuleCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                if (module.lessons.any { !it.isLocked }) {
+                    CompactDownloadControl(
+                        downloads = courseDownloads,
+                        onDownload = onDownloadModule,
+                        onPause = onPauseDownload,
+                        onResume = onResumeDownload,
+                        onDelete = onDeleteModuleDownloads,
+                        tagPrefix = "module_${module.id}"
+                    )
+                }
             }
 
             if (module.description.isNotBlank()) {
@@ -544,8 +612,16 @@ private fun StudentModuleCard(
             } else {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 module.lessons.forEach { lesson ->
+                    val lessonItems = remember(courseDownloads, lesson.id) {
+                        courseDownloads.filter { it.lessonId == lesson.id }
+                    }
                     StudentLessonListItem(
                         lesson = lesson,
+                        downloads = lessonItems,
+                        onDownloadLesson = { onDownloadLesson(lesson) },
+                        onPauseDownload = onPauseDownload,
+                        onResumeDownload = onResumeDownload,
+                        onDeleteLessonDownloads = { onDeleteLessonDownloads(lesson.id) },
                         onClick = { onLessonClick(lesson) }
                     )
                 }
@@ -557,6 +633,11 @@ private fun StudentModuleCard(
 @Composable
 private fun StudentLessonListItem(
     lesson: LessonSummary,
+    downloads: List<DownloadedContentEntity> = emptyList(),
+    onDownloadLesson: () -> Unit = {},
+    onPauseDownload: (String) -> Unit = {},
+    onResumeDownload: (String) -> Unit = {},
+    onDeleteLessonDownloads: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -654,6 +735,17 @@ private fun StudentLessonListItem(
                         )
                     }
                 }
+            }
+
+            if (!lesson.isLocked) {
+                CompactDownloadControl(
+                    downloads = downloads,
+                    onDownload = onDownloadLesson,
+                    onPause = onPauseDownload,
+                    onResume = onResumeDownload,
+                    onDelete = onDeleteLessonDownloads,
+                    tagPrefix = "lesson_${lesson.id}"
+                )
             }
 
             Icon(

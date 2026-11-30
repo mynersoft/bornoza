@@ -75,9 +75,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.ui.CelebrationOverlay
+import com.example.core.ui.OfflineSyncBanner
 import com.example.data.repository.PatternDetail
 import com.example.data.repository.PatternExample
 import com.example.data.repository.PatternSummary
+import com.example.data.sync.OfflineSyncUiState
 import com.example.feature.pattern.PatternDetailUiState
 import com.example.feature.pattern.PatternListUiState
 import com.example.feature.pattern.PatternViewModel
@@ -122,6 +124,7 @@ fun SentenceLearningScreen(
     val listState by viewModel.listState.collectAsStateWithLifecycle()
     val detailState by viewModel.detailState.collectAsStateWithLifecycle()
     val celebration by viewModel.celebrationEvent.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var page by remember { mutableStateOf(LearningPage.LIST) }
 
@@ -138,9 +141,10 @@ fun SentenceLearningScreen(
             LearningPage.LIST -> {
                 PatternListScreen(
                     state = listState,
+                    syncState = syncState,
                     onBack = onBack,
                     bottomBar = bottomBar,
-                    onRefresh = { viewModel.loadPatterns() },
+                    onRefresh = { viewModel.triggerManualSync() },
                     onSelectCategory = { viewModel.selectCategory(it) },
                     onPatternClick = { patternId ->
                         viewModel.selectPattern(patternId)
@@ -199,6 +203,7 @@ fun SentenceLearningScreen(
 @Composable
 private fun PatternListScreen(
     state: PatternListUiState,
+    syncState: OfflineSyncUiState = OfflineSyncUiState(),
     onBack: (() -> Unit)? = null,
     bottomBar: @Composable () -> Unit = {},
     onRefresh: () -> Unit,
@@ -294,6 +299,15 @@ private fun PatternListScreen(
                     "প্রতিদিন অনুশীলন করুন",
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 13.sp
+                )
+            }
+
+            if (!syncState.isOnline || syncState.pendingCount > 0 || syncState.isSyncing) {
+                OfflineSyncBanner(
+                    syncState = syncState,
+                    onSyncNow = onRefresh,
+                    cachedHint = "Sentence patterns and examples are cached for offline study.",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                 )
             }
 

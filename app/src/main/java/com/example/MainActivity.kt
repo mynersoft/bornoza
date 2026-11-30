@@ -92,6 +92,7 @@ import com.example.core.ui.attemptSilentGoogleAutoSignIn
 import com.example.core.ui.isPermissionPermanentlyDenied
 import com.example.core.ui.markPermissionRequested
 import com.example.core.ui.openAppPermissionSettings
+import com.example.data.local.OfflineCoreProvider
 import org.json.JSONObject
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.UserRepository
@@ -132,6 +133,7 @@ import com.example.ui.theme.resolveIsDarkTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import dagger.hilt.android.AndroidEntryPoint
 
 private object AuthRoutes {
     const val LOGIN = "login"
@@ -161,6 +163,7 @@ data class CallDeepLinkTarget(
     val callerName: String? = null
 )
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private var launchedWordOfTheDay by mutableStateOf<WordOfTheDayEntry?>(null)
     private var launchedChatTarget by mutableStateOf<ChatDeepLinkTarget?>(null)
@@ -510,7 +513,14 @@ private fun AuthenticatedNavGraph(
     val remoteAvatarUrl = (studentDashboardState as? UiState.Success<StudentDashboardData>)?.data?.user?.photoUrl
     val resolvedAvatarUrl = actionState.avatarUrl ?: remoteAvatarUrl
 
+    val offlineEntryPoint = remember(context) { OfflineCoreProvider.entryPointOrNull(context) }
+
     LaunchedEffect(currentUserId) {
+        offlineEntryPoint?.sessionCleaner()?.onUserAuthenticated(currentUserId)
+        offlineEntryPoint?.offlineSyncManager()?.apply {
+            schedulePeriodicSync()
+            startNetworkReconnectObserver(this@LaunchedEffect)
+        }
         dashboardViewModel.hydrateAvatar(context)
         dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)
         chatViewModel.loadLobby()
@@ -531,6 +541,7 @@ private fun AuthenticatedNavGraph(
 
     LaunchedEffect(isOnline) {
         if (isOnline && wasOffline) {
+            offlineEntryPoint?.offlineSyncManager()?.triggerPendingSyncNow()
             dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)
             chatViewModel.loadLobby()
             callViewModel.loadLobby(silent = true)
@@ -541,6 +552,7 @@ private fun AuthenticatedNavGraph(
 
     val performSignOut: () -> Unit = {
         navScope.launch {
+            offlineEntryPoint?.offlineSyncManager()?.cancelUserBackgroundWork()
             if (NetworkMonitor.isDeviceOnline(context)) {
                 withTimeoutOrNull(1200L) {
                     ChatNotificationMonitor.unregisterCurrentFcmToken(context)

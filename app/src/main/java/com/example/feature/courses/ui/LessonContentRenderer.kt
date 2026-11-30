@@ -91,7 +91,10 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.local.CourseMediaFileCache
+import com.example.data.local.OfflineCoreProvider
 import com.example.domain.model.ContentBlockType
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.example.domain.model.CourseDomainUtils
 import com.example.domain.model.LessonContentBlock
 import com.example.domain.model.LessonNavLink
@@ -527,7 +530,17 @@ private fun VideoBlockContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val localCachedFile = remember(block.url) {
+    var managedOfflineFile by remember(block.url) { mutableStateOf<File?>(null) }
+    LaunchedEffect(block.url) {
+        if (block.url.isNotBlank()) {
+            val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: "guest"
+            val path = OfflineCoreProvider.entryPointOrNull(context)
+                ?.contentDownloadManager()
+                ?.resolveLocalFilePath(uid, block.url)
+            managedOfflineFile = path?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+        }
+    }
+    val localCachedFile = managedOfflineFile ?: remember(block.url) {
         CourseMediaFileCache.getCachedFileIfExists(context, block.url, ".mp4")
     }
     val playUri = remember(block.url, localCachedFile) {
@@ -844,7 +857,17 @@ private fun VideoBlockContent(
 @Composable
 private fun ImageBlockContent(block: LessonContentBlock) {
     val context = LocalContext.current
-    val localImage = remember(block.url) {
+    var managedLocalImage by remember(block.url) { mutableStateOf<File?>(null) }
+    LaunchedEffect(block.url) {
+        if (block.url.isNotBlank()) {
+            val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: "guest"
+            val path = OfflineCoreProvider.entryPointOrNull(context)
+                ?.contentDownloadManager()
+                ?.resolveLocalFilePath(uid, block.url)
+            managedLocalImage = path?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+        }
+    }
+    val localImage = managedLocalImage ?: remember(block.url) {
         CourseMediaFileCache.getCachedFileIfExists(context, block.url, ".jpg")
     }
     var showZoom by remember(block.id) { mutableStateOf(false) }

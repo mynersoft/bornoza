@@ -1,6 +1,7 @@
 package com.example.core.network
 
 import com.example.BuildConfig
+import com.example.core.network.interceptors.DebugRedactedLogging
 import com.example.data.repository.BackendApiException
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -45,13 +46,16 @@ object NetworkClient {
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
+            .callTimeout(45, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            .addInterceptor(DebugRedactedLogging.create())
             .build()
     }
 
     val speaking: OkHttpClient by lazy {
         standard.newBuilder()
             .readTimeout(35, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
             .build()
     }
 
@@ -60,6 +64,7 @@ object NetworkClient {
             .connectTimeout(12, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
             .readTimeout(180, TimeUnit.SECONDS) // batch TTS generation
+            .callTimeout(210, TimeUnit.SECONDS)
             .build()
     }
 

@@ -61,6 +61,7 @@ fun VocabularyRoute(
     val isAdmin by vm.isAdmin.collectAsStateWithLifecycle()
     val feedback by vm.feedback.collectAsStateWithLifecycle()
     val celebration by vm.celebrationEvent.collectAsStateWithLifecycle()
+    val syncState by vm.syncState.collectAsStateWithLifecycle()
     val adminState by adminVm.state.collectAsStateWithLifecycle()
 
     val autoPronounce = (settingsState as? UiState.Success)?.data?.autoPronounce ?: true
@@ -77,9 +78,11 @@ fun VocabularyRoute(
                 dashboardState = dashboardState,
                 isAdmin = isAdmin,
                 feedback = feedback,
+                syncState = syncState,
                 bottomBar = bottomBar,
                 onBack = onBack,
                 onRetry = { vm.loadDashboard() },
+                onSyncNow = { vm.triggerManualSync() },
                 onContinueLearning = {
                     vm.clearFeedback()
                     vm.loadDailyWords(openDeck = true)

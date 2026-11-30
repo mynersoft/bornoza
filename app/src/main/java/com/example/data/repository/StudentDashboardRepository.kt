@@ -1,7 +1,15 @@
 package com.example.data.repository
 
+import android.content.Context
 import com.example.core.network.NetworkClient
 import com.example.core.network.sanitizeForBackendFailure
+import com.example.data.local.CourseOfflineDatabase
+import com.example.data.local.LearningProgressEntity
+import com.example.data.local.OfflineCoreProvider
+import com.example.data.local.PendingOperationType
+import com.example.data.local.SyncStatus
+import com.example.data.sync.PendingSyncQueue
+import com.example.data.sync.StudentActivityQueuePayload
 import com.example.domain.model.CourseReportData
 import com.example.domain.model.CourseReportModule
 import com.example.domain.model.PurchasedCourseItem
@@ -14,21 +22,58 @@ import com.example.domain.model.StudentDashboardData
 import com.example.domain.model.StudentDashboardStats
 import com.example.domain.model.StudentProfileSummary
 import com.example.domain.model.WeeklyActivityDay
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 class StudentDashboardRepository(
-    context: android.content.Context? = null
+    context: Context? = null,
+    private val databaseOverride: CourseOfflineDatabase? = null,
+    private val pendingQueueOverride: PendingSyncQueue? = null
 ) {
+    private val appContext: Context? = context?.applicationContext ?: OfflineCoreProvider.getAppContext()
     private val speakingTracker: SpeakingProgressTracker? =
-        context?.let { SpeakingProgressTracker(it) }
+        appContext?.let { SpeakingProgressTracker(it) }
+
+    private fun db(): CourseOfflineDatabase? = databaseOverride ?: OfflineCoreProvider.databaseOrNull(appContext)
+    private fun progressDao() = db()?.learningProgressDao()
+    private fun pendingQueue(): PendingSyncQueue? =
+        pendingQueueOverride ?: OfflineCoreProvider.entryPointOrNull(appContext)?.pendingSyncQueue()
+
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
+
+    suspend fun getCachedStudentDashboard(): StudentDashboardData? = withContext(Dispatchers.IO) {
+        val raw = progressDao()?.getByKey(currentUid(), "student_dashboard")?.payloadJson ?: return@withContext null
+        runCatching {
+            val parsed = parseDashboardData(JSONObject(raw))
+            val localSpeaking = speakingTracker?.getStats()
+            if (localSpeaking != null) mergeSpeakingProgress(parsed, localSpeaking) else parsed
+        }.getOrNull()
+    }
 
     suspend fun fetchStudentDashboard(): Result<StudentDashboardData> = withContext(Dispatchers.IO) {
+        val uid = currentUid()
         try {
             val data = requestJson("GET", "/api/v1/student/dashboard")
+            progressDao()?.upsert(
+                LearningProgressEntity(
+                    userId = uid,
+                    progressKey = "student_dashboard",
+                    moduleType = "student_dashboard",
+                    entityId = "student_dashboard",
+                    status = "active",
+                    progressPercent = 0,
+                    payloadJson = data.toString(),
+                    syncState = SyncStatus.SYNCED,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
             val serverDashboard = parseDashboardData(data)
             val localSpeaking = speakingTracker?.getStats()
             Result.success(
@@ -37,36 +82,79 @@ class StudentDashboardRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val httpStatus = (e as? BackendApiException)?.httpStatus
+            if (httpStatus != 401 && httpStatus != 403) {
+                getCachedStudentDashboard()?.let { return@withContext Result.success(it) }
+            }
             Result.failure(e.sanitizeForBackendFailure())
         }
     }
 
     suspend fun recordPatternPractice(patternId: String) = withContext(Dispatchers.IO) {
-        runCatching {
+        val res = runCatching {
             val payload = JSONObject()
                 .put("type", "pattern")
                 .put("patternId", patternId)
             requestJson("POST", "/api/v1/student/activity", payload)
         }
+        if (res.isFailure && shouldEnqueueActivity(res.exceptionOrNull())) {
+            enqueueActivity(StudentActivityQueuePayload(type = "pattern", patternId = patternId))
+        }
+        res
     }
 
     suspend fun recordSpeakingActivity(durationSeconds: Int, topic: String) = withContext(Dispatchers.IO) {
-        runCatching {
+        val res = runCatching {
             val payload = JSONObject()
                 .put("type", "speaking")
                 .put("durationSeconds", durationSeconds)
                 .put("topic", topic)
             requestJson("POST", "/api/v1/student/activity", payload)
         }
+        if (res.isFailure && shouldEnqueueActivity(res.exceptionOrNull())) {
+            enqueueActivity(
+                StudentActivityQueuePayload(
+                    type = "speaking",
+                    durationSeconds = durationSeconds,
+                    topic = topic
+                )
+            )
+        }
+        res
     }
 
     suspend fun recordVideoCallActivity(durationSeconds: Int) = withContext(Dispatchers.IO) {
-        runCatching {
+        val res = runCatching {
             val payload = JSONObject()
                 .put("type", "video_call")
                 .put("durationSeconds", durationSeconds)
             requestJson("POST", "/api/v1/student/activity", payload)
         }
+        if (res.isFailure && shouldEnqueueActivity(res.exceptionOrNull())) {
+            enqueueActivity(
+                StudentActivityQueuePayload(
+                    type = "video_call",
+                    durationSeconds = durationSeconds
+                )
+            )
+        }
+        res
+    }
+
+    private fun shouldEnqueueActivity(err: Throwable?): Boolean {
+        val http = (err as? BackendApiException)?.httpStatus
+        return http == null || http >= 500
+    }
+
+    private suspend fun enqueueActivity(payload: StudentActivityQueuePayload) {
+        val uid = currentUid()
+        pendingQueue()?.enqueueAppendOnly(
+            userId = uid,
+            operationType = PendingOperationType.STUDENT_ACTIVITY,
+            entityId = payload.patternId ?: payload.type,
+            payloadJson = PendingSyncQueue.encodePayload(payload),
+            idempotencyKey = "student_activity:$uid:${payload.type}:${UUID.randomUUID()}"
+        )
     }
 
     private suspend fun requestJson(

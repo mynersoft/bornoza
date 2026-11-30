@@ -6,13 +6,19 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.ui.CelebrationEvent
 import com.example.core.ui.CelebrationRules
 import com.example.core.ui.DailyGoalCelebrationTracker
+import com.example.data.local.OfflineCoreProvider
 import com.example.data.repository.PatternDetail
 import com.example.data.repository.PatternRepository
 import com.example.data.repository.PatternSummary
 import com.example.data.repository.StudentDashboardRepository
+import com.example.data.sync.OfflineSyncUiState
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -31,8 +37,10 @@ data class PatternDetailUiState(
 )
 
 class PatternViewModel(
-    private val repository: PatternRepository = PatternRepository()
+    private val repository: PatternRepository = PatternRepository(OfflineCoreProvider.getAppContext())
 ) : ViewModel() {
+
+    constructor() : this(PatternRepository(OfflineCoreProvider.getAppContext()))
 
     private val _listState = MutableStateFlow(PatternListUiState())
     val listState: StateFlow<PatternListUiState> = _listState.asStateFlow()
@@ -43,8 +51,23 @@ class PatternViewModel(
     private val _celebrationEvent = MutableStateFlow<CelebrationEvent?>(null)
     val celebrationEvent: StateFlow<CelebrationEvent?> = _celebrationEvent.asStateFlow()
 
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
+
+    private val syncManager = OfflineCoreProvider.entryPointOrNull()?.offlineSyncManager()
+
+    val syncState: StateFlow<OfflineSyncUiState> =
+        (syncManager?.observeSyncUiState(currentUid()) ?: MutableStateFlow(OfflineSyncUiState()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), OfflineSyncUiState())
+
     init {
         loadPatterns()
+    }
+
+    fun triggerManualSync() {
+        syncManager?.triggerPendingSyncNow()
+        syncManager?.triggerImmediateSync()
+        loadPatterns(forceRefresh = true)
     }
 
     fun dismissCelebration() {
@@ -52,7 +75,20 @@ class PatternViewModel(
     }
 
     fun onPatternPracticeCompleted(context: Context, pattern: PatternDetail) {
+        _listState.update { state ->
+            state.copy(
+                patterns = state.patterns.map { item ->
+                    if (item.id == pattern.id) item.copy(isCompleted = true) else item
+                }
+            )
+        }
+        _detailState.update { state ->
+            if (state.pattern?.id == pattern.id) {
+                state.copy(pattern = state.pattern.copy(isCompleted = true))
+            } else state
+        }
         viewModelScope.launch {
+            repository.markPatternCompleted(pattern.id, completed = true)
             StudentDashboardRepository(context.applicationContext).recordPatternPractice(pattern.id)
         }
         val alreadyCelebratedDailyGoal = DailyGoalCelebrationTracker.hasCelebratedPatternGoalToday(context)
@@ -65,10 +101,10 @@ class PatternViewModel(
         )
     }
 
-    fun loadPatterns() {
+    fun loadPatterns(forceRefresh: Boolean = false) {
         viewModelScope.launch {
-            _listState.update { it.copy(isLoading = true, errorMessage = null) }
-            repository.fetchPatterns()
+            _listState.update { it.copy(isLoading = it.patterns.isEmpty(), errorMessage = null) }
+            repository.fetchPatterns(forceRefresh = forceRefresh)
                 .onSuccess { items ->
                     _listState.update { current ->
                         val keepSelected = current.selectedCategory.equals("All", ignoreCase = true) ||
@@ -83,10 +119,14 @@ class PatternViewModel(
                 }
                 .onFailure { err ->
                     _listState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = err.message ?: "Failed to load patterns from database."
-                        )
+                        if (it.patterns.isNotEmpty()) {
+                            it.copy(isLoading = false, errorMessage = null)
+                        } else {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = err.message ?: "Failed to load patterns from database."
+                            )
+                        }
                     }
                 }
         }

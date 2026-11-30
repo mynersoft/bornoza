@@ -1,12 +1,33 @@
 package com.example.data.repository
 
 import android.content.Context
-import com.example.BuildConfig
+import android.util.Log
+import androidx.paging.ExperimentalPagingApi
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
 import com.example.R
 import com.example.core.common.OperationType
 import com.example.core.common.handleFirestoreError
 import com.example.core.network.NetworkClient
+import com.example.core.network.api.QuizAnswerDto
+import com.example.core.network.api.VocabSettingsDto
 import com.example.core.network.sanitizeForBackendFailure
+import com.example.data.local.CourseOfflineDatabase
+import com.example.data.local.LearningProgressEntity
+import com.example.data.local.OfflineCoreProvider
+import com.example.data.local.OfflineEntityMappers.toDomain
+import com.example.data.local.OfflineEntityMappers.toEntity
+import com.example.data.local.PendingOperationType
+import com.example.data.local.SyncPreferencesDataStore
+import com.example.data.local.SyncStatus
+import com.example.data.paging.VocabularyRemoteMediator
+import com.example.data.sync.PendingSyncQueue
+import com.example.data.sync.VocabFavoriteQueuePayload
+import com.example.data.sync.VocabLearnQueuePayload
+import com.example.data.sync.VocabQuizSubmitQueuePayload
+import com.example.data.sync.VocabReviewQueuePayload
 import com.example.domain.model.CsvImportSummary
 import com.example.domain.model.DailyWordsData
 import com.example.domain.model.PaginatedWordsData
@@ -31,7 +52,6 @@ import com.example.domain.model.VocabSpeakingSession
 import com.example.domain.model.VocabWord
 import com.example.domain.model.VocabWordProgress
 import com.example.domain.model.WeeklyActivityPoint
-import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
@@ -39,12 +59,13 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -53,6 +74,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 class BackendApiException(
     message: String,
@@ -60,47 +84,203 @@ class BackendApiException(
     val httpStatus: Int = 500
 ) : IOException(message)
 
-class VocabularyRepository(context: Context? = null) {
-    private val prefs = context?.applicationContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val firestore: FirebaseFirestore? = context?.applicationContext?.let { appCtx ->
+class VocabularyRepository(
+    context: Context? = null,
+    private val databaseOverride: CourseOfflineDatabase? = null,
+    private val pendingQueueOverride: PendingSyncQueue? = null,
+    private val syncPrefsOverride: SyncPreferencesDataStore? = null
+) {
+    private val appContext: Context? = context?.applicationContext ?: OfflineCoreProvider.getAppContext()
+    private val prefs = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val firestore: FirebaseFirestore? = appContext?.let { appCtx ->
         runCatching {
             FirebaseFirestore.getInstance(appCtx.getString(R.string.firestore_database_id))
         }.getOrNull()
     }
 
+    private fun db(): CourseOfflineDatabase? = databaseOverride ?: OfflineCoreProvider.databaseOrNull(appContext)
+    private fun vocabDao() = db()?.vocabularyDao()
+    private fun progressDao() = db()?.learningProgressDao()
+    private fun pendingQueue(): PendingSyncQueue? =
+        pendingQueueOverride ?: OfflineCoreProvider.entryPointOrNull(appContext)?.pendingSyncQueue()
+    private fun syncPrefs(): SyncPreferencesDataStore? =
+        syncPrefsOverride ?: OfflineCoreProvider.syncPrefsOrNull(appContext)
+
+    fun observeDashboard(userId: String = currentUidOrDefault()): Flow<VocabDashboardData?> {
+        val dao = progressDao() ?: return flowOf(null)
+        return dao.observeByKey(userId, KEY_ROOM_DASHBOARD).map { entity ->
+            val raw = entity?.payloadJson ?: return@map null
+            runCatching {
+                val parsed = parseDashboard(JSONObject(raw), fromCache = true)
+                applyLocalDashboardOverrides(parsed)
+            }.getOrNull()
+        }
+    }
+
+    fun observeDailyWords(userId: String = currentUidOrDefault()): Flow<List<VocabWord>> {
+        val dao = vocabDao() ?: return flowOf(emptyList())
+        return dao.observeDailyWords(userId).map { list -> list.map { it.toDomain() } }
+    }
+
+    fun observePendingSyncCount(userId: String = currentUidOrDefault()): Flow<Int> =
+        pendingQueue()?.observePendingCount(userId) ?: flowOf(0)
+
+    @OptIn(ExperimentalPagingApi::class)
+    fun pagingWords(
+        level: String = "ALL",
+        categoryId: String = "",
+        search: String = "",
+        favoritesOnly: Boolean = false
+    ): Flow<PagingData<VocabWord>> {
+        val database = db() ?: return flowOf(PagingData.empty())
+        val uid = currentUidOrDefault()
+        val api = OfflineCoreProvider.entryPointOrNull(appContext)?.vocabularyApi()
+        val mediator = if (!favoritesOnly && api != null) {
+            VocabularyRemoteMediator(
+                userId = uid,
+                level = level,
+                categoryId = categoryId,
+                search = search,
+                database = database,
+                vocabularyApi = api
+            )
+        } else null
+        return Pager(
+            config = PagingConfig(pageSize = 20, enablePlaceholders = false, prefetchDistance = 5),
+            remoteMediator = mediator,
+            pagingSourceFactory = {
+                database.vocabularyDao().pagingWords(
+                    userId = uid,
+                    level = level,
+                    topic = categoryId,
+                    favoritesOnly = if (favoritesOnly) 1 else 0,
+                    search = search
+                )
+            }
+        ).flow.map { pagingData -> pagingData.map { it.toDomain() } }
+    }
+
     suspend fun fetchDashboard(): Result<VocabDashboardData> = safeCall {
-        val data = requestJson("GET", "/api/vocabulary/dashboard")
-        cacheDashboardJson(data.toString())
-        val parsed = parseDashboard(data, fromCache = false)
-        val effectiveGoal = resolveEffectiveDailyGoal(parsed.dailyGoal)
-        val dateKey = resolveTodayDateKey(parsed.date, parsed.timezone)
-        val effectiveDone = mergeTodayDoneCount(dateKey, parsed.newWordsDone, effectiveGoal)
-        parsed.copy(
-            dailyGoal = effectiveGoal,
-            newWordsDone = effectiveDone,
-            isGoalCompleted = effectiveDone >= effectiveGoal
-        )
+        val uid = currentUidOrDefault()
+        try {
+            val data = requestJson("GET", "/api/vocabulary/dashboard")
+            cacheDashboardJson(data.toString())
+            val parsed = parseDashboard(data, fromCache = false)
+            val effective = applyLocalDashboardOverrides(parsed)
+            val nowMs = System.currentTimeMillis()
+            progressDao()?.upsert(
+                LearningProgressEntity(
+                    userId = uid,
+                    progressKey = KEY_ROOM_DASHBOARD,
+                    moduleType = "vocabulary",
+                    entityId = KEY_ROOM_DASHBOARD,
+                    status = if (effective.isGoalCompleted) "completed" else "active",
+                    progressPercent = if (effective.dailyGoal > 0) {
+                        ((effective.newWordsDone * 100) / effective.dailyGoal).coerceIn(0, 100)
+                    } else 0,
+                    payloadJson = data.toString(),
+                    syncState = SyncStatus.SYNCED,
+                    updatedAtMs = nowMs
+                )
+            )
+            if (parsed.categories.isNotEmpty()) {
+                vocabDao()?.upsertCategories(parsed.categories.map { it.toEntity(uid, nowMs) })
+            }
+            syncPrefs()?.markModuleSynced(SyncPreferencesDataStore.MODULE_VOCAB, nowMs)
+            effective
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isAuthOrMissingFailure(e)) {
+                getCachedDashboardSuspend()?.let { return@safeCall it.copy(isFromOfflineCache = true) }
+            }
+            throw e
+        }
     }
 
     fun getCachedDashboard(): VocabDashboardData? {
         val raw = prefs?.getString(KEY_DASHBOARD_CACHE, null) ?: return null
         return runCatching {
             val parsed = parseDashboard(JSONObject(raw), fromCache = true)
-            val savedGoal = getCachedSettingsLocally()?.dailyGoal?.coerceIn(MIN_DAILY_GOAL, MAX_DAILY_GOAL)
-            val effectiveGoal = savedGoal ?: parsed.dailyGoal.coerceIn(MIN_DAILY_GOAL, MAX_DAILY_GOAL)
+            val localGoal = getCachedSettingsLocally()?.dailyGoal
+                ?.takeIf { it in MIN_DAILY_GOAL..MAX_DAILY_GOAL }
+                ?: parsed.dailyGoal.coerceIn(MIN_DAILY_GOAL, MAX_DAILY_GOAL)
             val dateKey = resolveTodayDateKey(parsed.date, parsed.timezone)
-            val effectiveDone = mergeTodayDoneCount(dateKey, parsed.newWordsDone, effectiveGoal)
+            val effectiveDone = mergeTodayDoneCount(dateKey, parsed.newWordsDone, localGoal)
             parsed.copy(
-                dailyGoal = effectiveGoal,
+                dailyGoal = localGoal,
                 newWordsDone = effectiveDone,
-                isGoalCompleted = effectiveDone >= effectiveGoal
+                isGoalCompleted = effectiveDone >= localGoal
             )
         }.getOrNull()
     }
 
+    suspend fun getCachedDashboardSuspend(): VocabDashboardData? = withContext(Dispatchers.IO) {
+        getCachedDashboard()?.let { return@withContext it }
+        val uid = currentUidOrDefault()
+        val roomJson = progressDao()?.getByKey(uid, KEY_ROOM_DASHBOARD)?.payloadJson
+        if (!roomJson.isNullOrBlank()) {
+            runCatching {
+                val parsed = parseDashboard(JSONObject(roomJson), fromCache = true)
+                cacheDashboardJson(roomJson)
+                return@withContext applyLocalDashboardOverrides(parsed)
+            }
+        }
+        val dao = vocabDao() ?: return@withContext null
+        val cachedWords = dao.getAnyCachedWords(uid, 500)
+        val cachedCats = dao.getCategories(uid).map { it.toDomain() }
+        if (cachedWords.isEmpty() && cachedCats.isEmpty()) return@withContext null
+        val learnedCount = cachedWords.count { it.isKnown || !it.status.equals("new", ignoreCase = true) }
+        val masteredCount = cachedWords.count { it.status.equals("mastered", ignoreCase = true) || it.isKnown }
+        val dueReviews = cachedWords.count { it.status == "learning" || it.status == "review" }
+        val effectiveGoal = getCachedSettingsLocally()?.dailyGoal?.coerceIn(MIN_DAILY_GOAL, MAX_DAILY_GOAL) ?: MIN_DAILY_GOAL
+        val dateKey = resolveTodayDateKey(null)
+        val todayDone = mergeTodayDoneCount(dateKey, 0, effectiveGoal)
+        VocabDashboardData(
+            greetingName = Firebase.auth.currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "Learner",
+            date = dateKey,
+            timezone = getCachedSettingsLocally()?.timezone ?: "Asia/Dhaka",
+            dailyGoal = effectiveGoal,
+            newWordsDone = todayDone,
+            isGoalCompleted = todayDone >= effectiveGoal,
+            dueReviews = dueReviews,
+            totalLearned = learnedCount,
+            masteredCount = masteredCount,
+            categories = cachedCats,
+            isFromOfflineCache = true
+        )
+    }
+
+    private suspend fun applyLocalDashboardOverrides(parsed: VocabDashboardData): VocabDashboardData {
+        val effectiveGoal = resolveEffectiveDailyGoal(parsed.dailyGoal)
+        val dateKey = resolveTodayDateKey(parsed.date, parsed.timezone)
+        val effectiveDone = mergeTodayDoneCount(dateKey, parsed.newWordsDone, effectiveGoal)
+        return parsed.copy(
+            dailyGoal = effectiveGoal,
+            newWordsDone = effectiveDone,
+            isGoalCompleted = effectiveDone >= effectiveGoal
+        )
+    }
+
     suspend fun fetchCategories(): Result<List<VocabCategorySummary>> = safeCall {
-        val data = requestJson("GET", "/api/vocabulary/categories")
-        parseCategoryArray(data.optJSONArray("categories"))
+        val uid = currentUidOrDefault()
+        try {
+            val data = requestJson("GET", "/api/vocabulary/categories")
+            val cats = parseCategoryArray(data.optJSONArray("categories"))
+            if (cats.isNotEmpty()) {
+                val nowMs = System.currentTimeMillis()
+                vocabDao()?.upsertCategories(cats.map { it.toEntity(uid, nowMs) })
+            }
+            cats
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isAuthOrMissingFailure(e)) {
+                val cached = vocabDao()?.getCategories(uid)?.map { it.toDomain() }.orEmpty()
+                if (cached.isNotEmpty()) return@safeCall cached
+            }
+            throw e
+        }
     }
 
     suspend fun fetchWords(
@@ -110,61 +290,132 @@ class VocabularyRepository(context: Context? = null) {
         categoryId: String = "",
         search: String = ""
     ): Result<PaginatedWordsData> = safeCall {
-        val q = buildString {
-            append("?page=").append(page)
-            append("&limit=").append(limit)
-            if (level.isNotBlank() && level != "ALL") append("&level=").append(urlEnc(level))
-            if (categoryId.isNotBlank()) append("&categoryId=").append(urlEnc(categoryId))
-            if (search.isNotBlank()) append("&search=").append(urlEnc(search))
+        val uid = currentUidOrDefault()
+        try {
+            val q = buildString {
+                append("?page=").append(page)
+                append("&limit=").append(limit)
+                if (level.isNotBlank() && level != "ALL") append("&level=").append(urlEnc(level))
+                if (categoryId.isNotBlank()) append("&categoryId=").append(urlEnc(categoryId))
+                if (search.isNotBlank()) append("&search=").append(urlEnc(search))
+            }
+            val data = requestJson("GET", "/api/vocabulary/words$q")
+            val items = parseWordArray(data.optJSONArray("items"))
+            persistWordsInRoom(uid, items)
+            PaginatedWordsData(
+                items = items,
+                page = data.optInt("page", page),
+                limit = data.optInt("limit", limit),
+                total = data.optInt("total", 0),
+                totalPages = data.optInt("totalPages", 1)
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val dao = vocabDao()
+            if (!isAuthOrMissingFailure(e) && dao != null && dao.getAnyCachedWords(uid, 1).isNotEmpty()) {
+                val offset = ((page - 1).coerceAtLeast(0)) * limit
+                val rows = dao.getWordsPage(uid, level, categoryId, 0, search, limit, offset)
+                val total = dao.countWords(uid, level, categoryId, 0, search)
+                val totalPages = ((total + limit - 1) / limit).coerceAtLeast(1)
+                return@safeCall PaginatedWordsData(
+                    items = rows.map { it.toDomain() },
+                    page = page,
+                    limit = limit,
+                    total = total,
+                    totalPages = totalPages
+                )
+            }
+            throw e
         }
-        val data = requestJson("GET", "/api/vocabulary/words$q")
-        PaginatedWordsData(
-            items = parseWordArray(data.optJSONArray("items")),
-            page = data.optInt("page", page),
-            limit = data.optInt("limit", limit),
-            total = data.optInt("total", 0),
-            totalPages = data.optInt("totalPages", 1)
-        )
     }
 
     suspend fun fetchWordDetail(wordId: String): Result<VocabWord> = safeCall {
-        val data = requestJson("GET", "/api/vocabulary/words/$wordId")
-        parseWord(data.getJSONObject("word"))
+        val uid = currentUidOrDefault()
+        try {
+            val data = requestJson("GET", "/api/vocabulary/words/$wordId")
+            val word = parseWord(data.getJSONObject("word"))
+            persistWordsInRoom(uid, listOf(word))
+            word
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isAuthOrMissingFailure(e)) {
+                vocabDao()?.getWordById(uid, wordId)?.toDomain()?.let { return@safeCall it }
+            }
+            throw e
+        }
     }
 
     suspend fun fetchDailyWords(): Result<DailyWordsData> = safeCall {
-        val data = requestJson("GET", "/api/vocabulary/daily")
-        val remoteGoal = data.optInt("dailyGoal", MIN_DAILY_GOAL)
-        val effectiveGoal = resolveEffectiveDailyGoal(remoteGoal)
-        val timezone = data.optString("timezone", "Asia/Dhaka")
-        val dateKey = resolveTodayDateKey(data.optString("date"), timezone)
-        val newWordsDone = mergeTodayDoneCount(dateKey, data.optInt("newWordsDone", 0), effectiveGoal)
-        val remoteLearningIds = fetchAllLearningWordIds()
-        val assignedWords = parseWordArray(data.optJSONArray("words"))
-        val unlearnedAssigned = assignedWords.filter { word ->
-            word.id.isNotBlank() &&
-                word.id !in remoteLearningIds &&
-                !isWordKnownOrLearned(word) &&
-                !isMarkedDailyLocally(word.id, dateKey)
+        val uid = currentUidOrDefault()
+        val cachedGoal = resolveEffectiveDailyGoal(MIN_DAILY_GOAL)
+        try {
+            val data = requestJson("GET", "/api/vocabulary/daily")
+            val remoteGoal = data.optInt("dailyGoal", MIN_DAILY_GOAL)
+            val effectiveGoal = resolveEffectiveDailyGoal(remoteGoal)
+            val timezone = data.optString("timezone", "Asia/Dhaka")
+            val dateKey = resolveTodayDateKey(data.optString("date"), timezone)
+            val newWordsDone = mergeTodayDoneCount(dateKey, data.optInt("newWordsDone", 0), effectiveGoal)
+            val remoteLearningIds = fetchAllLearningWordIds()
+            val assignedWords = parseWordArray(data.optJSONArray("words"))
+            val unlearnedAssigned = assignedWords.filter { word ->
+                word.id.isNotBlank() &&
+                    word.id !in remoteLearningIds &&
+                    !isWordKnownOrLearned(word) &&
+                    !isMarkedDailyLocally(word.id, dateKey)
+            }
+            val targetUnlearnedCount = (effectiveGoal - newWordsDone).coerceAtLeast(MIN_DAILY_GOAL)
+            val combinedWords = supplementDailyWordsIfNeeded(
+                initialUnlearned = unlearnedAssigned,
+                targetCount = targetUnlearnedCount,
+                dateKey = dateKey,
+                initialExcludedIds = assignedWords.map { it.id }.toSet() + remoteLearningIds
+            )
+            persistDailyWordsInRoom(uid, dateKey, assignedWords + combinedWords, combinedWords.map { it.id }.toSet())
+            DailyWordsData(
+                date = dateKey,
+                timezone = timezone,
+                dailyGoal = effectiveGoal,
+                newWordsDone = newWordsDone,
+                isGoalCompleted = newWordsDone >= effectiveGoal,
+                words = combinedWords
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val dao = vocabDao()
+            if (!isAuthOrMissingFailure(e) && dao != null) {
+                val dateKey = resolveTodayDateKey(null)
+                val newWordsDone = mergeTodayDoneCount(dateKey, 0, cachedGoal)
+                val cachedDaily = dao.getDailyWords(uid).map { it.toDomain() }
+                val candidates = if (cachedDaily.isNotEmpty()) {
+                    cachedDaily
+                } else {
+                    dao.getAnyCachedWords(uid, cachedGoal * 2).map { it.toDomain() }
+                }
+                val filtered = candidates.filter { w ->
+                    w.id.isNotBlank() &&
+                        !w.progress.status.equals("learning", ignoreCase = true) &&
+                        !isMarkedDailyLocally(w.id, dateKey)
+                }
+                if (candidates.isNotEmpty()) {
+                    return@safeCall DailyWordsData(
+                        date = dateKey,
+                        timezone = getCachedSettingsLocally()?.timezone ?: "Asia/Dhaka",
+                        dailyGoal = cachedGoal,
+                        newWordsDone = newWordsDone,
+                        isGoalCompleted = newWordsDone >= cachedGoal,
+                        words = filtered
+                    )
+                }
+            }
+            throw e
         }
-        val targetUnlearnedCount = (effectiveGoal - newWordsDone).coerceAtLeast(MIN_DAILY_GOAL)
-        val combinedWords = supplementDailyWordsIfNeeded(
-            initialUnlearned = unlearnedAssigned,
-            targetCount = targetUnlearnedCount,
-            dateKey = dateKey,
-            initialExcludedIds = assignedWords.map { it.id }.toSet() + remoteLearningIds
-        )
-        DailyWordsData(
-            date = dateKey,
-            timezone = timezone,
-            dailyGoal = effectiveGoal,
-            newWordsDone = newWordsDone,
-            isGoalCompleted = newWordsDone >= effectiveGoal,
-            words = combinedWords
-        )
     }
 
     suspend fun recordLearned(vocabularyId: String, knowsWord: Boolean): Result<DailyWordsData> = safeCall {
+        val uid = currentUidOrDefault()
         val effectiveGoal = resolveEffectiveDailyGoal(MIN_DAILY_GOAL)
         val payload = JSONObject()
             .put("vocabularyId", vocabularyId)
@@ -175,6 +426,7 @@ class VocabularyRepository(context: Context? = null) {
             saveKnownWordLocally(vocabularyId, knowsWord)
             val daily = data.optJSONObject("daily") ?: JSONObject()
             val dateKey = resolveTodayDateKey(daily.optString("date"))
+            updateWordLearnedInRoom(uid, vocabularyId, knowsWord, dateKey)
             val updatedDone = recordDailyLearnedLocally(
                 wordId = vocabularyId,
                 dateKey = dateKey,
@@ -189,79 +441,210 @@ class VocabularyRepository(context: Context? = null) {
                 newWordsDone = updatedDone,
                 isGoalCompleted = updatedDone >= effectiveGoal
             )
-        } catch (err: BackendApiException) {
-            val isDailyCapError = err.code == "DAILY_LIMIT_REACHED" ||
-                err.httpStatus == 409 ||
-                err.message.orEmpty().contains("Daily limit", ignoreCase = true)
-            if (!isDailyCapError || effectiveGoal <= MIN_DAILY_GOAL) {
-                throw err
+        } catch (err: CancellationException) {
+            throw err
+        } catch (err: Exception) {
+            val backendErr = err as? BackendApiException
+            val isDailyCapError = backendErr != null && (
+                backendErr.code == "DAILY_LIMIT_REACHED" ||
+                    backendErr.httpStatus == 409 ||
+                    backendErr.message.orEmpty().contains("Daily limit", ignoreCase = true)
+                )
+
+            if (isDailyCapError) {
+                if (effectiveGoal <= MIN_DAILY_GOAL) throw err
+                val reviewPayload = JSONObject()
+                    .put("vocabularyId", vocabularyId)
+                    .put("quality", if (knowsWord) 4 else 1)
+                val reviewRes = runCatching { requestJson("POST", "/api/vocabulary/review", reviewPayload) }
+                if (reviewRes.isFailure && shouldQueueOffline(reviewRes.exceptionOrNull())) {
+                    pendingQueue()?.enqueueCoalesced(
+                        userId = uid,
+                        operationType = PendingOperationType.VOCAB_REVIEW,
+                        entityId = vocabularyId,
+                        payloadJson = PendingSyncQueue.encodePayload(
+                            VocabReviewQueuePayload(vocabularyId, if (knowsWord) 4 else 1)
+                        ),
+                        idempotencyKey = "vocab_review:$uid:$vocabularyId"
+                    )
+                }
+                val dateKey = resolveTodayDateKey(null)
+                saveKnownWordLocally(vocabularyId, knowsWord)
+                updateWordLearnedInRoom(uid, vocabularyId, knowsWord, dateKey)
+                val updatedDone = recordDailyLearnedLocally(
+                    wordId = vocabularyId,
+                    dateKey = dateKey,
+                    remoteFloor = MIN_DAILY_GOAL,
+                    isOverflow = true,
+                    effectiveGoal = effectiveGoal
+                )
+                updateCachedDashboardProgress(effectiveGoal, updatedDone)
+                return@safeCall DailyWordsData(
+                    date = dateKey,
+                    dailyGoal = effectiveGoal,
+                    newWordsDone = updatedDone,
+                    isGoalCompleted = updatedDone >= effectiveGoal
+                )
             }
 
-            // Persist the word's SRS learning state on the backend without hitting /learn's 5-word cap.
-            val reviewPayload = JSONObject()
-                .put("vocabularyId", vocabularyId)
-                .put("quality", if (knowsWord) 4 else 1)
-            runCatching { requestJson("POST", "/api/vocabulary/review", reviewPayload) }
-                .onFailure { Log.w(TAG, "Overflow review sync failed: ${it.message}") }
-
-            saveKnownWordLocally(vocabularyId, knowsWord)
-            val dateKey = resolveTodayDateKey(null)
-            val updatedDone = recordDailyLearnedLocally(
-                wordId = vocabularyId,
-                dateKey = dateKey,
-                remoteFloor = MIN_DAILY_GOAL,
-                isOverflow = true,
-                effectiveGoal = effectiveGoal
-            )
-            updateCachedDashboardProgress(effectiveGoal, updatedDone)
-            DailyWordsData(
-                date = dateKey,
-                dailyGoal = effectiveGoal,
-                newWordsDone = updatedDone,
-                isGoalCompleted = updatedDone >= effectiveGoal
-            )
+            if (shouldQueueOffline(err)) {
+                val dateKey = resolveTodayDateKey(null)
+                saveKnownWordLocally(vocabularyId, knowsWord)
+                updateWordLearnedInRoom(uid, vocabularyId, knowsWord, dateKey)
+                val updatedDone = recordDailyLearnedLocally(
+                    wordId = vocabularyId,
+                    dateKey = dateKey,
+                    remoteFloor = 0,
+                    isOverflow = false,
+                    effectiveGoal = effectiveGoal
+                )
+                updateCachedDashboardProgress(effectiveGoal, updatedDone)
+                pendingQueue()?.enqueueCoalesced(
+                    userId = uid,
+                    operationType = PendingOperationType.VOCAB_LEARN,
+                    entityId = vocabularyId,
+                    payloadJson = PendingSyncQueue.encodePayload(
+                        VocabLearnQueuePayload(vocabularyId = vocabularyId, knowsWord = knowsWord)
+                    ),
+                    idempotencyKey = "vocab_learn:$uid:$vocabularyId"
+                )
+                DailyWordsData(
+                    date = dateKey,
+                    dailyGoal = effectiveGoal,
+                    newWordsDone = updatedDone,
+                    isGoalCompleted = updatedDone >= effectiveGoal
+                )
+            } else {
+                throw err
+            }
         }
     }
 
     suspend fun submitReview(vocabularyId: String, quality: Int): Result<VocabWordProgress> = safeCall {
+        val uid = currentUidOrDefault()
         val payload = JSONObject()
             .put("vocabularyId", vocabularyId)
             .put("quality", quality)
-        val data = requestJson("POST", "/api/vocabulary/review", payload)
-        val progress = parseProgress(data.optJSONObject("progress"), wordId = vocabularyId)
-        if (progress.status.equals("mastered", ignoreCase = true) || progress.isKnown) {
-            saveKnownWordLocally(vocabularyId, true)
-        } else if (progress.status.equals("learning", ignoreCase = true) || quality < 3) {
-            saveKnownWordLocally(vocabularyId, false)
+        try {
+            val data = requestJson("POST", "/api/vocabulary/review", payload)
+            val progress = parseProgress(data.optJSONObject("progress"), wordId = vocabularyId)
+            applyReviewProgressLocally(uid, vocabularyId, quality, progress)
+            progress
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            val existing = vocabDao()?.getWordById(uid, vocabularyId)
+            val localProg = computeLocalSm2Progress(existing, quality)
+            applyReviewProgressLocally(uid, vocabularyId, quality, localProg)
+            pendingQueue()?.enqueueCoalesced(
+                userId = uid,
+                operationType = PendingOperationType.VOCAB_REVIEW,
+                entityId = vocabularyId,
+                payloadJson = PendingSyncQueue.encodePayload(
+                    VocabReviewQueuePayload(vocabularyId = vocabularyId, quality = quality)
+                ),
+                idempotencyKey = "vocab_review:$uid:$vocabularyId"
+            )
+            localProg
         }
-        progress
     }
 
     suspend fun fetchReviewTab(tab: String = "due", page: Int = 1): Result<ReviewTabData> = safeCall {
-        val data = requestJson("GET", "/api/vocabulary/review/due?tab=${urlEnc(tab)}&page=$page&limit=30")
-        val countsObj = data.optJSONObject("counts") ?: JSONObject()
-        ReviewTabData(
-            tab = data.optString("tab", tab),
-            counts = ReviewCounts(
-                due = countsObj.optInt("due", 0),
-                difficult = countsObj.optInt("difficult", 0),
-                learning = countsObj.optInt("learning", 0),
-                mastered = countsObj.optInt("mastered", 0)
-            ),
-            items = parseWordArray(data.optJSONArray("items"))
-        )
+        val uid = currentUidOrDefault()
+        try {
+            val data = requestJson("GET", "/api/vocabulary/review/due?tab=${urlEnc(tab)}&page=$page&limit=30")
+            val countsObj = data.optJSONObject("counts") ?: JSONObject()
+            val items = parseWordArray(data.optJSONArray("items"))
+            persistWordsInRoom(uid, items)
+            ReviewTabData(
+                tab = data.optString("tab", tab),
+                counts = ReviewCounts(
+                    due = countsObj.optInt("due", 0),
+                    difficult = countsObj.optInt("difficult", 0),
+                    learning = countsObj.optInt("learning", 0),
+                    mastered = countsObj.optInt("mastered", 0)
+                ),
+                items = items
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            val dao = vocabDao()
+            if (!isAuthOrMissingFailure(e) && dao != null && dao.getAnyCachedWords(uid, 1).isNotEmpty()) {
+                val dueAndLearning = dao.getDueAndLearningWords(uid).map { it.toDomain() }
+                val difficult = dao.getDifficultWords(uid).map { it.toDomain() }
+                val mastered = dao.getMasteredWords(uid).map { it.toDomain() }
+                val learning = dueAndLearning.filter { it.progress.status.equals("learning", ignoreCase = true) }
+                val items = when (tab.lowercase()) {
+                    "difficult" -> difficult
+                    "learning" -> learning
+                    "mastered" -> mastered
+                    else -> dueAndLearning
+                }
+                return@safeCall ReviewTabData(
+                    tab = tab,
+                    counts = ReviewCounts(
+                        due = dueAndLearning.size,
+                        difficult = difficult.size,
+                        learning = learning.size,
+                        mastered = mastered.size
+                    ),
+                    items = items
+                )
+            }
+            throw e
+        }
     }
 
     suspend fun toggleFavorite(vocabularyId: String, isFavorite: Boolean? = null): Result<Boolean> = safeCall {
+        val uid = currentUidOrDefault()
+        val existingFav = vocabDao()?.getWordById(uid, vocabularyId)?.isFavorite ?: false
+        val desiredFav = isFavorite ?: !existingFav
+        vocabDao()?.updateFavorite(uid, vocabularyId, desiredFav, System.currentTimeMillis())
+
         val payload = JSONObject().put("vocabularyId", vocabularyId)
         if (isFavorite != null) payload.put("isFavorite", isFavorite)
-        val data = requestJson("POST", "/api/vocabulary/favorites", payload)
-        data.optBoolean("isFavorite", false)
+        try {
+            val data = requestJson("POST", "/api/vocabulary/favorites", payload)
+            val finalFav = data.optBoolean("isFavorite", desiredFav)
+            vocabDao()?.updateFavorite(uid, vocabularyId, finalFav, System.currentTimeMillis())
+            finalFav
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            pendingQueue()?.enqueueCoalesced(
+                userId = uid,
+                operationType = PendingOperationType.VOCAB_FAVORITE,
+                entityId = vocabularyId,
+                payloadJson = PendingSyncQueue.encodePayload(
+                    VocabFavoriteQueuePayload(vocabularyId = vocabularyId, isFavorite = desiredFav)
+                ),
+                idempotencyKey = "vocab_fav:$uid:$vocabularyId"
+            )
+            desiredFav
+        }
     }
 
     suspend fun fetchFavorites(): Result<List<VocabWord>> = safeCall {
-        val data = requestJson("GET", "/api/vocabulary/favorites?limit=50")
-        parseWordArray(data.optJSONArray("items"))
+        val uid = currentUidOrDefault()
+        try {
+            val data = requestJson("GET", "/api/vocabulary/favorites?limit=50")
+            val items = parseWordArray(data.optJSONArray("items")).map { w ->
+                if (w.progress.isFavorite) w else w.copy(progress = w.progress.copy(isFavorite = true))
+            }
+            persistWordsInRoom(uid, items)
+            items
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            val dao = vocabDao()
+            if (!isAuthOrMissingFailure(e) && dao != null && dao.getAnyCachedWords(uid, 1).isNotEmpty()) {
+                return@safeCall dao.getWordsPage(uid, "ALL", "", 1, "", 100, 0).map { it.toDomain() }
+            }
+            throw e
+        }
     }
 
     suspend fun generateQuiz(
@@ -270,44 +653,54 @@ class VocabularyRepository(context: Context? = null) {
         level: String = "ALL",
         categoryId: String = ""
     ): Result<QuizSessionData> = safeCall {
-        val q = buildString {
-            append("?type=").append(urlEnc(quizType))
-            append("&count=").append(count)
-            if (level.isNotBlank() && level != "ALL") append("&level=").append(urlEnc(level))
-            if (categoryId.isNotBlank()) append("&categoryId=").append(urlEnc(categoryId))
+        val uid = currentUidOrDefault()
+        try {
+            val q = buildString {
+                append("?type=").append(urlEnc(quizType))
+                append("&count=").append(count)
+                if (level.isNotBlank() && level != "ALL") append("&level=").append(urlEnc(level))
+                if (categoryId.isNotBlank()) append("&categoryId=").append(urlEnc(categoryId))
+            }
+            val data = requestJson("GET", "/api/vocabulary/quiz$q")
+            val qArr = data.optJSONArray("questions") ?: JSONArray()
+            val questions = List(qArr.length()) { i ->
+                val o = qArr.getJSONObject(i)
+                val opts = o.optJSONArray("options").toStringList()
+                val leftArr = o.optJSONArray("leftItems") ?: JSONArray()
+                val rightArr = o.optJSONArray("rightItems") ?: JSONArray()
+                QuizQuestionItem(
+                    vocabularyId = o.optString("vocabularyId"),
+                    questionType = o.optString("questionType"),
+                    prompt = o.optString("prompt"),
+                    hint = o.optString("hint"),
+                    audioUrl = o.optStringOrNull("audioUrl"),
+                    options = opts,
+                    leftItems = List(leftArr.length()) { j ->
+                        val l = leftArr.getJSONObject(j)
+                        QuizMatchingLeft(
+                            vocabularyId = l.optString("vocabularyId"),
+                            word = l.optString("word"),
+                            pronunciation = l.optString("pronunciation")
+                        )
+                    },
+                    rightItems = List(rightArr.length()) { j ->
+                        val r = rightArr.getJSONObject(j)
+                        QuizMatchingRight(
+                            optionId = r.optString("optionId"),
+                            meaning = r.optString("meaning")
+                        )
+                    }
+                )
+            }
+            QuizSessionData(quizType = data.optString("quizType", quizType), questions = questions)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            if (!isAuthOrMissingFailure(e)) {
+                buildOfflineQuizSession(uid, quizType, count, level, categoryId)?.let { return@safeCall it }
+            }
+            throw e
         }
-        val data = requestJson("GET", "/api/vocabulary/quiz$q")
-        val qArr = data.optJSONArray("questions") ?: JSONArray()
-        val questions = List(qArr.length()) { i ->
-            val o = qArr.getJSONObject(i)
-            val opts = o.optJSONArray("options").toStringList()
-            val leftArr = o.optJSONArray("leftItems") ?: JSONArray()
-            val rightArr = o.optJSONArray("rightItems") ?: JSONArray()
-            QuizQuestionItem(
-                vocabularyId = o.optString("vocabularyId"),
-                questionType = o.optString("questionType"),
-                prompt = o.optString("prompt"),
-                hint = o.optString("hint"),
-                audioUrl = o.optStringOrNull("audioUrl"),
-                options = opts,
-                leftItems = List(leftArr.length()) { j ->
-                    val l = leftArr.getJSONObject(j)
-                    QuizMatchingLeft(
-                        vocabularyId = l.optString("vocabularyId"),
-                        word = l.optString("word"),
-                        pronunciation = l.optString("pronunciation")
-                    )
-                },
-                rightItems = List(rightArr.length()) { j ->
-                    val r = rightArr.getJSONObject(j)
-                    QuizMatchingRight(
-                        optionId = r.optString("optionId"),
-                        meaning = r.optString("meaning")
-                    )
-                }
-            )
-        }
-        QuizSessionData(quizType = data.optString("quizType", quizType), questions = questions)
     }
 
     suspend fun submitQuiz(
@@ -315,6 +708,7 @@ class VocabularyRepository(context: Context? = null) {
         timeTakenSeconds: Int,
         answers: List<QuizSubmissionAnswer>
     ): Result<QuizResultData> = safeCall {
+        val uid = currentUidOrDefault()
         val arr = JSONArray()
         answers.forEach { a ->
             arr.put(
@@ -328,29 +722,57 @@ class VocabularyRepository(context: Context? = null) {
             .put("quizType", quizType)
             .put("timeTaken", timeTakenSeconds)
             .put("answers", arr)
-        val data = requestJson("POST", "/api/vocabulary/quiz", payload)
-        val resArr = data.optJSONArray("results") ?: JSONArray()
-        QuizResultData(
-            attemptId = data.optString("attemptId"),
-            quizType = data.optString("quizType", quizType),
-            totalQuestions = data.optInt("totalQuestions", answers.size),
-            correctAnswers = data.optInt("correctAnswers", 0),
-            wrongAnswers = data.optInt("wrongAnswers", 0),
-            score = data.optInt("score", 0),
-            timeTaken = data.optInt("timeTaken", timeTakenSeconds),
-            results = List(resArr.length()) { i ->
-                val r = resArr.getJSONObject(i)
-                QuizResultRow(
-                    vocabularyId = r.optString("vocabularyId"),
-                    questionType = r.optString("questionType"),
-                    word = r.optString("word"),
-                    meaning = r.optString("meaning"),
-                    selectedAnswer = r.optString("selectedAnswer"),
-                    correctAnswer = r.optString("correctAnswer"),
-                    isCorrect = r.optBoolean("isCorrect", false)
-                )
-            }
-        )
+        try {
+            val data = requestJson("POST", "/api/vocabulary/quiz", payload)
+            val resArr = data.optJSONArray("results") ?: JSONArray()
+            QuizResultData(
+                attemptId = data.optString("attemptId"),
+                quizType = data.optString("quizType", quizType),
+                totalQuestions = data.optInt("totalQuestions", answers.size),
+                correctAnswers = data.optInt("correctAnswers", 0),
+                wrongAnswers = data.optInt("wrongAnswers", 0),
+                score = data.optInt("score", 0),
+                timeTaken = data.optInt("timeTaken", timeTakenSeconds),
+                results = List(resArr.length()) { i ->
+                    val r = resArr.getJSONObject(i)
+                    QuizResultRow(
+                        vocabularyId = r.optString("vocabularyId"),
+                        questionType = r.optString("questionType"),
+                        word = r.optString("word"),
+                        meaning = r.optString("meaning"),
+                        selectedAnswer = r.optString("selectedAnswer"),
+                        correctAnswer = r.optString("correctAnswer"),
+                        isCorrect = r.optBoolean("isCorrect", false)
+                    )
+                }
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            val localResult = gradeQuizOffline(uid, quizType, timeTakenSeconds, answers)
+            pendingQueue()?.enqueueAppendOnly(
+                userId = uid,
+                operationType = PendingOperationType.VOCAB_QUIZ_SUBMIT,
+                entityId = localResult.attemptId,
+                payloadJson = PendingSyncQueue.encodePayload(
+                    VocabQuizSubmitQueuePayload(
+                        quizType = quizType,
+                        timeTaken = timeTakenSeconds,
+                        answers = answers.map {
+                            QuizAnswerDto(
+                                vocabularyId = it.vocabularyId,
+                                questionType = it.questionType,
+                                selectedAnswer = it.selectedAnswer
+                            )
+                        },
+                        clientAttemptId = localResult.attemptId
+                    )
+                ),
+                idempotencyKey = "vocab_quiz:${localResult.attemptId}"
+            )
+            localResult
+        }
     }
 
     suspend fun checkSentence(vocabularyId: String, sentence: String): Result<SentenceCheckResult> =
@@ -392,12 +814,52 @@ class VocabularyRepository(context: Context? = null) {
     }
 
     suspend fun fetchProgressAnalytics(): Result<VocabProgressAnalytics> = safeCall {
-        val data = requestJson("GET", "/api/vocabulary/progress")
+        val uid = currentUidOrDefault()
+        try {
+            val data = requestJson("GET", "/api/vocabulary/progress")
+            progressDao()?.upsert(
+                LearningProgressEntity(
+                    userId = uid,
+                    progressKey = KEY_ROOM_PROGRESS_ANALYTICS,
+                    moduleType = "vocabulary",
+                    entityId = KEY_ROOM_PROGRESS_ANALYTICS,
+                    status = "active",
+                    progressPercent = 0,
+                    payloadJson = data.toString(),
+                    syncState = SyncStatus.SYNCED,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+            parseProgressAnalytics(data)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            if (!isAuthOrMissingFailure(e)) {
+                val cachedJson = progressDao()?.getByKey(uid, KEY_ROOM_PROGRESS_ANALYTICS)?.payloadJson
+                if (!cachedJson.isNullOrBlank()) {
+                    return@safeCall parseProgressAnalytics(JSONObject(cachedJson))
+                }
+                val words = vocabDao()?.getAnyCachedWords(uid, 500).orEmpty()
+                if (words.isNotEmpty()) {
+                    return@safeCall VocabProgressAnalytics(
+                        timezone = getCachedSettingsLocally()?.timezone ?: "Asia/Dhaka",
+                        newCount = words.count { it.status == "new" },
+                        learningCount = words.count { it.status == "learning" },
+                        reviewCount = words.count { it.status == "review" },
+                        masteredCount = words.count { it.status == "mastered" || it.isKnown }
+                    )
+                }
+            }
+            throw e
+        }
+    }
+
+    private fun parseProgressAnalytics(data: JSONObject): VocabProgressAnalytics {
         val weeklyArr = data.optJSONArray("weeklyActivity") ?: JSONArray()
         val breakdown = data.optJSONObject("statusBreakdown") ?: JSONObject()
         val quizStats = data.optJSONObject("quizStats") ?: JSONObject()
         val speakingStats = data.optJSONObject("speakingStats") ?: JSONObject()
-        VocabProgressAnalytics(
+        return VocabProgressAnalytics(
             timezone = data.optString("timezone", "Asia/Dhaka"),
             streak = data.optInt("streak", 0),
             weeklyActivity = List(weeklyArr.length()) { i ->
@@ -455,6 +917,7 @@ class VocabularyRepository(context: Context? = null) {
     }
 
     suspend fun saveSettings(settings: VocabSettings): Result<VocabSettings> = safeCall {
+        val uid = currentUidOrDefault()
         val normalized = normalizeVocabSettings(settings)
         cacheSettingsLocally(normalized)
         updateCachedDashboardGoal(normalized.dailyGoal)
@@ -462,7 +925,25 @@ class VocabularyRepository(context: Context? = null) {
         val firestoreResult = saveSettingsToFirestore(normalized)
         val backendResult = syncSettingsToBackend(normalized)
 
-        if (firestoreResult.isFailure && backendResult.isFailure && prefs == null) {
+        if (backendResult.isFailure && shouldQueueOffline(backendResult.exceptionOrNull())) {
+            pendingQueue()?.enqueueCoalesced(
+                userId = uid,
+                operationType = PendingOperationType.VOCAB_SETTINGS_UPDATE,
+                entityId = "vocab_settings",
+                payloadJson = PendingSyncQueue.encodePayload(
+                    VocabSettingsDto(
+                        dailyGoal = normalized.dailyGoal,
+                        preferredLevel = normalized.preferredLevel,
+                        preferredCategoryIds = normalized.preferredCategoryIds,
+                        autoPronounce = normalized.autoPronounce,
+                        reminderEnabled = normalized.reminderEnabled,
+                        reminderTime = normalized.reminderTime,
+                        timezone = normalized.timezone
+                    )
+                ),
+                idempotencyKey = "vocab_settings:$uid"
+            )
+        } else if (firestoreResult.isFailure && backendResult.isFailure && prefs == null && db() == null) {
             throw (firestoreResult.exceptionOrNull()
                 ?: backendResult.exceptionOrNull()
                 ?: IllegalStateException("Could not save settings."))
@@ -586,6 +1067,274 @@ class VocabularyRepository(context: Context? = null) {
             inserted = data.optInt("inserted", 0),
             duplicates = data.optInt("duplicates", 0),
             errors = data.optJSONArray("errors").toStringList()
+        )
+    }
+
+    // ---------- Room Persistence & Offline Helpers ----------
+
+    private fun isAuthOrMissingFailure(error: Throwable?): Boolean {
+        val http = (error as? BackendApiException)?.httpStatus ?: return false
+        return http == 401 || http == 403 || http == 404
+    }
+
+    private fun shouldQueueOffline(error: Throwable?): Boolean {
+        val http = (error as? BackendApiException)?.httpStatus ?: return true
+        return http >= 500 || http == 408 || http == 429
+    }
+
+    private suspend fun persistWordsInRoom(userId: String, words: List<VocabWord>) {
+        val dao = vocabDao() ?: return
+        if (words.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        val entities = words.filter { it.id.isNotBlank() }.map { word ->
+            val existing = dao.getWordById(userId, word.id)
+            word.toEntity(userId = userId, existing = existing, nowMs = nowMs)
+        }
+        if (entities.isNotEmpty()) {
+            dao.upsertWords(entities)
+        }
+    }
+
+    private suspend fun persistDailyWordsInRoom(
+        userId: String,
+        dateKey: String,
+        allFetched: List<VocabWord>,
+        dailyIds: Set<String>
+    ) {
+        val dao = vocabDao() ?: return
+        if (allFetched.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        val distinct = allFetched.filter { it.id.isNotBlank() }.distinctBy { it.id }
+        val dailyEntities = distinct.filter { it.id in dailyIds }.map { word ->
+            val existing = dao.getWordById(userId, word.id)
+            word.toEntity(
+                userId = userId,
+                existing = existing,
+                isInDailyList = true,
+                dailyListDate = dateKey,
+                nowMs = nowMs
+            )
+        }
+        val nonDailyEntities = distinct.filter { it.id !in dailyIds }.map { word ->
+            val existing = dao.getWordById(userId, word.id)
+            word.toEntity(
+                userId = userId,
+                existing = existing,
+                isInDailyList = false,
+                dailyListDate = existing?.dailyListDate,
+                nowMs = nowMs
+            )
+        }
+        dao.replaceDailySessionWords(userId, dailyEntities)
+        if (nonDailyEntities.isNotEmpty()) {
+            dao.upsertWords(nonDailyEntities)
+        }
+    }
+
+    private suspend fun updateWordLearnedInRoom(
+        userId: String,
+        vocabularyId: String,
+        knowsWord: Boolean,
+        dateKey: String
+    ) {
+        val dao = vocabDao() ?: return
+        val existing = dao.getWordById(userId, vocabularyId) ?: return
+        dao.upsertWords(
+            listOf(
+                existing.copy(
+                    status = if (knowsWord) "mastered" else "learning",
+                    isKnown = knowsWord,
+                    learnedAt = existing.learnedAt ?: dateKey,
+                    isInDailyList = false,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+        )
+    }
+
+    private suspend fun applyReviewProgressLocally(
+        userId: String,
+        vocabularyId: String,
+        quality: Int,
+        progress: VocabWordProgress
+    ) {
+        if (progress.status.equals("mastered", ignoreCase = true) || progress.isKnown) {
+            saveKnownWordLocally(vocabularyId, true)
+        } else if (progress.status.equals("learning", ignoreCase = true) || quality < 3) {
+            saveKnownWordLocally(vocabularyId, false)
+        }
+        val dao = vocabDao() ?: return
+        val existing = dao.getWordById(userId, vocabularyId) ?: return
+        dao.upsertWords(
+            listOf(
+                existing.copy(
+                    status = progress.status,
+                    isFavorite = progress.isFavorite,
+                    isKnown = progress.isKnown,
+                    correctCount = maxOf(existing.correctCount, progress.correctCount),
+                    wrongCount = maxOf(existing.wrongCount, progress.wrongCount),
+                    reviewCount = maxOf(existing.reviewCount, progress.reviewCount),
+                    intervalDays = progress.intervalDays,
+                    easeFactor = progress.easeFactor,
+                    repetition = progress.repetition,
+                    lastQuality = progress.lastQuality ?: quality,
+                    nextReviewAt = progress.nextReviewAt,
+                    learnedAt = progress.learnedAt ?: existing.learnedAt,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+        )
+    }
+
+    private fun computeLocalSm2Progress(
+        existing: com.example.data.local.VocabularyEntity?,
+        quality: Int
+    ): VocabWordProgress {
+        val q = quality.coerceIn(0, 5)
+        val prevEase = existing?.easeFactor ?: 2.5
+        val prevRep = existing?.repetition ?: 0
+        val prevInterval = existing?.intervalDays ?: 0
+        val nextRep = if (q < 3) 0 else prevRep + 1
+        val nextInterval = when {
+            q < 3 -> 1
+            nextRep == 1 -> 1
+            nextRep == 2 -> 6
+            else -> (prevInterval.coerceAtLeast(1) * prevEase).roundToInt().coerceAtLeast(1)
+        }
+        val nextEase = (prevEase + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02))).coerceAtLeast(1.3)
+        val nextStatus = when {
+            q < 3 -> "learning"
+            nextRep >= 3 && nextInterval >= 14 -> "mastered"
+            else -> "review"
+        }
+        val nextReviewIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date(System.currentTimeMillis() + nextInterval * 86_400_000L))
+
+        return VocabWordProgress(
+            status = nextStatus,
+            isFavorite = existing?.isFavorite ?: false,
+            correctCount = (existing?.correctCount ?: 0) + if (q >= 3) 1 else 0,
+            wrongCount = (existing?.wrongCount ?: 0) + if (q < 3) 1 else 0,
+            reviewCount = (existing?.reviewCount ?: 0) + 1,
+            intervalDays = nextInterval,
+            easeFactor = nextEase,
+            repetition = nextRep,
+            lastQuality = q,
+            nextReviewAt = nextReviewIso,
+            learnedAt = existing?.learnedAt,
+            isKnown = nextStatus == "mastered" || (existing?.isKnown == true && q >= 3)
+        )
+    }
+
+    private suspend fun buildOfflineQuizSession(
+        userId: String,
+        quizType: String,
+        count: Int,
+        level: String,
+        categoryId: String
+    ): QuizSessionData? {
+        val dao = vocabDao() ?: return null
+        val filtered = dao.getWordsPage(userId, level, categoryId, 0, "", 60, 0)
+        val pool = (if (filtered.size >= 4) filtered else dao.getAnyCachedWords(userId, 60))
+            .map { it.toDomain() }
+            .filter { it.word.isNotBlank() && it.meaning.isNotBlank() }
+        if (pool.size < 4) return null
+
+        val chosen = pool.shuffled().take(count.coerceIn(1, pool.size))
+        if (quizType == "matching") {
+            val left = chosen.map {
+                offlineQuizCorrectAnswers[it.id] = it.id
+                QuizMatchingLeft(vocabularyId = it.id, word = it.word, pronunciation = it.pronunciation)
+            }
+            val right = chosen.shuffled().map {
+                QuizMatchingRight(optionId = it.id, meaning = it.meaning)
+            }
+            return QuizSessionData(
+                quizType = quizType,
+                questions = listOf(
+                    QuizQuestionItem(
+                        vocabularyId = "matching",
+                        questionType = "matching",
+                        prompt = "Match each English word with its Bangla meaning",
+                        leftItems = left,
+                        rightItems = right
+                    )
+                )
+            )
+        }
+
+        val questions = chosen.mapIndexed { idx, w ->
+            val qType = when (quizType) {
+                "en_to_bn", "bn_to_en" -> quizType
+                else -> if (idx % 2 == 0) "en_to_bn" else "bn_to_en"
+            }
+            val distractors = pool.filter { it.id != w.id }.shuffled().take(3)
+            if (qType == "bn_to_en") {
+                offlineQuizCorrectAnswers[w.id] = w.word
+                val opts = (listOf(w.word) + distractors.map { it.word }).shuffled()
+                QuizQuestionItem(
+                    vocabularyId = w.id,
+                    questionType = qType,
+                    prompt = w.meaning,
+                    hint = w.partOfSpeech,
+                    options = opts
+                )
+            } else {
+                offlineQuizCorrectAnswers[w.id] = w.meaning
+                val opts = (listOf(w.meaning) + distractors.map { it.meaning }).shuffled()
+                QuizQuestionItem(
+                    vocabularyId = w.id,
+                    questionType = qType,
+                    prompt = w.word,
+                    hint = w.pronunciation,
+                    audioUrl = w.audioUrl,
+                    options = opts
+                )
+            }
+        }
+        return QuizSessionData(quizType = quizType, questions = questions)
+    }
+
+    private suspend fun gradeQuizOffline(
+        userId: String,
+        quizType: String,
+        timeTakenSeconds: Int,
+        answers: List<QuizSubmissionAnswer>
+    ): QuizResultData {
+        val dao = vocabDao()
+        var correct = 0
+        val rows = answers.map { ans ->
+            val entity = dao?.getWordById(userId, ans.vocabularyId)
+            val expected = offlineQuizCorrectAnswers[ans.vocabularyId] ?: when (ans.questionType) {
+                "bn_to_en" -> entity?.word.orEmpty()
+                "matching" -> ans.vocabularyId
+                else -> entity?.meaning.orEmpty()
+            }
+            val isRight = expected.isNotBlank() && ans.selectedAnswer.trim().equals(expected.trim(), ignoreCase = true)
+            if (isRight) correct += 1
+            QuizResultRow(
+                vocabularyId = ans.vocabularyId,
+                questionType = ans.questionType,
+                word = entity?.word.orEmpty(),
+                meaning = entity?.meaning.orEmpty(),
+                selectedAnswer = ans.selectedAnswer,
+                correctAnswer = expected,
+                isCorrect = isRight
+            )
+        }
+        val total = answers.size.coerceAtLeast(1)
+        val wrong = (answers.size - correct).coerceAtLeast(0)
+        val scorePct = ((correct * 100.0) / total).roundToInt()
+        return QuizResultData(
+            attemptId = "offline_quiz_${UUID.randomUUID()}",
+            quizType = quizType,
+            totalQuestions = answers.size,
+            correctAnswers = correct,
+            wrongAnswers = wrong,
+            score = scorePct,
+            timeTaken = timeTakenSeconds,
+            results = rows
         )
     }
 
@@ -1052,6 +1801,16 @@ class VocabularyRepository(context: Context? = null) {
 
     private fun parseWord(o: JSONObject): VocabWord {
         val exArr = o.optJSONArray("examples") ?: JSONArray()
+        val progressObj = o.optJSONObject("progress") ?: run {
+            val flatStatus = o.optStringOrNull("status")
+            val hasFlatFav = o.has("isFavorite") && !o.isNull("isFavorite")
+            if (flatStatus != null || hasFlatFav) {
+                JSONObject().apply {
+                    if (flatStatus != null) put("status", flatStatus)
+                    if (hasFlatFav) put("isFavorite", o.optBoolean("isFavorite", false))
+                }
+            } else null
+        }
         return VocabWord(
             id = o.optString("id"),
             word = o.optString("word"),
@@ -1074,7 +1833,7 @@ class VocabularyRepository(context: Context? = null) {
             difficulty = o.optInt("difficulty", 1),
             isPublished = o.optBoolean("isPublished", true),
             sortOrder = o.optInt("sortOrder", 0),
-            progress = parseProgress(o.optJSONObject("progress"), wordId = o.optString("id"))
+            progress = parseProgress(progressObj, wordId = o.optString("id"))
         )
     }
 
@@ -1161,6 +1920,8 @@ class VocabularyRepository(context: Context? = null) {
         private const val TAG = "VocabularyRepository"
         private const val PREFS_NAME = "english_ai_vocab_cache"
         private const val KEY_DASHBOARD_CACHE = "last_dashboard_json"
+        private const val KEY_ROOM_DASHBOARD = "vocab_dashboard"
+        private const val KEY_ROOM_PROGRESS_ANALYTICS = "vocab_progress_analytics"
         private const val KEY_KNOWN_WORD_IDS = "known_word_ids"
         private const val KEY_LEARNING_WORD_IDS_PREFIX = "learning_word_ids_"
         private const val KEY_SETTINGS_PREFIX = "vocab_settings_"
@@ -1172,6 +1933,7 @@ class VocabularyRepository(context: Context? = null) {
         const val MAX_DAILY_GOAL = 500
         private val VALID_LEVELS = setOf("A1", "A2", "B1", "B2", "C1", "C2")
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val offlineQuizCorrectAnswers = ConcurrentHashMap<String, String>()
         @Volatile
         private var firestorePrefsUnavailable = false
 

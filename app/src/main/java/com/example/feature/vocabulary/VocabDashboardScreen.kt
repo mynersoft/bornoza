@@ -78,6 +78,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.common.UiState
+import com.example.core.ui.OfflineSyncBanner
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.PaginatedWordsData
 import com.example.domain.model.VocabCategorySummary
 import com.example.domain.model.VocabDashboardData
@@ -89,9 +91,11 @@ fun VocabularyDashboardScreen(
     dashboardState: UiState<VocabDashboardData>,
     isAdmin: Boolean,
     feedback: VocabActionFeedback,
+    syncState: OfflineSyncUiState = OfflineSyncUiState(),
     bottomBar: @Composable () -> Unit = {},
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onSyncNow: () -> Unit = onRetry,
     onContinueLearning: () -> Unit,
     onStartReview: () -> Unit,
     onOpenFlashcards: () -> Unit,
@@ -169,7 +173,15 @@ fun VocabularyDashboardScreen(
                             item { VocabFeedbackBanner(message = feedback.message, isError = feedback.isError) }
                         }
 
-                        if (data.isFromOfflineCache && feedback.message.isNullOrBlank()) {
+                        if (!syncState.isOnline || syncState.pendingCount > 0 || syncState.isSyncing) {
+                            item {
+                                OfflineSyncBanner(
+                                    syncState = syncState,
+                                    onSyncNow = onSyncNow,
+                                    cachedHint = "Showing saved offline progress. Practice works normally and will sync automatically."
+                                )
+                            }
+                        } else if (data.isFromOfflineCache && feedback.message.isNullOrBlank()) {
                             item {
                                 VocabFeedbackBanner(
                                     message = "Showing saved offline progress. Tap retry when online.",

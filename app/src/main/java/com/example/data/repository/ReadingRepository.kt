@@ -1,7 +1,33 @@
 package com.example.data.repository
 
+import android.content.Context
+import androidx.paging.ExperimentalPagingApi
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
+import com.example.core.network.ApiJson
 import com.example.core.network.NetworkClient
+import com.example.core.network.api.ReadingAttemptAnswerInputDto
+import com.example.core.network.api.ReadingAttemptRecordDto
+import com.example.core.network.api.ReadingSettingsDto
 import com.example.core.network.sanitizeForBackendFailure
+import com.example.data.local.CourseOfflineDatabase
+import com.example.data.local.LearningProgressEntity
+import com.example.data.local.OfflineCoreProvider
+import com.example.data.local.OfflineEntityMappers.toBundleDomain
+import com.example.data.local.OfflineEntityMappers.toDomain
+import com.example.data.local.OfflineEntityMappers.toEntity
+import com.example.data.local.OfflineEntityMappers.toSummaryDomain
+import com.example.data.local.PendingOperationType
+import com.example.data.local.SyncPreferencesDataStore
+import com.example.data.local.SyncStatus
+import com.example.data.local.VocabularyEntity
+import com.example.data.paging.ReadingRemoteMediator
+import com.example.data.sync.PendingSyncQueue
+import com.example.data.sync.ReadingAttemptQueuePayload
+import com.example.data.sync.ReadingProgressQueuePayload
+import com.example.data.sync.ReadingSaveWordQueuePayload
 import com.example.domain.model.PaginatedReadingPassages
 import com.example.domain.model.ReadingAttemptAnswerResult
 import com.example.domain.model.ReadingAttemptRecord
@@ -27,24 +53,180 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.util.UUID
+import kotlin.math.roundToInt
 
-class ReadingRepository {
+class ReadingRepository(
+    context: Context? = null,
+    private val databaseOverride: CourseOfflineDatabase? = null,
+    private val pendingQueueOverride: PendingSyncQueue? = null,
+    private val syncPrefsOverride: SyncPreferencesDataStore? = null
+) {
+    private val appContext: Context? = context?.applicationContext ?: OfflineCoreProvider.getAppContext()
+
+    private fun db(): CourseOfflineDatabase? = databaseOverride ?: OfflineCoreProvider.databaseOrNull(appContext)
+    private fun readingDao() = db()?.readingDao()
+    private fun vocabDao() = db()?.vocabularyDao()
+    private fun progressDao() = db()?.learningProgressDao()
+    private fun pendingQueue(): PendingSyncQueue? =
+        pendingQueueOverride ?: OfflineCoreProvider.entryPointOrNull(appContext)?.pendingSyncQueue()
+    private fun syncPrefs(): SyncPreferencesDataStore? =
+        syncPrefsOverride ?: OfflineCoreProvider.syncPrefsOrNull(appContext)
+
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
+
+    fun observePassages(
+        level: String = "",
+        categoryId: String = "",
+        search: String = ""
+    ): Flow<List<ReadingPassageSummary>> {
+        val dao = readingDao() ?: return flowOf(emptyList())
+        return dao.observePassages(currentUid(), level, categoryId, search).map { list ->
+            list.map { it.toSummaryDomain() }
+        }
+    }
+
+    fun observePassageBundle(passageId: String): Flow<ReadingPassageBundle?> {
+        val dao = readingDao() ?: return flowOf(null)
+        return dao.observePassageById(currentUid(), passageId).map { entity ->
+            if (entity != null && (entity.hasFullDetail || entity.englishText.isNotBlank())) {
+                entity.toBundleDomain()
+            } else null
+        }
+    }
+
+    fun observePendingSyncCount(userId: String = currentUid()): Flow<Int> =
+        pendingQueue()?.observePendingCount(userId) ?: flowOf(0)
+
+    @OptIn(ExperimentalPagingApi::class)
+    fun pagingPassages(
+        level: String = "ALL",
+        categoryId: String = "",
+        search: String = ""
+    ): Flow<PagingData<ReadingPassageSummary>> {
+        val database = db() ?: return flowOf(PagingData.empty())
+        val uid = currentUid()
+        val api = OfflineCoreProvider.entryPointOrNull(appContext)?.readingApi()
+        val mediator = api?.let {
+            ReadingRemoteMediator(
+                userId = uid,
+                level = level,
+                categoryId = categoryId,
+                search = search,
+                database = database,
+                readingApi = it
+            )
+        }
+        return Pager(
+            config = PagingConfig(pageSize = 15, enablePlaceholders = false, prefetchDistance = 4),
+            remoteMediator = mediator,
+            pagingSourceFactory = {
+                database.readingDao().pagingPassages(
+                    userId = uid,
+                    level = level,
+                    categoryId = categoryId,
+                    search = search
+                )
+            }
+        ).flow.map { paging -> paging.map { it.toSummaryDomain() } }
+    }
 
     suspend fun fetchDashboard(forceRefresh: Boolean = false): Result<ReadingDashboardData> = safeCall {
-        val uid = Firebase.auth.currentUser?.uid.orEmpty()
+        val uid = currentUid()
         if (!forceRefresh) {
             getCachedDashboard(uid)?.let { return@safeCall it }
         }
-        val data = requestJson("GET", "/api/v1/reading/dashboard")
+        try {
+            val data = requestJson("GET", "/api/v1/reading/dashboard")
+            val dashboard = parseDashboard(data)
+            putCachedDashboard(uid, dashboard)
+            val nowMs = System.currentTimeMillis()
+            progressDao()?.upsert(
+                LearningProgressEntity(
+                    userId = uid,
+                    progressKey = KEY_ROOM_DASHBOARD,
+                    moduleType = "reading",
+                    entityId = KEY_ROOM_DASHBOARD,
+                    status = "active",
+                    progressPercent = 0,
+                    payloadJson = data.toString(),
+                    syncState = SyncStatus.SYNCED,
+                    updatedAtMs = nowMs
+                )
+            )
+            progressDao()?.upsert(
+                LearningProgressEntity(
+                    userId = uid,
+                    progressKey = KEY_ROOM_SETTINGS,
+                    moduleType = "reading",
+                    entityId = KEY_ROOM_SETTINGS,
+                    status = "active",
+                    progressPercent = 0,
+                    payloadJson = ApiJson.instance.encodeToString(dashboard.settings.toDto()),
+                    syncState = SyncStatus.SYNCED,
+                    updatedAtMs = nowMs
+                )
+            )
+            val summaries = (listOfNotNull(dashboard.continueReading) + dashboard.recent + dashboard.recommended)
+                .filter { it.id.isNotBlank() }
+                .distinctBy { it.id }
+            persistPassageSummaries(uid, summaries, nowMs)
+            syncPrefs()?.markModuleSynced(SyncPreferencesDataStore.MODULE_READING, nowMs)
+            dashboard
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            if (!isAuthOrMissingFailure(e)) {
+                getCachedDashboardSuspend(uid)?.let { return@safeCall it }
+            }
+            throw e
+        }
+    }
+
+    suspend fun getCachedDashboardSuspend(uid: String = currentUid()): ReadingDashboardData? =
+        withContext(Dispatchers.IO) {
+            getCachedDashboard(uid)?.let { return@withContext it }
+            val storedJson = progressDao()?.getByKey(uid, KEY_ROOM_DASHBOARD)?.payloadJson
+            if (!storedJson.isNullOrBlank()) {
+                runCatching { parseDashboard(JSONObject(storedJson)) }.getOrNull()?.let { dash ->
+                    putCachedDashboard(uid, dash)
+                    return@withContext dash
+                }
+            }
+            val cachedPassages = readingDao()?.getPassagesPage(uid, "ALL", "", "", 20, 0)
+                ?.map { it.toSummaryDomain() }
+                .orEmpty()
+            if (cachedPassages.isNotEmpty()) {
+                val completedCount = cachedPassages.count { it.status == "completed" }
+                val inProgress = cachedPassages.firstOrNull { it.status == "in_progress" } ?: cachedPassages.firstOrNull()
+                return@withContext ReadingDashboardData(
+                    stats = ReadingDashboardStats(
+                        completedPassagesCount = completedCount,
+                        totalPublishedPassages = cachedPassages.size
+                    ),
+                    continueReading = inProgress,
+                    recent = cachedPassages.take(5),
+                    recommended = cachedPassages.take(5)
+                )
+            }
+            null
+        }
+
+    private fun parseDashboard(data: JSONObject): ReadingDashboardData {
         val statsObj = data.optJSONObject("stats") ?: JSONObject()
         val weekArr = data.optJSONArray("weeklyActivity") ?: JSONArray()
         val catsArr = data.optJSONArray("categories") ?: JSONArray()
 
-        val dashboard = ReadingDashboardData(
+        return ReadingDashboardData(
             stats = ReadingDashboardStats(
                 dailyGoalMinutes = statsObj.optInt("dailyGoalMinutes", 15),
                 todayMinutes = statsObj.optInt("todayMinutes", 0),
@@ -74,8 +256,6 @@ class ReadingRepository {
             categories = parseCategoryList(catsArr),
             settings = parseSettings(data.optJSONObject("settings"))
         )
-        putCachedDashboard(uid, dashboard)
-        dashboard
     }
 
     suspend fun fetchPassages(
@@ -85,26 +265,68 @@ class ReadingRepository {
         categoryId: String = "",
         search: String = ""
     ): Result<PaginatedReadingPassages> = safeCall {
-        val q = buildString {
-            append("?page=").append(page)
-            append("&limit=").append(limit)
-            if (level.isNotBlank() && level != "ALL") append("&level=").append(urlEnc(level))
-            if (categoryId.isNotBlank()) append("&categoryId=").append(urlEnc(categoryId))
-            if (search.isNotBlank()) append("&search=").append(urlEnc(search))
+        val uid = currentUid()
+        try {
+            val q = buildString {
+                append("?page=").append(page)
+                append("&limit=").append(limit)
+                if (level.isNotBlank() && level != "ALL") append("&level=").append(urlEnc(level))
+                if (categoryId.isNotBlank()) append("&categoryId=").append(urlEnc(categoryId))
+                if (search.isNotBlank()) append("&search=").append(urlEnc(search))
+            }
+            val data = requestJson("GET", "/api/v1/reading/passages$q")
+            val items = parsePassageList(data.optJSONArray("items"))
+            persistPassageSummaries(uid, items, System.currentTimeMillis())
+            PaginatedReadingPassages(
+                items = items,
+                page = data.optInt("page", page),
+                limit = data.optInt("limit", limit),
+                total = data.optInt("total", 0),
+                totalPages = data.optInt("totalPages", 1)
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            val dao = readingDao()
+            if (!isAuthOrMissingFailure(e) && dao != null && dao.countPassages(uid, "ALL", "", "") > 0) {
+                val offset = ((page - 1).coerceAtLeast(0)) * limit
+                val rows = dao.getPassagesPage(uid, level, categoryId, search, limit, offset)
+                val total = dao.countPassages(uid, level, categoryId, search)
+                val totalPages = ((total + limit - 1) / limit).coerceAtLeast(1)
+                return@safeCall PaginatedReadingPassages(
+                    items = rows.map { it.toSummaryDomain() },
+                    page = page,
+                    limit = limit,
+                    total = total,
+                    totalPages = totalPages
+                )
+            }
+            throw e
         }
-        val data = requestJson("GET", "/api/v1/reading/passages$q")
-        PaginatedReadingPassages(
-            items = parsePassageList(data.optJSONArray("items")),
-            page = data.optInt("page", page),
-            limit = data.optInt("limit", limit),
-            total = data.optInt("total", 0),
-            totalPages = data.optInt("totalPages", 1)
-        )
     }
 
     suspend fun fetchPassageDetail(passageId: String): Result<ReadingPassageBundle> = safeCall {
-        val data = requestJson("GET", "/api/v1/reading/passages/$passageId")
-        parsePassageBundle(data)
+        val uid = currentUid()
+        try {
+            val data = requestJson("GET", "/api/v1/reading/passages/$passageId")
+            val bundle = parsePassageBundle(data)
+            val dao = readingDao()
+            if (dao != null) {
+                val existing = dao.getPassageById(uid, bundle.passage.summary.id)
+                dao.upsertPassage(bundle.toEntity(uid, existing, System.currentTimeMillis()))
+            }
+            bundle
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            if (!isAuthOrMissingFailure(e)) {
+                val cached = readingDao()?.getPassageById(uid, passageId)
+                if (cached != null && (cached.hasFullDetail || cached.englishText.isNotBlank())) {
+                    return@safeCall cached.toBundleDomain()
+                }
+            }
+            throw e
+        }
     }
 
     suspend fun saveProgress(
@@ -116,6 +338,45 @@ class ReadingRepository {
         clientSequence: Int,
         markCompleted: Boolean
     ): Result<ReadingUserProgress> = safeCall {
+        val uid = currentUid()
+        val nowMs = System.currentTimeMillis()
+        val dao = readingDao()
+        val existing = dao?.getPassageById(uid, passageId)
+        val totalSentences = (existing?.sentenceCount ?: readSentenceIds.size).coerceAtLeast(1)
+        val computedPct = if (markCompleted) {
+            100
+        } else {
+            ((readSentenceIds.size.toFloat() / totalSentences.toFloat()) * 100f)
+                .roundToInt()
+                .coerceIn(existing?.progressPercent ?: 0, 100)
+        }
+        val computedStatus = when {
+            markCompleted || existing?.status == "completed" -> "completed"
+            readSentenceIds.isNotEmpty() || elapsedDeltaSeconds > 0 -> "in_progress"
+            else -> existing?.status ?: "not_started"
+        }
+        val optimistic = ReadingUserProgress(
+            status = computedStatus,
+            lastSentenceIndex = lastSentenceIndex,
+            lastSentenceId = lastSentenceId,
+            readSentenceIds = readSentenceIds,
+            progressPercent = computedPct,
+            totalSeconds = (existing?.totalSeconds ?: 0) + elapsedDeltaSeconds.coerceAtLeast(0)
+        )
+        if (existing != null && dao != null) {
+            dao.upsertPassage(
+                existing.copy(
+                    status = optimistic.status,
+                    lastSentenceIndex = optimistic.lastSentenceIndex,
+                    lastSentenceId = optimistic.lastSentenceId,
+                    readSentenceIdsJson = ApiJson.instance.encodeToString(optimistic.readSentenceIds),
+                    progressPercent = optimistic.progressPercent,
+                    totalSeconds = optimistic.totalSeconds,
+                    updatedAtMs = nowMs
+                )
+            )
+        }
+
         val payload = JSONObject()
             .put("lastSentenceIndex", lastSentenceIndex)
             .put("lastSentenceId", lastSentenceId)
@@ -123,15 +384,56 @@ class ReadingRepository {
             .put("elapsedDeltaSeconds", elapsedDeltaSeconds)
             .put("clientSequence", clientSequence)
             .put("markCompleted", markCompleted)
-        val data = requestJson("POST", "/api/v1/reading/passages/$passageId/progress", payload)
-        invalidateDashboardCache()
-        parseUserProgress(data)
+
+        try {
+            val data = requestJson("POST", "/api/v1/reading/passages/$passageId/progress", payload)
+            invalidateDashboardCache()
+            val remote = parseUserProgress(data)
+            if (existing != null && dao != null) {
+                dao.upsertPassage(
+                    existing.copy(
+                        status = remote.status,
+                        lastSentenceIndex = remote.lastSentenceIndex,
+                        lastSentenceId = remote.lastSentenceId,
+                        readSentenceIdsJson = ApiJson.instance.encodeToString(remote.readSentenceIds),
+                        progressPercent = remote.progressPercent,
+                        totalSeconds = remote.totalSeconds,
+                        updatedAtMs = System.currentTimeMillis()
+                    )
+                )
+            }
+            remote
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            pendingQueue()?.enqueueCoalesced(
+                userId = uid,
+                operationType = PendingOperationType.READING_PROGRESS,
+                entityId = passageId,
+                payloadJson = PendingSyncQueue.encodePayload(
+                    ReadingProgressQueuePayload(
+                        passageId = passageId,
+                        lastSentenceIndex = lastSentenceIndex,
+                        lastSentenceId = lastSentenceId,
+                        readSentenceIds = readSentenceIds,
+                        elapsedDeltaSeconds = elapsedDeltaSeconds,
+                        clientSequence = clientSequence,
+                        markCompleted = markCompleted
+                    )
+                ),
+                idempotencyKey = "reading_progress:$uid:$passageId"
+            )
+            invalidateDashboardCache()
+            optimistic
+        }
     }
 
     suspend fun submitComprehensionAttempt(
         passageId: String,
         answers: Map<String, String>
     ): Result<ReadingAttemptRecord> = safeCall {
+        val uid = currentUid()
         val arr = JSONArray()
         answers.forEach { (qid, ans) ->
             arr.put(JSONObject().put("questionId", qid).put("answer", ans))
@@ -139,9 +441,36 @@ class ReadingRepository {
         val payload = JSONObject()
             .put("mode", "comprehension")
             .put("answers", arr)
-        val data = requestJson("POST", "/api/v1/reading/passages/$passageId/attempt", payload)
-        invalidateDashboardCache()
-        parseAttempt(data.getJSONObject("attempt"))
+        try {
+            val data = requestJson("POST", "/api/v1/reading/passages/$passageId/attempt", payload)
+            invalidateDashboardCache()
+            val attempt = parseAttempt(data.getJSONObject("attempt"))
+            saveAttemptToRoom(uid, passageId, attempt)
+            attempt
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            val attempt = gradeComprehensionOffline(uid, passageId, answers)
+            saveAttemptToRoom(uid, passageId, attempt)
+            val attemptId = "offline_reading_${UUID.randomUUID()}"
+            pendingQueue()?.enqueueAppendOnly(
+                userId = uid,
+                operationType = PendingOperationType.READING_ATTEMPT,
+                entityId = passageId,
+                payloadJson = PendingSyncQueue.encodePayload(
+                    ReadingAttemptQueuePayload(
+                        passageId = passageId,
+                        mode = "comprehension",
+                        answers = answers.map { (qid, ans) -> ReadingAttemptAnswerInputDto(qid, ans) },
+                        clientAttemptId = attemptId
+                    )
+                ),
+                idempotencyKey = "reading_attempt:$attemptId"
+            )
+            invalidateDashboardCache()
+            attempt
+        }
     }
 
     suspend fun submitReadAloudAttempt(
@@ -151,15 +480,64 @@ class ReadingRepository {
         extraWords: Int,
         mismatchedWords: Int
     ): Result<ReadingAttemptRecord> = safeCall {
+        val uid = currentUid()
         val payload = JSONObject()
             .put("mode", "read_aloud")
             .put("matchedWords", matchedWords)
             .put("missingWords", missingWords)
             .put("extraWords", extraWords)
             .put("mismatchedWords", mismatchedWords)
-        val data = requestJson("POST", "/api/v1/reading/passages/$passageId/attempt", payload)
-        invalidateDashboardCache()
-        parseAttempt(data.getJSONObject("attempt"))
+        try {
+            val data = requestJson("POST", "/api/v1/reading/passages/$passageId/attempt", payload)
+            invalidateDashboardCache()
+            val attempt = parseAttempt(data.getJSONObject("attempt"))
+            saveAttemptToRoom(uid, passageId, attempt)
+            attempt
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            val totalExpected = (matchedWords + missingWords + mismatchedWords).coerceAtLeast(1)
+            val scorePct = ((matchedWords * 100.0) / totalExpected).roundToInt().coerceIn(0, 100)
+            val cachedPassage = readingDao()?.getPassageById(uid, passageId)
+            val attemptId = "offline_aloud_${UUID.randomUUID()}"
+            val localAttempt = ReadingAttemptRecord(
+                id = attemptId,
+                passageId = passageId,
+                passageTitle = cachedPassage?.title.orEmpty(),
+                level = cachedPassage?.level ?: "A1",
+                mode = "read_aloud",
+                scorePercent = scorePct,
+                correctCount = matchedWords,
+                totalCount = totalExpected,
+                textMatchingSummary = TextMatchingSummary(
+                    matchedWords = matchedWords,
+                    missingWords = missingWords,
+                    extraWords = extraWords,
+                    mismatchedWords = mismatchedWords
+                )
+            )
+            saveAttemptToRoom(uid, passageId, localAttempt)
+            pendingQueue()?.enqueueAppendOnly(
+                userId = uid,
+                operationType = PendingOperationType.READING_ATTEMPT,
+                entityId = passageId,
+                payloadJson = PendingSyncQueue.encodePayload(
+                    ReadingAttemptQueuePayload(
+                        passageId = passageId,
+                        mode = "read_aloud",
+                        matchedWords = matchedWords,
+                        missingWords = missingWords,
+                        extraWords = extraWords,
+                        mismatchedWords = mismatchedWords,
+                        clientAttemptId = attemptId
+                    )
+                ),
+                idempotencyKey = "reading_attempt:$attemptId"
+            )
+            invalidateDashboardCache()
+            localAttempt
+        }
     }
 
     suspend fun lookupWord(word: String, passageId: String?): Result<ReadingWordLookup> = safeCall {
@@ -203,11 +581,61 @@ class ReadingRepository {
             return@safeCall vocabHit
         }
 
+        // Offline fallback: check cached passage glossary and Room VocabularyDao.
+        val offlineHit = lookupWordOffline(candidates, passageId)
+        if (offlineHit != null) {
+            putCachedWordLookup(cacheKey, offlineHit)
+            return@safeCall offlineHit
+        }
+
         if (direct != null) {
             putCachedWordLookup(cacheKey, direct)
             return@safeCall direct
         }
         throw lastError ?: BackendApiException("Could not look up word.", "LOOKUP_FAILED", 500)
+    }
+
+    private suspend fun lookupWordOffline(candidates: List<String>, passageId: String?): ReadingWordLookup? {
+        val uid = currentUid()
+        if (!passageId.isNullOrBlank()) {
+            val passageVocab = readingDao()?.getPassageById(uid, passageId)?.toBundleDomain()?.passage?.vocabulary.orEmpty()
+            val hit = passageVocab.firstOrNull { item ->
+                val norm = item.word.trim().lowercase()
+                candidates.any { it == norm }
+            }
+            if (hit != null && hit.meaningBn.isNotBlank()) {
+                val existingVocab = vocabDao()?.findByExactWord(uid, hit.word)
+                return ReadingWordLookup(
+                    word = hit.word,
+                    found = true,
+                    meaningBn = hit.meaningBn,
+                    pronunciation = hit.pronunciation,
+                    partOfSpeech = hit.partOfSpeech,
+                    example = hit.example,
+                    existingVocabularyId = existingVocab?.id,
+                    inUserVocabulary = existingVocab != null
+                )
+            }
+        }
+        val vDao = vocabDao() ?: return null
+        for (candidate in candidates) {
+            val exact = vDao.findByExactWord(uid, candidate)
+                ?: vDao.searchByPrefix(uid, candidate).firstOrNull()
+            if (exact != null && exact.meaning.isNotBlank()) {
+                val domain = exact.toDomain()
+                return ReadingWordLookup(
+                    word = domain.word,
+                    found = true,
+                    meaningBn = domain.meaning,
+                    pronunciation = domain.pronunciation,
+                    partOfSpeech = domain.partOfSpeech,
+                    example = domain.examples.firstOrNull()?.en.orEmpty(),
+                    existingVocabularyId = domain.id,
+                    inUserVocabulary = true
+                )
+            }
+        }
+        return null
     }
 
     private suspend fun lookupFromVocabularyCatalog(candidates: List<String>): ReadingWordLookup? {
@@ -258,6 +686,7 @@ class ReadingRepository {
         example: String = "",
         level: String = "A1"
     ): Result<ReadingSaveWordResult> = safeCall {
+        val uid = currentUid()
         val payload = JSONObject()
             .put("word", word)
             .put("passageId", passageId ?: "")
@@ -266,22 +695,114 @@ class ReadingRepository {
             .put("partOfSpeech", partOfSpeech)
             .put("example", example)
             .put("level", level)
-        val data = requestJson("POST", "/api/v1/reading/vocabulary/save", payload)
-        invalidateWordLookup("${passageId.orEmpty()}:${word.trim().lowercase()}")
-        ReadingSaveWordResult(
-            saved = data.optBoolean("saved", true),
-            alreadyExisted = data.optBoolean("alreadyExisted", false),
-            vocabularyId = data.optString("vocabularyId"),
-            word = data.optString("word", word)
-        )
+        try {
+            val data = requestJson("POST", "/api/v1/reading/vocabulary/save", payload)
+            invalidateWordLookup("${passageId.orEmpty()}:${word.trim().lowercase()}")
+            ReadingSaveWordResult(
+                saved = data.optBoolean("saved", true),
+                alreadyExisted = data.optBoolean("alreadyExisted", false),
+                vocabularyId = data.optString("vocabularyId"),
+                word = data.optString("word", word)
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            val existing = vocabDao()?.findByExactWord(uid, word)
+            val tempId = existing?.id ?: "offline_word_${word.trim().lowercase()}_${UUID.randomUUID()}"
+            vocabDao()?.upsertWords(
+                listOf(
+                    VocabularyEntity(
+                        userId = uid,
+                        id = tempId,
+                        word = word.trim(),
+                        slug = word.trim().lowercase(),
+                        meaning = meaningBn.orEmpty(),
+                        pronunciation = pronunciation,
+                        partOfSpeech = partOfSpeech.ifBlank { "noun" },
+                        level = level,
+                        status = "learning",
+                        updatedAtMs = System.currentTimeMillis()
+                    )
+                )
+            )
+            pendingQueue()?.enqueueCoalesced(
+                userId = uid,
+                operationType = PendingOperationType.READING_SAVE_WORD,
+                entityId = word.trim().lowercase(),
+                payloadJson = PendingSyncQueue.encodePayload(
+                    ReadingSaveWordQueuePayload(
+                        word = word,
+                        passageId = passageId.orEmpty(),
+                        meaningBn = meaningBn.orEmpty(),
+                        pronunciation = pronunciation,
+                        partOfSpeech = partOfSpeech,
+                        example = example,
+                        level = level
+                    )
+                ),
+                idempotencyKey = "reading_save_word:$uid:${word.trim().lowercase()}"
+            )
+            invalidateWordLookup("${passageId.orEmpty()}:${word.trim().lowercase()}")
+            ReadingSaveWordResult(
+                saved = true,
+                alreadyExisted = existing != null,
+                vocabularyId = tempId,
+                word = word
+            )
+        }
     }
 
     suspend fun fetchSettings(): Result<ReadingSettings> = safeCall {
-        val data = requestJson("GET", "/api/v1/reading/settings")
-        parseSettings(data.optJSONObject("settings"))
+        val uid = currentUid()
+        try {
+            val data = requestJson("GET", "/api/v1/reading/settings")
+            val settings = parseSettings(data.optJSONObject("settings"))
+            progressDao()?.upsert(
+                LearningProgressEntity(
+                    userId = uid,
+                    progressKey = KEY_ROOM_SETTINGS,
+                    moduleType = "reading",
+                    entityId = KEY_ROOM_SETTINGS,
+                    status = "active",
+                    progressPercent = 0,
+                    payloadJson = ApiJson.instance.encodeToString(settings.toDto()),
+                    syncState = SyncStatus.SYNCED,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+            settings
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            if (!isAuthOrMissingFailure(e)) {
+                val cachedJson = progressDao()?.getByKey(uid, KEY_ROOM_SETTINGS)?.payloadJson
+                if (!cachedJson.isNullOrBlank()) {
+                    runCatching {
+                        ApiJson.instance.decodeFromString<ReadingSettingsDto>(cachedJson).toDomain()
+                    }.getOrNull()?.let { return@safeCall it }
+                }
+            }
+            throw e
+        }
     }
 
     suspend fun updateSettings(settings: ReadingSettings): Result<ReadingSettings> = safeCall {
+        val uid = currentUid()
+        val nowMs = System.currentTimeMillis()
+        progressDao()?.upsert(
+            LearningProgressEntity(
+                userId = uid,
+                progressKey = KEY_ROOM_SETTINGS,
+                moduleType = "reading",
+                entityId = KEY_ROOM_SETTINGS,
+                status = "active",
+                progressPercent = 0,
+                payloadJson = ApiJson.instance.encodeToString(settings.toDto()),
+                syncState = SyncStatus.SYNCED,
+                updatedAtMs = nowMs
+            )
+        )
         val payload = JSONObject()
             .put("preferredLevel", settings.preferredLevel)
             .put("accent", settings.accent)
@@ -291,19 +812,134 @@ class ReadingRepository {
             .put("dailyGoalMinutes", settings.dailyGoalMinutes)
             .put("reminderEnabled", settings.reminderEnabled)
             .put("reminderTime", settings.reminderTime)
-        val data = requestJson("PUT", "/api/v1/reading/settings", payload)
-        invalidateDashboardCache()
-        parseSettings(data.optJSONObject("settings"))
+        try {
+            val data = requestJson("PUT", "/api/v1/reading/settings", payload)
+            invalidateDashboardCache()
+            parseSettings(data.optJSONObject("settings"))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            pendingQueue()?.enqueueCoalesced(
+                userId = uid,
+                operationType = PendingOperationType.READING_SETTINGS_UPDATE,
+                entityId = KEY_ROOM_SETTINGS,
+                payloadJson = ApiJson.instance.encodeToString(settings.toDto()),
+                idempotencyKey = "reading_settings:$uid"
+            )
+            invalidateDashboardCache()
+            settings
+        }
     }
 
     suspend fun updateVoicePreferences(accent: String, voiceName: String): Result<ReadingSettings> = safeCall {
+        val uid = currentUid()
         val payload = JSONObject()
             .put("accent", accent)
             .put("voiceName", voiceName)
-        val data = requestJson("PUT", "/api/v1/reading/settings", payload)
-        invalidateDashboardCache()
-        parseSettings(data.optJSONObject("settings"))
+        try {
+            val data = requestJson("PUT", "/api/v1/reading/settings", payload)
+            invalidateDashboardCache()
+            parseSettings(data.optJSONObject("settings"))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!shouldQueueOffline(err)) throw err
+            val existingSettings = progressDao()?.getByKey(uid, KEY_ROOM_SETTINGS)?.payloadJson?.let { raw ->
+                runCatching { ApiJson.instance.decodeFromString<ReadingSettingsDto>(raw).toDomain() }.getOrNull()
+            } ?: ReadingSettings()
+            val updated = existingSettings.copy(accent = accent, voiceName = voiceName)
+            pendingQueue()?.enqueueCoalesced(
+                userId = uid,
+                operationType = PendingOperationType.READING_SETTINGS_UPDATE,
+                entityId = KEY_ROOM_SETTINGS,
+                payloadJson = ApiJson.instance.encodeToString(updated.toDto()),
+                idempotencyKey = "reading_settings:$uid"
+            )
+            updated
+        }
     }
+
+    private fun isAuthOrMissingFailure(error: Throwable?): Boolean {
+        val http = (error as? BackendApiException)?.httpStatus ?: return false
+        return http == 401 || http == 403 || http == 404
+    }
+
+    private fun shouldQueueOffline(error: Throwable?): Boolean {
+        val http = (error as? BackendApiException)?.httpStatus ?: return true
+        return http >= 500 || http == 408 || http == 429
+    }
+
+    private suspend fun persistPassageSummaries(
+        userId: String,
+        summaries: List<ReadingPassageSummary>,
+        nowMs: Long
+    ) {
+        val dao = readingDao() ?: return
+        if (summaries.isEmpty()) return
+        val entities = summaries.filter { it.id.isNotBlank() }.map { summary ->
+            val existing = dao.getPassageById(userId, summary.id)
+            summary.toEntity(userId = userId, existing = existing, nowMs = nowMs)
+        }
+        if (entities.isNotEmpty()) {
+            dao.upsertPassages(entities)
+        }
+    }
+
+    private suspend fun saveAttemptToRoom(userId: String, passageId: String, attempt: ReadingAttemptRecord) {
+        val dao = readingDao() ?: return
+        val existing = dao.getPassageById(userId, passageId) ?: return
+        val currentBundle = existing.toBundleDomain()
+        val updatedBundle = currentBundle.copy(attempts = (listOf(attempt) + currentBundle.attempts).distinctBy { it.id })
+        dao.upsertPassage(updatedBundle.toEntity(userId, existing, System.currentTimeMillis()))
+    }
+
+    private suspend fun gradeComprehensionOffline(
+        userId: String,
+        passageId: String,
+        answers: Map<String, String>
+    ): ReadingAttemptRecord {
+        val bundle = readingDao()?.getPassageById(userId, passageId)?.toBundleDomain()
+        val questions = bundle?.passage?.questions.orEmpty()
+        var correct = 0
+        val graded = questions.map { q ->
+            val userAns = answers[q.questionId].orEmpty()
+            val ok = q.correctAnswer.isNotBlank() && userAns.trim().equals(q.correctAnswer.trim(), ignoreCase = true)
+            if (ok) correct += 1
+            ReadingAttemptAnswerResult(
+                questionId = q.questionId,
+                userAnswer = userAns,
+                isCorrect = ok,
+                correctAnswer = q.correctAnswer,
+                explanationBn = q.explanationBn
+            )
+        }
+        val total = questions.size.coerceAtLeast(1)
+        val pct = ((correct * 100.0) / total).roundToInt().coerceIn(0, 100)
+        return ReadingAttemptRecord(
+            id = "offline_comp_${UUID.randomUUID()}",
+            passageId = passageId,
+            passageTitle = bundle?.passage?.summary?.title.orEmpty(),
+            level = bundle?.passage?.summary?.level ?: "A1",
+            mode = "comprehension",
+            scorePercent = pct,
+            correctCount = correct,
+            totalCount = questions.size,
+            answers = graded
+        )
+    }
+
+    private fun ReadingSettings.toDto(): ReadingSettingsDto = ReadingSettingsDto(
+        preferredLevel = preferredLevel,
+        accent = accent,
+        voiceName = voiceName,
+        defaultSpeed = defaultSpeed,
+        showBengali = showBengali,
+        dailyGoalMinutes = dailyGoalMinutes,
+        reminderEnabled = reminderEnabled,
+        reminderTime = reminderTime,
+        timezone = timezone
+    )
 
     // ---------- ADMIN API ----------
 
@@ -650,6 +1286,8 @@ class ReadingRepository {
     private fun urlEnc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private companion object {
+        private const val KEY_ROOM_DASHBOARD = "reading_dashboard"
+        private const val KEY_ROOM_SETTINGS = "reading_settings"
         private const val DASHBOARD_TTL_MS = 45_000L
         private const val LOOKUP_TTL_MS = 600_000L
         private val cacheLock = Any()

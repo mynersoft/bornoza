@@ -88,8 +88,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.CourseMediaFileCache
+import com.example.data.local.OfflineCoreProvider
 import com.example.domain.model.LessonContentBlock
 import com.example.ui.theme.LocalIsDarkTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -197,6 +200,18 @@ fun CoursePdfBlockContent(
         if (block.url.isBlank() && block.publicId.isBlank() && lessonId.isBlank()) {
             loadError = "No PDF document URL provided."
             return@LaunchedEffect
+        }
+        if (block.url.isNotBlank()) {
+            val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: "guest"
+            val managedPath = OfflineCoreProvider.entryPointOrNull(context)
+                ?.contentDownloadManager()
+                ?.resolveLocalFilePath(uid, block.url)
+            val managedFile = managedPath?.let(::File)?.takeIf { CourseMediaFileCache.isValidPdfFile(it) }
+            if (managedFile != null) {
+                pdfFile = managedFile
+                loadError = null
+                return@LaunchedEffect
+            }
         }
         val existing = CourseMediaFileCache.getCachedPdfIfExists(
             context = context,

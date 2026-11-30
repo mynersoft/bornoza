@@ -3,8 +3,14 @@ package com.example.feature.courses.student
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import com.example.data.download.CourseDownloadSummary
+import com.example.data.local.DownloadedContentEntity
+import com.example.data.local.OfflineCoreProvider
 import com.example.data.repository.BackendApiException
 import com.example.data.repository.CourseRepository
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.CoursePagination
 import com.example.domain.model.CourseSummary
 import com.example.domain.model.LessonNavLink
@@ -12,9 +18,17 @@ import com.example.domain.model.LessonProgressModel
 import com.example.domain.model.LessonSummary
 import com.example.domain.model.ModuleWithLessons
 import com.example.domain.model.SslCommerzCheckoutSession
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -75,10 +89,58 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
     private val _checkoutState = MutableStateFlow(CourseCheckoutUiState())
     val checkoutState: StateFlow<CourseCheckoutUiState> = _checkoutState.asStateFlow()
 
+    private val activeCourseIdFlow = MutableStateFlow("")
+    private val activeLessonIdFlow = MutableStateFlow("")
+
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "guest"
+
+    private val syncManager = OfflineCoreProvider.entryPointOrNull(application)?.offlineSyncManager()
+
+    val syncState: StateFlow<OfflineSyncUiState> =
+        (syncManager?.observeSyncUiState(currentUid()) ?: MutableStateFlow(OfflineSyncUiState()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), OfflineSyncUiState())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val courseDownloads: StateFlow<List<DownloadedContentEntity>> = activeCourseIdFlow
+        .flatMapLatest { cid ->
+            if (cid.isBlank()) flowOf(emptyList()) else repo.observeCourseDownloads(cid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val courseDownloadSummary: StateFlow<CourseDownloadSummary> = activeCourseIdFlow
+        .flatMapLatest { cid ->
+            if (cid.isBlank()) flowOf(CourseDownloadSummary()) else repo.observeCourseDownloadSummary(cid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), CourseDownloadSummary())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val lessonDownloads: StateFlow<List<DownloadedContentEntity>> = activeLessonIdFlow
+        .flatMapLatest { lid ->
+            if (lid.isBlank()) flowOf(emptyList()) else repo.observeLessonDownloads(lid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    fun triggerManualSync() {
+        syncManager?.triggerPendingSyncNow()
+        syncManager?.triggerImmediateSync()
+        loadCatalog(1)
+        activeCourseIdFlow.value.takeIf { it.isNotBlank() }?.let { loadCourseDetail(it) }
+    }
+
+    fun pagingCoursesFlow(
+        level: String = _catalogState.value.levelFilter,
+        category: String = _catalogState.value.categoryFilter,
+        search: String = _catalogState.value.searchQuery
+    ): Flow<PagingData<CourseSummary>> =
+        repo.pagingCourses(level = level, category = category, search = search)
+            .cachedIn(viewModelScope)
+
     fun loadCatalog(page: Int = 1) {
         val s = _catalogState.value
         viewModelScope.launch {
-            _catalogState.update { it.copy(isLoading = true, error = null) }
+            _catalogState.update { it.copy(isLoading = it.courses.isEmpty(), error = null) }
             runCatching {
                 repo.getStudentCourses(
                     page = page,
@@ -99,7 +161,10 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
                 }
             }.onFailure { err ->
                 _catalogState.update {
-                    it.copy(isLoading = false, error = err.message ?: "Unable to load courses.")
+                    it.copy(
+                        isLoading = false,
+                        error = if (it.courses.isEmpty()) err.message ?: "Unable to load courses." else null
+                    )
                 }
             }
         }
@@ -117,8 +182,9 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun loadCourseDetail(courseId: String) {
+        activeCourseIdFlow.value = courseId
         viewModelScope.launch {
-            _detailState.update { it.copy(isLoading = true, error = null, message = null) }
+            _detailState.update { it.copy(isLoading = it.course?.id != courseId, error = null, message = null) }
             runCatching {
                 repo.getStudentCourseDetail(courseId)
             }.onSuccess { payload ->
@@ -143,6 +209,7 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun downloadCourseOffline(courseId: String) {
+        activeCourseIdFlow.value = courseId
         viewModelScope.launch {
             _detailState.update { it.copy(isDownloadingOffline = true, message = null, error = null) }
             runCatching {
@@ -153,7 +220,7 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
                         isDownloadingOffline = false,
                         course = payload.course,
                         modules = payload.modules,
-                        message = "Course downloaded for offline study."
+                        message = "Offline download queued for course lessons."
                     )
                 }
             }.onFailure { err ->
@@ -167,7 +234,80 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun downloadModuleOffline(module: ModuleWithLessons) {
+        val detail = _detailState.value
+        val courseId = detail.course?.id ?: return
+        val hasAccess = detail.hasPremiumAccess || detail.course.hasAccess || !detail.course.isPremium
+        viewModelScope.launch {
+            runCatching {
+                repo.downloadModuleForOffline(courseId, module, hasAccess)
+            }.onSuccess { queued ->
+                _detailState.update {
+                    it.copy(
+                        message = if (queued.isNotEmpty()) {
+                            "Queued ${queued.size} offline item(s) for ${module.title}."
+                        } else {
+                            "Module ready for offline text study."
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _detailState.update { it.copy(error = err.message ?: "Module download failed.") }
+            }
+        }
+    }
+
+    fun downloadLessonOffline(lesson: LessonSummary) {
+        val detail = _detailState.value
+        val hasAccess = detail.hasPremiumAccess || detail.course?.hasAccess == true || lesson.isPremium.not()
+        viewModelScope.launch {
+            runCatching {
+                repo.downloadLessonForOffline(lesson.courseId, lesson.moduleId, lesson, hasAccess)
+            }.onSuccess { queued ->
+                _detailState.update {
+                    it.copy(
+                        message = if (queued.isNotEmpty()) {
+                            "Queued offline download for \"${lesson.title}\"."
+                        } else {
+                            "Lesson text saved for offline study."
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _detailState.update { it.copy(error = err.message ?: "Lesson download failed.") }
+            }
+        }
+    }
+
+    fun pauseDownload(contentId: String) {
+        viewModelScope.launch { repo.pauseDownload(contentId) }
+    }
+
+    fun resumeDownload(contentId: String) {
+        viewModelScope.launch { repo.resumeDownload(contentId) }
+    }
+
+    fun deleteCourseDownloads(courseId: String) {
+        viewModelScope.launch {
+            repo.deleteCourseDownloads(courseId)
+            _detailState.update {
+                it.copy(
+                    course = it.course?.copy(isOfflineAvailable = false),
+                    message = "Removed downloaded offline files."
+                )
+            }
+        }
+    }
+
+    fun deleteLessonDownloads(lessonId: String) {
+        viewModelScope.launch {
+            repo.deleteLessonDownloads(lessonId)
+            _detailState.update { it.copy(message = "Removed downloaded files for lesson.") }
+        }
+    }
+
     fun loadLesson(lessonId: String) {
+        activeLessonIdFlow.value = lessonId
         viewModelScope.launch {
             _lessonState.update {
                 it.copy(isLoading = true, isLockedError = false, error = null)

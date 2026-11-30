@@ -4,14 +4,18 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.example.core.common.UiState
 import com.example.core.network.toUserFriendlyBackendMessage
 import com.example.core.ui.CelebrationEvent
 import com.example.core.ui.CelebrationRules
 import com.example.core.ui.CelebrationStyle
 import com.example.core.ui.DailyGoalCelebrationTracker
+import com.example.data.local.OfflineCoreProvider
 import com.example.data.repository.BackendApiException
 import com.example.data.repository.VocabularyRepository
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.DailyWordsData
 import com.example.domain.model.PaginatedWordsData
 import com.example.domain.model.QuizResultData
@@ -25,9 +29,14 @@ import com.example.domain.model.VocabProgressAnalytics
 import com.example.domain.model.VocabSettings
 import com.example.domain.model.VocabSpeakingOverview
 import com.example.domain.model.VocabWord
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -128,11 +137,40 @@ class VocabularyViewModel(
     private val _celebrationEvent = MutableStateFlow<CelebrationEvent?>(null)
     val celebrationEvent: StateFlow<CelebrationEvent?> = _celebrationEvent.asStateFlow()
 
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
+
+    private val syncManager = OfflineCoreProvider.entryPointOrNull(application)?.offlineSyncManager()
+
+    val syncState: StateFlow<OfflineSyncUiState> =
+        (syncManager?.observeSyncUiState(currentUid()) ?: MutableStateFlow(OfflineSyncUiState()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), OfflineSyncUiState())
+
     init {
         loadDashboard()
         checkAdminAccess()
         loadSettings()
     }
+
+    fun triggerManualSync() {
+        val manager = syncManager ?: return
+        manager.triggerPendingSyncNow()
+        manager.triggerImmediateSync()
+        loadDashboard()
+    }
+
+    fun pagingWordsFlow(
+        level: String = "ALL",
+        categoryId: String = "",
+        search: String = "",
+        favoritesOnly: Boolean = false
+    ): Flow<PagingData<VocabWord>> =
+        repo.pagingWords(
+            level = level,
+            categoryId = categoryId,
+            search = search,
+            favoritesOnly = favoritesOnly
+        ).cachedIn(viewModelScope)
 
     fun clearFeedback() {
         _feedback.value = VocabActionFeedback()
@@ -150,7 +188,7 @@ class VocabularyViewModel(
 
     fun loadDashboard() {
         viewModelScope.launch {
-            val cached = repo.getCachedDashboard()
+            val cached = repo.getCachedDashboardSuspend() ?: repo.getCachedDashboard()
             if (cached != null && _dashboardState.value is UiState.Loading) {
                 _dashboardState.value = UiState.Success(cached)
             } else if (_dashboardState.value !is UiState.Success) {
@@ -159,15 +197,13 @@ class VocabularyViewModel(
             repo.fetchDashboard()
                 .onSuccess { _dashboardState.value = UiState.Success(it) }
                 .onFailure { err ->
-                    val friendly = err.toUserFriendlyBackendMessage(
-                        "Unable to reach the server. Please check your internet connection."
-                    )
-                    if (cached != null) {
-                        _feedback.value = VocabActionFeedback(
-                            message = "$friendly Showing saved offline progress.",
-                            isError = true
-                        )
+                    val latestCached = cached ?: repo.getCachedDashboardSuspend()
+                    if (latestCached != null) {
+                        _dashboardState.value = UiState.Success(latestCached.copy(isFromOfflineCache = true))
                     } else {
+                        val friendly = err.toUserFriendlyBackendMessage(
+                            "Unable to reach the server. Please check your internet connection."
+                        )
                         _dashboardState.value = UiState.Error(friendly)
                     }
                 }

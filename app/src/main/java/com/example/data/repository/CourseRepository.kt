@@ -3,14 +3,28 @@ package com.example.data.repository
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.paging.ExperimentalPagingApi
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
 import com.example.BuildConfig
 import com.example.core.network.NetworkClient
+import com.example.data.download.ContentDownloadManager
+import com.example.data.download.CourseDownloadSummary
 import com.example.data.local.CachedCourseEntity
 import com.example.data.local.CachedLessonEntity
 import com.example.data.local.CachedLessonProgressEntity
 import com.example.data.local.CachedModuleEntity
 import com.example.data.local.CourseMediaFileCache
 import com.example.data.local.CourseOfflineDatabase
+import com.example.data.local.DownloadedContentEntity
+import com.example.data.local.OfflineCoreProvider
+import com.example.data.local.PendingOperationType
+import com.example.data.local.SyncPreferencesDataStore
+import com.example.data.paging.CourseRemoteMediator
+import com.example.data.sync.LessonProgressQueuePayload
+import com.example.data.sync.PendingSyncQueue
 import com.example.domain.model.AdminCourseListResponse
 import com.example.domain.model.ContentBlockType
 import com.example.domain.model.CourseDetailPayload
@@ -32,7 +46,11 @@ import com.example.domain.model.StudentCourseListResponse
 import com.example.domain.model.UploadedMediaResult
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -43,13 +61,69 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-class CourseRepository(private val context: Context) {
+class CourseRepository(
+    private val context: Context,
+    private val databaseOverride: CourseOfflineDatabase? = null,
+    private val pendingQueueOverride: PendingSyncQueue? = null,
+    private val syncPrefsOverride: SyncPreferencesDataStore? = null,
+    private val downloadManagerOverride: ContentDownloadManager? = null
+) {
     private val appContext = context.applicationContext
-    private val dao by lazy { CourseOfflineDatabase.getInstance(appContext).courseDao() }
+    private val database: CourseOfflineDatabase
+        get() = databaseOverride ?: OfflineCoreProvider.databaseOrNull(appContext)
+            ?: CourseOfflineDatabase.getInstance(appContext)
+    private val dao get() = database.courseDao()
+    private fun pendingQueue(): PendingSyncQueue? =
+        pendingQueueOverride ?: OfflineCoreProvider.entryPointOrNull(appContext)?.pendingSyncQueue()
+    private fun syncPrefs(): SyncPreferencesDataStore? =
+        syncPrefsOverride ?: OfflineCoreProvider.syncPrefsOrNull(appContext)
+    private fun downloadManager(): ContentDownloadManager? =
+        downloadManagerOverride ?: OfflineCoreProvider.entryPointOrNull(appContext)?.contentDownloadManager()
 
-    private fun currentUid(): String = Firebase.auth.currentUser?.uid ?: "guest"
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "guest"
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    fun observeCourses(): Flow<List<CourseSummary>> =
+        dao.observeCourses(currentUid()).map { list -> list.map { it.toDomain() } }
+
+    fun observeCourseDownloads(courseId: String): Flow<List<DownloadedContentEntity>> =
+        downloadManager()?.observeCourseDownloads(currentUid(), courseId)
+            ?: database.downloadedContentDao().observeByCourse(currentUid(), courseId)
+
+    fun observeCourseDownloadSummary(courseId: String): Flow<CourseDownloadSummary> =
+        downloadManager()?.observeCourseDownloadSummary(currentUid(), courseId)
+            ?: flowOf(CourseDownloadSummary())
+
+    fun observeLessonDownloads(lessonId: String): Flow<List<DownloadedContentEntity>> =
+        downloadManager()?.observeLessonDownloads(currentUid(), lessonId)
+            ?: database.downloadedContentDao().observeByLesson(currentUid(), lessonId)
+
+    @OptIn(ExperimentalPagingApi::class)
+    fun pagingCourses(
+        level: String = "ALL",
+        category: String = "",
+        search: String = ""
+    ): Flow<PagingData<CourseSummary>> {
+        val uid = currentUid()
+        val api = OfflineCoreProvider.entryPointOrNull(appContext)?.courseApi()
+        val mediator = api?.let {
+            CourseRemoteMediator(
+                userId = uid,
+                level = level,
+                category = category,
+                search = search,
+                database = database,
+                courseApi = it
+            )
+        }
+        return Pager(
+            config = PagingConfig(pageSize = 20, enablePlaceholders = false, prefetchDistance = 4),
+            remoteMediator = mediator,
+            pagingSourceFactory = { dao.pagingCourses(uid, level, category, search) }
+        ).flow.map { paging -> paging.map { it.toDomain() } }
+    }
 
     /* ========================================================================
      * ADMIN: COURSES, MODULES, LESSONS & MEDIA UPLOAD
@@ -394,11 +468,18 @@ class CourseRepository(private val context: Context) {
         runCatching { flushPendingProgress() }
 
         try {
+            val isUnfilteredFirstPage = page == 1 && level.equals("ALL", ignoreCase = true) &&
+                category.isBlank() && search.isBlank()
+            val lastUpdatedAfter = if (isUnfilteredFirstPage) {
+                syncPrefs()?.getSnapshot()?.lastCourseServerTimestamp?.takeIf { it.isNotBlank() }
+            } else null
+
             val path = buildString {
                 append("/api/courses?page=$page&limit=$limit")
                 append("&level=${enc(level)}")
                 if (category.isNotBlank()) append("&category=${enc(category)}")
                 if (search.isNotBlank()) append("&search=${enc(search)}")
+                if (!lastUpdatedAfter.isNullOrBlank()) append("&updatedAfter=${enc(lastUpdatedAfter)}")
             }
             val data = NetworkClient.executeAuthorizedJson("GET", path)
             val arr = data.optJSONArray("courses") ?: JSONArray()
@@ -417,6 +498,21 @@ class CourseRepository(private val context: Context) {
                 val nowMs = System.currentTimeMillis()
                 dao.upsertCourses(parsedCourses.map { it.toEntity(uid, nowMs) })
             }
+            val serverTimestamp = data.optString("serverTimestamp").takeIf { it.isNotBlank() }
+            if (isUnfilteredFirstPage) {
+                syncPrefs()?.markModuleSynced(
+                    module = SyncPreferencesDataStore.MODULE_COURSES,
+                    timeMs = System.currentTimeMillis(),
+                    serverTimestamp = serverTimestamp
+                )
+            }
+
+            // When incremental updatedAfter is used, merge delta updates with cached Room courses
+            val mergedForUi = if (!lastUpdatedAfter.isNullOrBlank() && existingCachedMap.isNotEmpty()) {
+                dao.getCourses(uid).map { it.toDomain() }
+            } else {
+                parsedCourses
+            }
 
             val catArr = data.optJSONArray("categories") ?: JSONArray()
             val categories = buildList {
@@ -424,21 +520,23 @@ class CourseRepository(private val context: Context) {
                     val c = catArr.optString(i)
                     if (c.isNotBlank()) add(c)
                 }
-            }
+            }.ifEmpty { mergedForUi.map { it.category }.distinct().sorted() }
             val pgObj = data.optJSONObject("pagination")
             val pagination = CoursePagination(
                 page = pgObj?.optInt("page", page) ?: page,
                 limit = pgObj?.optInt("limit", limit) ?: limit,
-                total = pgObj?.optInt("total", parsedCourses.size) ?: parsedCourses.size,
+                total = pgObj?.optInt("total", mergedForUi.size) ?: mergedForUi.size,
                 totalPages = pgObj?.optInt("totalPages", 1) ?: 1
             )
             StudentCourseListResponse(
-                courses = parsedCourses,
+                courses = mergedForUi,
                 categories = categories,
                 hasPremiumAccess = data.optBoolean("hasPremiumAccess", false),
                 pagination = pagination,
-                serverTimestamp = data.optString("serverTimestamp").takeIf { it.isNotBlank() }
+                serverTimestamp = serverTimestamp
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (err: Exception) {
             // Offline fallback from Room cache
             val cached = dao.getCourses(uid).map { it.toDomain() }
@@ -496,30 +594,91 @@ class CourseRepository(private val context: Context) {
     suspend fun downloadCourseForOffline(courseId: String): CourseDetailPayload = withContext(Dispatchers.IO) {
         val uid = currentUid()
         val detail = getStudentCourseDetail(courseId = courseId, includeContent = true)
-        detail.modules.forEach { mod ->
-            mod.lessons.filter { !it.isLocked }.forEach { lesson ->
-                lesson.content.forEach { block ->
-                    if (block.url.isNotBlank()) {
-                        when (block.type) {
-                            ContentBlockType.PDF -> runCatching {
-                                CourseMediaFileCache.downloadAndCache(appContext, block.url, ".pdf")
-                            }
-                            ContentBlockType.IMAGE -> runCatching {
-                                CourseMediaFileCache.downloadAndCache(appContext, block.url, ".jpg")
-                            }
-                            ContentBlockType.VIDEO -> if (block.isDownloadable) {
-                                runCatching {
-                                    CourseMediaFileCache.downloadAndCache(appContext, block.url, ".mp4")
+        val dm = downloadManager()
+        if (dm != null) {
+            dm.downloadCourse(uid, detail)
+        } else {
+            val hasAccess = detail.hasPremiumAccess || detail.course.hasAccess || !detail.course.isPremium
+            detail.modules.forEach { mod ->
+                mod.lessons.filter { !it.isLocked }.forEach { lesson ->
+                    lesson.content.forEach { block ->
+                        if (block.url.isNotBlank()) {
+                            when (block.type) {
+                                ContentBlockType.PDF -> runCatching {
+                                    CourseMediaFileCache.downloadAndCache(appContext, block.url, ".pdf")
                                 }
+                                ContentBlockType.IMAGE -> runCatching {
+                                    CourseMediaFileCache.downloadAndCache(appContext, block.url, ".jpg")
+                                }
+                                ContentBlockType.VIDEO -> if (block.isDownloadable && hasAccess) {
+                                    runCatching {
+                                        CourseMediaFileCache.downloadAndCache(appContext, block.url, ".mp4")
+                                    }
+                                }
+                                ContentBlockType.TEXT -> Unit
                             }
-                            ContentBlockType.TEXT -> Unit
                         }
                     }
                 }
             }
+            dao.setCourseOfflineAvailable(uid, courseId, true)
         }
-        dao.setCourseOfflineAvailable(uid, courseId, true)
         detail.copy(course = detail.course.copy(isOfflineAvailable = true))
+    }
+
+    suspend fun downloadModuleForOffline(
+        courseId: String,
+        module: ModuleWithLessons,
+        hasCourseAccess: Boolean
+    ): List<DownloadedContentEntity> = withContext(Dispatchers.IO) {
+        val uid = currentUid()
+        val hydratedLessons = module.lessons.map { lesson ->
+            if (lesson.isLocked || lesson.content.isNotEmpty()) lesson
+            else runCatching { getLessonDetail(lesson.id).lesson }.getOrDefault(lesson)
+        }
+        val hydratedModule = module.copy(lessons = hydratedLessons)
+        downloadManager()?.downloadModule(uid, courseId, hydratedModule, hasCourseAccess).orEmpty()
+    }
+
+    suspend fun downloadLessonForOffline(
+        courseId: String,
+        moduleId: String,
+        lesson: LessonSummary,
+        hasCourseAccess: Boolean
+    ): List<DownloadedContentEntity> = withContext(Dispatchers.IO) {
+        val uid = currentUid()
+        val hydrated = if (!lesson.isLocked && lesson.content.isEmpty()) {
+            runCatching { getLessonDetail(lesson.id).lesson }.getOrDefault(lesson)
+        } else {
+            lesson
+        }
+        downloadManager()?.downloadLesson(uid, courseId, moduleId, hydrated, hasCourseAccess).orEmpty()
+    }
+
+    suspend fun pauseDownload(contentId: String) {
+        downloadManager()?.pauseDownload(currentUid(), contentId)
+    }
+
+    suspend fun resumeDownload(contentId: String) {
+        downloadManager()?.resumeDownload(currentUid(), contentId)
+    }
+
+    suspend fun deleteCourseDownloads(courseId: String) {
+        downloadManager()?.deleteCourseDownloads(currentUid(), courseId)
+            ?: dao.setCourseOfflineAvailable(currentUid(), courseId, false)
+    }
+
+    suspend fun deleteModuleDownloads(moduleId: String) {
+        downloadManager()?.deleteModuleDownloads(currentUid(), moduleId)
+    }
+
+    suspend fun deleteLessonDownloads(lessonId: String) {
+        downloadManager()?.deleteLessonDownloads(currentUid(), lessonId)
+    }
+
+    suspend fun resolveLocalMediaPath(remoteUrl: String): String? {
+        if (remoteUrl.isBlank()) return null
+        return downloadManager()?.resolveLocalFilePath(currentUid(), remoteUrl)
     }
 
     suspend fun getLessonDetail(
@@ -613,7 +772,30 @@ class CourseRepository(private val context: Context) {
                 ?: localEntity.toDomain()
             dao.upsertSingleProgress(parsed.toEntity(uid, pendingSync = false))
             parsed
-        } catch (_: Exception) {
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            val httpStatus = (err as? BackendApiException)?.httpStatus
+            val retryable = httpStatus == null || httpStatus >= 500 || httpStatus == 408 || httpStatus == 429
+            if (retryable) {
+                pendingQueue()?.enqueueCoalesced(
+                    userId = uid,
+                    operationType = PendingOperationType.LESSON_PROGRESS,
+                    entityId = lessonId,
+                    payloadJson = PendingSyncQueue.encodePayload(
+                        LessonProgressQueuePayload(
+                            lessonId = lessonId,
+                            courseId = courseId,
+                            moduleId = moduleId,
+                            isCompleted = isCompleted,
+                            progressPercentage = progressPercentage?.coerceIn(0, 100),
+                            lastContentId = lastContentId,
+                            lastPositionSeconds = lastPositionSeconds?.coerceAtLeast(0)
+                        )
+                    ),
+                    idempotencyKey = "lesson_progress:$uid:$lessonId"
+                )
+            }
             localEntity.toDomain()
         }
     }

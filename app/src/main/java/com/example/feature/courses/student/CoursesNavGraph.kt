@@ -26,6 +26,10 @@ fun CoursesRoute(
     val detailState by vm.detailState.collectAsStateWithLifecycle()
     val lessonState by vm.lessonState.collectAsStateWithLifecycle()
     val checkoutState by vm.checkoutState.collectAsStateWithLifecycle()
+    val syncState by vm.syncState.collectAsStateWithLifecycle()
+    val courseDownloads by vm.courseDownloads.collectAsStateWithLifecycle()
+    val courseDownloadSummary by vm.courseDownloadSummary.collectAsStateWithLifecycle()
+    val lessonDownloads by vm.lessonDownloads.collectAsStateWithLifecycle()
 
     var currentScreen by rememberSaveable(initialCourseId) {
         mutableStateOf(
@@ -60,8 +64,10 @@ fun CoursesRoute(
         CourseStudentScreen.CATALOG -> {
             CourseCatalogScreen(
                 state = catalogState,
+                syncState = syncState,
                 onBack = onBack,
                 onRefresh = { vm.loadCatalog(catalogState.pagination.page) },
+                onSyncNow = { vm.triggerManualSync() },
                 onSearchChange = { vm.updateFilters(search = it) },
                 onLevelChange = { vm.updateFilters(level = it) },
                 onCategoryChange = { vm.updateFilters(category = it) },
@@ -77,13 +83,28 @@ fun CoursesRoute(
         CourseStudentScreen.DETAIL -> {
             CourseDetailScreen(
                 state = detailState,
+                syncState = syncState,
+                courseDownloads = courseDownloads,
+                courseDownloadSummary = courseDownloadSummary,
                 isStartingCheckout = checkoutState.isStartingCheckout,
                 onBack = {
                     currentScreen = CourseStudentScreen.CATALOG
                     vm.loadCatalog(catalogState.pagination.page)
                 },
                 onRefresh = { activeCourseId?.let { vm.loadCourseDetail(it) } },
+                onSyncNow = { vm.triggerManualSync() },
                 onDownloadOffline = { activeCourseId?.let { vm.downloadCourseOffline(it) } },
+                onDownloadModuleOffline = { mod -> vm.downloadModuleOffline(mod) },
+                onDownloadLessonOffline = { lesson -> vm.downloadLessonOffline(lesson) },
+                onPauseDownload = { contentId -> vm.pauseDownload(contentId) },
+                onResumeDownload = { contentId -> vm.resumeDownload(contentId) },
+                onDeleteCourseDownloads = {
+                    val targetCourseId = detailState.course?.id ?: activeCourseId
+                    if (!targetCourseId.isNullOrBlank()) {
+                        vm.deleteCourseDownloads(targetCourseId)
+                    }
+                },
+                onDeleteLessonDownloads = { lessonId -> vm.deleteLessonDownloads(lessonId) },
                 onOpenLesson = { lessonId ->
                     activeLessonId = lessonId
                     currentScreen = CourseStudentScreen.LESSON
@@ -102,11 +123,14 @@ fun CoursesRoute(
             val lessonCourseId = lessonState.course?.id ?: activeCourseId
             StudentLessonViewerScreen(
                 state = lessonState,
+                syncState = syncState,
+                lessonDownloads = lessonDownloads,
                 isStartingCheckout = checkoutState.isStartingCheckout,
                 onBack = {
                     currentScreen = CourseStudentScreen.DETAIL
                     activeCourseId?.let { vm.loadCourseDetail(it) }
                 },
+                onSyncNow = { vm.triggerManualSync() },
                 onToggleComplete = { mark -> vm.toggleLessonComplete(mark) },
                 onVideoProgress = { blockId, posSec, durSec ->
                     vm.recordVideoProgress(blockId, posSec, durSec)

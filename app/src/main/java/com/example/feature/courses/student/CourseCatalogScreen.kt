@@ -60,6 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.core.ui.OfflineSyncBanner
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.CourseDomainUtils
 import com.example.domain.model.CourseSummary
 import com.example.domain.model.EnrollmentStatus
@@ -69,8 +71,10 @@ import com.example.ui.theme.LocalIsDarkTheme
 @Composable
 fun CourseCatalogScreen(
     state: StudentCourseCatalogUiState,
+    syncState: OfflineSyncUiState = OfflineSyncUiState(),
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onSyncNow: () -> Unit = onRefresh,
     onSearchChange: (String) -> Unit,
     onLevelChange: (String) -> Unit,
     onCategoryChange: (String) -> Unit,
@@ -127,6 +131,15 @@ fun CourseCatalogScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (!syncState.isOnline || syncState.pendingCount > 0 || syncState.isSyncing) {
+                    item {
+                        OfflineSyncBanner(
+                            syncState = syncState,
+                            onSyncNow = onSyncNow,
+                            cachedHint = "Cached courses and downloaded lessons remain accessible offline."
+                        )
+                    }
+                }
                 item {
                     OutlinedTextField(
                         value = state.searchQuery,

@@ -4,15 +4,21 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.common.UiState
+import com.example.data.local.OfflineCoreProvider
 import com.example.data.repository.CourseRepository
 import com.example.data.repository.StudentDashboardRepository
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.PurchasedCourseItem
 import com.example.domain.model.RecommendedCourseItem
 import com.example.domain.model.StudentDashboardData
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class StudentProfileDashboardViewModel(
@@ -28,13 +34,31 @@ class StudentProfileDashboardViewModel(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
+
+    private val syncManager = OfflineCoreProvider.entryPointOrNull(application)?.offlineSyncManager()
+
+    val syncState: StateFlow<OfflineSyncUiState> =
+        (syncManager?.observeSyncUiState(currentUid()) ?: MutableStateFlow(OfflineSyncUiState()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), OfflineSyncUiState())
+
     init {
         loadDashboard()
     }
 
+    fun triggerManualSync() {
+        syncManager?.triggerPendingSyncNow()
+        syncManager?.triggerImmediateSync()
+        loadDashboard(silent = true)
+    }
+
     fun loadDashboard(silent: Boolean = false) {
         viewModelScope.launch {
-            if (!silent && _state.value !is UiState.Success) {
+            val cached = repository.getCachedStudentDashboard()
+            if (cached != null && _state.value is UiState.Loading) {
+                _state.value = UiState.Success(cached)
+            } else if (!silent && _state.value !is UiState.Success) {
                 _state.value = UiState.Loading
             } else {
                 _isRefreshing.value = true
@@ -53,7 +77,10 @@ class StudentProfileDashboardViewModel(
                 }
                 .onFailure { err ->
                     _isRefreshing.value = false
-                    if (!silent || _state.value !is UiState.Success) {
+                    val fallback = cached ?: repository.getCachedStudentDashboard()
+                    if (fallback != null) {
+                        _state.value = UiState.Success(enrichCoursesIfNeeded(fallback, catalog))
+                    } else if (!silent || _state.value !is UiState.Success) {
                         _state.value = UiState.Error(
                             err.message ?: "Could not load student progress from server."
                         )

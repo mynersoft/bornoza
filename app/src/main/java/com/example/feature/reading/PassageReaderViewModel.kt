@@ -7,7 +7,9 @@ import com.example.core.ui.CelebrationEvent
 import com.example.core.ui.CelebrationRules
 import com.example.core.ui.CelebrationStyle
 import com.example.core.ui.DailyGoalCelebrationTracker
+import com.example.data.local.OfflineCoreProvider
 import com.example.data.repository.ReadingRepository
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.ReadingAttemptRecord
 import com.example.domain.model.ReadingPassageBundle
 import com.example.domain.model.ReadingPassageDetail
@@ -20,11 +22,15 @@ import com.example.feature.reading.audio.AudioManagerState
 import com.example.feature.reading.audio.AudioProviderConfig
 import com.example.feature.reading.audio.ProviderRegistry
 import com.example.feature.reading.audio.TextMatchComparator
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -77,16 +83,25 @@ data class PassageReaderUiState(
 
 class PassageReaderViewModel(
     application: Application,
-    private val repository: ReadingRepository = ReadingRepository(),
+    private val repository: ReadingRepository = ReadingRepository(application),
     providerConfig: AudioProviderConfig = AudioProviderConfig()
 ) : AndroidViewModel(application) {
 
-    constructor(application: Application) : this(application, ReadingRepository(), AudioProviderConfig())
+    constructor(application: Application) : this(application, ReadingRepository(application), AudioProviderConfig())
 
     private val registry = ProviderRegistry(application, providerConfig)
     val audioManager = AudioManager(registry)
 
     val audioState: StateFlow<AudioManagerState> = audioManager.state
+
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
+
+    private val syncManager = OfflineCoreProvider.entryPointOrNull(application)?.offlineSyncManager()
+
+    val syncState: StateFlow<OfflineSyncUiState> =
+        (syncManager?.observeSyncUiState(currentUid()) ?: MutableStateFlow(OfflineSyncUiState()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), OfflineSyncUiState())
 
     private val _uiState = MutableStateFlow(PassageReaderUiState())
     val uiState: StateFlow<PassageReaderUiState> = _uiState.asStateFlow()

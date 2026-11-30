@@ -3,20 +3,29 @@ package com.example.feature.reading
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.example.core.common.UiState
 import com.example.core.ui.CelebrationEvent
 import com.example.core.ui.CelebrationRules
 import com.example.core.ui.CelebrationStyle
 import com.example.core.ui.DailyGoalCelebrationTracker
+import com.example.data.local.OfflineCoreProvider
 import com.example.data.repository.ReadingRepository
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.ReadingDashboardData
 import com.example.domain.model.ReadingDashboardStats
 import com.example.domain.model.ReadingPassageSummary
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -42,8 +51,10 @@ data class ReadingDashboardFilterState(
 )
 
 class ReadingDashboardViewModel(
-    private val repository: ReadingRepository = ReadingRepository()
+    private val repository: ReadingRepository = ReadingRepository(OfflineCoreProvider.getAppContext())
 ) : ViewModel() {
+
+    constructor() : this(ReadingRepository(OfflineCoreProvider.getAppContext()))
 
     private val _dashboardState = MutableStateFlow<UiState<ReadingDashboardData>>(UiState.Loading)
     val dashboardState: StateFlow<UiState<ReadingDashboardData>> = _dashboardState.asStateFlow()
@@ -57,12 +68,35 @@ class ReadingDashboardViewModel(
     private val _celebrationEvent = MutableStateFlow<CelebrationEvent?>(null)
     val celebrationEvent: StateFlow<CelebrationEvent?> = _celebrationEvent.asStateFlow()
 
+    private fun currentUid(): String =
+        runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
+
+    private val syncManager = OfflineCoreProvider.entryPointOrNull()?.offlineSyncManager()
+
+    val syncState: StateFlow<OfflineSyncUiState> =
+        (syncManager?.observeSyncUiState(currentUid()) ?: MutableStateFlow(OfflineSyncUiState()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), OfflineSyncUiState())
+
     private var searchDebounceJob: Job? = null
     private var initialLevelApplied = false
 
     init {
         loadAll(silent = false)
     }
+
+    fun triggerManualSync() {
+        syncManager?.triggerPendingSyncNow()
+        syncManager?.triggerImmediateSync()
+        loadAll(silent = true)
+    }
+
+    fun pagingPassagesFlow(
+        level: String = _filterState.value.selectedLevel,
+        categoryId: String = _filterState.value.selectedCategoryId,
+        search: String = _filterState.value.searchQuery.trim()
+    ): Flow<PagingData<ReadingPassageSummary>> =
+        repository.pagingPassages(level = level, categoryId = categoryId, search = search)
+            .cachedIn(viewModelScope)
 
     fun dismissCelebration() {
         _celebrationEvent.value = null
@@ -82,12 +116,15 @@ class ReadingDashboardViewModel(
 
     fun loadAll(silent: Boolean = false) {
         viewModelScope.launch {
-            if (!silent && _dashboardState.value !is UiState.Success) {
+            val cached = repository.getCachedDashboardSuspend()
+            if (cached != null && _dashboardState.value is UiState.Loading) {
+                _dashboardState.value = UiState.Success(cached)
+            } else if (!silent && _dashboardState.value !is UiState.Success) {
                 _dashboardState.value = UiState.Loading
             } else {
                 _isRefreshing.value = true
             }
-            val result = repository.fetchDashboard()
+            val result = repository.fetchDashboard(forceRefresh = silent)
             result.fold(
                 onSuccess = { data ->
                     _dashboardState.value = UiState.Success(data)
@@ -101,7 +138,11 @@ class ReadingDashboardViewModel(
                     loadPassages(page = 1, append = false)
                 },
                 onFailure = { err ->
-                    if (_dashboardState.value !is UiState.Success) {
+                    val fallback = cached ?: repository.getCachedDashboardSuspend()
+                    if (fallback != null) {
+                        _dashboardState.value = UiState.Success(fallback)
+                        loadPassages(page = 1, append = false)
+                    } else if (_dashboardState.value !is UiState.Success) {
                         _dashboardState.value = UiState.Error(err.message ?: "Failed to load reading dashboard.")
                     }
                 }

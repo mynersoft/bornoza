@@ -51,7 +51,8 @@ class HomeAdMobUnitTest {
     @Test
     fun dashboardHomeScreen_rendersCleanlyWithHomeOnlyAdMobSlotInDarkTheme() {
         val profile = UserProfile(
-            uid = "u1",
+            id = "u1",
+            userId = "u1",
             displayName = "Mahir Hasan",
             email = "mahir@example.com",
             streakDays = 5,

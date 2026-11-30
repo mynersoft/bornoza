@@ -63,6 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.common.UiState
 import com.example.core.ui.CelebrationOverlay
+import com.example.core.ui.OfflineSyncBanner
+import com.example.core.ui.SyncStatusChip
+import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.ReadingAttemptRecord
 import com.example.domain.model.ReadingCategory
 import com.example.domain.model.ReadingCefrLevel
@@ -85,6 +88,7 @@ fun ReadingDashboardScreen(
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val celebration by viewModel.celebrationEvent.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val pal = readingPalette()
 
@@ -171,6 +175,8 @@ fun ReadingDashboardScreen(
                     ReadingDashboardBody(
                         data = state.data,
                         filterState = filterState,
+                        syncState = syncState,
+                        onSyncNow = { viewModel.triggerManualSync() },
                         onSelectSection = viewModel::selectSection,
                         onSelectLevel = viewModel::selectLevel,
                         onSelectCategory = viewModel::selectCategory,
@@ -195,6 +201,8 @@ fun ReadingDashboardScreen(
 internal fun ReadingDashboardBody(
     data: ReadingDashboardData,
     filterState: ReadingDashboardFilterState,
+    syncState: OfflineSyncUiState = OfflineSyncUiState(),
+    onSyncNow: () -> Unit = {},
     onSelectSection: (ReadingDashboardSection) -> Unit,
     onSelectLevel: (String) -> Unit,
     onSelectCategory: (String) -> Unit,
@@ -213,6 +221,15 @@ internal fun ReadingDashboardBody(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (!syncState.isOnline || syncState.pendingCount > 0 || syncState.isSyncing) {
+            item {
+                OfflineSyncBanner(
+                    syncState = syncState,
+                    onSyncNow = onSyncNow,
+                    cachedHint = "Offline passages and progress are saved locally and sync automatically."
+                )
+            }
+        }
         // Continue Reading card
         data.continueReading?.let { resume ->
             item {

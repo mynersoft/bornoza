@@ -35,14 +35,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.ui.OfflineSyncBanner
+import com.example.data.local.DownloadedContentEntity
+import com.example.data.sync.OfflineSyncUiState
 import com.example.feature.courses.ui.LessonContentRenderer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudentLessonViewerScreen(
     state: StudentLessonViewerUiState,
+    syncState: OfflineSyncUiState = OfflineSyncUiState(),
+    lessonDownloads: List<DownloadedContentEntity> = emptyList(),
     isStartingCheckout: Boolean = false,
     onBack: () -> Unit,
+    onSyncNow: () -> Unit = {},
     onToggleComplete: (Boolean) -> Unit,
     onVideoProgress: (blockId: String, positionSeconds: Int, durationSeconds: Int) -> Unit,
     onNavigateLesson: (String) -> Unit,
@@ -181,19 +187,37 @@ fun StudentLessonViewerScreen(
             }
 
             else -> {
-                LessonContentRenderer(
-                    lesson = lesson,
-                    moduleTitle = state.module?.title,
-                    progress = state.progress,
-                    previousLesson = state.previousLesson,
-                    nextLesson = state.nextLesson,
-                    isPreview = false,
-                    isSavingProgress = state.isSavingProgress,
-                    onToggleComplete = onToggleComplete,
-                    onVideoProgress = onVideoProgress,
-                    onNavigateLesson = onNavigateLesson,
-                    modifier = Modifier.padding(padding)
-                )
+                Column(
+                    modifier = Modifier
+                        .padding(padding)
+                        .fillMaxSize()
+                ) {
+                    if (!syncState.isOnline || syncState.pendingCount > 0 || syncState.isSyncing) {
+                        OfflineSyncBanner(
+                            syncState = syncState,
+                            onSyncNow = onSyncNow,
+                            cachedHint = if (lessonDownloads.any { it.status == com.example.data.local.DownloadState.COMPLETED }) {
+                                "Offline media ready. Progress updates sync automatically when online."
+                            } else {
+                                "Lesson progress is saved locally and syncs automatically when online."
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                    LessonContentRenderer(
+                        lesson = lesson,
+                        moduleTitle = state.module?.title,
+                        progress = state.progress,
+                        previousLesson = state.previousLesson,
+                        nextLesson = state.nextLesson,
+                        isPreview = false,
+                        isSavingProgress = state.isSavingProgress,
+                        onToggleComplete = onToggleComplete,
+                        onVideoProgress = onVideoProgress,
+                        onNavigateLesson = onNavigateLesson,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

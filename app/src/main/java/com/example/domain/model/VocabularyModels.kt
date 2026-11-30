@@ -39,7 +39,6 @@ data class VocabWord(
     val slug: String = "",
     val meaning: String,
     val pronunciation: String = "",
-    val audioUrl: String? = null,
     val imageUrl: String? = null,
     val partOfSpeech: String = "noun",
     val level: String = "A1",
@@ -125,7 +124,6 @@ data class QuizQuestionItem(
     val questionType: String, // en_to_bn | bn_to_en | fill_blank | listening | matching
     val prompt: String,
     val hint: String = "",
-    val audioUrl: String? = null,
     val options: List<String> = emptyList(),
     val leftItems: List<QuizMatchingLeft> = emptyList(),
     val rightItems: List<QuizMatchingRight> = emptyList()

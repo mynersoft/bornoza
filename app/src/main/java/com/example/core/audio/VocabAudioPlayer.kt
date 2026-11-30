@@ -1,8 +1,6 @@
 package com.example.core.audio
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -10,13 +8,11 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /**
- * Plays word pronunciation from audioUrl if present, falling back seamlessly
- * to Android's built-in English TextToSpeech.
+ * Plays word or sentence pronunciation using Android's built-in English TextToSpeech.
  */
 class VocabAudioPlayer(context: Context) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var mediaPlayer: MediaPlayer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var ttsFailed = false
@@ -54,36 +50,8 @@ class VocabAudioPlayer(context: Context) {
         }
     }
 
-    fun play(wordOrSentence: String, audioUrl: String? = null, onDone: (() -> Unit)? = null) {
+    fun play(wordOrSentence: String, onDone: (() -> Unit)? = null) {
         stop()
-        if (!audioUrl.isNullOrBlank()) {
-            try {
-                val player = MediaPlayer().apply {
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .build()
-                    )
-                    setDataSource(audioUrl)
-                    setOnPreparedListener { it.start() }
-                    setOnCompletionListener {
-                        releaseMediaPlayer()
-                        mainHandler.post { onDone?.invoke() }
-                    }
-                    setOnErrorListener { _, _, _ ->
-                        releaseMediaPlayer()
-                        speakWithTts(wordOrSentence, onDone)
-                        true
-                    }
-                    prepareAsync()
-                }
-                mediaPlayer = player
-                return
-            } catch (_: Exception) {
-                releaseMediaPlayer()
-            }
-        }
         speakWithTts(wordOrSentence, onDone)
     }
 
@@ -103,7 +71,6 @@ class VocabAudioPlayer(context: Context) {
     fun stop() {
         pendingSpeak = null
         onDoneCallback = null
-        releaseMediaPlayer()
         runCatching { tts?.stop() }
     }
 
@@ -119,15 +86,5 @@ class VocabAudioPlayer(context: Context) {
         if (cb != null) {
             mainHandler.post { cb() }
         }
-    }
-
-    private fun releaseMediaPlayer() {
-        runCatching {
-            mediaPlayer?.stop()
-        }
-        runCatching {
-            mediaPlayer?.release()
-        }
-        mediaPlayer = null
     }
 }

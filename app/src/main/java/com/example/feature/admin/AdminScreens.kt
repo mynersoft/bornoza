@@ -967,7 +967,7 @@ private fun AdminDashboardHub(
         AlertDialog(
             onDismissRequest = { confirmDeletePattern = null },
             title = { Text("Delete pattern?") },
-            text = { Text("\"${p.title}\" and all its audio will be deleted.") },
+            text = { Text("\"${p.title}\" will be deleted.") },
             confirmButton = {
                 TextButton(onClick = {
                     onDeletePattern(p.id)
@@ -1325,7 +1325,7 @@ private fun AdminOverviewTab(
             AdminActionCard(
                 icon = Icons.Filled.Add,
                 title = "Post New Sentence Pattern",
-                subtitle = "Create a new pattern, add Bangla examples & generate TTS audio",
+                subtitle = "Create a new pattern with Bangla meaning, explanation & examples",
                 testTag = "admin_quick_post_pattern",
                 onClick = onPostNewPattern
             )
@@ -1335,7 +1335,7 @@ private fun AdminOverviewTab(
             AdminActionCard(
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 title = "Manage & Edit Patterns",
-                subtitle = "Edit existing patterns, upload custom voice, or regenerate audio",
+                subtitle = "Edit existing patterns, categories, or bulk import via CSV",
                 testTag = "admin_quick_manage_patterns",
                 onClick = onOpenPatterns
             )
@@ -1868,9 +1868,8 @@ private fun PatternCard(p: AdminPatternSummary, onEdit: () -> Unit, onDelete: ()
                 }
             }
             Text(p.meaning, style = MaterialTheme.typography.bodyMedium)
-            val outdated = if (p.audioStale > 0) " · ${p.audioStale} outdated" else ""
             Text(
-                "#${p.order} · ${p.categoryName} · ${p.sentenceCount} sentences · audio ${p.audioReady}/${p.audioTotal}$outdated",
+                "#${p.order} · ${p.categoryName} · ${p.sentenceCount} sentences",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

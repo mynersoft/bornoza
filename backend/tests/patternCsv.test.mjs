@@ -94,3 +94,16 @@ test("Pattern CSV import route enforces withAdmin and size/row guards", () => {
   assert.match(routeSrc, /PATTERN_CSV_MAX_ROWS/);
   assert.match(routeSrc, /INVALID_FILE_TYPE/);
 });
+
+test("Pattern model and routes omit audio keys and audio endpoints", () => {
+  const modelSrc = fs.readFileSync(path.join(__dirname, "../src/models/Pattern.js"), "utf8");
+  const routeSrc = fs.readFileSync(
+    path.join(__dirname, "../src/routes/patterns.routes.js"),
+    "utf8"
+  );
+  const forbidden = /\b(titleAudio|meaningAudio|enAudio|bnAudio|audioTotal|audioReady|audioStale|titleAudioUrl|meaningAudioUrl)\b/;
+  assert.doesNotMatch(modelSrc, forbidden);
+  assert.doesNotMatch(routeSrc, forbidden);
+  assert.ok(!routeSrc.includes("/:id/audio"));
+});
+

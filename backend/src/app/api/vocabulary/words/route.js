@@ -60,7 +60,6 @@ export const GET = withAuth(async (request, { decoded }) => {
       slug: w.slug,
       meaning: w.meaning,
       pronunciation: w.pronunciation || "",
-      audioUrl: w.audioUrl || null,
       imageUrl: w.imageUrl || null,
       partOfSpeech: w.partOfSpeech || "noun",
       level: w.level || "A1",

@@ -275,7 +275,7 @@ class ContentDownloadExecutor @Inject constructor(
                             updatedAtMs = nowDone
                         )
                     )
-                    applyPostCompletionHooks(item, finalFile.absolutePath, nowDone)
+                    applyPostCompletionHooks(item)
                     return@withContext DownloadExecutionOutcome.Completed
                 }
             }
@@ -322,18 +322,8 @@ class ContentDownloadExecutor @Inject constructor(
     }
 
     private suspend fun applyPostCompletionHooks(
-        item: DownloadedContentEntity,
-        localPath: String,
-        nowMs: Long
+        item: DownloadedContentEntity
     ) {
-        if (item.contentType == "reading" && item.parentId.isNotBlank()) {
-            database.readingDao().updateLocalAudioPath(
-                userId = item.userId,
-                passageId = item.parentId,
-                localAudioPath = localPath,
-                updatedAtMs = nowMs
-            )
-        }
         if (item.courseId.isNotBlank()) {
             val courseItems = dao.getByCourse(item.userId, item.courseId)
             val allComplete = courseItems.isNotEmpty() && courseItems.all { it.status == DownloadState.COMPLETED }

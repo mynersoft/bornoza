@@ -30,19 +30,13 @@ data class PatternSummary(
     val isPremium: Boolean,
     val order: Int,
     val sentenceCount: Int,
-    val audioTotal: Int,
-    val audioReady: Int,
-    val titleAudioUrl: String?,
-    val meaningAudioUrl: String?,
     val isCompleted: Boolean = false
 )
 
 data class PatternExample(
     val id: String,
     val en: String,
-    val bn: String,
-    val enAudioUrl: String?,
-    val bnAudioUrl: String?
+    val bn: String
 )
 
 data class PatternDetail(
@@ -53,8 +47,6 @@ data class PatternDetail(
     val explanation: String,
     val isPremium: Boolean,
     val order: Int,
-    val titleAudioUrl: String?,
-    val meaningAudioUrl: String?,
     val examples: List<PatternExample>,
     val isCompleted: Boolean = false
 )
@@ -118,10 +110,6 @@ class PatternRepository(
                     isPremium = o.optBoolean("isPremium", false),
                     order = o.optInt("order", i),
                     sentenceCount = o.optInt("sentenceCount", 0),
-                    audioTotal = o.optInt("audioTotal", 0),
-                    audioReady = o.optInt("audioReady", 0),
-                    titleAudioUrl = o.optStringOrNull("titleAudioUrl"),
-                    meaningAudioUrl = o.optStringOrNull("meaningAudioUrl"),
                     isCompleted = existingMap[id]?.isCompleted ?: false
                 )
             }
@@ -170,9 +158,7 @@ class PatternRepository(
                 PatternExample(
                     id = ex.optString("id").ifBlank { ex.optString("_id", "$i") },
                     en = ex.optString("en"),
-                    bn = ex.optString("bn"),
-                    enAudioUrl = ex.optJSONObject("enAudio")?.optStringOrNull("url"),
-                    bnAudioUrl = ex.optJSONObject("bnAudio")?.optStringOrNull("url")
+                    bn = ex.optString("bn")
                 )
             }
             val resolvedId = o.optString("id").ifBlank { o.optString("_id", patternId) }
@@ -185,8 +171,6 @@ class PatternRepository(
                 explanation = o.optStringOrNull("explanation").orEmpty(),
                 isPremium = o.optBoolean("isPremium", false),
                 order = o.optInt("order", 0),
-                titleAudioUrl = o.optJSONObject("titleAudio")?.optStringOrNull("url"),
-                meaningAudioUrl = o.optJSONObject("meaningAudio")?.optStringOrNull("url"),
                 examples = examples,
                 isCompleted = existing?.isCompleted ?: false
             )

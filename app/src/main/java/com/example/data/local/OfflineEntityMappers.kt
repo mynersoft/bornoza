@@ -50,11 +50,7 @@ import kotlinx.serialization.encodeToString
 data class StoredPatternExample(
     val id: String = "",
     val en: String = "",
-    val bn: String = "",
-    val enAudioUrl: String? = null,
-    val enAudioLocalPath: String? = null,
-    val bnAudioUrl: String? = null,
-    val bnAudioLocalPath: String? = null
+    val bn: String = ""
 )
 
 @Serializable
@@ -124,8 +120,6 @@ object OfflineEntityMappers {
             slug = slug,
             meaning = meaning,
             pronunciation = pronunciation,
-            audioUrl = audioUrl,
-            localAudioPath = existing?.localAudioPath,
             imageUrl = imageUrl,
             localImagePath = existing?.localImagePath,
             partOfSpeech = partOfSpeech,
@@ -166,7 +160,6 @@ object OfflineEntityMappers {
         val antonyms = runCatching { json.decodeFromString<List<String>>(antonymsJson) }.getOrDefault(emptyList())
         val tags = runCatching { json.decodeFromString<List<String>>(tagsJson) }.getOrDefault(emptyList())
 
-        val effectiveAudioUrl = localAudioPath?.takeIf { java.io.File(it).exists() } ?: audioUrl
         val effectiveImageUrl = localImagePath?.takeIf { java.io.File(it).exists() } ?: imageUrl
 
         return VocabWord(
@@ -175,7 +168,6 @@ object OfflineEntityMappers {
             slug = slug,
             meaning = meaning,
             pronunciation = pronunciation,
-            audioUrl = effectiveAudioUrl,
             imageUrl = effectiveImageUrl,
             partOfSpeech = partOfSpeech,
             level = level,
@@ -211,7 +203,6 @@ object OfflineEntityMappers {
         slug = slug,
         meaning = meaning,
         pronunciation = pronunciation,
-        audioUrl = audioUrl,
         imageUrl = imageUrl,
         partOfSpeech = partOfSpeech,
         level = level,
@@ -369,8 +360,6 @@ object OfflineEntityMappers {
             vocabularyJson = existing?.vocabularyJson ?: "[]",
             questionsJson = existing?.questionsJson ?: "[]",
             attemptsJson = existing?.attemptsJson ?: "[]",
-            audioUrl = existing?.audioUrl,
-            localAudioPath = existing?.localAudioPath,
             hasFullDetail = existing?.hasFullDetail ?: false,
             status = status,
             lastSentenceIndex = lastSentenceIndex,
@@ -457,8 +446,6 @@ object OfflineEntityMappers {
             vocabularyJson = json.encodeToString(storedVocab),
             questionsJson = json.encodeToString(storedQuestions),
             attemptsJson = json.encodeToString(storedAttempts),
-            audioUrl = existing?.audioUrl,
-            localAudioPath = existing?.localAudioPath,
             hasFullDetail = true,
             status = prog?.status ?: summary.status,
             lastSentenceIndex = prog?.lastSentenceIndex ?: summary.lastSentenceIndex,
@@ -726,11 +713,7 @@ object OfflineEntityMappers {
         categoryName = categoryName.trim().ifBlank { "All" },
         isPremium = isPremium,
         order = if (order != 0) order else indexFallback,
-        sentenceCount = sentenceCount,
-        audioTotal = audioTotal,
-        audioReady = audioReady,
-        titleAudioUrl = titleAudioUrl,
-        meaningAudioUrl = meaningAudioUrl
+        sentenceCount = sentenceCount
     )
 
     fun PatternDetailDto.toDomain(fallbackId: String = ""): PatternDetail = PatternDetail(
@@ -741,15 +724,11 @@ object OfflineEntityMappers {
         explanation = explanation,
         isPremium = isPremium,
         order = order,
-        titleAudioUrl = titleAudio?.url,
-        meaningAudioUrl = meaningAudio?.url,
         examples = examples.mapIndexed { idx, ex ->
             PatternExample(
                 id = ex.id.ifBlank { ex.mongoId.orEmpty() }.ifBlank { "$idx" },
                 en = ex.en,
-                bn = ex.bn,
-                enAudioUrl = ex.enAudio?.url,
-                bnAudioUrl = ex.bnAudio?.url
+                bn = ex.bn
             )
         }
     )
@@ -769,12 +748,6 @@ object OfflineEntityMappers {
         isPremium = isPremium,
         orderIndex = order,
         sentenceCount = sentenceCount,
-        audioTotal = audioTotal,
-        audioReady = audioReady,
-        titleAudioUrl = titleAudioUrl,
-        titleAudioLocalPath = existing?.titleAudioLocalPath,
-        meaningAudioUrl = meaningAudioUrl,
-        meaningAudioLocalPath = existing?.meaningAudioLocalPath,
         examplesJson = existing?.examplesJson ?: "[]",
         exercisesJson = existing?.exercisesJson ?: "[]",
         hasFullDetail = existing?.hasFullDetail ?: false,
@@ -788,21 +761,11 @@ object OfflineEntityMappers {
         existing: SentencePatternEntity? = null,
         nowMs: Long = System.currentTimeMillis()
     ): SentencePatternEntity {
-        val existingExamples = existing?.let {
-            runCatching { json.decodeFromString<List<StoredPatternExample>>(it.examplesJson) }
-                .getOrNull()
-        }?.associateBy { it.id }.orEmpty()
-
         val storedExamples = examples.map { ex ->
-            val prev = existingExamples[ex.id]
             StoredPatternExample(
                 id = ex.id,
                 en = ex.en,
-                bn = ex.bn,
-                enAudioUrl = ex.enAudioUrl,
-                enAudioLocalPath = prev?.enAudioLocalPath,
-                bnAudioUrl = ex.bnAudioUrl,
-                bnAudioLocalPath = prev?.bnAudioLocalPath
+                bn = ex.bn
             )
         }
         return SentencePatternEntity(
@@ -816,12 +779,6 @@ object OfflineEntityMappers {
             isPremium = isPremium,
             orderIndex = order,
             sentenceCount = examples.size,
-            audioTotal = existing?.audioTotal ?: 0,
-            audioReady = existing?.audioReady ?: 0,
-            titleAudioUrl = titleAudioUrl,
-            titleAudioLocalPath = existing?.titleAudioLocalPath,
-            meaningAudioUrl = meaningAudioUrl,
-            meaningAudioLocalPath = existing?.meaningAudioLocalPath,
             examplesJson = json.encodeToString(storedExamples),
             exercisesJson = existing?.exercisesJson ?: "[]",
             hasFullDetail = true,
@@ -832,8 +789,6 @@ object OfflineEntityMappers {
     }
 
     fun SentencePatternEntity.toSummaryDomain(): PatternSummary {
-        val localTitle = titleAudioLocalPath?.takeIf { java.io.File(it).exists() } ?: titleAudioUrl
-        val localMeaning = meaningAudioLocalPath?.takeIf { java.io.File(it).exists() } ?: meaningAudioUrl
         return PatternSummary(
             id = id,
             title = title,
@@ -842,10 +797,6 @@ object OfflineEntityMappers {
             isPremium = isPremium,
             order = orderIndex,
             sentenceCount = sentenceCount,
-            audioTotal = audioTotal,
-            audioReady = audioReady,
-            titleAudioUrl = localTitle,
-            meaningAudioUrl = localMeaning,
             isCompleted = isCompleted
         )
     }
@@ -857,13 +808,9 @@ object OfflineEntityMappers {
             PatternExample(
                 id = ex.id,
                 en = ex.en,
-                bn = ex.bn,
-                enAudioUrl = ex.enAudioLocalPath?.takeIf { java.io.File(it).exists() } ?: ex.enAudioUrl,
-                bnAudioUrl = ex.bnAudioLocalPath?.takeIf { java.io.File(it).exists() } ?: ex.bnAudioUrl
+                bn = ex.bn
             )
         }
-        val localTitle = titleAudioLocalPath?.takeIf { java.io.File(it).exists() } ?: titleAudioUrl
-        val localMeaning = meaningAudioLocalPath?.takeIf { java.io.File(it).exists() } ?: meaningAudioUrl
         return PatternDetail(
             id = id,
             title = title,
@@ -872,8 +819,6 @@ object OfflineEntityMappers {
             explanation = explanation,
             isPremium = isPremium,
             order = orderIndex,
-            titleAudioUrl = localTitle,
-            meaningAudioUrl = localMeaning,
             examples = parsedExamples,
             isCompleted = isCompleted
         )

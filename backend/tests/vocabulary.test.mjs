@@ -207,4 +207,12 @@ test("selectWordOfTheDayFromPool selects unlearned words first, formats Bangla m
   assert.equal(new Set([picked.wordOfTheDay.word, ...picked.upcoming.map((u) => u.word)]).size, 4);
 });
 
-
+test("Vocabulary model and service omit audioUrl field", () => {
+  const modelSrc = fs.readFileSync(path.join(backendRoot, "src/models/Vocabulary.js"), "utf8");
+  const serviceSrc = fs.readFileSync(
+    path.join(backendRoot, "src/modules/vocabulary/vocabulary.service.js"),
+    "utf8"
+  );
+  assert.doesNotMatch(modelSrc, /\baudioUrl\b/);
+  assert.doesNotMatch(serviceSrc, /\baudioUrl\b/);
+});

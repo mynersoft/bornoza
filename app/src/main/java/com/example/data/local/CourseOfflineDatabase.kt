@@ -195,7 +195,7 @@ interface CourseOfflineDao {
         DownloadedContentEntity::class,
         PendingSyncEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class CourseOfflineDatabase : RoomDatabase() {
@@ -447,6 +447,129 @@ abstract class CourseOfflineDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `vocabulary_items`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `vocabulary_items` (
+                        `userId` TEXT NOT NULL,
+                        `id` TEXT NOT NULL,
+                        `word` TEXT NOT NULL,
+                        `slug` TEXT NOT NULL,
+                        `meaning` TEXT NOT NULL,
+                        `pronunciation` TEXT NOT NULL,
+                        `imageUrl` TEXT,
+                        `localImagePath` TEXT,
+                        `partOfSpeech` TEXT NOT NULL,
+                        `level` TEXT NOT NULL,
+                        `categoryId` TEXT NOT NULL,
+                        `categoryName` TEXT NOT NULL,
+                        `examplesJson` TEXT NOT NULL,
+                        `synonymsJson` TEXT NOT NULL,
+                        `antonymsJson` TEXT NOT NULL,
+                        `tagsJson` TEXT NOT NULL,
+                        `difficulty` INTEGER NOT NULL,
+                        `isPublished` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `isKnown` INTEGER NOT NULL,
+                        `correctCount` INTEGER NOT NULL,
+                        `wrongCount` INTEGER NOT NULL,
+                        `reviewCount` INTEGER NOT NULL,
+                        `intervalDays` INTEGER NOT NULL,
+                        `easeFactor` REAL NOT NULL,
+                        `repetition` INTEGER NOT NULL,
+                        `lastQuality` INTEGER,
+                        `nextReviewAt` TEXT,
+                        `learnedAt` TEXT,
+                        `isInDailyList` INTEGER NOT NULL,
+                        `dailyListDate` TEXT,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`userId`, `id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_items_userId_categoryId` ON `vocabulary_items` (`userId`, `categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_items_userId_level` ON `vocabulary_items` (`userId`, `level`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_items_userId_status` ON `vocabulary_items` (`userId`, `status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_items_userId_isFavorite` ON `vocabulary_items` (`userId`, `isFavorite`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_items_userId_isInDailyList` ON `vocabulary_items` (`userId`, `isInDailyList`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_items_userId_nextReviewAt` ON `vocabulary_items` (`userId`, `nextReviewAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_items_userId_sortOrder` ON `vocabulary_items` (`userId`, `sortOrder`)")
+
+                db.execSQL("DROP TABLE IF EXISTS `reading_passages`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `reading_passages` (
+                        `userId` TEXT NOT NULL,
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `slug` TEXT NOT NULL,
+                        `level` TEXT NOT NULL,
+                        `categoryId` TEXT NOT NULL,
+                        `categoryName` TEXT NOT NULL,
+                        `estimatedMinutes` INTEGER NOT NULL,
+                        `sentenceCount` INTEGER NOT NULL,
+                        `vocabCount` INTEGER NOT NULL,
+                        `questionCount` INTEGER NOT NULL,
+                        `isPublished` INTEGER NOT NULL,
+                        `englishText` TEXT NOT NULL,
+                        `bengaliTranslation` TEXT NOT NULL,
+                        `sentencesJson` TEXT NOT NULL,
+                        `vocabularyJson` TEXT NOT NULL,
+                        `questionsJson` TEXT NOT NULL,
+                        `attemptsJson` TEXT NOT NULL,
+                        `hasFullDetail` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `lastSentenceIndex` INTEGER NOT NULL,
+                        `lastSentenceId` TEXT NOT NULL,
+                        `readSentenceIdsJson` TEXT NOT NULL,
+                        `progressPercent` INTEGER NOT NULL,
+                        `totalSeconds` INTEGER NOT NULL,
+                        `lastReadAt` TEXT,
+                        `completedAt` TEXT,
+                        `isOfflineDownloaded` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`userId`, `id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reading_passages_userId_level` ON `reading_passages` (`userId`, `level`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reading_passages_userId_categoryId` ON `reading_passages` (`userId`, `categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reading_passages_userId_status` ON `reading_passages` (`userId`, `status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reading_passages_userId_updatedAtMs` ON `reading_passages` (`userId`, `updatedAtMs`)")
+
+                db.execSQL("DROP TABLE IF EXISTS `sentence_patterns`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sentence_patterns` (
+                        `userId` TEXT NOT NULL,
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `meaning` TEXT NOT NULL,
+                        `categoryName` TEXT NOT NULL,
+                        `explanation` TEXT NOT NULL,
+                        `sentenceStructure` TEXT NOT NULL,
+                        `isPremium` INTEGER NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        `sentenceCount` INTEGER NOT NULL,
+                        `examplesJson` TEXT NOT NULL,
+                        `exercisesJson` TEXT NOT NULL,
+                        `hasFullDetail` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `completedAtMs` INTEGER,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`userId`, `id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sentence_patterns_userId_categoryName` ON `sentence_patterns` (`userId`, `categoryName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sentence_patterns_userId_orderIndex` ON `sentence_patterns` (`userId`, `orderIndex`)")
+            }
+        }
+
         fun getInstance(context: Context): CourseOfflineDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -454,7 +577,7 @@ abstract class CourseOfflineDatabase : RoomDatabase() {
                     CourseOfflineDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

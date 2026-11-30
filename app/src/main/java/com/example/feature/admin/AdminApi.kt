@@ -12,7 +12,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -23,12 +22,6 @@ import java.util.UUID
 
 // ---------- models ----------
 
-data class AdminAudio(
-    val url: String? = null,
-    val source: String? = null, // "tts" | "manual"
-    val stale: Boolean = false
-)
-
 data class AdminPatternSummary(
     val id: String,
     val title: String,
@@ -36,19 +29,14 @@ data class AdminPatternSummary(
     val categoryName: String = "All",
     val isPremium: Boolean,
     val order: Int,
-    val sentenceCount: Int,
-    val audioTotal: Int,
-    val audioReady: Int,
-    val audioStale: Int
+    val sentenceCount: Int
 )
 
 data class ExampleForm(
     val key: String = UUID.randomUUID().toString(), // only for LazyColumn keys
     val id: String? = null,                          // null = not saved yet
     val en: String = "",
-    val bn: String = "",
-    val enAudio: AdminAudio = AdminAudio(),
-    val bnAudio: AdminAudio = AdminAudio()
+    val bn: String = ""
 )
 
 data class PatternForm(
@@ -59,8 +47,6 @@ data class PatternForm(
     val explanation: String = "",
     val isPremium: Boolean = false,
     val order: String = "0",
-    val titleAudio: AdminAudio = AdminAudio(),
-    val meaningAudio: AdminAudio = AdminAudio(),
     val examples: List<ExampleForm> = listOf(ExampleForm())
 )
 
@@ -70,20 +56,6 @@ data class PatternCsvImportSummary(
     val duplicates: Int = 0,
     val errors: List<String> = emptyList()
 )
-
-/** target: "title" | "meaning" | "example"  (index + lang "en"/"bn" for example) */
-data class AudioTarget(val target: String, val index: Int? = null, val lang: String? = null) {
-    fun busyId() = when (target) {
-        "example" -> "ex${index}_$lang"
-        else -> target
-    }
-
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("target", target)
-        index?.let { put("index", it) }
-        lang?.let { put("lang", it) }
-    }
-}
 
 // ---------- API ----------
 
@@ -171,15 +143,6 @@ object AdminApi {
 
     private fun json(o: JSONObject) = o.toString().toRequestBody(JSON_TYPE)
 
-    private fun JSONObject?.toAudio(): AdminAudio {
-        if (this == null) return AdminAudio()
-        return AdminAudio(
-            url = if (isNull("url")) null else optString("url"),
-            source = if (isNull("source")) null else optString("source"),
-            stale = optBoolean("stale", false)
-        )
-    }
-
     // ----- admin check -----
     suspend fun isAdmin(): Boolean = runCatching {
         JSONObject(call("admin/me", "GET")).optBoolean("admin", false)
@@ -197,10 +160,7 @@ object AdminApi {
                 categoryName = o.optString("categoryName").trim().ifBlank { "All" },
                 isPremium = o.optBoolean("isPremium"),
                 order = o.optInt("order"),
-                sentenceCount = o.optInt("sentenceCount"),
-                audioTotal = o.optInt("audioTotal"),
-                audioReady = o.optInt("audioReady"),
-                audioStale = o.optInt("audioStale")
+                sentenceCount = o.optInt("sentenceCount")
             )
         }
     }
@@ -216,16 +176,12 @@ object AdminApi {
             explanation = if (o.isNull("explanation")) "" else o.optString("explanation"),
             isPremium = o.optBoolean("isPremium"),
             order = o.optInt("order").toString(),
-            titleAudio = o.optJSONObject("titleAudio").toAudio(),
-            meaningAudio = o.optJSONObject("meaningAudio").toAudio(),
             examples = List(ex.length()) { i ->
                 val e = ex.getJSONObject(i)
                 ExampleForm(
                     id = e.optString("id").ifBlank { e.optString("_id").ifBlank { null } },
                     en = e.optString("en"),
-                    bn = e.optString("bn"),
-                    enAudio = e.optJSONObject("enAudio").toAudio(),
-                    bnAudio = e.optJSONObject("bnAudio").toAudio()
+                    bn = e.optString("bn")
                 )
             }
         )
@@ -285,29 +241,5 @@ object AdminApi {
             duplicates = data.optInt("duplicates", 0),
             errors = errors
         )
-    }
-
-    // ----- audio -----
-    /** Returns "Generated X, skipped Y" counts. */
-    suspend fun generateAudio(id: String, target: JSONObject, force: Boolean): Pair<Int, Int> {
-        target.put("force", force)
-        val o = JSONObject(call("patterns/$id/audio", "POST", json(target)))
-        return (o.optJSONArray("generated")?.length() ?: 0) to (o.optJSONArray("skipped")?.length() ?: 0)
-    }
-
-    suspend fun uploadAudio(id: String, t: AudioTarget, bytes: ByteArray, mime: String) {
-        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("target", t.target)
-            .apply {
-                t.index?.let { addFormDataPart("index", it.toString()) }
-                t.lang?.let { addFormDataPart("lang", it) }
-            }
-            .addFormDataPart("file", "audio", bytes.toRequestBody(mime.toMediaType()))
-            .build()
-        call("patterns/$id/audio", "PUT", form)
-    }
-
-    suspend fun deleteAudio(id: String, t: AudioTarget) {
-        call("patterns/$id/audio", "DELETE", json(t.toJson()))
     }
 }

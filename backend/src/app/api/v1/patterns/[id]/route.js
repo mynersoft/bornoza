@@ -2,16 +2,9 @@ import { NextResponse } from "next/server";
 import Pattern from "@/models/Pattern";
 import { connectDB } from "@/lib/db";
 import { isAdmin } from "@/lib/adminGuard";
-import { listSlots } from "@/lib/patternSlots";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const audioInfo = (a) => ({
-  url: a?.url ?? null,
-  source: a?.source ?? null,
-  stale: a?.stale ?? false,
-});
 
 // GET /api/v1/patterns/:id -> full pattern for the sentence screen
 export async function GET(req, { params }) {
@@ -30,14 +23,10 @@ export async function GET(req, { params }) {
         explanation: p.explanation ?? "",
         isPremium: p.isPremium,
         order: p.order ?? 0,
-        titleAudio: audioInfo(p.titleAudio),
-        meaningAudio: audioInfo(p.meaningAudio),
         examples: (p.examples || []).map((e) => ({
           id: e._id,
           en: e.en,
           bn: e.bn,
-          enAudio: audioInfo(e.enAudio),
-          bnAudio: audioInfo(e.bnAudio),
         })),
       },
       { headers: { "Cache-Control": "no-store" } }
@@ -51,8 +40,7 @@ export async function GET(req, { params }) {
   }
 }
 
-// PUT /api/v1/patterns/:id -> edit text (admin). Changed text => audio marked stale.
-// Send existing examples with their "id" so their audio is kept.
+// PUT /api/v1/patterns/:id -> edit text (admin)
 export async function PUT(req, { params }) {
   try {
     const [{ id }, adminOk, body] = await Promise.all([
@@ -69,11 +57,9 @@ export async function PUT(req, { params }) {
 
     if (body.title !== undefined && body.title !== p.title) {
       p.title = body.title;
-      if (p.titleAudio?.url) p.titleAudio.stale = true;
     }
     if (body.meaning !== undefined && body.meaning !== p.meaning) {
       p.meaning = body.meaning;
-      if (p.meaningAudio?.url) p.meaningAudio.stale = true;
     }
     if (body.categoryName !== undefined) {
       p.categoryName =
@@ -85,46 +71,20 @@ export async function PUT(req, { params }) {
     if (body.isPremium !== undefined) p.isPremium = !!body.isPremium;
     if (body.order !== undefined) p.order = body.order;
 
-    const publicIdsToDelete = [];
     if (Array.isArray(body.examples)) {
       const oldById = new Map(p.examples.map((e) => [String(e._id), e]));
-      const keptIds = new Set();
-      const next = body.examples.map((inc) => {
+      p.examples = body.examples.map((inc) => {
         const old = inc.id ? oldById.get(String(inc.id)) : null;
-        if (!old) return { en: inc.en, bn: inc.bn }; // new example
-        keptIds.add(String(old._id));
-        const ex = old.toObject();
-        if (inc.en !== old.en) {
-          ex.en = inc.en;
-          if (ex.enAudio?.url) ex.enAudio.stale = true;
-        }
-        if (inc.bn !== old.bn) {
-          ex.bn = inc.bn;
-          if (ex.bnAudio?.url) ex.bnAudio.stale = true;
-        }
-        return ex;
+        if (!old) return { en: inc.en, bn: inc.bn };
+        return {
+          _id: old._id,
+          en: inc.en !== undefined ? inc.en : old.en,
+          bn: inc.bn !== undefined ? inc.bn : old.bn,
+        };
       });
-
-      // collect audio publicIds of removed examples for parallel cleanup
-      for (const old of p.examples) {
-        if (!keptIds.has(String(old._id))) {
-          if (old.enAudio?.publicId) publicIdsToDelete.push(old.enAudio.publicId);
-          if (old.bnAudio?.publicId) publicIdsToDelete.push(old.bnAudio.publicId);
-        }
-      }
-      p.examples = next;
     }
 
-    if (publicIdsToDelete.length > 0) {
-      const { deleteAudio } = await import("@/lib/audio");
-      await Promise.all([
-        p.save(),
-        ...publicIdsToDelete.map((pid) => deleteAudio(pid)),
-      ]);
-    } else {
-      await p.save();
-    }
-
+    await p.save();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("PUT /api/v1/patterns/[id] failed:", err);
@@ -135,7 +95,7 @@ export async function PUT(req, { params }) {
   }
 }
 
-// DELETE /api/v1/patterns/:id -> remove pattern + all its audio (admin)
+// DELETE /api/v1/patterns/:id -> remove pattern (admin)
 export async function DELETE(req, { params }) {
   try {
     const [{ id }, adminOk] = await Promise.all([params, isAdmin(req)]);
@@ -145,19 +105,7 @@ export async function DELETE(req, { params }) {
     const p = await Pattern.findById(id);
     if (!p) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-    const publicIds = listSlots(p)
-      .map((s) => s.holder[s.field]?.publicId)
-      .filter(Boolean);
-
-    if (publicIds.length > 0) {
-      const { deleteAudio } = await import("@/lib/audio");
-      await Promise.all([
-        p.deleteOne(),
-        ...publicIds.map((pid) => deleteAudio(pid)),
-      ]);
-    } else {
-      await p.deleteOne();
-    }
+    await p.deleteOne();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/v1/patterns/[id] failed:", err);

@@ -51,7 +51,6 @@ data class VocabWordDto(
     val slug: String = "",
     val meaning: String = "",
     val pronunciation: String = "",
-    val audioUrl: String? = null,
     val imageUrl: String? = null,
     val partOfSpeech: String = "noun",
     val level: String = "A1",
@@ -205,7 +204,6 @@ data class QuizQuestionDto(
     val questionType: String = "",
     val prompt: String = "",
     val hint: String = "",
-    val audioUrl: String? = null,
     val options: List<String> = emptyList(),
     val leftItems: List<QuizMatchingLeftDto> = emptyList(),
     val rightItems: List<QuizMatchingRightDto> = emptyList()
@@ -581,13 +579,6 @@ data class ReadingSaveWordResponseDto(
  * ========================================================================== */
 
 @Serializable
-data class PatternAudioSlotDto(
-    val url: String? = null,
-    val source: String? = null,
-    val stale: Boolean = false
-)
-
-@Serializable
 data class PatternSummaryDto(
     val id: String = "",
     @SerialName("_id") val mongoId: String? = null,
@@ -596,12 +587,7 @@ data class PatternSummaryDto(
     val categoryName: String = "All",
     val isPremium: Boolean = false,
     val order: Int = 0,
-    val sentenceCount: Int = 0,
-    val audioTotal: Int = 0,
-    val audioReady: Int = 0,
-    val audioStale: Int = 0,
-    val titleAudioUrl: String? = null,
-    val meaningAudioUrl: String? = null
+    val sentenceCount: Int = 0
 )
 
 @Serializable
@@ -609,9 +595,7 @@ data class PatternExampleDto(
     val id: String = "",
     @SerialName("_id") val mongoId: String? = null,
     val en: String = "",
-    val bn: String = "",
-    val enAudio: PatternAudioSlotDto? = null,
-    val bnAudio: PatternAudioSlotDto? = null
+    val bn: String = ""
 )
 
 @Serializable
@@ -624,8 +608,6 @@ data class PatternDetailDto(
     val explanation: String = "",
     val isPremium: Boolean = false,
     val order: Int = 0,
-    val titleAudio: PatternAudioSlotDto? = null,
-    val meaningAudio: PatternAudioSlotDto? = null,
     val examples: List<PatternExampleDto> = emptyList()
 )
 

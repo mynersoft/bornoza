@@ -232,9 +232,6 @@ interface ReadingDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPassage(item: ReadingEntity)
 
-    @Query("UPDATE reading_passages SET localAudioPath = :localAudioPath, isOfflineDownloaded = 1, updatedAtMs = :updatedAtMs WHERE userId = :userId AND id = :passageId")
-    suspend fun updateLocalAudioPath(userId: String, passageId: String, localAudioPath: String, updatedAtMs: Long)
-
     @Query("DELETE FROM reading_passages WHERE userId = :userId")
     suspend fun deleteAllForUser(userId: String)
 }

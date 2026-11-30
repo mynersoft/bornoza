@@ -1,7 +1,5 @@
 package com.englishai.feature.speaking
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -611,21 +609,6 @@ private fun PatternCard(
                     color = grayText,
                     fontSize = 12.sp
                 )
-
-                if (pattern.audioTotal > 0) {
-                    Spacer(Modifier.width(18.dp))
-                    Icon(
-                        Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = null,
-                        tint = accentGreen,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(
-                        "  Audio ${pattern.audioReady}/${pattern.audioTotal}",
-                        color = grayText,
-                        fontSize = 12.sp
-                    )
-                }
             }
         }
     }
@@ -814,7 +797,7 @@ private fun PatternExplanationScreen(
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     IconButton(
-                                        onClick = { audioPlayer.play(pattern.titleAudioUrl, pattern.title) },
+                                        onClick = { audioPlayer.play(pattern.title) },
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Icon(
@@ -827,30 +810,12 @@ private fun PatternExplanationScreen(
 
                                 Spacer(Modifier.height(8.dp))
 
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        pattern.meaning,
-                                        fontSize = 19.sp,
-                                        color = grayText,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (!pattern.meaningAudioUrl.isNullOrBlank()) {
-                                        IconButton(
-                                            onClick = { audioPlayer.play(pattern.meaningAudioUrl, null) },
-                                            modifier = Modifier.minimumInteractiveComponentSize()
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.VolumeUp,
-                                                contentDescription = "Listen to Bangla meaning",
-                                                tint = accentGreen
-                                            )
-                                        }
-                                    }
-                                }
+                                Text(
+                                    pattern.meaning,
+                                    fontSize = 19.sp,
+                                    color = grayText,
+                                    textAlign = TextAlign.Center
+                                )
 
                                 if (pattern.explanation.isNotBlank()) {
                                     Spacer(Modifier.height(16.dp))
@@ -887,10 +852,7 @@ private fun PatternExplanationScreen(
                             ExampleSentenceCard(
                                 index = index,
                                 example = example,
-                                onPlayEn = { audioPlayer.play(example.enAudioUrl, example.en) },
-                                onPlayBn = example.bnAudioUrl?.let { url ->
-                                    { audioPlayer.play(url, null) }
-                                }
+                                onPlayEn = { audioPlayer.play(example.en) }
                             )
                         }
                     }
@@ -913,8 +875,7 @@ private fun PatternExplanationScreen(
 private fun ExampleSentenceCard(
     index: Int,
     example: PatternExample,
-    onPlayEn: () -> Unit,
-    onPlayBn: (() -> Unit)?
+    onPlayEn: () -> Unit
 ) {
     val accentGreen = patternAccent()
     val cardBg = patternCardBg()
@@ -961,29 +922,11 @@ private fun ExampleSentenceCard(
 
             Spacer(Modifier.height(4.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    example.bn,
-                    fontSize = 15.sp,
-                    color = grayText,
-                    modifier = Modifier.weight(1f)
-                )
-                if (onPlayBn != null) {
-                    IconButton(
-                        onClick = onPlayBn,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "Listen to Bangla translation",
-                            tint = grayText
-                        )
-                    }
-                }
-            }
+            Text(
+                example.bn,
+                fontSize = 15.sp,
+                color = grayText
+            )
         }
     }
 }
@@ -1149,7 +1092,7 @@ private fun SpeakingPracticeScreen(
                         ) {
                             OutlinedIconButton(
                                 onClick = {
-                                    audioPlayer.play(currentExample.enAudioUrl, currentExample.en)
+                                    audioPlayer.play(currentExample.en)
                                 },
                                 modifier = Modifier
                                     .size(58.dp)
@@ -1229,44 +1172,14 @@ private fun SpeakingPracticeScreen(
 }
 
 private class PatternAudioController(val speech: SpeechHelper) {
-    private var mediaPlayer: MediaPlayer? = null
-
-    fun play(audioUrl: String?, fallbackEnglishText: String?) {
+    fun play(englishText: String?) {
         stopAudioOnly()
-        if (!audioUrl.isNullOrBlank()) {
-            val mp = MediaPlayer()
-            mediaPlayer = mp
-            try {
-                mp.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build()
-                )
-                mp.setDataSource(audioUrl)
-                mp.setOnPreparedListener { it.start() }
-                mp.setOnCompletionListener { stopAudioOnly() }
-                mp.setOnErrorListener { _, _, _ ->
-                    stopAudioOnly()
-                    if (!fallbackEnglishText.isNullOrBlank()) {
-                        speech.speak(fallbackEnglishText, null)
-                    }
-                    true
-                }
-                mp.prepareAsync()
-                return
-            } catch (_: Exception) {
-                stopAudioOnly()
-            }
-        }
-        if (!fallbackEnglishText.isNullOrBlank()) {
-            speech.speak(fallbackEnglishText, null)
+        if (!englishText.isNullOrBlank()) {
+            speech.speak(englishText, null)
         }
     }
 
     fun stopAudioOnly() {
-        mediaPlayer?.release()
-        mediaPlayer = null
         speech.stopSpeaking()
     }
 

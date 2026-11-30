@@ -673,7 +673,6 @@ class VocabularyRepository(
                     questionType = o.optString("questionType"),
                     prompt = o.optString("prompt"),
                     hint = o.optString("hint"),
-                    audioUrl = o.optStringOrNull("audioUrl"),
                     options = opts,
                     leftItems = List(leftArr.length()) { j ->
                         val l = leftArr.getJSONObject(j)
@@ -994,7 +993,6 @@ class VocabularyRepository(
             .put("word", word.word.trim())
             .put("meaning", word.meaning.trim())
             .put("pronunciation", word.pronunciation.trim())
-            .put("audioUrl", word.audioUrl?.trim()?.takeIf { it.isNotBlank() })
             .put("imageUrl", word.imageUrl?.trim()?.takeIf { it.isNotBlank() })
             .put("partOfSpeech", word.partOfSpeech.trim())
             .put("level", word.level)
@@ -1288,7 +1286,6 @@ class VocabularyRepository(
                     questionType = qType,
                     prompt = w.word,
                     hint = w.pronunciation,
-                    audioUrl = w.audioUrl,
                     options = opts
                 )
             }
@@ -1817,7 +1814,6 @@ class VocabularyRepository(
             slug = o.optString("slug"),
             meaning = o.optString("meaning"),
             pronunciation = o.optString("pronunciation"),
-            audioUrl = o.optStringOrNull("audioUrl"),
             imageUrl = o.optStringOrNull("imageUrl"),
             partOfSpeech = o.optString("partOfSpeech", "noun"),
             level = o.optString("level", "A1"),

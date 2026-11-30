@@ -34,7 +34,6 @@ export const PUT = withAdmin(async (request, { params }) => {
     wordDoc.meaning = cleanMeaning;
   }
   if (body.pronunciation !== undefined) wordDoc.pronunciation = String(body.pronunciation || "").trim();
-  if (body.audioUrl !== undefined) wordDoc.audioUrl = body.audioUrl ? String(body.audioUrl).trim() : null;
   if (body.imageUrl !== undefined) wordDoc.imageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;
   if (body.partOfSpeech !== undefined) wordDoc.partOfSpeech = String(body.partOfSpeech || "noun").trim().toLowerCase();
   if (body.level !== undefined) {

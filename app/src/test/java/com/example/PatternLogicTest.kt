@@ -15,11 +15,7 @@ class PatternLogicTest {
             categoryName = "Daily Life",
             isPremium = false,
             order = 1,
-            sentenceCount = 5,
-            audioTotal = 0,
-            audioReady = 0,
-            titleAudioUrl = null,
-            meaningAudioUrl = null
+            sentenceCount = 5
         ),
         PatternSummary(
             id = "p2",
@@ -28,11 +24,7 @@ class PatternLogicTest {
             categoryName = "Conversation",
             isPremium = false,
             order = 2,
-            sentenceCount = 4,
-            audioTotal = 0,
-            audioReady = 0,
-            titleAudioUrl = null,
-            meaningAudioUrl = null
+            sentenceCount = 4
         ),
         PatternSummary(
             id = "p3",
@@ -41,11 +33,7 @@ class PatternLogicTest {
             categoryName = "Daily Life",
             isPremium = true,
             order = 3,
-            sentenceCount = 6,
-            audioTotal = 0,
-            audioReady = 0,
-            titleAudioUrl = null,
-            meaningAudioUrl = null
+            sentenceCount = 6
         )
     )
 
@@ -57,11 +45,7 @@ class PatternLogicTest {
             meaning = "Meaning",
             isPremium = false,
             order = 0,
-            sentenceCount = 0,
-            audioTotal = 0,
-            audioReady = 0,
-            titleAudioUrl = null,
-            meaningAudioUrl = null
+            sentenceCount = 0
         )
         assertEquals("All", summary.categoryName)
     }

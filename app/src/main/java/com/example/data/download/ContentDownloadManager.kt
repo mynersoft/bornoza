@@ -204,36 +204,6 @@ class ContentDownloadManager @Inject constructor(
         result
     }
 
-    suspend fun downloadReadingAudio(
-        userId: String,
-        passageId: String,
-        title: String,
-        audioUrl: String,
-        wifiOnlyOverride: Boolean? = null,
-        enqueueWorkManager: Boolean = true
-    ): DownloadedContentEntity? = withContext(Dispatchers.IO) {
-        if (audioUrl.isBlank()) return@withContext null
-        val wifiOnly = wifiOnlyOverride ?: syncPrefs.getSnapshot().wifiOnlyDownloads
-        val entity = prepareOrReuseDownloadEntry(
-            userId = userId,
-            contentId = buildContentId("reading", passageId, "audio", audioUrl),
-            parentId = passageId,
-            courseId = "",
-            moduleId = "",
-            lessonId = "",
-            contentType = "reading",
-            mediaType = "audio",
-            title = title,
-            remoteUrl = audioUrl,
-            expectedBytes = 0L,
-            isAuthorizedOffline = true
-        )
-        if (enqueueWorkManager && entity.status == DownloadState.QUEUED) {
-            enqueueDownloadWork(userId, entity.contentId, wifiOnly)
-        }
-        entity
-    }
-
     /**
      * Explicit single-file download entry point (enforces authorization & storage check).
      */

@@ -258,7 +258,7 @@ fun VocabQuizScreen(
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             Button(
-                                                onClick = { player.play(q.prompt, q.audioUrl) },
+                                                onClick = { player.play(q.prompt) },
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = pal.primary,
                                                     contentColor = pal.onPrimary
@@ -297,7 +297,7 @@ fun VocabQuizScreen(
                                             }
                                             if (q.questionType == "en_to_bn") {
                                                 OutlinedButton(
-                                                    onClick = { player.play(q.prompt, q.audioUrl) },
+                                                    onClick = { player.play(q.prompt) },
                                                     shape = RoundedCornerShape(12.dp),
                                                     modifier = Modifier.minimumInteractiveComponentSize()
                                                 ) {

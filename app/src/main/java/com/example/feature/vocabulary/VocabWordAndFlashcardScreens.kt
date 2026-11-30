@@ -97,7 +97,7 @@ fun WordDetailDeckScreen(
 
     LaunchedEffect(currentWord?.id, autoPronounce) {
         if (currentWord != null && autoPronounce) {
-            player.play(currentWord.word, currentWord.audioUrl)
+            player.play(currentWord.word)
         }
     }
 
@@ -250,7 +250,7 @@ fun WordDetailDeckScreen(
                                             modifier = Modifier
                                                 .minimumInteractiveComponentSize()
                                                 .clip(RoundedCornerShape(14.dp))
-                                                .clickable { player.play(currentWord.word, currentWord.audioUrl) }
+                                                .clickable { player.play(currentWord.word) }
                                                 .testTag("vocab_play_audio_button")
                                         ) {
                                             Box(
@@ -321,7 +321,7 @@ fun WordDetailDeckScreen(
                                                     )
                                                 }
                                                 IconButton(
-                                                    onClick = { player.play(ex.en, null) },
+                                                    onClick = { player.play(ex.en) },
                                                     modifier = Modifier.minimumInteractiveComponentSize()
                                                 ) {
                                                     Icon(
@@ -577,7 +577,7 @@ fun FlashcardsScreen(
                                     }
                                     Spacer(Modifier.height(22.dp))
                                     OutlinedButton(
-                                        onClick = { player.play(word.word, word.audioUrl) },
+                                        onClick = { player.play(word.word) },
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {

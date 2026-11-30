@@ -1,14 +1,8 @@
 package com.example.feature.admin
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,14 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,44 +34,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
-private class AudioActions(
-    val locked: Boolean,
-    val busyId: String?,
-    val player: PreviewPlayer,
-    val onGenerate: (AudioTarget, Boolean) -> Unit,
-    val onUpload: (AudioTarget) -> Unit,
-    val onDelete: (AudioTarget) -> Unit
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminEditScreen(vm: AdminViewModel, onClose: () -> Unit) {
     val state by vm.edit.collectAsStateWithLifecycle()
     val form = state.form
-    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
-    val player = rememberPreviewPlayer()
-
-    var pendingTarget by remember { mutableStateOf<AudioTarget?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val t = pendingTarget
-        if (uri != null && t != null) vm.upload(context.contentResolver, uri, t)
-        pendingTarget = null
-    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -87,18 +57,6 @@ fun AdminEditScreen(vm: AdminViewModel, onClose: () -> Unit) {
             vm.clearEditMessage()
         }
     }
-
-    val actions = AudioActions(
-        locked = state.audioLocked,
-        busyId = state.busyId,
-        player = player,
-        onGenerate = { t, force -> vm.generate(t, force) },
-        onUpload = { t ->
-            pendingTarget = t
-            picker.launch("audio/*")
-        },
-        onDelete = { t -> vm.deleteAudio(t) }
-    )
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -131,24 +89,6 @@ fun AdminEditScreen(vm: AdminViewModel, onClose: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (state.audioLocked) {
-                item {
-                    Surface(
-                        color = Color(0xFF3E2B0D),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            if (state.isNew) "Save the pattern first, then you can generate or upload audio."
-                            else "Unsaved changes. Save before generating or uploading audio.",
-                            color = Color(0xFFFDE68A),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-            }
-
             item {
                 OutlinedTextField(
                     value = form.title,
@@ -157,9 +97,6 @@ fun AdminEditScreen(vm: AdminViewModel, onClose: () -> Unit) {
                     placeholder = { Text("I'd like to + Verb") },
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-            if (!state.isNew) {
-                item { AudioRow("Title audio", form.titleAudio, AudioTarget("title"), actions) }
             }
 
             item {
@@ -170,9 +107,6 @@ fun AdminEditScreen(vm: AdminViewModel, onClose: () -> Unit) {
                     placeholder = { Text("আমি ... করতে চাই (ভদ্রভাবে)") },
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-            if (!state.isNew) {
-                item { AudioRow("Meaning audio", form.meaningAudio, AudioTarget("meaning"), actions) }
             }
 
             item {
@@ -212,19 +146,10 @@ fun AdminEditScreen(vm: AdminViewModel, onClose: () -> Unit) {
             }
 
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Sentences (${form.examples.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (!state.isNew) {
-                        OutlinedButton(
-                            onClick = { vm.generateAll() },
-                            enabled = !state.audioLocked && state.busyId == null
-                        ) { Text(if (state.busyId == "all") "Generating..." else "Generate missing audio") }
-                    }
-                }
+                Text(
+                    "Sentences (${form.examples.size})",
+                    style = MaterialTheme.typography.titleMedium
+                )
             }
 
             itemsIndexed(form.examples, key = { _, ex -> ex.key }) { i, ex ->
@@ -246,18 +171,12 @@ fun AdminEditScreen(vm: AdminViewModel, onClose: () -> Unit) {
                             label = { Text("English sentence") },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        if (ex.id != null) {
-                            AudioRow("English audio", ex.enAudio, AudioTarget("example", i, "en"), actions)
-                        }
                         OutlinedTextField(
                             value = ex.bn,
                             onValueChange = { vm.setExampleBn(i, it) },
                             label = { Text("বাংলা অনুবাদ") },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        if (ex.id != null) {
-                            AudioRow("Bangla audio", ex.bnAudio, AudioTarget("example", i, "bn"), actions)
-                        }
                     }
                 }
             }
@@ -271,78 +190,6 @@ fun AdminEditScreen(vm: AdminViewModel, onClose: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AudioRow(label: String, audio: AdminAudio, target: AudioTarget, a: AudioActions) {
-    val busy = a.busyId == target.busyId()
-    val disabled = a.locked || a.busyId != null
-    var confirmReplace by remember { mutableStateOf(false) }
-    val url = audio.url
-    val playing = url != null && a.player.playingUrl == url
-
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                if (busy) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                } else {
-                    StatusTag(audio)
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (url != null) {
-                    TextButton(onClick = { a.player.toggle(url) }) {
-                        Text(if (playing) "■ Stop" else "▶ Play")
-                    }
-                }
-                TextButton(
-                    enabled = !disabled,
-                    onClick = {
-                        if (audio.source == "manual") confirmReplace = true
-                        else a.onGenerate(target, false)
-                    }
-                ) { Text(if (url != null) "Regenerate" else "Generate") }
-                TextButton(enabled = !disabled, onClick = { a.onUpload(target) }) { Text("Upload") }
-                if (url != null) {
-                    TextButton(enabled = !disabled, onClick = { a.onDelete(target) }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-    }
-
-    if (confirmReplace) {
-        AlertDialog(
-            onDismissRequest = { confirmReplace = false },
-            title = { Text("Replace your recording?") },
-            text = { Text("This audio was uploaded by you. Regenerating will replace it with TTS audio.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmReplace = false
-                    a.onGenerate(target, true)
-                }) { Text("Replace") }
-            },
-            dismissButton = { TextButton(onClick = { confirmReplace = false }) { Text("Cancel") } }
-        )
-    }
-}
-
-@Composable
-private fun StatusTag(audio: AdminAudio) {
-    when {
-        audio.url == null -> Tag("No audio", Color(0xFF272D38), Color(0xFFCBD5E1))
-        audio.stale -> Tag("Outdated", Color(0xFF3E2B0D), Color(0xFFFBBF24))
-        audio.source == "manual" -> Tag("Manual", Color(0xFF133A29), Color(0xFF34D399))
-        else -> Tag("TTS", Color(0xFF133A29), Color(0xFF34D399))
-    }
-}
-
 @Composable
 fun Tag(text: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
     Surface(color = bg, shape = RoundedCornerShape(6.dp), modifier = modifier) {
@@ -353,52 +200,4 @@ fun Tag(text: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
     }
-}
-
-private class PreviewPlayer {
-    private var mp: MediaPlayer? = null
-    var playingUrl by mutableStateOf<String?>(null)
-        private set
-
-    fun toggle(url: String) {
-        if (playingUrl == url) {
-            stop()
-            return
-        }
-        stop()
-        val player = MediaPlayer()
-        mp = player
-        playingUrl = url
-        try {
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .build()
-            )
-            player.setDataSource(url)
-            player.setOnPreparedListener { it.start() }
-            player.setOnCompletionListener { stop() }
-            player.setOnErrorListener { _, _, _ ->
-                stop()
-                true
-            }
-            player.prepareAsync()
-        } catch (_: Exception) {
-            stop()
-        }
-    }
-
-    fun stop() {
-        mp?.release()
-        mp = null
-        playingUrl = null
-    }
-}
-
-@Composable
-private fun rememberPreviewPlayer(): PreviewPlayer {
-    val player = remember { PreviewPlayer() }
-    DisposableEffect(Unit) { onDispose { player.stop() } }
-    return player
 }

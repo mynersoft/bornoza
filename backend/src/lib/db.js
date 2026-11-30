@@ -18,7 +18,7 @@ if (!globalForMongoose.mongoose) {
 export async function connectDB() {
         const cached = globalForMongoose.mongoose;
 
-        if (cached.conn) {
+        if (cached.conn && mongoose.connection.readyState === 1) {
                 return cached.conn;
         }
 
@@ -30,7 +30,7 @@ export async function connectDB() {
                                 bufferCommands: false,
                                 serverSelectionTimeoutMS: 10000,
                                 socketTimeoutMS: 45000,
-                                maxPoolSize: 10,
+                                maxPoolSize: 5,
                         })
                         .then((mongooseInstance) => {
                                 console.log('🟢 MongoDB connected');

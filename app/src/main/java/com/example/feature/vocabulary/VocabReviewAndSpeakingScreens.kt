@@ -200,7 +200,7 @@ fun VocabReviewScreen(
                                                     )
                                                 }
                                                 IconButton(
-                                                    onClick = { player.play(word.word, word.audioUrl) },
+                                                    onClick = { player.play(word.word) },
                                                     modifier = Modifier.minimumInteractiveComponentSize()
                                                 ) {
                                                     Icon(

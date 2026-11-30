@@ -85,7 +85,6 @@ export const POST = withAdmin(async (request) => {
       slug: norm.slug,
       meaning: norm.meaning,
       pronunciation: norm.pronunciation,
-      audioUrl: norm.audioUrl,
       imageUrl: norm.imageUrl,
       partOfSpeech: norm.partOfSpeech,
       level: norm.level,

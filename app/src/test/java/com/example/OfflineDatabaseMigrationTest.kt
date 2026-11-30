@@ -320,7 +320,11 @@ class OfflineDatabaseMigrationTest {
         helperV1.close()
 
         val migratedRoomDb = Room.databaseBuilder(context, CourseOfflineDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(CourseOfflineDatabase.MIGRATION_1_2, CourseOfflineDatabase.MIGRATION_2_3)
+            .addMigrations(
+                CourseOfflineDatabase.MIGRATION_1_2,
+                CourseOfflineDatabase.MIGRATION_2_3,
+                CourseOfflineDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 

@@ -151,7 +151,7 @@ jobs:
                 "client_info": {
                   "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
                   "android_client_info": {
-                    "package_name": "com.mahir.engai"
+                    "package_name": "com.bornoza_dev.bornoza"
                   }
                 },
                 "oauth_client": [],

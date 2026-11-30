@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+    --bg-app: #f8faf9;
+    --bg-card: #ffffff;
+    --bg-header: #ffffff;
+    --bg-band: #f2f4f4;
+    --border-app: #e5e7eb;
+    --text-primary: #111827;
+    --text-muted: #6b7280;
+    --emerald-brand: #0e6b3b;
+    --emerald-badge: #e6f4ec;
+    --emerald-pill: #d1fae5;
+  }
+
+  .dark {
+    --bg-app: #0b1120;
+    --bg-card: #131c31;
+    --bg-header: #111827;
+    --bg-band: #111827;
+    --border-app: #23304a;
+    --text-primary: #f8fafc;
+    --text-muted: #94a3b8;
+    --emerald-brand: #34d399;
+    --emerald-badge: #133a29;
+    --emerald-pill: #133a29;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}

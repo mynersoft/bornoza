@@ -41,7 +41,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.mahir.engai"
+        applicationId = "com.bornoza_dev.bornoza"
 
         minSdk = 24
         targetSdk = 36

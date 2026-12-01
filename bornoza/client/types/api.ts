@@ -720,3 +720,58 @@ export interface CallIceServer {
   username?: string;
   credential?: string;
 }
+
+export interface VocabSpeakingSession {
+  id: string;
+  transcript: string;
+  duration: number;
+  grammarScore: number;
+  vocabularyScore: number;
+  fluencyScore: number;
+  feedback: string;
+  createdAt: string;
+}
+
+export interface VocabHistoryResponse {
+  page: number;
+  limit: number;
+  quizzes: Array<{
+    id: string;
+    quizType: string;
+    totalQuestions: number;
+    correctAnswers: number;
+    wrongAnswers: number;
+    score: number;
+    timeTaken: number;
+    completedAt: string;
+  }>;
+  speakingSessions: VocabSpeakingSession[];
+  dailyActivities: Array<{
+    date: string;
+    dailyGoal: number;
+    newWords: number;
+    reviewedWords: number;
+    quizCount: number;
+    isGoalCompleted: boolean;
+  }>;
+}
+
+export interface ChatMemberSummary {
+  id: string;
+  name: string;
+  badge: string;
+}
+
+export interface ChatNotificationItem {
+  type: string;
+  messageId: string;
+  roomId: string;
+  roomName: string;
+  roomType: "group" | "direct" | string;
+  roomEmoji: string;
+  senderId: string;
+  senderName: string;
+  senderBadge: string;
+  textPreview: string;
+  createdAt: string;
+}

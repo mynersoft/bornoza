@@ -7,6 +7,7 @@ import {
   Heart,
   HelpCircle,
   Layers,
+  Mic,
   RotateCw,
   Search,
   Settings,
@@ -21,11 +22,13 @@ import {
   ModalWrapper,
   StatusBanner,
 } from "../components/common/UiPrimitives";
+import { VocabSpeakingPanel } from "../components/vocabulary/VocabSpeakingPanel";
 import { apiRequest } from "../lib/apiClient";
 import { speakText } from "../lib/speech";
 import {
   VocabCategory,
   VocabDashboardData,
+  VocabHistoryResponse,
   VocabLearnSession,
   VocabProgressAnalytics,
   VocabQuizQuestion,
@@ -36,7 +39,7 @@ import {
   VocabWord,
 } from "../types/api";
 
-type VocabTab = "overview" | "learn" | "review" | "browse" | "quiz" | "analytics";
+type VocabTab = "overview" | "learn" | "review" | "browse" | "quiz" | "speaking" | "analytics";
 
 export function VocabularyPage() {
   const [tab, setTab] = useState<VocabTab>("overview");
@@ -78,18 +81,20 @@ export function VocabularyPage() {
   const [sentenceResult, setSentenceResult] = useState<VocabSentenceCheckResult | null>(null);
 
   // Quiz state
-  const [quizType, setQuizType] = useState<"mixed" | "en_to_bn" | "bn_to_en" | "fill_blank" | "listening">(
-    "mixed"
-  );
+  const [quizType, setQuizType] = useState<
+    "mixed" | "en_to_bn" | "bn_to_en" | "fill_blank" | "listening" | "matching"
+  >("mixed");
   const [quizQuestions, setQuizQuestions] = useState<VocabQuizQuestion[]>([]);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
+  const [selectedMatchWordId, setSelectedMatchWordId] = useState<string | null>(null);
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizStartTime, setQuizStartTime] = useState(0);
   const [quizResult, setQuizResult] = useState<VocabQuizSubmitResponse | null>(null);
   const [quizBusy, setQuizBusy] = useState(false);
 
-  // Analytics & Settings
+  // Analytics, History & Settings
   const [analytics, setAnalytics] = useState<VocabProgressAnalytics | null>(null);
+  const [historyData, setHistoryData] = useState<VocabHistoryResponse | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<VocabSettings | null>(null);
   const [celebrationOpen, setCelebrationOpen] = useState(false);
@@ -130,6 +135,15 @@ export function VocabularyPage() {
         tone: "error",
         text: err instanceof Error ? err.message : "Could not load daily words.",
       });
+    }
+  };
+
+  const openSpeakingTab = async () => {
+    setTab("speaking");
+    if (!learnSession) {
+      apiRequest<VocabLearnSession>("/api/vocabulary/daily")
+        .then((session) => setLearnSession(session))
+        .catch(() => {});
     }
   };
 
@@ -305,6 +319,7 @@ export function VocabularyPage() {
     setQuizBusy(true);
     setQuizResult(null);
     setQuizAnswers({});
+    setSelectedMatchWordId(null);
     setQuizIdx(0);
     try {
       const res = await apiRequest<{ quizType: string; questions: VocabQuizQuestion[] }>(
@@ -328,11 +343,19 @@ export function VocabularyPage() {
   const submitQuiz = async () => {
     setQuizBusy(true);
     try {
-      const answers = quizQuestions.map((q) => ({
-        vocabularyId: q.vocabularyId,
-        questionType: q.questionType,
-        selectedAnswer: quizAnswers[q.vocabularyId] || "",
-      }));
+      const firstQ = quizQuestions[0];
+      const answers =
+        firstQ?.questionType === "matching" && firstQ.leftItems
+          ? firstQ.leftItems.map((item) => ({
+              vocabularyId: item.vocabularyId,
+              questionType: "matching",
+              selectedAnswer: quizAnswers[item.vocabularyId] || "",
+            }))
+          : quizQuestions.map((q) => ({
+              vocabularyId: q.vocabularyId,
+              questionType: q.questionType,
+              selectedAnswer: quizAnswers[q.vocabularyId] || "",
+            }));
       const timeTaken = Math.max(1, Math.round((Date.now() - quizStartTime) / 1000));
       const res = await apiRequest<VocabQuizSubmitResponse>("/api/vocabulary/quiz", {
         method: "POST",
@@ -353,8 +376,12 @@ export function VocabularyPage() {
   const loadAnalytics = async () => {
     setTab("analytics");
     try {
-      const data = await apiRequest<VocabProgressAnalytics>("/api/vocabulary/progress");
+      const [data, hist] = await Promise.all([
+        apiRequest<VocabProgressAnalytics>("/api/vocabulary/progress"),
+        apiRequest<VocabHistoryResponse>("/api/vocabulary/history?page=1&limit=15").catch(() => null),
+      ]);
       setAnalytics(data);
+      if (hist) setHistoryData(hist);
     } catch (err) {
       setBanner({
         tone: "error",
@@ -447,6 +474,7 @@ export function VocabularyPage() {
             { id: "review", label: "SRS Review", icon: RotateCw },
             { id: "browse", label: "Browse & Saved", icon: Search },
             { id: "quiz", label: "Quiz Arena", icon: HelpCircle },
+            { id: "speaking", label: "Speaking", icon: Mic },
             { id: "analytics", label: "Analytics", icon: BarChart3 },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -458,7 +486,8 @@ export function VocabularyPage() {
               else if (id === "review") {
                 setTab("review");
                 loadReviewQueue(reviewSubTab);
-              } else if (id === "analytics") loadAnalytics();
+              } else if (id === "speaking") openSpeakingTab();
+              else if (id === "analytics") loadAnalytics();
               else setTab(id);
             }}
             className={`inline-flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${
@@ -1046,6 +1075,7 @@ export function VocabularyPage() {
                   { id: "bn_to_en", label: "Bangla → English" },
                   { id: "fill_blank", label: "Fill in the Blank" },
                   { id: "listening", label: "Audio Listening" },
+                  { id: "matching", label: "Matching Pairs" },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -1068,9 +1098,99 @@ export function VocabularyPage() {
                 onClick={startQuiz}
                 className="mt-5 w-full rounded-2xl bg-[#0E6B3B] py-3.5 text-sm font-bold text-white hover:bg-[#0B552F] disabled:opacity-60"
               >
-                {quizBusy ? "Preparing Quiz..." : "Start 8-Question Quiz"}
+                {quizBusy ? "Preparing Quiz..." : "Start Quiz"}
               </button>
             </div>
+          ) : quizQuestions[0]?.questionType === "matching" && quizQuestions[0].leftItems ? (
+            (() => {
+              const mq = quizQuestions[0];
+              const leftItems = mq.leftItems || [];
+              const rightItems = mq.rightItems || [];
+              return (
+                <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-lg font-extrabold">Match Words with Meanings</h3>
+                    <span className="text-xs font-bold text-slate-500">
+                      {Object.keys(quizAnswers).length}/{leftItems.length} paired
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Tap an English word on the left, then tap its matching Bangla meaning on the right.
+                  </p>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      {leftItems.map((item) => {
+                        const isSelected = selectedMatchWordId === item.vocabularyId;
+                        const pairedMeaning = quizAnswers[item.vocabularyId];
+                        return (
+                          <button
+                            key={item.vocabularyId}
+                            type="button"
+                            onClick={() => setSelectedMatchWordId(item.vocabularyId)}
+                            className={`w-full rounded-2xl border p-3 text-left transition ${
+                              isSelected
+                                ? "border-[#0E6B3B] bg-[#E6F4EC] text-[#0E6B3B] dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-200"
+                                : pairedMeaning
+                                  ? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20"
+                                  : "border-slate-200 dark:border-slate-700"
+                            }`}
+                          >
+                            <p className="text-sm font-extrabold">{item.word}</p>
+                            {pairedMeaning && (
+                              <p className="mt-0.5 text-[11px] font-semibold text-[#0E6B3B] dark:text-emerald-400">
+                                → {pairedMeaning}
+                              </p>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-2">
+                      {rightItems.map((opt) => {
+                        const usedBy = Object.entries(quizAnswers).find(
+                          ([, val]) => val === opt.meaning
+                        )?.[0];
+                        return (
+                          <button
+                            key={opt.optionId}
+                            type="button"
+                            onClick={() => {
+                              const targetWordId =
+                                selectedMatchWordId ||
+                                leftItems.find((li) => !quizAnswers[li.vocabularyId])?.vocabularyId;
+                              if (!targetWordId) return;
+                              setQuizAnswers((prev) => ({
+                                ...prev,
+                                [targetWordId]: opt.meaning,
+                              }));
+                              setSelectedMatchWordId(null);
+                            }}
+                            className={`w-full rounded-2xl border p-3 text-left text-sm font-semibold transition ${
+                              usedBy
+                                ? "border-emerald-300 bg-emerald-50 text-[#0E6B3B] dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                            }`}
+                          >
+                            {opt.meaning}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={quizBusy}
+                    onClick={submitQuiz}
+                    className="mt-5 w-full rounded-2xl bg-[#0E6B3B] py-3 text-sm font-bold text-white"
+                  >
+                    {quizBusy ? "Grading..." : "Submit Matching Pairs"}
+                  </button>
+                </div>
+              );
+            })()
           ) : (
             (() => {
               const q = quizQuestions[quizIdx];
@@ -1165,23 +1285,31 @@ export function VocabularyPage() {
         </div>
       )}
 
-      {/* TAB 6: ANALYTICS */}
+      {/* TAB 6: SPEAKING PRACTICE */}
+      {tab === "speaking" && (
+        <VocabSpeakingPanel
+          targetWords={learnSession?.words?.length ? learnSession.words : words.slice(0, 5)}
+          onSessionSaved={() => loadDashboard()}
+        />
+      )}
+
+      {/* TAB 7: ANALYTICS & HISTORY */}
       {tab === "analytics" && analytics && (
         <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
               <p className="text-xs font-bold uppercase text-slate-400">Vocabulary Mastery</p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-xl bg-slate-50 p-2.5 dark:bg-slate-900">
+                <div className="rounded-xl bg-slate-50 p-2 dark:bg-slate-900">
                   Mastered: <strong>{analytics.statusBreakdown.mastered}</strong>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-2.5 dark:bg-slate-900">
+                <div className="rounded-xl bg-slate-50 p-2 dark:bg-slate-900">
                   Review: <strong>{analytics.statusBreakdown.review}</strong>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-2.5 dark:bg-slate-900">
+                <div className="rounded-xl bg-slate-50 p-2 dark:bg-slate-900">
                   Learning: <strong>{analytics.statusBreakdown.learning}</strong>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-2.5 dark:bg-slate-900">
+                <div className="rounded-xl bg-slate-50 p-2 dark:bg-slate-900">
                   New: <strong>{analytics.statusBreakdown.new}</strong>
                 </div>
               </div>
@@ -1193,7 +1321,19 @@ export function VocabularyPage() {
                 {analytics.quizStats.accuracyPercent}%
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {analytics.quizStats.totalQuizzes} quizzes completed • Avg {analytics.quizStats.averageScore}%
+                {analytics.quizStats.totalQuizzes} quizzes • Avg {analytics.quizStats.averageScore}%
+              </p>
+            </div>
+
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
+              <p className="text-xs font-bold uppercase text-slate-400">Speaking Coach</p>
+              <p className="mt-2 font-display text-3xl font-extrabold text-blue-600 dark:text-blue-400">
+                {analytics.speakingStats.totalSessions}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                G: {analytics.speakingStats.avgGrammarScore}% • V:{" "}
+                {analytics.speakingStats.avgVocabularyScore}% • F:{" "}
+                {analytics.speakingStats.avgFluencyScore}%
               </p>
             </div>
 
@@ -1226,6 +1366,62 @@ export function VocabularyPage() {
               ))}
             </div>
           </div>
+
+          {historyData && (historyData.quizzes.length > 0 || historyData.speakingSessions.length > 0) && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
+                <h3 className="font-display text-base font-extrabold">Recent Quiz History</h3>
+                <div className="mt-3 space-y-2">
+                  {historyData.quizzes.length === 0 ? (
+                    <p className="text-xs text-slate-500">No quiz attempts yet.</p>
+                  ) : (
+                    historyData.quizzes.map((q) => (
+                      <div
+                        key={q.id}
+                        className="flex items-center justify-between rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs dark:bg-slate-900"
+                      >
+                        <div>
+                          <p className="font-bold uppercase text-slate-700 dark:text-slate-200">
+                            {q.quizType.replace(/_/g, " ")}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {q.correctAnswers}/{q.totalQuestions} correct • {q.timeTaken}s
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                          {q.score}%
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
+                <h3 className="font-display text-base font-extrabold">Recent Speaking Feedback</h3>
+                <div className="mt-3 space-y-2">
+                  {historyData.speakingSessions.length === 0 ? (
+                    <p className="text-xs text-slate-500">No speaking sessions yet.</p>
+                  ) : (
+                    historyData.speakingSessions.slice(0, 6).map((s) => (
+                      <div
+                        key={s.id}
+                        className="rounded-2xl bg-slate-50 p-3 text-xs dark:bg-slate-900"
+                      >
+                        <p className="line-clamp-1 font-bold text-slate-800 dark:text-slate-100">
+                          "{s.transcript}"
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Grammar {s.grammarScore}% • Vocab {s.vocabularyScore}% • Fluency{" "}
+                          {s.fluencyScore}%
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1332,15 +1528,18 @@ export function VocabularyPage() {
           <div className="space-y-4">
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-500">
-                Daily New Words Goal (max 5)
+                Daily New Words Goal (5–500)
               </label>
               <input
                 type="number"
-                min={1}
-                max={5}
+                min={5}
+                max={500}
                 value={settings.dailyGoal}
                 onChange={(e) =>
-                  setSettings({ ...settings, dailyGoal: Number(e.target.value) || 5 })
+                  setSettings({
+                    ...settings,
+                    dailyGoal: Math.max(5, Math.min(500, Number(e.target.value) || 5)),
+                  })
                 }
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
               />
@@ -1360,6 +1559,34 @@ export function VocabularyPage() {
                   </option>
                 ))}
               </select>
+            </div>
+            <label className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+              <span>Auto-Pronounce Flashcards</span>
+              <input
+                type="checkbox"
+                checked={settings.autoPronounce}
+                onChange={(e) => setSettings({ ...settings, autoPronounce: e.target.checked })}
+                className="h-4 w-4 accent-[#0E6B3B]"
+              />
+            </label>
+            <div className="flex items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={settings.reminderEnabled}
+                  onChange={(e) => setSettings({ ...settings, reminderEnabled: e.target.checked })}
+                  className="h-4 w-4 accent-[#0E6B3B]"
+                />
+                <span>Daily Study Reminder</span>
+              </label>
+              {settings.reminderEnabled && (
+                <input
+                  type="time"
+                  value={settings.reminderTime || "20:00"}
+                  onChange={(e) => setSettings({ ...settings, reminderTime: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              )}
             </div>
             <button
               type="button"

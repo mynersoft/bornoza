@@ -920,7 +920,7 @@ export function ReadingPage() {
                   </p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-bold dark:border-slate-800">
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-bold dark:border-slate-800">
                   <span className="text-teal-700 dark:text-teal-400">
                     {p.status === "completed"
                       ? "✓ Completed"
@@ -933,6 +933,37 @@ export function ReadingPage() {
               </button>
             ))}
           </div>
+
+          {dash?.history && dash.history.length > 0 && (
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
+              <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                Recent Reading & Quiz History
+              </h2>
+              <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                {dash.history.slice(0, 8).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openPassage(item.passageId)}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 text-left transition hover:border-teal-300 dark:border-slate-800 dark:bg-slate-900/60"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                        {item.passageTitle}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {item.level} • {item.mode.replace(/_/g, " ")} •{" "}
+                        {new Date(item.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-teal-100 px-2.5 py-1 text-xs font-extrabold text-teal-800 dark:bg-teal-950/70 dark:text-teal-300">
+                      {item.scorePercent}%
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
 

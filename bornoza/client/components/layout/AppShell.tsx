@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -14,6 +14,7 @@ import {
   MessageSquare,
   Mic,
   Moon,
+  Phone,
   PhoneIncoming,
   PhoneOff,
   Puzzle,
@@ -29,7 +30,12 @@ import { useAuth } from "../../context/AuthContext";
 import { ThemeMode, useTheme } from "../../context/ThemeContext";
 import { apiRequest } from "../../lib/apiClient";
 import { speakText } from "../../lib/speech";
-import { CallRoomSummary, StudentDashboardData, WordOfTheDayData } from "../../types/api";
+import {
+  CallRoomSummary,
+  ChatNotificationItem,
+  StudentDashboardData,
+  WordOfTheDayData,
+} from "../../types/api";
 import { ModalWrapper, StudentAvatar } from "../common/UiPrimitives";
 
 const NAV_LEARNING_ITEMS = [
@@ -50,6 +56,28 @@ const NAV_ACCOUNT_ITEMS = [
   { to: "/security", label: "Security & Password", icon: ShieldCheck },
 ];
 
+function playSoftRingTone() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    if (ctx.state === "suspended") return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.16);
+    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.45);
+  } catch {
+    // ignore browser autoplay restriction
+  }
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { backendUser, profileDoc, firebaseUser, logout } = useAuth();
   const { mode, isDark, setMode, toggleLightDark } = useTheme();
@@ -67,8 +95,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [wotdOpen, setWotdOpen] = useState(false);
   const [wotd, setWotd] = useState<WordOfTheDayData | null>(null);
 
-  // Incoming video call invite banner
+  // Incoming Call & Live Chat Toast
   const [incomingCall, setIncomingCall] = useState<CallRoomSummary | null>(null);
+  const [chatToast, setChatToast] = useState<ChatNotificationItem | null>(null);
+
+  const lastChatNotifIsoRef = useRef<string>(new Date().toISOString());
+  const seenChatIdsRef = useRef<Set<string>>(new Set());
 
   const displayName =
     backendUser?.name || profileDoc?.displayName || firebaseUser?.displayName || "Learner";
@@ -94,8 +126,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     const todayKey = new Date().toISOString().slice(0, 10);
     const seenKey = `english_ai_wotd_seen_${todayKey}`;
-    apiRequest<WordOfTheDayData>("/api/vocabulary/word-of-the-day")
-      .then((wordData) => {
+    apiRequest<{ wordOfTheDay?: WordOfTheDayData | null } & Partial<WordOfTheDayData>>(
+      "/api/vocabulary/word-of-the-day"
+    )
+      .then((res) => {
+        const wordData = res?.wordOfTheDay ?? (res?.word ? (res as WordOfTheDayData) : null);
         if (!active || !wordData?.word) return;
         setWotd(wordData);
         if (!localStorage.getItem(seenKey)) {
@@ -110,7 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Poll incoming call invites
+  // Poll incoming call invites every 4s
   useEffect(() => {
     let active = true;
     const poll = () => {
@@ -123,37 +158,86 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         .catch(() => {});
     };
     poll();
-    const timer = window.setInterval(poll, 7000);
+    const timer = window.setInterval(poll, 4000);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
   }, []);
 
+  // Play soft ring chime while incomingCall is ringing outside /calls
+  useEffect(() => {
+    if (!incomingCall || location.pathname.startsWith("/calls")) return;
+    playSoftRingTone();
+    const chime = window.setInterval(playSoftRingTone, 3600);
+    return () => window.clearInterval(chime);
+  }, [incomingCall?.id, location.pathname]);
+
+  // Poll global chat notifications every 6s
+  useEffect(() => {
+    let active = true;
+    const pollNotifs = () => {
+      const qs = `?after=${encodeURIComponent(lastChatNotifIsoRef.current)}&limit=10`;
+      apiRequest<{ serverTime: string; notifications: ChatNotificationItem[] }>(
+        `/api/chat/notifications${qs}`
+      )
+        .then((res) => {
+          if (!active) return;
+          if (res.serverTime) lastChatNotifIsoRef.current = res.serverTime;
+          const activeRoomInUrl = new URLSearchParams(window.location.search).get("room");
+          const fresh = (res.notifications || []).filter((n) => {
+            if (seenChatIdsRef.current.has(n.messageId)) return false;
+            seenChatIdsRef.current.add(n.messageId);
+            if (window.location.pathname.startsWith("/chat") && activeRoomInUrl === n.roomId) {
+              return false;
+            }
+            return true;
+          });
+          if (fresh.length > 0) {
+            setChatToast(fresh[fresh.length - 1]);
+          }
+        })
+        .catch(() => {});
+    };
+    const timer = window.setInterval(pollNotifs, 6000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  // Auto-dismiss chat toast after 6s
+  useEffect(() => {
+    if (!chatToast) return;
+    const t = window.setTimeout(() => setChatToast(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [chatToast?.messageId]);
+
   const handleOpenWordOfTheDay = async () => {
     if (!wotd) {
-      const data = await apiRequest<WordOfTheDayData>("/api/vocabulary/word-of-the-day").catch(
-        () => null
-      );
-      if (data) setWotd(data);
+      const res = await apiRequest<
+        { wordOfTheDay?: WordOfTheDayData | null } & Partial<WordOfTheDayData>
+      >("/api/vocabulary/word-of-the-day").catch(() => null);
+      const wordData = res?.wordOfTheDay ?? (res?.word ? (res as WordOfTheDayData) : null);
+      if (wordData) setWotd(wordData);
     }
     setWotdOpen(true);
     setDrawerOpen(false);
   };
 
-  const handleAcceptCall = async () => {
+  const handleAcceptCall = async (withVideo: boolean) => {
     if (!incomingCall) return;
     const roomId = incomingCall.id;
     try {
       await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
         method: "POST",
-        body: { action: "accept" },
+        body: { action: "accept", videoEnabled: withVideo },
       });
     } catch {
-      // Ignore if already accepted
+      // Ignore if already joined
     }
     setIncomingCall(null);
-    navigate(`/calls?room=${encodeURIComponent(roomId)}`);
+    navigate(`/calls?room=${encodeURIComponent(roomId)}${withVideo ? "" : "&audioOnly=1"}`);
   };
 
   const handleDeclineCall = async () => {
@@ -396,38 +480,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Incoming Video Call Floating Invite Banner */}
+        {/* Prominent Incoming Call Overlay matching IncomingCallOverlay.kt */}
         {incomingCall && !location.pathname.startsWith("/calls") && (
-          <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-gradient-to-r from-[#064E3B] to-[#0E6B3B] px-4 py-3 text-white shadow-lg sm:mx-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 animate-pulse items-center justify-center rounded-full bg-white/20">
-                <PhoneIncoming className="h-5 w-5" />
+          <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-emerald-400/60 bg-gradient-to-r from-[#064E3B] via-[#0E6B3B] to-[#15803D] px-5 py-4 text-white shadow-xl sm:mx-6">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-full bg-white/20">
+                <PhoneIncoming className="h-6 w-6" />
               </div>
               <div>
-                <p className="text-sm font-bold">
-                  Incoming Video Call from {incomingCall.hostName}
-                </p>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+                  {incomingCall.isRandom ? "Random Speaking Match" : "Incoming Call"}
+                </span>
+                <p className="font-display text-base font-extrabold">{incomingCall.hostName}</p>
                 <p className="text-xs text-emerald-100">
                   {incomingCall.topic || incomingCall.title || "English Speaking Practice"}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleDeclineCall}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700"
               >
                 <PhoneOff className="h-3.5 w-3.5" />
                 Decline
               </button>
               <button
                 type="button"
-                onClick={handleAcceptCall}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-[#0E6B3B] hover:bg-emerald-50"
+                onClick={() => handleAcceptCall(false)}
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
               >
-                <PhoneIncoming className="h-3.5 w-3.5" />
-                Join Call
+                <Phone className="h-3.5 w-3.5" />
+                Audio
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAcceptCall(true)}
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-2 text-xs font-extrabold text-[#0E6B3B] hover:bg-emerald-50"
+              >
+                <Video className="h-3.5 w-3.5" />
+                Accept Video
               </button>
             </div>
           </div>
@@ -437,6 +530,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10">
           {children}
         </main>
+
+        {/* Global Live Chat Toast Notification */}
+        {chatToast && (
+          <div className="fixed bottom-20 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-3xl border border-emerald-200 bg-white p-4 shadow-2xl dark:border-emerald-800 dark:bg-[#131C31] lg:bottom-6">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-lg dark:bg-emerald-950/60">
+                {chatToast.roomEmoji || "💬"}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-xs font-extrabold text-[#0E6B3B] dark:text-emerald-300">
+                    {chatToast.senderName} • {chatToast.roomName}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setChatToast(null)}
+                    className="text-slate-400 hover:text-slate-700"
+                    aria-label="Dismiss notification"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-slate-300">
+                  {chatToast.textPreview}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetRoomId = chatToast.roomId;
+                    setChatToast(null);
+                    navigate(`/chat?room=${encodeURIComponent(targetRoomId)}`);
+                  }}
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-extrabold text-[#0E6B3B] hover:underline dark:text-emerald-400"
+                >
+                  Open Chat →
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Mobile 6-tab Bottom Navigation matching MainBottomNavBar.kt */}
         <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-[#111827]/95 lg:hidden">

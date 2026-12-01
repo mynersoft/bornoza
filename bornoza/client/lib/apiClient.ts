@@ -22,7 +22,7 @@ export class ApiError extends Error {
 }
 
 async function getIdToken(forceRefresh = false): Promise<string | null> {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   if (!user) return null;
   return user.getIdToken(forceRefresh);
 }
@@ -94,13 +94,13 @@ export async function apiRequest<T>(
   let res = await rawFetch(path, options, token);
 
   // Refresh Firebase ID token once on 401
-  if (res.status === 401 && !options.skipAuth && auth.currentUser) {
+  if (res.status === 401 && !options.skipAuth && auth?.currentUser) {
     token = await getIdToken(true);
     res = await rawFetch(path, options, token);
   }
 
   // Auto-sync MongoDB user record if backend returns USER_NOT_FOUND
-  if (res.status === 404 && !options.skipAuth && auth.currentUser) {
+  if (res.status === 404 && !options.skipAuth && auth?.currentUser) {
     const cloned = res.clone();
     const err = await parseErrorResponse(cloned);
     if (err.code === "USER_NOT_FOUND") {
@@ -139,7 +139,7 @@ export async function apiRequest<T>(
 export async function fetchAuthorizedBlobUrl(path: string): Promise<string> {
   let token = await getIdToken(false);
   let res = await rawFetch(path, { method: "GET" }, token);
-  if (res.status === 401 && auth.currentUser) {
+  if (res.status === 401 && auth?.currentUser) {
     token = await getIdToken(true);
     res = await rawFetch(path, { method: "GET" }, token);
   }

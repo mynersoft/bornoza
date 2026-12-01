@@ -305,7 +305,7 @@ export function SecurityPage() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auth.currentUser) return;
+    if (!auth?.currentUser) return;
     if (newPassword.length < 8) {
       setBanner({ tone: "error", text: "New password must be at least 8 characters." });
       return;

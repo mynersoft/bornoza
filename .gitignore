@@ -23,6 +23,7 @@
 *service-account*.json
 *serviceAccount*.json
 google-tts-credentials*.json
+app/google-services.json
 
 .gradle/
 .kotlin/

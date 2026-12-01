@@ -176,15 +176,23 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      # 9. Backend URL
-      - name: Configure Backend URL
+      # 9. Backend URL & AdMob configuration
+      - name: Configure Backend URL and AdMob Env
         env:
           BACKEND_BASE_URL_SECRET: ${{ secrets.BACKEND_BASE_URL }}
+          ADMOB_APP_ID_SECRET: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_HOME_BANNER_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_HOME_BANNER_AD_UNIT_ID }}
         shell: bash
         run: |
+          : > .env
           if [ -n "$BACKEND_BASE_URL_SECRET" ]; then
-            printf 'BACKEND_BASE_URL=%s\n' \
-              "$BACKEND_BASE_URL_SECRET" > .env
+            printf 'BACKEND_BASE_URL=%s\n' "$BACKEND_BASE_URL_SECRET" >> .env
+          fi
+          if [ -n "$ADMOB_APP_ID_SECRET" ]; then
+            printf 'ADMOB_APP_ID=%s\n' "$ADMOB_APP_ID_SECRET" >> .env
+          fi
+          if [ -n "$ADMOB_HOME_BANNER_AD_UNIT_ID_SECRET" ]; then
+            printf 'ADMOB_HOME_BANNER_AD_UNIT_ID=%s\n' "$ADMOB_HOME_BANNER_AD_UNIT_ID_SECRET" >> .env
           fi
 
       # 10. Debug build

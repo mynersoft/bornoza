@@ -12,7 +12,7 @@ import {
   User as FirebaseUser,
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
-import { auth, db, googleProvider } from "../config/firebase";
+import { auth, db, googleProvider, isFirebaseConfigured } from "../config/firebase";
 import { apiRequest } from "../lib/apiClient";
 import { LearningLevel, PublicUser, UserProfileDoc } from "../types/api";
 
@@ -96,27 +96,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSyncError(msg);
       }
 
-      try {
-        const ref = doc(db, "users", user.uid);
-        const snap = await getDoc(ref);
-        if (!snap.exists()) {
-          const initial: UserProfileDoc = {
-            userId: user.uid,
-            email: user.email || "",
-            displayName: preferredName || user.displayName || user.email?.split("@")[0] || "Learner",
-            learningLevel: extras?.learningLevel || "Beginner",
-            dailyGoalMinutes: extras?.dailyGoalMinutes || 20,
-            banglaExplanations: true,
-            currentDay: 1,
-            streakDays: 1,
-            accountStatus: "ACTIVE",
-          };
-          await setDoc(ref, { ...initial, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-          setProfileDoc(initial);
-        } else {
-          setProfileDoc(snap.data() as UserProfileDoc);
-        }
-      } catch {
+      if (db) {
+        try {
+          const ref = doc(db, "users", user.uid);
+          const snap = await getDoc(ref);
+          if (!snap.exists()) {
+            const initial: UserProfileDoc = {
+              userId: user.uid,
+              email: user.email || "",
+              displayName: preferredName || user.displayName || user.email?.split("@")[0] || "Learner",
+              learningLevel: extras?.learningLevel || "Beginner",
+              dailyGoalMinutes: extras?.dailyGoalMinutes || 20,
+              banglaExplanations: true,
+              currentDay: 1,
+              streakDays: 1,
+              accountStatus: "ACTIVE",
+            };
+            await setDoc(ref, { ...initial, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+            setProfileDoc(initial);
+          } else {
+            setProfileDoc(snap.data() as UserProfileDoc);
+          }
+        } catch {
         // Firestore read optional if backend sync succeeded
         setProfileDoc((prev) =>
           prev || {
@@ -130,12 +131,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             accountStatus: "ACTIVE",
           }
         );
+        }
       }
     },
     []
   );
 
   useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setInitializing(false);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (!user) {
@@ -166,6 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInEmail = async (email: string, password: string) => {
+    if (!auth) throw new Error("Firebase is not configured. Set VITE_FIREBASE_* env variables.");
     try {
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       localStorage.setItem("english_ai_last_email", email.trim());
@@ -192,6 +199,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     learningLevel: LearningLevel;
     dailyGoalMinutes: number;
   }) => {
+    if (!auth) throw new Error("Firebase is not configured. Set VITE_FIREBASE_* env variables.");
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       await updateProfile(cred.user, { displayName: name.trim() });
@@ -207,6 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInWithGoogle = async () => {
+    if (!auth || !googleProvider) throw new Error("Firebase is not configured. Set VITE_FIREBASE_* env variables.");
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       if (cred.user.email) {
@@ -222,12 +231,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const resendVerification = async () => {
-    if (!auth.currentUser) return;
+    if (!auth?.currentUser) return;
     await sendEmailVerification(auth.currentUser);
   };
 
   const checkVerification = async () => {
-    if (!auth.currentUser) return false;
+    if (!auth?.currentUser) return false;
     await reload(auth.currentUser);
     setVerificationTick((t) => t + 1);
     if (auth.currentUser.emailVerified) {
@@ -238,6 +247,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const sendResetEmail = async (email: string) => {
+    if (!auth) throw new Error("Firebase is not configured. Set VITE_FIREBASE_* env variables.");
     try {
       await sendPasswordResetEmail(auth, email.trim());
     } catch (err) {
@@ -246,12 +256,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const refreshProfile = async () => {
-    if (!auth.currentUser) return;
+    if (!auth?.currentUser) return;
     await syncWithBackendAndFirestore(auth.currentUser);
   };
 
   const updatePreferences = async (patch: Partial<UserProfileDoc>) => {
-    if (!auth.currentUser) return;
+    if (!auth?.currentUser) return;
     const uid = auth.currentUser.uid;
     if (patch.displayName && patch.displayName !== auth.currentUser.displayName) {
       await updateProfile(auth.currentUser, { displayName: patch.displayName });
@@ -260,8 +270,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: { name: patch.displayName },
       }).catch(() => {});
     }
-    const ref = doc(db, "users", uid);
-    await setDoc(ref, { ...patch, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    if (db) {
+      const ref = doc(db, "users", uid);
+      await setDoc(ref, { ...patch, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    }
     setProfileDoc((prev) => ({ ...(prev || {}), ...patch }));
   };
 
@@ -269,7 +281,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await apiRequest("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
     } finally {
-      await signOut(auth);
+      if (auth) {
+        await signOut(auth);
+      }
       setBackendUser(null);
       setProfileDoc(null);
     }
@@ -277,7 +291,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = async () => {
     await apiRequest("/api/v1/auth/account", { method: "DELETE" });
-    await signOut(auth);
+    if (auth) {
+      await signOut(auth);
+    }
   };
 
   return (

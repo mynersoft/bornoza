@@ -86,6 +86,27 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
   }
 }
 
+async function parseSuccessJson<T>(res: Response): Promise<T> {
+  const text = await res.text().catch(() => "");
+  const trimmed = text.trim();
+  if (trimmed.startsWith("<")) {
+    throw new ApiError(
+      "API returned an HTML page instead of JSON. Make sure Vercel Root Directory is set to 'bornoza' and /api routes to the backend.",
+      "INVALID_API_RESPONSE",
+      res.status
+    );
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(
+      "Invalid JSON response from server.",
+      "INVALID_JSON",
+      res.status
+    );
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
@@ -118,10 +139,12 @@ export async function apiRequest<T>(
   }
 
   if (options.directJson) {
-    return (await res.json()) as T;
+    return parseSuccessJson<T>(res);
   }
 
-  const envelope = await res.json();
+  const envelope = await parseSuccessJson<
+    T | { success: boolean; data?: T; error?: { message?: string; code?: string } }
+  >(res);
   if (envelope && typeof envelope === "object" && "success" in envelope) {
     if (!envelope.success) {
       throw new ApiError(

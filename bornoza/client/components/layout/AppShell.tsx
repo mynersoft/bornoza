@@ -436,12 +436,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#0E6B3B] to-[#15803D] font-display text-sm font-extrabold text-white shadow-xs">
-                EA
-              </div>
+              <img
+                src="/icon-192.png"
+                alt="Bornoza logo"
+                width={36}
+                height={36}
+                className="h-9 w-9 rounded-xl shadow-xs"
+              />
               <div>
                 <p className="font-display text-base font-extrabold leading-none text-slate-900 dark:text-white">
-                  English AI
+                  Bornoza
                 </p>
                 <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   60-Day Guided Mastery

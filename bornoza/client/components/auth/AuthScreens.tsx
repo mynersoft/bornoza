@@ -59,9 +59,9 @@ function getPasswordStrength(pw: string): {
   return { score: 5, label: "Very Strong", color: "bg-[#0E6B3B]" };
 }
 
-export function AuthPortal() {
+export function AuthFormCard({ initialView = "login" }: { initialView?: AuthView }) {
   const { signInEmail, registerEmail, signInWithGoogle, sendResetEmail } = useAuth();
-  const [view, setView] = useState<AuthView>("login");
+  const [view, setView] = useState<AuthView>(initialView);
 
   // Login states
   const [email, setEmail] = useState(() => localStorage.getItem("english_ai_last_email") || "");
@@ -168,45 +168,11 @@ export function AuthPortal() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAF9] px-4 py-10 dark:bg-[#0B1120]">
-      <div className="w-full max-w-5xl overflow-hidden rounded-[32px] border border-slate-200 bg-white shadow-2xl shadow-emerald-950/5 dark:border-slate-800 dark:bg-[#131C31] lg:grid lg:grid-cols-12">
-        {/* Left Scholarly Emerald Showcase Panel */}
-        <div className="relative flex flex-col justify-between bg-gradient-to-br from-[#064E3B] via-[#0E6B3B] to-[#15803D] p-8 text-white lg:col-span-5 lg:p-10">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-bold tracking-wide backdrop-blur-xs">
-              <Sparkles className="h-3.5 w-3.5 text-emerald-200" />
-              60-DAY GUIDED MASTERY
-            </div>
-            <h1 className="mt-6 font-display text-3xl font-extrabold leading-tight tracking-tight">
-              English with AI
-            </h1>
-            <p className="mt-3 text-sm leading-relaxed text-emerald-100/90">
-              Speak, read, and master English with structured sentence patterns, Bangla-guided AI coaching, spaced-repetition vocabulary, and live student practice rooms.
-            </p>
-          </div>
-
-          <div className="mt-8 space-y-3">
-            {[
-              "Spoken English Sentence Patterns with Bangla notes",
-              "AI Speaking Partner with instant grammar correction",
-              "SM-2 Spaced Repetition Vocabulary & Quizzes",
-              "Interactive Reading Practice & Structured Courses",
-              "Live Student Chat Rooms & HD Video Practice Calls",
-            ].map((item) => (
-              <div key={item} className="flex items-start gap-2.5 text-xs text-emerald-50">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-                <span>{item}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Right Form Panel */}
-        <div className="p-7 sm:p-10 lg:col-span-7">
+    <div>
           {view === "login" && (
             <div>
               <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
-                Welcome back
+                Welcome back to Bornoza
               </h2>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 Sign in to continue your English learning streak.
@@ -298,7 +264,7 @@ export function AuthPortal() {
               </form>
 
               <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
-                New to English with AI?{" "}
+                New to Bornoza?{" "}
                 <button
                   type="button"
                   onClick={() => {
@@ -524,6 +490,48 @@ export function AuthPortal() {
               </form>
             </div>
           )}
+    </div>
+  );
+}
+
+export function AuthPortal({ initialView = "login" }: { initialView?: AuthView }) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAF9] px-4 py-10 dark:bg-[#0B1120]">
+      <div className="w-full max-w-5xl overflow-hidden rounded-[32px] border border-slate-200 bg-white shadow-2xl shadow-emerald-950/5 dark:border-slate-800 dark:bg-[#131C31] lg:grid lg:grid-cols-12">
+        {/* Left Scholarly Emerald Showcase Panel */}
+        <div className="relative flex flex-col justify-between bg-gradient-to-br from-[#064E3B] via-[#0E6B3B] to-[#15803D] p-8 text-white lg:col-span-5 lg:p-10">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-bold tracking-wide backdrop-blur-xs">
+              <Sparkles className="h-3.5 w-3.5 text-emerald-200" />
+              60-DAY GUIDED MASTERY
+            </div>
+            <h1 className="mt-6 font-display text-3xl font-extrabold leading-tight tracking-tight">
+              Bornoza English Learning Platform
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-emerald-100/90">
+              Speak, read, and master English with structured sentence patterns, Bangla-guided AI coaching, spaced-repetition vocabulary, and live student practice rooms.
+            </p>
+          </div>
+
+          <div className="mt-8 space-y-3">
+            {[
+              "Spoken English Sentence Patterns with Bangla notes",
+              "AI Speaking Partner with instant grammar correction",
+              "SM-2 Spaced Repetition Vocabulary & Quizzes",
+              "Interactive Reading Practice & Structured Courses",
+              "Live Student Chat Rooms & HD Video Practice Calls",
+            ].map((item) => (
+              <div key={item} className="flex items-start gap-2.5 text-xs text-emerald-50">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Form Panel */}
+        <div className="p-7 sm:p-10 lg:col-span-7">
+          <AuthFormCard initialView={initialView} />
         </div>
       </div>
     </div>

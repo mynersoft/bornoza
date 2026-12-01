@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bornoza Logo">
+  <defs>
+    <linearGradient id="bornozaGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#064E3B" />
+      <stop offset="55%" stop-color="#0E6B3B" />
+      <stop offset="100%" stop-color="#15803D" />
+    </linearGradient>
+    <linearGradient id="accentGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="120" fill="url(#bornozaGrad)" />
+  <circle cx="404" cy="112" r="44" fill="url(#accentGold)" opacity="0.92" />
+  <path
+    d="M158 136h118c52 0 88 28 88 72 0 28-16 50-42 60 34 10 54 36 54 70 0 50-40 82-98 82H158V136zm64 114h50c22 0 36-11 36-29s-14-29-36-29h-50v58zm0 116h56c26 0 42-12 42-33 0-20-16-32-42-32h-56v65z"
+    fill="#FFFFFF"
+  />
+</svg>

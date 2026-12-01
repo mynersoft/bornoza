@@ -4,8 +4,8 @@
 
 @layer base {
   :root {
-    --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+    --font-display: "Plus Jakarta Sans", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+    --font-sans: "Inter", "Hind Siliguri", system-ui, -apple-system, sans-serif;
     --bg-app: #f8faf9;
     --bg-card: #ffffff;
     --bg-header: #ffffff;

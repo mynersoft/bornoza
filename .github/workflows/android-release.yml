@@ -3,22 +3,6 @@ name: EnglishAI Android APK Build and Release
 on:
   workflow_dispatch:
 
-  push:
-    branches:
-      - main
-      - master
-    paths-ignore:
-      - 'backend/**'
-      - 'backend/.**'
-
-  pull_request:
-    branches:
-      - main
-      - master
-    paths-ignore:
-      - 'backend/**'
-      - 'backend/.**'
-
 permissions:
   contents: read
 
@@ -44,8 +28,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Exclude Backend Folder From APK Build
-        run: rm -rf backend
+      - name: Exclude Web/Backend Folder From APK Build
+        run: rm -rf backend bornoza
 
       # 2. Java
       - name: Setup JDK 21

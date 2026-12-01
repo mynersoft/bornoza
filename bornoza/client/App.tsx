@@ -6,6 +6,7 @@ import {
   EmailVerificationScreen,
 } from "./components/auth/AuthScreens";
 import { AppShell } from "./components/layout/AppShell";
+import { SeoManager } from "./components/seo/SeoManager";
 import { useAuth } from "./context/AuthContext";
 import { ProfilePage, SecurityPage, SessionsPage } from "./pages/AccountPages";
 import { CallsPage } from "./pages/CallsPage";
@@ -14,6 +15,7 @@ import { CoursesPage } from "./pages/CoursesPage";
 import { HomePage } from "./pages/HomePage";
 import { PatternsPage } from "./pages/PatternsPage";
 import { ProgressPage } from "./pages/ProgressPage";
+import { PublicHomePage, PublicTopicPage } from "./pages/PublicSeoPages";
 import { ReadingPage } from "./pages/ReadingPage";
 import { SpeakingPage } from "./pages/SpeakingPage";
 import { VocabularyPage } from "./pages/VocabularyPage";
@@ -24,46 +26,91 @@ function AppContent() {
   if (initializing) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAF9] dark:bg-[#0B1120]">
-        <div className="flex h-14 w-14 animate-pulse items-center justify-center rounded-2xl bg-gradient-to-br from-[#0E6B3B] to-[#15803D] font-display text-lg font-extrabold text-white shadow-lg">
-          EA
-        </div>
+        <SeoManager isAuthenticated={false} />
+        <img
+          src="/icon-192.png"
+          alt="Bornoza"
+          width={56}
+          height={56}
+          className="h-14 w-14 animate-pulse rounded-2xl shadow-lg"
+        />
         <p className="mt-3 text-xs font-bold tracking-wider text-slate-500">
-          LOADING ENGLISH AI...
+          LOADING BORNOZA...
         </p>
       </div>
     );
   }
 
   if (!firebaseUser) {
-    return <AuthPortal />;
+    return (
+      <>
+        <SeoManager isAuthenticated={false} />
+        <Routes>
+          <Route path="/" element={<PublicHomePage />} />
+          <Route
+            path="/english-learning-bangladesh"
+            element={<PublicTopicPage path="/english-learning-bangladesh" />}
+          />
+          <Route
+            path="/ai-speaking-practice"
+            element={<PublicTopicPage path="/ai-speaking-practice" />}
+          />
+          <Route
+            path="/vocabulary-builder"
+            element={<PublicTopicPage path="/vocabulary-builder" />}
+          />
+          <Route
+            path="/sentence-patterns"
+            element={<PublicTopicPage path="/sentence-patterns" />}
+          />
+          <Route path="/login" element={<AuthPortal initialView="login" />} />
+          <Route path="/register" element={<AuthPortal initialView="register" />} />
+          <Route path="/forgot-password" element={<AuthPortal initialView="forgot" />} />
+          <Route path="*" element={<PublicHomePage />} />
+        </Routes>
+      </>
+    );
   }
 
   if (requiresVerification) {
-    return <EmailVerificationScreen />;
+    return (
+      <>
+        <SeoManager isAuthenticated={true} />
+        <EmailVerificationScreen />
+      </>
+    );
   }
 
   if (isDeactivated) {
-    return <DeactivatedAccountScreen />;
+    return (
+      <>
+        <SeoManager isAuthenticated={true} />
+        <DeactivatedAccountScreen />
+      </>
+    );
   }
 
   return (
-    <AppShell>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/vocabulary" element={<VocabularyPage />} />
-        <Route path="/patterns" element={<PatternsPage />} />
-        <Route path="/speaking" element={<SpeakingPage />} />
-        <Route path="/reading" element={<ReadingPage />} />
-        <Route path="/courses" element={<CoursesPage />} />
-        <Route path="/chat" element={<ChatPage />} />
-        <Route path="/calls" element={<CallsPage />} />
-        <Route path="/progress" element={<ProgressPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/sessions" element={<SessionsPage />} />
-        <Route path="/security" element={<SecurityPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AppShell>
+    <>
+      <SeoManager isAuthenticated={true} />
+      <AppShell>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/vocabulary" element={<VocabularyPage />} />
+          <Route path="/patterns" element={<PatternsPage />} />
+          <Route path="/speaking" element={<SpeakingPage />} />
+          <Route path="/reading" element={<ReadingPage />} />
+          <Route path="/courses" element={<CoursesPage />} />
+          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/calls" element={<CallsPage />} />
+          <Route path="/progress" element={<ProgressPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/sessions" element={<SessionsPage />} />
+          <Route path="/security" element={<SecurityPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell>
+    </>
   );
 }
 

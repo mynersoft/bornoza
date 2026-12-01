@@ -1,11 +1,5 @@
 import mongoose from 'mongoose';
 
-const MONGODB_URI = process.env.MONGODB_URI;
-
-if (!MONGODB_URI) {
-        throw new Error('MONGODB_URI is not defined');
-}
-
 const globalForMongoose = globalThis;
 
 if (!globalForMongoose.mongoose) {
@@ -16,6 +10,11 @@ if (!globalForMongoose.mongoose) {
 }
 
 export async function connectDB() {
+        const MONGODB_URI = process.env.MONGODB_URI?.trim();
+        if (!MONGODB_URI) {
+                throw new Error('MONGODB_URI is not defined');
+        }
+
         const cached = globalForMongoose.mongoose;
 
         if (cached.conn && mongoose.connection.readyState === 1) {

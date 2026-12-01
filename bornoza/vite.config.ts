@@ -5,7 +5,8 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 const proxyTarget = process.env.VITE_BACKEND_PROXY_TARGET || "http://localhost:3000";
-const siteUrl = (process.env.VITE_SITE_URL || "https://bornoza.com").trim().replace(/\/+$/, "");
+const rawSiteUrl = (process.env.VITE_SITE_URL || "https://bornoza.com").trim().replace(/\/+$/, "");
+const siteUrl = /^https?:\/\//i.test(rawSiteUrl) ? rawSiteUrl : `https://${rawSiteUrl}`;
 
 function bornozaSeoSiteUrlPlugin(): Plugin {
   return {

@@ -54,7 +54,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api(?:/|$)).*)",
+      "source": "/((?!api/|api$).*)",
       "destination": "/index.html"
     }
   ]

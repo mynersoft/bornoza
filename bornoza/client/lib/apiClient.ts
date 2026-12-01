@@ -3,10 +3,31 @@ import { auth } from "../config/firebase";
 const DEFAULT_BACKEND_URL = "";
 
 export function getBackendBaseUrl(): string {
-  const configured = (import.meta.env.VITE_BACKEND_BASE_URL ?? DEFAULT_BACKEND_URL)
+  let configured = (import.meta.env.VITE_BACKEND_BASE_URL ?? DEFAULT_BACKEND_URL)
     .trim()
     .replace(/\/+$/, "");
-  return configured;
+
+  if (!configured) return "";
+
+  if (!/^https?:\/\//i.test(configured)) {
+    const isLocal =
+      configured.startsWith("localhost") || configured.startsWith("127.0.0.1");
+    configured = `${isLocal ? "http" : "https"}://${configured}`;
+  }
+
+  try {
+    const parsed = new URL(configured);
+    if (parsed.hostname.endsWith(".vercel.cpp")) {
+      parsed.hostname = parsed.hostname.replace(/\.vercel\.cpp$/i, ".vercel.app");
+    }
+    const cleanPath = parsed.pathname.replace(/\/+$/, "").replace(/\/api$/i, "");
+    if (typeof window !== "undefined" && parsed.hostname === window.location.hostname) {
+      return "";
+    }
+    return `${parsed.origin}${cleanPath}`;
+  } catch {
+    return "";
+  }
 }
 
 export class ApiError extends Error {
@@ -86,12 +107,12 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
   }
 }
 
-async function parseSuccessJson<T>(res: Response): Promise<T> {
+async function parseSuccessJson<T>(res: Response, path: string): Promise<T> {
   const text = await res.text().catch(() => "");
   const trimmed = text.trim();
   if (trimmed.startsWith("<")) {
     throw new ApiError(
-      "API returned an HTML page instead of JSON. Make sure Vercel Root Directory is set to 'bornoza' and /api routes to the backend.",
+      `API (${res.url || path}) returned an HTML page instead of JSON. Check Vercel Root Directory ('bornoza'), /api rewrite, and VITE_BACKEND_BASE_URL.`,
       "INVALID_API_RESPONSE",
       res.status
     );
@@ -139,12 +160,12 @@ export async function apiRequest<T>(
   }
 
   if (options.directJson) {
-    return parseSuccessJson<T>(res);
+    return parseSuccessJson<T>(res, path);
   }
 
   const envelope = await parseSuccessJson<
     T | { success: boolean; data?: T; error?: { message?: string; code?: string } }
-  >(res);
+  >(res, path);
   if (envelope && typeof envelope === "object" && "success" in envelope) {
     if (!envelope.success) {
       throw new ApiError(

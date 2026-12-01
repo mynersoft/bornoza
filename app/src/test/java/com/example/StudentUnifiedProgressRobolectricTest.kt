@@ -186,7 +186,6 @@ class StudentUnifiedProgressRobolectricTest {
                         isRefreshing = false,
                         fallbackName = "Mahir",
                         fallbackEmail = "mahir@example.com",
-                        isAdmin = false,
                         bottomBar = {},
                         onRefresh = {},
                         onBackToHome = {},
@@ -194,7 +193,6 @@ class StudentUnifiedProgressRobolectricTest {
                         onOpenProfile = {},
                         onOpenSessions = {},
                         onOpenSecurity = {},
-                        onOpenAdmin = {},
                         onSignOut = {}
                     )
                 }

@@ -102,11 +102,12 @@ class PatternRepository(
             val list = List(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
                 val id = o.optString("id").ifBlank { o.optString("_id") }
+                val cat = o.optStringOrNull("categoryName") ?: o.optStringOrNull("category") ?: "All"
                 PatternSummary(
                     id = id,
                     title = o.optString("title"),
                     meaning = o.optString("meaning"),
-                    categoryName = o.optString("categoryName").trim().ifBlank { "All" },
+                    categoryName = cat.trim().ifBlank { "All" },
                     isPremium = o.optBoolean("isPremium", false),
                     order = o.optInt("order", i),
                     sentenceCount = o.optInt("sentenceCount", 0),
@@ -163,11 +164,12 @@ class PatternRepository(
             }
             val resolvedId = o.optString("id").ifBlank { o.optString("_id", patternId) }
             val existing = localDao?.getPatternById(uid, resolvedId)
+            val cat = o.optStringOrNull("categoryName") ?: o.optStringOrNull("category") ?: "All"
             val detail = PatternDetail(
                 id = resolvedId,
                 title = o.optString("title"),
                 meaning = o.optString("meaning"),
-                categoryName = o.optString("categoryName").trim().ifBlank { "All" },
+                categoryName = cat.trim().ifBlank { "All" },
                 explanation = o.optStringOrNull("explanation").orEmpty(),
                 isPremium = o.optBoolean("isPremium", false),
                 order = o.optInt("order", 0),

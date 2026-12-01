@@ -1,6 +1,15 @@
+export const USER_ROLES = ["student", "admin"];
 export const ACCOUNT_STATUSES = ["active", "suspended", "deactivated"];
 export const SUBSCRIPTION_STATUSES = ["free", "trial", "active", "expired", "cancelled"];
 export const SUBSCRIPTION_PLANS = ["free", "monthly", "yearly", "lifetime"];
+
+export function normalizeUserRole(raw) {
+  const val = String(raw || "").trim().toLowerCase();
+  if (!USER_ROLES.includes(val)) {
+    return null;
+  }
+  return val;
+}
 
 export function normalizeAccountStatus(raw) {
   const val = String(raw || "").trim().toLowerCase();
@@ -66,8 +75,13 @@ export function buildAdminStudentSearchFilter({
   search = "",
   accountStatus = "all",
   subscriptionStatus = "all",
+  role = "student",
 } = {}) {
-  const query = { role: "student" };
+  const query = {};
+  const normRole = String(role || "student").trim().toLowerCase();
+  if (normRole && normRole !== "all" && USER_ROLES.includes(normRole)) {
+    query.role = normRole;
+  }
 
   const normAccount = String(accountStatus || "all").trim().toLowerCase();
   if (normAccount && normAccount !== "all" && ACCOUNT_STATUSES.includes(normAccount)) {

@@ -3,14 +3,17 @@ package com.example.feature.reading
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.reminder.DailySessionReminderScheduler
 import com.example.data.repository.ReadingRepository
 import com.example.domain.model.ReadingSettings
+import com.example.feature.reading.audio.AudioManager
+import com.example.feature.reading.audio.AudioProviderConfig
 import com.example.feature.reading.audio.ProviderRegistry
 import com.example.feature.reading.audio.TtsVoiceOption
-import com.example.feature.reading.reminder.ReadingReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -26,26 +29,25 @@ data class ReadingSettingsUiState(
 
 class ReadingSettingsViewModel(
     application: Application,
-    private val repository: ReadingRepository = ReadingRepository()
+    private val repository: ReadingRepository
 ) : AndroidViewModel(application) {
 
-    constructor(application: Application) : this(application, ReadingRepository())
+    constructor(application: Application) : this(application, ReadingRepository(application))
 
-    private val ttsProvider = ProviderRegistry(application).createTtsProvider()
+    private val audioManager = AudioManager(ProviderRegistry(application, AudioProviderConfig()))
 
     private val _uiState = MutableStateFlow(ReadingSettingsUiState())
     val uiState: StateFlow<ReadingSettingsUiState> = _uiState.asStateFlow()
 
     init {
-        ttsProvider.initialize("en-US", "", 1.0f)
         viewModelScope.launch {
-            ttsProvider.availableVoices.collect { voices ->
-                _uiState.update { it.copy(availableVoices = voices) }
-            }
-        }
-        viewModelScope.launch {
-            ttsProvider.accentStatusNote.collect { note ->
-                _uiState.update { it.copy(accentStatusNote = note) }
+            audioManager.state.collectLatest { audioState ->
+                _uiState.update {
+                    it.copy(
+                        availableVoices = audioState.availableVoices,
+                        accentStatusNote = audioState.accentStatusNote
+                    )
+                }
             }
         }
         loadSettings()
@@ -54,15 +56,27 @@ class ReadingSettingsViewModel(
     fun loadSettings() {
         viewModelScope.launch {
             _uiState.update { it.copy(loading = true, error = null) }
-            val result = repository.fetchSettings()
-            result.fold(
-                onSuccess = { s ->
-                    ttsProvider.setAccent(s.accent)
-                    _uiState.update { it.copy(loading = false, settings = s) }
+            repository.fetchSettings().fold(
+                onSuccess = { loaded ->
+                    audioManager.applySettings(
+                        accent = loaded.accent,
+                        voiceId = loaded.voiceName,
+                        speed = loaded.defaultSpeed
+                    )
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            settings = loaded,
+                            error = null
+                        )
+                    }
                 },
                 onFailure = { err ->
                     _uiState.update {
-                        it.copy(loading = false, error = err.message ?: "Failed to load settings.")
+                        it.copy(
+                            loading = false,
+                            error = err.message ?: "Failed to load reading settings."
+                        )
                     }
                 }
             )
@@ -70,43 +84,38 @@ class ReadingSettingsViewModel(
     }
 
     fun updateDraft(transform: (ReadingSettings) -> ReadingSettings) {
-        _uiState.update { state ->
-            val updated = transform(state.settings)
-            if (updated.accent != state.settings.accent) {
-                ttsProvider.setAccent(updated.accent)
-            }
-            state.copy(settings = updated, savedMessage = null, error = null)
+        val current = _uiState.value.settings
+        val updated = transform(current)
+        _uiState.update { it.copy(settings = updated, savedMessage = null, error = null) }
+        if (updated.accent != current.accent ||
+            updated.voiceName != current.voiceName ||
+            updated.defaultSpeed != current.defaultSpeed
+        ) {
+            audioManager.applySettings(
+                accent = updated.accent,
+                voiceId = updated.voiceName,
+                speed = updated.defaultSpeed
+            )
         }
     }
 
     fun previewVoice(voiceId: String) {
-        ttsProvider.setVoice(voiceId)
-        ttsProvider.setSpeed(_uiState.value.settings.defaultSpeed)
-        ttsProvider.speak(
-            text = "Hello! This voice will read your English passages.",
-            utteranceId = "preview-${System.nanoTime()}",
-            onComplete = {},
-            onError = {}
-        )
+        _uiState.update { it.copy(settings = it.settings.copy(voiceName = voiceId)) }
+        audioManager.previewVoice(voiceId)
     }
 
     fun saveSettings() {
         val current = _uiState.value.settings
         viewModelScope.launch {
             _uiState.update { it.copy(saving = true, error = null, savedMessage = null) }
-            val result = repository.updateSettings(current)
-            result.fold(
+            repository.updateSettings(current).fold(
                 onSuccess = { saved ->
-                    ReadingReminderScheduler.syncReminder(
-                        context = getApplication(),
-                        enabled = saved.reminderEnabled,
-                        timeHHmm = saved.reminderTime
-                    )
+                    applyReminderSchedule(saved)
                     _uiState.update {
                         it.copy(
                             saving = false,
                             settings = saved,
-                            savedMessage = "Reading settings saved"
+                            savedMessage = "Reading settings saved!"
                         )
                     }
                 },
@@ -114,7 +123,7 @@ class ReadingSettingsViewModel(
                     _uiState.update {
                         it.copy(
                             saving = false,
-                            error = err.message ?: "Failed to save settings."
+                            error = err.message ?: "Failed to save reading settings."
                         )
                     }
                 }
@@ -122,8 +131,18 @@ class ReadingSettingsViewModel(
         }
     }
 
+    private fun applyReminderSchedule(settings: ReadingSettings) {
+        val app = getApplication<Application>()
+        if (settings.reminderEnabled) {
+            val parts = settings.reminderTime.split(":")
+            val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 20
+            val minute = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+            DailySessionReminderScheduler.scheduleDailyReminder(app, hour = hour, minute = minute)
+        }
+    }
+
     override fun onCleared() {
-        ttsProvider.release()
+        audioManager.release()
         super.onCleared()
     }
 }

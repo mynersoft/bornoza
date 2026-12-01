@@ -2,6 +2,7 @@ package com.example.feature.reading.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,7 +52,6 @@ fun WordPopupSheet(
     val pal = readingPalette()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val lookup = state.lookup
-    val hasMeaning = !lookup?.meaningBn.isNullOrBlank()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -62,7 +62,8 @@ fun WordPopupSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 28.dp)
+                .testTag("word_popup_sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -77,138 +78,109 @@ fun WordPopupSheet(
                         fontWeight = FontWeight.Bold,
                         color = pal.textPrimary
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (!lookup?.pronunciation.isNullOrBlank()) {
-                            Text(
-                                text = lookup?.pronunciation.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = pal.primary
-                            )
-                        }
-                        if (!lookup?.partOfSpeech.isNullOrBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = pal.primaryContainer
-                            ) {
-                                Text(
-                                    text = lookup?.partOfSpeech.orEmpty(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = pal.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
+                    val meta = listOfNotNull(
+                        lookup?.pronunciation?.takeIf { it.isNotBlank() },
+                        lookup?.partOfSpeech?.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = pal.primary
+                        )
                     }
                 }
-
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .testTag("word_popup_close")
+                        .testTag("word_popup_close_button")
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close word popup", tint = pal.textSecondary)
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = pal.textSecondary)
                 }
             }
 
             HorizontalDivider(color = pal.border)
 
-            if (state.isLoading && lookup == null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(vertical = 8.dp)
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text("Looking up meaning...", style = MaterialTheme.typography.bodyMedium, color = pal.textSecondary)
+            when {
+                state.isLoading && lookup == null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = pal.primary, modifier = Modifier.size(28.dp))
+                    }
                 }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = pal.background,
-                    border = BorderStroke(1.dp, pal.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+
+                !state.error.isNullOrBlank() -> {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = pal.missingBg,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Bengali Meaning",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = pal.textSecondary
-                        )
-                        Text(
-                            text = if (hasMeaning) lookup?.meaningBn.orEmpty() else "Meaning not available",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = if (hasMeaning) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (hasMeaning) pal.textPrimary else pal.textSecondary
+                            text = state.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = pal.missing,
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
 
-                if (!lookup?.example.isNullOrBlank()) {
+                else -> {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = pal.primaryContainer.copy(alpha = 0.55f),
+                        color = pal.primaryContainer.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, pal.primary.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Example",
+                                text = "Bengali Meaning",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = pal.primary
                             )
                             Text(
-                                text = lookup?.example.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = lookup?.meaningBn?.takeIf { it.isNotBlank() }
+                                    ?: "Dictionary entry not found yet. Save this word to build your vocabulary.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
                                 color = pal.textPrimary
                             )
+                            if (!lookup?.example.isNullOrBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "Example: ${lookup?.example}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = pal.textSecondary
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            state.message?.let { msg ->
+            if (!state.message.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = pal.matchedBg,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = state.message,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = pal.matched,
-                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
             }
-
-            state.error?.let { err ->
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = pal.missingBg,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = pal.missing,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -225,38 +197,44 @@ fun WordPopupSheet(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Listen")
+                    Text("Listen", maxLines = 1)
                 }
 
                 Button(
                     onClick = onSaveToVocabulary,
                     enabled = !state.isSaving && !state.savedDone,
-                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = pal.primary,
+                        containerColor = if (state.savedDone) pal.matched else pal.primary,
                         contentColor = pal.onPrimary
                     ),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1.3f)
                         .height(48.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("word_popup_save_button")
                 ) {
-                    if (state.isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = pal.onPrimary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (state.savedDone) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkAdd,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    when {
+                        state.isSaving -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = pal.onPrimary
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Saving...", maxLines = 1)
+                        }
+                        state.savedDone -> {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Saved", maxLines = 1)
+                        }
+                        else -> {
+                            Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save Word", maxLines = 1)
+                        }
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (state.savedDone) "Saved" else "Save Word")
                 }
             }
         }

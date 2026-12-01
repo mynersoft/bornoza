@@ -15,22 +15,17 @@ import androidx.navigation.navArgument
 import com.example.core.common.UiState
 import com.example.core.ui.SystemBarsAppearance
 import com.example.feature.reading.PassageReaderViewModel
-import com.example.feature.reading.ReadingAdminViewModel
 import com.example.feature.reading.ReadingDashboardViewModel
 import com.example.feature.reading.ReadingSettingsViewModel
-import com.example.feature.vocabulary.LocalVocabDarkTheme
-import com.example.ui.theme.EnglishAITheme
 
 private object ReadingRoutes {
     const val DASHBOARD = "reading_dashboard"
     const val READER = "reading_reader"
     const val SETTINGS = "reading_settings"
-    const val ADMIN = "reading_admin"
 }
 
 @Composable
 fun ReadingRoute(
-    isAdmin: Boolean,
     onBack: () -> Unit
 ) {
     val navController = rememberNavController()
@@ -43,16 +38,12 @@ fun ReadingRoute(
         composable(ReadingRoutes.DASHBOARD) {
             ReadingDashboardScreen(
                 viewModel = dashboardVm,
-                isAdmin = isAdmin,
                 onBack = onBack,
                 onOpenPassage = { passageId ->
                     navController.navigate("${ReadingRoutes.READER}/${Uri.encode(passageId)}")
                 },
                 onOpenSettings = {
                     navController.navigate(ReadingRoutes.SETTINGS)
-                },
-                onOpenAdmin = {
-                    if (isAdmin) navController.navigate(ReadingRoutes.ADMIN)
                 }
             )
         }
@@ -87,24 +78,6 @@ fun ReadingRoute(
                     dashboardVm.loadAll(silent = true)
                 }
             )
-        }
-
-        composable(ReadingRoutes.ADMIN) {
-            if (isAdmin) {
-                val adminVm: ReadingAdminViewModel = viewModel()
-                EnglishAITheme(darkTheme = true) {
-                    CompositionLocalProvider(LocalVocabDarkTheme provides true) {
-                        SystemBarsAppearance(lightStatusBars = false, lightNavigationBars = false)
-                        ReadingAdminScreen(
-                            vm = adminVm,
-                            onBack = {
-                                navController.popBackStack()
-                                dashboardVm.loadAll(silent = true)
-                            }
-                        )
-                    }
-                }
-            }
         }
     }
 }

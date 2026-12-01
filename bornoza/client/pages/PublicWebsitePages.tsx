@@ -1,0 +1,809 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  Lock,
+  Mail,
+  MapPin,
+  MessageSquare,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Volume2,
+} from "lucide-react";
+import { CefrBadge, StatusBanner } from "../components/common/UiPrimitives";
+import { useAuth } from "../context/AuthContext";
+import { PRICING_PLANS, STARTER_COURSES, STARTER_READING_PASSAGES, StarterCourse, StarterReadingPassage } from "../data/starterContent";
+import { apiRequest } from "../lib/apiClient";
+import { speakText } from "../lib/speech";
+import { PublicFooter, PublicHeader } from "./PublicSeoPages";
+
+interface CatalogResponse {
+  courses?: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    subtitle: string;
+    description: string;
+    thumbnailUrl: string;
+    level: string;
+    category: string;
+    durationDays: number;
+    isPremium: boolean;
+    price: number;
+    totalModules: number;
+    totalLessons: number;
+  }>;
+  readingPassages?: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    level: string;
+    estimatedMinutes: number;
+    englishText: string;
+    bengaliTranslation: string;
+  }>;
+}
+
+export function PublicCoursesCatalogPage() {
+  const { firebaseUser } = useAuth();
+  const [liveCourses, setLiveCourses] = useState<StarterCourse[]>([]);
+  const [search, setSearch] = useState("");
+  const [levelFilter, setLevelFilter] = useState("ALL");
+
+  useEffect(() => {
+    apiRequest<CatalogResponse>("/api/v1/public/catalog", { skipAuth: true })
+      .then((res) => {
+        if (Array.isArray(res?.courses) && res.courses.length > 0) {
+          setLiveCourses(
+            res.courses.map((c) => ({
+              ...c,
+              thumbnailUrl: c.thumbnailUrl || "/images/courses/course-spoken-60.svg",
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const courses = useMemo(() => {
+    const map = new Map<string, StarterCourse>();
+    for (const c of STARTER_COURSES) map.set(c.slug, c);
+    for (const c of liveCourses) map.set(c.slug, c);
+    const all = Array.from(map.values());
+    const q = search.trim().toLowerCase();
+    return all.filter((c) => {
+      if (levelFilter !== "ALL" && c.level.toLowerCase() !== levelFilter.toLowerCase()) return false;
+      if (!q) return true;
+      return (
+        c.title.toLowerCase().includes(q) ||
+        c.subtitle.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q)
+      );
+    });
+  }, [liveCourses, search, levelFilter]);
+
+  return (
+    <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+      <PublicHeader />
+      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3 py-1 text-[11px] font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+              <GraduationCap className="h-3.5 w-3.5" /> STRUCTURED ENGLISH TRACKS
+            </span>
+            <h1 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
+              Bornoza Courses &amp; 60-Day Syllabi
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-400">
+              Guided spoken English, IELTS Band 7+ vocabulary, and career communication tracks built for Bangladeshi and global learners.
+            </p>
+          </div>
+          <Link
+            to={firebaseUser ? "/courses" : "/register"}
+            className="inline-flex items-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0B552F]"
+          >
+            {firebaseUser ? "Open Student Courses" : "Enroll Free"}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search courses (Spoken, IELTS, Career)..."
+            className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-[#131C31] sm:max-w-xs"
+          />
+          <div className="flex flex-wrap gap-2">
+            {["ALL", "Beginner", "Intermediate", "Advanced"].map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setLevelFilter(lvl)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  levelFilter === lvl
+                    ? "bg-[#0E6B3B] text-white"
+                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
+                }`}
+              >
+                {lvl === "ALL" ? "All Levels" : lvl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {courses.map((c) => (
+            <article
+              key={c.slug}
+              className="flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xs transition hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31]"
+            >
+              <div className="aspect-[16/9] overflow-hidden bg-emerald-50 dark:bg-slate-900">
+                <img
+                  src={c.thumbnailUrl || "/images/courses/course-spoken-60.svg"}
+                  alt={c.title}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div className="flex flex-1 flex-col justify-between p-6">
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                    <CefrBadge level={c.level} />
+                    <span className={c.isPremium ? "text-amber-600 dark:text-amber-300" : "text-[#0E6B3B] dark:text-emerald-400"}>
+                      {c.isPremium ? `৳${c.price} BDT` : "Free"}
+                    </span>
+                  </div>
+                  <h2 className="mt-3 font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                    {c.title}
+                  </h2>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {c.subtitle || c.description}
+                  </p>
+                </div>
+
+                <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                    <span>{c.durationDays} Days Track</span>
+                    <span>{c.totalLessons} Lessons</span>
+                  </div>
+                  <Link
+                    to={`/courses/${c.slug}`}
+                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#E6F4EC] py-2.5 text-xs font-extrabold text-[#0E6B3B] transition hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
+                  >
+                    View Syllabus <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+export function PublicCourseDetailPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const { firebaseUser } = useAuth();
+  const [course, setCourse] = useState<StarterCourse>(
+    () => STARTER_COURSES.find((c) => c.slug === slug) || STARTER_COURSES[0]
+  );
+
+  useEffect(() => {
+    const localMatch = STARTER_COURSES.find((c) => c.slug === slug);
+    if (localMatch) {
+      setCourse(localMatch);
+    }
+    apiRequest<CatalogResponse>("/api/v1/public/catalog", { skipAuth: true })
+      .then((res) => {
+        const matched = res?.courses?.find((c) => c.slug === slug);
+        if (matched) {
+          setCourse((prev) => ({
+            ...prev,
+            ...matched,
+            thumbnailUrl: matched.thumbnailUrl || prev.thumbnailUrl || "/images/courses/course-spoken-60.svg",
+          }));
+        }
+      })
+      .catch(() => {});
+  }, [slug]);
+
+  return (
+    <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+      <PublicHeader />
+      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+        <Link
+          to="/courses"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0E6B3B] hover:underline dark:text-emerald-400"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to All Courses
+        </Link>
+
+        <div className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#131C31]">
+          <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-7">
+              <div className="flex flex-wrap items-center gap-2">
+                <CefrBadge level={course.level} />
+                <span className="rounded-full bg-slate-100 px-3 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  {course.category}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+                  <Clock className="h-3.5 w-3.5" /> {course.durationDays} Days • {course.totalLessons} Lessons
+                </span>
+              </div>
+              <h1 className="font-display text-2xl font-extrabold sm:text-3xl">{course.title}</h1>
+              <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                {course.description || course.subtitle}
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Link
+                  to={firebaseUser ? "/courses" : "/register"}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-3 text-xs font-extrabold text-white hover:bg-[#0B552F]"
+                >
+                  {course.isPremium ? `Enroll Now · ৳${course.price}` : "Start Free Course"}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to="/pricing"
+                  className="rounded-2xl border border-slate-200 px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                >
+                  Compare Pro Plans
+                </Link>
+              </div>
+            </div>
+            <div className="lg:col-span-5">
+              <img
+                src={course.thumbnailUrl || "/images/courses/course-spoken-60.svg"}
+                alt={course.title}
+                className="h-full w-full rounded-2xl border border-slate-200 object-cover dark:border-slate-800"
+              />
+            </div>
+          </div>
+        </div>
+
+        <section className="mt-8 space-y-4">
+          <h2 className="font-display text-xl font-extrabold">Syllabus &amp; Sample Preview</h2>
+          {(course.modules && course.modules.length > 0 ? course.modules : STARTER_COURSES[0].modules || []).map((mod) => (
+            <div
+              key={mod.id}
+              className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]"
+            >
+              <h3 className="font-display text-base font-extrabold text-[#0E6B3B] dark:text-emerald-400">
+                Module {mod.order}: {mod.title}
+              </h3>
+              <div className="mt-4 space-y-3">
+                {mod.lessons.map((les) => (
+                  <div
+                    key={les.id}
+                    className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-display text-sm font-extrabold">{les.title}</p>
+                        <p className="text-xs text-slate-500">{les.subtitle}</p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {les.isPremium ? <Lock className="h-3 w-3 text-amber-500" /> : <CheckCircle2 className="h-3 w-3 text-emerald-500" />}
+                        {les.estimatedDurationMinutes} min
+                      </span>
+                    </div>
+                    {les.content.map((blk) => (
+                      <div key={blk.id} className="mt-3 rounded-xl bg-white p-3 text-xs dark:bg-slate-950/50">
+                        <p className="font-bold text-slate-700 dark:text-slate-200">{blk.title}</p>
+                        <p className="mt-1 text-slate-600 dark:text-slate-400">{blk.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+export function PublicReadingPage() {
+  const { firebaseUser } = useAuth();
+  const [passages] = useState<StarterReadingPassage[]>(STARTER_READING_PASSAGES);
+  const [selectedId, setSelectedId] = useState<string>(STARTER_READING_PASSAGES[0].id);
+  const [showBangla, setShowBangla] = useState(true);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
+
+  const active = useMemo(
+    () => passages.find((p) => p.id === selectedId) || passages[0],
+    [passages, selectedId]
+  );
+
+  return (
+    <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+      <PublicHeader />
+      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3 py-1 text-[11px] font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+              <BookOpen className="h-3.5 w-3.5" /> CEFR INTERACTIVE READING
+            </span>
+            <h1 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
+              Interactive English Reading Practice
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Listen sentence by sentence, toggle Bangla translations, and test comprehension before joining full CEFR tracks.
+            </p>
+          </div>
+          <Link
+            to={firebaseUser ? "/reading" : "/register"}
+            className="rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0B552F]"
+          >
+            {firebaseUser ? "Open Full Reading Library" : "Unlock Full Reading Track"}
+          </Link>
+        </div>
+
+        <div className="mt-6 flex flex-wrap gap-2">
+          {passages.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                setSelectedId(p.id);
+                setSelectedAnswers({});
+              }}
+              className={`rounded-2xl px-4 py-2 text-xs font-bold transition ${
+                active.id === p.id
+                  ? "bg-[#0E6B3B] text-white"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
+              }`}
+            >
+              {p.level} · {p.title}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-8">
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <CefrBadge level={active.level} />
+                    <span className="text-xs font-semibold text-slate-500">
+                      {active.estimatedMinutes} min read
+                    </span>
+                  </div>
+                  <h2 className="mt-2 font-display text-2xl font-extrabold">{active.title}</h2>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => speakText(active.englishText)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-3.5 py-2 text-xs font-bold text-white"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" /> Read Aloud
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBangla((v) => !v)}
+                    className="rounded-full border border-slate-200 px-3.5 py-2 text-xs font-bold dark:border-slate-700"
+                  >
+                    {showBangla ? "Hide বাংলা" : "Show বাংলা"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-3">
+                {active.sentences.map((s) => (
+                  <div
+                    key={s.sentenceId}
+                    className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/40"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-sm font-semibold leading-relaxed text-slate-900 dark:text-white">
+                        {s.en}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => speakText(s.en)}
+                        className="shrink-0 rounded-full bg-emerald-100 p-2 text-[#0E6B3B] hover:bg-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        aria-label="Listen to sentence"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {showBangla && (
+                      <p className="mt-2 text-xs font-medium text-[#0E6B3B] dark:text-emerald-300">
+                        {s.bn}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
+              <h3 className="font-display text-lg font-extrabold">Comprehension Check</h3>
+              <div className="mt-4 space-y-4">
+                {active.questions.map((q) => {
+                  const chosen = selectedAnswers[q.questionId];
+                  return (
+                    <div key={q.questionId} className="space-y-2">
+                      <p className="text-sm font-bold">{q.prompt}</p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {q.options.map((opt) => {
+                          const isSelected = chosen === opt;
+                          const isCorrect = opt === q.correctAnswer;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() =>
+                                setSelectedAnswers((prev) => ({ ...prev, [q.questionId]: opt }))
+                              }
+                              className={`rounded-2xl border px-4 py-2.5 text-left text-xs font-semibold transition ${
+                                isSelected
+                                  ? isCorrect
+                                    ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
+                                    : "border-rose-400 bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+                                  : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {chosen && (
+                        <p className="text-xs font-semibold text-[#0E6B3B] dark:text-emerald-300">
+                          {chosen === q.correctAnswer ? "Correct! " : `Answer: ${q.correctAnswer}. `}
+                          {q.explanationBn}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <aside className="space-y-4 lg:col-span-4">
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
+              <h3 className="font-display text-lg font-extrabold">Key Vocabulary</h3>
+              <div className="mt-4 space-y-3">
+                {active.vocabulary.map((v) => (
+                  <div
+                    key={v.word}
+                    className="rounded-2xl border border-slate-100 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-900/50"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-extrabold">{v.word}</span>
+                      <button
+                        type="button"
+                        onClick={() => speakText(v.word)}
+                        className="text-[#0E6B3B] dark:text-emerald-400"
+                        aria-label={`Pronounce ${v.word}`}
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-xs font-bold text-[#0E6B3B] dark:text-emerald-300">{v.meaningBn}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">{v.example}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+export function PublicPricingPage() {
+  const { firebaseUser } = useAuth();
+  return (
+    <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+      <PublicHeader />
+      <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+        <div className="mx-auto max-w-2xl text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3.5 py-1 text-xs font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+            <Sparkles className="h-3.5 w-3.5" /> TRANSPARENT BDT &amp; GLOBAL PRICING
+          </span>
+          <h1 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
+            Start Free, Upgrade When You Are Ready
+          </h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Pay seamlessly in Bangladesh with bKash, Nagad, Rocket, and local cards via SSLCOMMERZ, or enroll from anywhere worldwide.
+          </p>
+        </div>
+
+        <div className="mt-10 grid gap-6 lg:grid-cols-3">
+          {PRICING_PLANS.map((plan) => (
+            <div
+              key={plan.id}
+              className={`flex flex-col justify-between rounded-3xl border p-7 transition ${
+                plan.highlighted
+                  ? "border-[#0E6B3B] bg-white shadow-xl shadow-emerald-950/10 dark:border-emerald-500 dark:bg-[#131C31]"
+                  : "border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131C31]"
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-xl font-extrabold">{plan.name}</h2>
+                  <span
+                    className={`rounded-full px-3 py-0.5 text-[11px] font-extrabold ${
+                      plan.highlighted
+                        ? "bg-[#0E6B3B] text-white"
+                        : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    {plan.badge}
+                  </span>
+                </div>
+                <div className="mt-4 flex items-baseline gap-2">
+                  <span className="font-display text-4xl font-extrabold text-[#0E6B3B] dark:text-emerald-400">
+                    ৳{plan.priceMonthlyBdt}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {plan.priceMonthlyUsd > 0 ? `(~$${plan.priceMonthlyUsd} USD)` : "Forever free starter"}
+                  </span>
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {plan.description}
+                </p>
+                <ul className="mt-5 space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
+                  {plan.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0E6B3B] dark:text-emerald-400" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <Link
+                to={firebaseUser ? "/courses" : plan.ctaHref}
+                className={`mt-7 inline-flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-xs font-extrabold transition ${
+                  plan.highlighted
+                    ? "bg-[#0E6B3B] text-white hover:bg-[#0B552F]"
+                    : "border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                }`}
+              >
+                {firebaseUser ? "Manage Courses & Plans" : plan.ctaLabel}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          ))}
+        </div>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+export function PublicAboutPage() {
+  return (
+    <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+      <PublicHeader />
+      <main className="mx-auto max-w-5xl space-y-8 px-4 py-12 sm:px-6">
+        <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-[#131C31]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+            <MapPin className="h-3.5 w-3.5" /> OUR MISSION
+          </span>
+          <h1 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
+            Helping Bengali &amp; Global Learners Think and Speak in English
+          </h1>
+          <p className="mt-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            Bornoza bridges the gap between knowing grammar rules on paper and speaking confidently in job interviews, university classrooms, IELTS exams, and global remote teams. Every feature—from Bangla-explained AI coaching to SM-2 flashcards and low-bandwidth peer practice calls—synchronizes seamlessly between Website and Android.
+          </p>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-3">
+          {[
+            {
+              title: "Bangla Clarity",
+              desc: "AI speaking feedback, pattern notes, and reading definitions always give clear Bengali context.",
+            },
+            {
+              title: "Science-Backed Memory",
+              desc: "SM-2 spaced repetition ensures you review each vocabulary word right before you forget it.",
+            },
+            {
+              title: "Unified Web & Android",
+              desc: "Learn on desktop or mobile with synchronized streaks, courses, chat rooms, and calls.",
+            },
+          ].map((card) => (
+            <div
+              key={card.title}
+              className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]"
+            >
+              <h2 className="font-display text-lg font-extrabold text-[#0E6B3B] dark:text-emerald-400">
+                {card.title}
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                {card.desc}
+              </p>
+            </div>
+          ))}
+        </div>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+export function PublicContactPage() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [topic, setTopic] = useState("Course & Payment Help");
+  const [message, setMessage] = useState("");
+  const [status, setStatus] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !email.trim() || !message.trim()) {
+      setStatus({ tone: "error", text: "Please fill in your name, email, and message." });
+      return;
+    }
+    const mailtoUrl = `mailto:support@bornoza.com?subject=${encodeURIComponent(
+      `[Bornoza] ${topic} - ${name.trim()}`
+    )}&body=${encodeURIComponent(`From: ${name.trim()} (${email.trim()})\n\n${message.trim()}`)}`;
+    window.location.href = mailtoUrl;
+    setStatus({
+      tone: "success",
+      text: "Your email composer has been opened with your inquiry to support@bornoza.com.",
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+      <PublicHeader />
+      <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+        <div className="grid gap-8 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+              <MessageSquare className="h-3.5 w-3.5" /> CONTACT BORNOZA
+            </span>
+            <h1 className="font-display text-3xl font-extrabold">Get in Touch with Support</h1>
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              Questions about 60-day courses, SSLCOMMERZ payments, Android sync, or institutional partnerships? Reach out anytime.
+            </p>
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 text-xs dark:border-slate-800 dark:bg-[#131C31]">
+              <p className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
+                <Mail className="h-4 w-4 text-[#0E6B3B]" /> support@bornoza.com
+              </p>
+              <p className="mt-2 text-slate-500">Dhaka, Bangladesh • Serving learners globally</p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleSubmit}
+            className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#131C31] sm:p-8 lg:col-span-7"
+          >
+            {status && (
+              <StatusBanner
+                tone={status.tone}
+                message={status.text}
+                onDismiss={() => setStatus(null)}
+              />
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold">Your Name</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-900"
+                  placeholder="Tariq Rahman"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold">Email Address</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-900"
+                  placeholder="you@example.com"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold">Topic</label>
+              <select
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option>Course &amp; Payment Help</option>
+                <option>Account &amp; Sync Support</option>
+                <option>AI Speaking Feedback</option>
+                <option>Partnership &amp; Institutional Access</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold">Message</label>
+              <textarea
+                rows={4}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-900"
+                placeholder="Tell us how we can help..."
+              />
+            </div>
+            <button
+              type="submit"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] py-3 text-xs font-extrabold text-white hover:bg-[#0B552F]"
+            >
+              <Send className="h-4 w-4" /> Send Message
+            </button>
+          </form>
+        </div>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+export function PublicPrivacyPage() {
+  return (
+    <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+      <PublicHeader />
+      <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+        <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-[#131C31]">
+          <div className="flex items-center gap-2 text-xs font-extrabold text-[#0E6B3B] dark:text-emerald-400">
+            <ShieldCheck className="h-4 w-4" /> PRIVACY POLICY
+          </div>
+          <h1 className="font-display text-3xl font-extrabold">Bornoza Privacy Policy</h1>
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            Bornoza stores only the information required to authenticate your account via Firebase Authentication, synchronize your vocabulary, reading, pattern, and course progress across Web and Android, and process optional course purchases securely through SSLCOMMERZ.
+          </p>
+          <section className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+              Data Security &amp; Account Deletion
+            </h2>
+            <p>
+              We never store plaintext passwords or third-party card credentials. You can review your active sessions or permanently delete your account anytime from Security settings or by emailing support@bornoza.com.
+            </p>
+          </section>
+        </div>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+export function PublicTermsPage() {
+  return (
+    <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+      <PublicHeader />
+      <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+        <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-[#131C31]">
+          <h1 className="font-display text-3xl font-extrabold">Terms of Service</h1>
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            By using Bornoza on the web or Android, you agree to participate respectfully in student chat rooms and peer voice/video practice calls, avoid automated scraping or abuse of AI endpoints, and keep your account credentials secure.
+          </p>
+          <section className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+              Subscriptions &amp; Course Purchases
+            </h2>
+            <p>
+              Free modules remain accessible without charge. Paid course enrollments unlock immediately after verified SSLCOMMERZ confirmation or authorized administrator grant.
+            </p>
+          </section>
+        </div>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}

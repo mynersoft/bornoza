@@ -98,7 +98,6 @@ import com.example.data.repository.AuthRepository
 import com.example.data.repository.UserRepository
 import com.example.domain.model.AccountStatus
 import com.example.domain.model.StudentDashboardData
-import com.example.feature.admin.AdminRoute
 import com.example.feature.auth.AuthPreferences
 import com.example.feature.auth.AuthViewModel
 import com.example.feature.auth.EmailVerificationScreen
@@ -150,7 +149,6 @@ private object AppRoutes {
     const val COURSES = "courses"
     const val COURSE_DETAIL = "courses/{courseId}"
     const val VIDEO_CALLS = "video_calls"
-    const val ADMIN = "admin"
 }
 
 data class ChatDeepLinkTarget(
@@ -685,7 +683,6 @@ private fun AuthenticatedNavGraph(
     val isImeVisible = WindowInsets.ime.getBottom(density) > WindowInsets.navigationBars.getBottom(density)
 
     val (lightStatusBars, lightNavigationBars) = when {
-        currentRoute == AppRoutes.ADMIN -> false to false
         currentRoute == AppRoutes.VIDEO_CALLS && (activeCallState.room != null || activeCallState.isSearchingNextRandom) -> false to false
         currentRoute == AppRoutes.MAIN_TABS && selectedTab == AppMainTab.SPEAKING ->
             (!appDark) to (if (isImeVisible) !appDark else !appDark)
@@ -726,8 +723,7 @@ private fun AuthenticatedNavGraph(
             }
 
             val studentSuccessData = (studentDashboardState as? UiState.Success<StudentDashboardData>)?.data
-            val sidebarPlanLabel = studentSuccessData?.user?.planLabel?.takeIf { it.isNotBlank() }
-                ?: if (actionState.isAdmin) "Admin" else "Free"
+            val sidebarPlanLabel = studentSuccessData?.user?.planLabel?.takeIf { it.isNotBlank() } ?: "Free"
             val sidebarStreakDays = (loadedProfile?.streakDays ?: 1L).toInt().coerceAtLeast(1)
             val sidebarCurrentDay = (loadedProfile?.currentDay ?: 1L).toInt().coerceIn(1, 60)
             val sidebarDailyGoalMin = (loadedProfile?.dailyGoalMinutes ?: 20L).toInt()
@@ -747,7 +743,6 @@ private fun AuthenticatedNavGraph(
                 dailyGoalMin = sidebarDailyGoalMin,
                 activeSessionsCount = sidebarActiveSessions,
                 activeChatRoomsCount = activeChatRoomsCount,
-                isAdmin = actionState.isAdmin,
                 gesturesEnabled = !patternFullscreen &&
                     (selectedTab == AppMainTab.HOME || selectedTab == AppMainTab.PROGRESS),
                 onSelectTab = { tab ->
@@ -780,10 +775,6 @@ private fun AuthenticatedNavGraph(
                 onOpenSecurity = {
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.SECURITY)
-                },
-                onOpenAdmin = {
-                    dashboardViewModel.clearBanner()
-                    navController.navigate(AppRoutes.ADMIN)
                 },
                 onSignOut = performSignOut
             ) { openDrawer, isWideScreen ->
@@ -848,10 +839,6 @@ private fun AuthenticatedNavGraph(
                                     studentDashboardViewModel.loadDashboard(silent = true)
                                     selectedTab = AppMainTab.PROGRESS
                                 },
-                                onOpenAdmin = {
-                                    dashboardViewModel.clearBanner()
-                                    navController.navigate(AppRoutes.ADMIN)
-                                },
                                 onRetryBackendSync = {
                                     dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)
                                 },
@@ -915,7 +902,6 @@ private fun AuthenticatedNavGraph(
                                 fallbackName = loadedProfile?.displayName ?: "Learner",
                                 fallbackEmail = loadedProfile?.email ?: dashboardViewModel.currentEmail(),
                                 fallbackAvatarUrl = resolvedAvatarUrl,
-                                isAdmin = actionState.isAdmin,
                                 bottomBar = effectiveBottomBar,
                                 isOnline = isOnline,
                                 showMenuButton = !isWideScreen,
@@ -945,10 +931,6 @@ private fun AuthenticatedNavGraph(
                                 onOpenSecurity = {
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.SECURITY)
-                                },
-                                onOpenAdmin = {
-                                    dashboardViewModel.clearBanner()
-                                    navController.navigate(AppRoutes.ADMIN)
                                 },
                                 onSignOut = performSignOut,
                                 onOpenCourseDetail = { courseId ->
@@ -982,7 +964,6 @@ private fun AuthenticatedNavGraph(
         composable(AppRoutes.READING) {
             Box(modifier = Modifier.fillMaxSize()) {
                 ReadingRoute(
-                    isAdmin = actionState.isAdmin,
                     onBack = { navController.popBackStack() }
                 )
                 OfflineFloatingBanner(
@@ -1053,36 +1034,6 @@ private fun AuthenticatedNavGraph(
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
             }
-        }
-
-        composable(AppRoutes.ADMIN) {
-            AdminRoute(
-                onBack = { navController.popBackStack() },
-                onLogout = performSignOut,
-                onChatStudent = { student ->
-                    dashboardViewModel.clearBanner()
-                    selectedTab = AppMainTab.CHAT
-                    navController.popBackStack(AppRoutes.MAIN_TABS, inclusive = false)
-                    chatViewModel.startDirectChat(student.id) { room ->
-                        chatViewModel.openRoom(room)
-                    }
-                },
-                onCallStudent = { student ->
-                    runWithGlobalCallPermissions { videoEnabled ->
-                        callViewModel.startDirectCall(
-                            context = context,
-                            targetUserId = student.id,
-                            topic = "1-on-1 Session with ${student.name}",
-                            videoEnabled = videoEnabled
-                        )
-                        navController.navigate(AppRoutes.VIDEO_CALLS) {
-                            launchSingleTop = true
-                        }
-                    }
-                },
-                adminEmail = loadedProfile?.email ?: dashboardViewModel.currentEmail(),
-                adminName = loadedProfile?.displayName ?: "Administrator"
-            )
         }
 
         composable(AppRoutes.PROFILE) {

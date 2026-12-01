@@ -89,7 +89,6 @@ import com.example.domain.model.VocabWord
 @Composable
 fun VocabularyDashboardScreen(
     dashboardState: UiState<VocabDashboardData>,
-    isAdmin: Boolean,
     feedback: VocabActionFeedback,
     syncState: OfflineSyncUiState = OfflineSyncUiState(),
     bottomBar: @Composable () -> Unit = {},
@@ -106,8 +105,7 @@ fun VocabularyDashboardScreen(
     onOpenCategoryWords: (String) -> Unit,
     onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenFavorites: () -> Unit,
-    onOpenAdmin: () -> Unit = {}
+    onOpenFavorites: () -> Unit
 ) {
     val pal = vocabPalette()
     val dailyGoalCount = (dashboardState as? UiState.Success)?.data?.dailyGoal ?: 5

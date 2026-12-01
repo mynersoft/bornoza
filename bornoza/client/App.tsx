@@ -15,7 +15,18 @@ import { CoursesPage } from "./pages/CoursesPage";
 import { HomePage } from "./pages/HomePage";
 import { PatternsPage } from "./pages/PatternsPage";
 import { ProgressPage } from "./pages/ProgressPage";
+import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 import { PublicHomePage, PublicTopicPage } from "./pages/PublicSeoPages";
+import {
+  PublicAboutPage,
+  PublicContactPage,
+  PublicCourseDetailPage,
+  PublicCoursesCatalogPage,
+  PublicPricingPage,
+  PublicPrivacyPage,
+  PublicReadingPage,
+  PublicTermsPage,
+} from "./pages/PublicWebsitePages";
 import { ReadingPage } from "./pages/ReadingPage";
 import { SpeakingPage } from "./pages/SpeakingPage";
 import { VocabularyPage } from "./pages/VocabularyPage";
@@ -47,6 +58,14 @@ function AppContent() {
         <SeoManager isAuthenticated={false} />
         <Routes>
           <Route path="/" element={<PublicHomePage />} />
+          <Route path="/courses" element={<PublicCoursesCatalogPage />} />
+          <Route path="/courses/:slug" element={<PublicCourseDetailPage />} />
+          <Route path="/reading-practice" element={<PublicReadingPage />} />
+          <Route path="/pricing" element={<PublicPricingPage />} />
+          <Route path="/about" element={<PublicAboutPage />} />
+          <Route path="/contact" element={<PublicContactPage />} />
+          <Route path="/privacy-policy" element={<PublicPrivacyPage />} />
+          <Route path="/terms" element={<PublicTermsPage />} />
           <Route
             path="/english-learning-bangladesh"
             element={<PublicTopicPage path="/english-learning-bangladesh" />}
@@ -66,6 +85,7 @@ function AppContent() {
           <Route path="/login" element={<AuthPortal initialView="login" />} />
           <Route path="/register" element={<AuthPortal initialView="register" />} />
           <Route path="/forgot-password" element={<AuthPortal initialView="forgot" />} />
+          <Route path="/admin" element={<AuthPortal initialView="login" />} />
           <Route path="*" element={<PublicHomePage />} />
         </Routes>
       </>
@@ -93,23 +113,37 @@ function AppContent() {
   return (
     <>
       <SeoManager isAuthenticated={true} />
-      <AppShell>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/vocabulary" element={<VocabularyPage />} />
-          <Route path="/patterns" element={<PatternsPage />} />
-          <Route path="/speaking" element={<SpeakingPage />} />
-          <Route path="/reading" element={<ReadingPage />} />
-          <Route path="/courses" element={<CoursesPage />} />
-          <Route path="/chat" element={<ChatPage />} />
-          <Route path="/calls" element={<CallsPage />} />
-          <Route path="/progress" element={<ProgressPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/sessions" element={<SessionsPage />} />
-          <Route path="/security" element={<SecurityPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </AppShell>
+      <Routes>
+        <Route path="/admin" element={<AdminDashboardPage />} />
+        <Route path="/courses/:slug" element={<PublicCourseDetailPage />} />
+        <Route path="/pricing" element={<PublicPricingPage />} />
+        <Route path="/about" element={<PublicAboutPage />} />
+        <Route path="/contact" element={<PublicContactPage />} />
+        <Route path="/privacy-policy" element={<PublicPrivacyPage />} />
+        <Route path="/terms" element={<PublicTermsPage />} />
+        <Route
+          path="*"
+          element={
+            <AppShell>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/vocabulary" element={<VocabularyPage />} />
+                <Route path="/patterns" element={<PatternsPage />} />
+                <Route path="/speaking" element={<SpeakingPage />} />
+                <Route path="/reading" element={<ReadingPage />} />
+                <Route path="/courses" element={<CoursesPage />} />
+                <Route path="/chat" element={<ChatPage />} />
+                <Route path="/calls" element={<CallsPage />} />
+                <Route path="/progress" element={<ProgressPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/sessions" element={<SessionsPage />} />
+                <Route path="/security" element={<SecurityPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </AppShell>
+          }
+        />
+      </Routes>
     </>
   );
 }

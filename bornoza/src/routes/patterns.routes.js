@@ -66,6 +66,24 @@ router.get(
   })
 );
 
+function cleanPatternString(val, maxLen) {
+  if (val === undefined || val === null) return "";
+  if (typeof val === "object") return "";
+  return String(val).trim().slice(0, maxLen);
+}
+
+function sanitizePatternExamples(rawExamples) {
+  if (!Array.isArray(rawExamples)) return [];
+  return rawExamples
+    .filter((e) => e && typeof e === "object")
+    .map((e) => ({
+      en: cleanPatternString(e.en, 400),
+      bn: cleanPatternString(e.bn, 400),
+    }))
+    .filter((e) => e.en && e.bn)
+    .slice(0, 40);
+}
+
 // POST /api/v1/patterns
 router.post(
   "/",
@@ -73,22 +91,23 @@ router.post(
     try {
       const [adminOk, body] = await Promise.all([isAdmin(req), req.json().catch(() => null)]);
       if (!adminOk) return Response.json({ error: "Unauthorized" }, { status: 401 });
-      if (!body || !body.title || !body.meaning) {
+      const title = cleanPatternString(body?.title, 200);
+      const meaning = cleanPatternString(body?.meaning, 300);
+      if (!body || typeof body !== "object" || !title || !meaning) {
         return Response.json({ error: "title and meaning are required" }, { status: 400 });
       }
       await connectDB();
-      const categoryName =
-        typeof body.categoryName === "string" && body.categoryName.trim()
-          ? body.categoryName.trim()
-          : "All";
+      const categoryName = cleanPatternString(body.categoryName, 80) || "All";
+      const explanation = cleanPatternString(body.explanation, 2000);
+      const orderNum = Number(body.order);
       const pattern = await Pattern.create({
-        title: body.title,
-        meaning: body.meaning,
+        title,
+        meaning,
         categoryName,
-        explanation: body.explanation,
-        isPremium: !!body.isPremium,
-        order: body.order ?? 0,
-        examples: (body.examples || []).map((e) => ({ en: e.en, bn: e.bn })),
+        explanation,
+        isPremium: Boolean(body.isPremium),
+        order: Number.isFinite(orderNum) ? Math.round(orderNum) : 0,
+        examples: sanitizePatternExamples(body.examples),
       });
       return Response.json(pattern, { status: 201 });
     } catch (err) {
@@ -279,39 +298,53 @@ router.put(
       if (!mongoose.Types.ObjectId.isValid(String(id))) {
         return Response.json({ error: "Invalid pattern ID.", code: "INVALID_ID" }, { status: 400 });
       }
-      if (!body) return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+      }
 
       await connectDB();
       const p = await Pattern.findById(id);
       if (!p) return Response.json({ error: "Not found" }, { status: 404 });
 
-      if (body.title !== undefined && body.title !== p.title) {
-        p.title = body.title;
+      if (body.title !== undefined) {
+        const nextTitle = cleanPatternString(body.title, 200);
+        if (!nextTitle) {
+          return Response.json({ error: "title cannot be empty" }, { status: 400 });
+        }
+        p.title = nextTitle;
       }
-      if (body.meaning !== undefined && body.meaning !== p.meaning) {
-        p.meaning = body.meaning;
+      if (body.meaning !== undefined) {
+        const nextMeaning = cleanPatternString(body.meaning, 300);
+        if (!nextMeaning) {
+          return Response.json({ error: "meaning cannot be empty" }, { status: 400 });
+        }
+        p.meaning = nextMeaning;
       }
       if (body.categoryName !== undefined) {
-        p.categoryName =
-          typeof body.categoryName === "string" && body.categoryName.trim()
-            ? body.categoryName.trim()
-            : "All";
+        p.categoryName = cleanPatternString(body.categoryName, 80) || "All";
       }
-      if (body.explanation !== undefined) p.explanation = body.explanation;
-      if (body.isPremium !== undefined) p.isPremium = !!body.isPremium;
-      if (body.order !== undefined) p.order = body.order;
+      if (body.explanation !== undefined) {
+        p.explanation = cleanPatternString(body.explanation, 2000);
+      }
+      if (body.isPremium !== undefined) p.isPremium = Boolean(body.isPremium);
+      if (body.order !== undefined) {
+        const orderNum = Number(body.order);
+        if (Number.isFinite(orderNum)) p.order = Math.round(orderNum);
+      }
 
       if (Array.isArray(body.examples)) {
         const oldById = new Map(p.examples.map((e) => [String(e._id), e]));
-        p.examples = body.examples.map((inc) => {
-          const old = inc.id ? oldById.get(String(inc.id)) : null;
-          if (!old) return { en: inc.en, bn: inc.bn };
-          return {
-            _id: old._id,
-            en: inc.en !== undefined ? inc.en : old.en,
-            bn: inc.bn !== undefined ? inc.bn : old.bn,
-          };
-        });
+        p.examples = body.examples
+          .filter((inc) => inc && typeof inc === "object")
+          .map((inc) => {
+            const old = inc.id ? oldById.get(String(inc.id)) : null;
+            const en = inc.en !== undefined ? cleanPatternString(inc.en, 400) : old?.en || "";
+            const bn = inc.bn !== undefined ? cleanPatternString(inc.bn, 400) : old?.bn || "";
+            if (!en || !bn) return null;
+            return old ? { _id: old._id, en, bn } : { en, bn };
+          })
+          .filter(Boolean)
+          .slice(0, 40);
       }
 
       await p.save();
@@ -342,7 +375,10 @@ router.delete(
       const p = await Pattern.findById(id);
       if (!p) return Response.json({ error: "Not found" }, { status: 404 });
 
-      await p.deleteOne();
+      await Promise.all([
+        p.deleteOne(),
+        UserPatternProgress.deleteMany({ patternId: id }),
+      ]);
       return Response.json({ ok: true });
     } catch (err) {
       console.error("DELETE /api/v1/patterns/:id failed:", err);

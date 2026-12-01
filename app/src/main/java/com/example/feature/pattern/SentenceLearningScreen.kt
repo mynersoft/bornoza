@@ -407,7 +407,7 @@ private fun PatternListScreen(
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Add patterns from the Admin screen, then tap Refresh.",
+                                text = "Ask your administrator to add patterns, then tap Refresh.",
                                 color = grayText,
                                 textAlign = TextAlign.Center
                             )

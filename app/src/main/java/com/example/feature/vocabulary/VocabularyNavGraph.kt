@@ -32,7 +32,6 @@ private object VocabRoutes {
     const val PROGRESS = "vocab_progress"
     const val SETTINGS = "vocab_settings"
     const val FAVORITES = "vocab_favorites"
-    const val ADMIN = "vocab_admin"
 }
 
 @Composable
@@ -41,7 +40,6 @@ fun VocabularyRoute(
     bottomBar: @Composable () -> Unit = {},
     vm: VocabularyViewModel = viewModel()
 ) {
-    val adminVm: VocabAdminViewModel = viewModel()
     val nav = rememberNavController()
 
     val dashboardState by vm.dashboardState.collectAsStateWithLifecycle()
@@ -58,11 +56,9 @@ fun VocabularyRoute(
     val progressState by vm.progressState.collectAsStateWithLifecycle()
     val settingsState by vm.settingsState.collectAsStateWithLifecycle()
     val favoritesState by vm.favoritesState.collectAsStateWithLifecycle()
-    val isAdmin by vm.isAdmin.collectAsStateWithLifecycle()
     val feedback by vm.feedback.collectAsStateWithLifecycle()
     val celebration by vm.celebrationEvent.collectAsStateWithLifecycle()
     val syncState by vm.syncState.collectAsStateWithLifecycle()
-    val adminState by adminVm.state.collectAsStateWithLifecycle()
 
     val autoPronounce = (settingsState as? UiState.Success)?.data?.autoPronounce ?: true
     val isDark = LocalIsDarkTheme.current
@@ -76,7 +72,6 @@ fun VocabularyRoute(
         composable(VocabRoutes.DASHBOARD) {
             VocabularyDashboardScreen(
                 dashboardState = dashboardState,
-                isAdmin = isAdmin,
                 feedback = feedback,
                 syncState = syncState,
                 bottomBar = bottomBar,
@@ -131,10 +126,6 @@ fun VocabularyRoute(
                 },
                 onOpenFavorites = {
                     nav.navigate(VocabRoutes.FAVORITES)
-                },
-                onOpenAdmin = {
-                    adminVm.clearMessage()
-                    nav.navigate(VocabRoutes.ADMIN)
                 }
             )
         }
@@ -276,28 +267,6 @@ fun VocabularyRoute(
                 },
                 onToggleBookmark = { id -> vm.toggleBookmark(id) }
             )
-        }
-
-        composable(VocabRoutes.ADMIN) {
-            EnglishAITheme(darkTheme = true) {
-                CompositionLocalProvider(LocalVocabDarkTheme provides true) {
-                    SystemBarsAppearance(lightStatusBars = false, lightNavigationBars = false)
-                    VocabAdminScreen(
-                        isAdmin = isAdmin,
-                        state = adminState,
-                        onBack = { nav.popBackStack() },
-                        onInit = { adminVm.loadInitial() },
-                        onFilterChange = { search, level, cat -> adminVm.updateFilters(search, level, cat) },
-                        onPageChange = { p -> adminVm.loadWords(p) },
-                        onSaveWord = { word, done -> adminVm.saveWord(word, done) },
-                        onTogglePublish = { id, pub -> adminVm.togglePublish(id, pub) },
-                        onDeleteWord = { id -> adminVm.deleteWord(id) },
-                        onSaveCategory = { id, name, desc, parent, active -> adminVm.saveCategory(id, name, desc, parent, active) },
-                        onDeleteCategory = { id -> adminVm.deleteCategory(id) },
-                        onImportCsv = { csv -> adminVm.importCsv(csv) }
-                    )
-                }
-            }
         }
                 }
                 CelebrationOverlay(

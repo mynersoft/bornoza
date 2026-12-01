@@ -1025,7 +1025,8 @@ class VocabularyRepository(
     }
 
     suspend fun adminDeleteWord(wordId: String): Result<Unit> = safeCall {
-        requestJson("DELETE", "/api/admin/vocabulary/words/$wordId").let { }
+        requestJson("DELETE", "/api/admin/vocabulary/words/$wordId")
+        Unit
     }
 
     suspend fun adminListCategories(): Result<List<VocabCategorySummary>> = safeCall {
@@ -1054,7 +1055,8 @@ class VocabularyRepository(
     }
 
     suspend fun adminDeleteCategory(categoryId: String): Result<Unit> = safeCall {
-        requestJson("DELETE", "/api/admin/vocabulary/categories/$categoryId").let { }
+        requestJson("DELETE", "/api/admin/vocabulary/categories/$categoryId")
+        Unit
     }
 
     suspend fun adminImportCsv(csvText: String): Result<CsvImportSummary> = safeCall {

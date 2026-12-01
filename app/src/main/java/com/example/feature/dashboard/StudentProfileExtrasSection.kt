@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
@@ -917,14 +916,12 @@ fun MyCoursesAndPurchasesSection(
 
 @Composable
 fun StudentAccountFeaturesSection(
-    isAdmin: Boolean,
     onOpenProfile: () -> Unit,
     onOpenCourses: () -> Unit,
     onOpenVideoCalls: () -> Unit,
     onOpenReading: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
-    onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1029,21 +1026,6 @@ fun StudentAccountFeaturesSection(
             testTag = "profile_feature_security",
             onClick = onOpenSecurity
         )
-        if (isAdmin) {
-            FeatureNavTile(
-                icon = Icons.Filled.AdminPanelSettings,
-                iconTint = emerald,
-                title = "Admin Dashboard",
-                subtitle = "Manage courses, students, AI & content",
-                cardBg = cardBg,
-                border = border,
-                textPrimary = textPrimary,
-                textMuted = textMuted,
-                testTag = "profile_feature_admin",
-                onClick = onOpenAdmin
-            )
-        }
-
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = border)
 
         OutlinedButton(

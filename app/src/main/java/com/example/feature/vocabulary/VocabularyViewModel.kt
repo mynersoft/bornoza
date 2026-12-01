@@ -128,9 +128,6 @@ class VocabularyViewModel(
     private val _favoritesState = MutableStateFlow<UiState<List<VocabWord>>>(UiState.Loading)
     val favoritesState: StateFlow<UiState<List<VocabWord>>> = _favoritesState.asStateFlow()
 
-    private val _isAdmin = MutableStateFlow(false)
-    val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
-
     private val _feedback = MutableStateFlow(VocabActionFeedback())
     val feedback: StateFlow<VocabActionFeedback> = _feedback.asStateFlow()
 
@@ -148,7 +145,6 @@ class VocabularyViewModel(
 
     init {
         loadDashboard()
-        checkAdminAccess()
         loadSettings()
     }
 
@@ -178,12 +174,6 @@ class VocabularyViewModel(
 
     fun dismissCelebration() {
         _celebrationEvent.value = null
-    }
-
-    fun checkAdminAccess() {
-        viewModelScope.launch {
-            _isAdmin.value = repo.checkIsAdmin()
-        }
     }
 
     fun loadDashboard() {

@@ -3,124 +3,149 @@ package com.example.feature.reading.audio
 import com.example.domain.model.TextMatchComparisonResult
 import com.example.domain.model.WordMatchStatus
 import com.example.domain.model.WordMatchToken
-import kotlin.math.roundToInt
 
-/**
- * Pure Kotlin deterministic word-level text matcher.
- * Compares spoken transcript against expected sentence text to identify
- * matched, missing, extra, and mismatched words (never a pronunciation score).
- */
 object TextMatchComparator {
 
-    private val NON_WORD_REGEX = Regex("[^a-z0-9']")
-
-    fun tokenizeDisplay(text: String): List<String> =
-        text.trim()
-            .split(Regex("\\s+"))
-            .filter { it.isNotBlank() }
-
     fun normalizeWord(raw: String): String =
-        raw.lowercase()
-            .replace(NON_WORD_REGEX, "")
+        raw.trim()
+            .lowercase()
+            .replace("’", "'")
+            .replace(Regex("[^a-z0-9']"), "")
             .trim('\'')
 
+    private data class TokenPair(
+        val raw: String,
+        val normalized: String
+    )
+
+    private fun tokenize(text: String): List<TokenPair> =
+        text.trim()
+            .split(Regex("\\s+"))
+            .mapNotNull { part ->
+                val norm = normalizeWord(part)
+                if (norm.isBlank()) null else TokenPair(raw = part.trim(), normalized = norm)
+            }
+
     fun compare(expectedText: String, spokenText: String): TextMatchComparisonResult {
-        val expDisplay = tokenizeDisplay(expectedText)
-        val spkDisplay = tokenizeDisplay(spokenText)
-        val expNorm = expDisplay.map(::normalizeWord)
-        val spkNorm = spkDisplay.map(::normalizeWord)
+        val expected = tokenize(expectedText)
+        val spoken = tokenize(spokenText)
 
-        val n = expNorm.size
-        val m = spkNorm.size
+        if (expected.isEmpty()) {
+            val extra = spoken.map { it.normalized }
+            return TextMatchComparisonResult(
+                expectedText = expectedText,
+                spokenText = spokenText,
+                matchedCount = 0,
+                missingWords = emptyList(),
+                extraWords = extra,
+                mismatchedPairs = emptyList(),
+                expectedTokens = emptyList(),
+                spokenTokens = spoken.map { WordMatchToken(it.raw, WordMatchStatus.EXTRA) },
+                matchPercent = 0
+            )
+        }
 
-        // Longest Common Subsequence DP table
+        if (spoken.isEmpty()) {
+            return TextMatchComparisonResult(
+                expectedText = expectedText,
+                spokenText = spokenText,
+                matchedCount = 0,
+                missingWords = expected.map { it.normalized },
+                extraWords = emptyList(),
+                mismatchedPairs = emptyList(),
+                expectedTokens = expected.map { WordMatchToken(it.raw, WordMatchStatus.MISSING) },
+                spokenTokens = emptyList(),
+                matchPercent = 0
+            )
+        }
+
+        // Longest Common Subsequence (LCS) alignment between expected and spoken words
+        val n = expected.size
+        val m = spoken.size
         val dp = Array(n + 1) { IntArray(m + 1) }
         for (i in n - 1 downTo 0) {
             for (j in m - 1 downTo 0) {
-                dp[i][j] = if (expNorm[i].isNotEmpty() && expNorm[i] == spkNorm[j]) {
-                    1 + dp[i + 1][j + 1]
+                dp[i][j] = if (expected[i].normalized == spoken[j].normalized) {
+                    dp[i + 1][j + 1] + 1
                 } else {
                     maxOf(dp[i + 1][j], dp[i][j + 1])
                 }
             }
         }
 
-        // Trace aligned pairs & gaps
-        data class Op(val expIdx: Int?, val spkIdx: Int?)
-        val ops = mutableListOf<Op>()
+        val matches = mutableListOf<Pair<Int, Int>>()
         var i = 0
         var j = 0
-        while (i < n || j < m) {
+        while (i < n && j < m) {
             when {
-                i < n && j < m && expNorm[i].isNotEmpty() && expNorm[i] == spkNorm[j] -> {
-                    ops.add(Op(i, j))
+                expected[i].normalized == spoken[j].normalized -> {
+                    matches.add(i to j)
                     i++
                     j++
                 }
-                i < n && (j == m || dp[i + 1][j] >= dp[i][j + 1]) -> {
-                    ops.add(Op(i, null))
-                    i++
-                }
-                else -> {
-                    ops.add(Op(null, j))
-                    j++
-                }
+                dp[i + 1][j] >= dp[i][j + 1] -> i++
+                else -> j++
             }
         }
 
-        val expectedTokens = MutableList(n) { idx ->
-            WordMatchToken(text = expDisplay[idx], status = WordMatchStatus.MISSING)
-        }
-        val spokenTokens = MutableList(m) { idx ->
-            WordMatchToken(text = spkDisplay[idx], status = WordMatchStatus.EXTRA)
-        }
-
+        val expectedTokens = mutableListOf<WordMatchToken>()
+        val spokenTokens = mutableListOf<WordMatchToken>()
         val missingWords = mutableListOf<String>()
         val extraWords = mutableListOf<String>()
         val mismatchedPairs = mutableListOf<Pair<String, String>>()
-        var matchedCount = 0
 
-        // Group adjacent unmatched spans between matched anchors so 1-to-1 substitutions appear as MISMATCHED
-        var cursor = 0
-        while (cursor < ops.size) {
-            val op = ops[cursor]
-            if (op.expIdx != null && op.spkIdx != null) {
-                expectedTokens[op.expIdx] = WordMatchToken(expDisplay[op.expIdx], WordMatchStatus.MATCHED)
-                spokenTokens[op.spkIdx] = WordMatchToken(spkDisplay[op.spkIdx], WordMatchStatus.MATCHED)
-                matchedCount++
-                cursor++
-            } else {
-                val missIdx = mutableListOf<Int>()
-                val extraIdx = mutableListOf<Int>()
-                while (cursor < ops.size && (ops[cursor].expIdx == null || ops[cursor].spkIdx == null)) {
-                    ops[cursor].expIdx?.let { missIdx.add(it) }
-                    ops[cursor].spkIdx?.let { extraIdx.add(it) }
-                    cursor++
-                }
-                val pairCount = minOf(missIdx.size, extraIdx.size)
-                for (k in 0 until pairCount) {
-                    val ei = missIdx[k]
-                    val si = extraIdx[k]
-                    val expWord = expDisplay[ei]
-                    val spkWord = spkDisplay[si]
-                    expectedTokens[ei] = WordMatchToken(expWord, WordMatchStatus.MISMATCHED, expectedWord = spkWord)
-                    spokenTokens[si] = WordMatchToken(spkWord, WordMatchStatus.MISMATCHED, expectedWord = expWord)
-                    mismatchedPairs.add(expWord to spkWord)
-                }
-                for (k in pairCount until missIdx.size) {
-                    val ei = missIdx[k]
-                    expectedTokens[ei] = WordMatchToken(expDisplay[ei], WordMatchStatus.MISSING)
-                    missingWords.add(expDisplay[ei])
-                }
-                for (k in pairCount until extraIdx.size) {
-                    val si = extraIdx[k]
-                    spokenTokens[si] = WordMatchToken(spkDisplay[si], WordMatchStatus.EXTRA)
-                    extraWords.add(spkDisplay[si])
-                }
+        fun processGap(expStart: Int, expEnd: Int, spStart: Int, spEnd: Int) {
+            val expCount = expEnd - expStart
+            val spCount = spEnd - spStart
+            val pairCount = minOf(expCount, spCount)
+
+            for (k in 0 until pairCount) {
+                val expTok = expected[expStart + k]
+                val spTok = spoken[spStart + k]
+                mismatchedPairs.add(expTok.normalized to spTok.normalized)
+                expectedTokens.add(
+                    WordMatchToken(
+                        text = expTok.raw,
+                        status = WordMatchStatus.MISMATCHED,
+                        expectedWord = expTok.normalized
+                    )
+                )
+                spokenTokens.add(
+                    WordMatchToken(
+                        text = spTok.raw,
+                        status = WordMatchStatus.MISMATCHED,
+                        expectedWord = expTok.normalized
+                    )
+                )
+            }
+            for (k in pairCount until expCount) {
+                val expTok = expected[expStart + k]
+                missingWords.add(expTok.normalized)
+                expectedTokens.add(WordMatchToken(text = expTok.raw, status = WordMatchStatus.MISSING))
+            }
+            for (k in pairCount until spCount) {
+                val spTok = spoken[spStart + k]
+                extraWords.add(spTok.normalized)
+                spokenTokens.add(WordMatchToken(text = spTok.raw, status = WordMatchStatus.EXTRA))
             }
         }
 
-        val matchPercent = if (n > 0) ((matchedCount.toFloat() / n.toFloat()) * 100f).roundToInt() else 0
+        var prevExp = 0
+        var prevSp = 0
+        for ((matchExp, matchSp) in matches) {
+            processGap(prevExp, matchExp, prevSp, matchSp)
+            val expTok = expected[matchExp]
+            val spTok = spoken[matchSp]
+            expectedTokens.add(WordMatchToken(text = expTok.raw, status = WordMatchStatus.MATCHED))
+            spokenTokens.add(WordMatchToken(text = spTok.raw, status = WordMatchStatus.MATCHED))
+            prevExp = matchExp + 1
+            prevSp = matchSp + 1
+        }
+        processGap(prevExp, n, prevSp, m)
+
+        val matchedCount = matches.size
+        val matchPercent = ((matchedCount * 100.0) / n).toInt().coerceIn(0, 100)
+
         return TextMatchComparisonResult(
             expectedText = expectedText,
             spokenText = spokenText,
@@ -130,7 +155,7 @@ object TextMatchComparator {
             mismatchedPairs = mismatchedPairs,
             expectedTokens = expectedTokens,
             spokenTokens = spokenTokens,
-            matchPercent = matchPercent.coerceIn(0, 100)
+            matchPercent = matchPercent
         )
     }
 }

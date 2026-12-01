@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Devices
@@ -170,7 +169,6 @@ fun StudentProfileDashboardScreen(
     fallbackName: String,
     fallbackEmail: String,
     fallbackAvatarUrl: String? = null,
-    isAdmin: Boolean,
     bottomBar: @Composable () -> Unit,
     isOnline: Boolean = true,
     showMenuButton: Boolean = true,
@@ -181,7 +179,6 @@ fun StudentProfileDashboardScreen(
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
-    onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit,
     onOpenCourseDetail: (String) -> Unit = { onNavigateRoute("courses") }
 ) {
@@ -209,7 +206,7 @@ fun StudentProfileDashboardScreen(
                             name = fallbackName.ifBlank { "Learner" },
                             subtitle = fallbackEmail,
                             avatarUrl = fallbackAvatarUrl,
-                            planLabel = if (isAdmin) "Admin" else "Free",
+                            planLabel = "Free",
                             streakDays = 0,
                             vocabCount = 0,
                             patternsCount = 0,
@@ -245,7 +242,7 @@ fun StudentProfileDashboardScreen(
                                 name = fallbackName.ifBlank { "Learner" },
                                 subtitle = fallbackEmail,
                                 avatarUrl = fallbackAvatarUrl,
-                                planLabel = if (isAdmin) "Admin" else "Free",
+                                planLabel = "Free",
                                 streakDays = 0,
                                 vocabCount = 0,
                                 patternsCount = 0,
@@ -474,14 +471,12 @@ fun StudentProfileDashboardScreen(
 
                         item {
                             StudentAccountFeaturesSection(
-                                isAdmin = isAdmin,
                                 onOpenProfile = onOpenProfile,
                                 onOpenCourses = { onNavigateRoute("courses") },
                                 onOpenVideoCalls = { onNavigateRoute("calls") },
                                 onOpenReading = { onNavigateRoute("reading") },
                                 onOpenSessions = onOpenSessions,
                                 onOpenSecurity = onOpenSecurity,
-                                onOpenAdmin = onOpenAdmin,
                                 onSignOut = onSignOut
                             )
                         }
@@ -604,16 +599,6 @@ fun StudentProfileDashboardScreen(
                         onOpenSecurity()
                     }
                 )
-                if (isAdmin) {
-                    SettingsSheetItem(
-                        icon = Icons.Filled.AdminPanelSettings,
-                        title = "Admin Dashboard",
-                        onClick = {
-                            showSettingsSheet = false
-                            onOpenAdmin()
-                        }
-                    )
-                }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = dashBorder())
                 SettingsSheetItem(
                     icon = Icons.AutoMirrored.Filled.Logout,

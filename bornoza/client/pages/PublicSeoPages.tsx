@@ -19,7 +19,9 @@ import {
   Volume2,
 } from "lucide-react";
 import { AuthFormCard } from "../components/auth/AuthScreens";
+import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { STARTER_COURSES } from "../data/starterContent";
 import { speakText } from "../lib/speech";
 
 interface TopicGuideConfig {
@@ -248,8 +250,9 @@ const FAQS = [
   },
 ];
 
-function PublicHeader() {
+export function PublicHeader() {
   const { isDark, toggleLightDark } = useTheme();
+  const { firebaseUser, isAdmin } = useAuth();
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-[#0B1120]/90">
@@ -274,19 +277,31 @@ function PublicHeader() {
 
         <nav
           aria-label="Primary public navigation"
-          className="hidden items-center gap-5 text-xs font-bold text-slate-600 dark:text-slate-300 md:flex"
+          className="hidden items-center gap-4 text-xs font-bold text-slate-600 dark:text-slate-300 lg:flex"
         >
-          <Link to="/english-learning-bangladesh" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
-            Bangladesh Guide
-          </Link>
-          <Link to="/ai-speaking-practice" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
-            AI Speaking
+          <Link to="/courses" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+            Courses
           </Link>
           <Link to="/vocabulary-builder" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Vocabulary
           </Link>
+          <Link to="/reading-practice" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+            Reading
+          </Link>
           <Link to="/sentence-patterns" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Patterns
+          </Link>
+          <Link to="/ai-speaking-practice" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+            AI Speaking
+          </Link>
+          <Link to="/pricing" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+            Pricing
+          </Link>
+          <Link to="/about" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+            About
+          </Link>
+          <Link to="/contact" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+            Contact
           </Link>
         </nav>
 
@@ -299,26 +314,48 @@ function PublicHeader() {
           >
             {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
           </button>
-          <Link
-            to="/login"
-            className="hidden rounded-full border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 sm:inline-flex"
-          >
-            Sign In
-          </Link>
-          <Link
-            to="/register"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B552F]"
-          >
-            Start Free
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          {firebaseUser ? (
+            <>
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-[#0E6B3B] transition hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300 sm:inline-flex"
+                >
+                  Admin Console
+                </Link>
+              )}
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B552F]"
+              >
+                Learning Hub
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="hidden rounded-full border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 sm:inline-flex"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/register"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B552F]"
+              >
+                Start Free
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>
   );
 }
 
-function PublicFooter() {
+export function PublicFooter() {
   return (
     <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0F172A]">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
@@ -342,9 +379,14 @@ function PublicFooter() {
 
         <div>
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">
-            Learning Guides
+            Courses &amp; Modules
           </h3>
           <ul className="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+            <li>
+              <Link to="/courses" className="hover:text-[#0E6B3B]">
+                All Courses Catalog
+              </Link>
+            </li>
             <li>
               <Link to="/english-learning-bangladesh" className="hover:text-[#0E6B3B]">
                 English Learning in Bangladesh
@@ -361,6 +403,11 @@ function PublicFooter() {
               </Link>
             </li>
             <li>
+              <Link to="/reading-practice" className="hover:text-[#0E6B3B]">
+                CEFR Reading Practice
+              </Link>
+            </li>
+            <li>
               <Link to="/sentence-patterns" className="hover:text-[#0E6B3B]">
                 Spoken Sentence Patterns
               </Link>
@@ -370,22 +417,37 @@ function PublicFooter() {
 
         <div>
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">
-            Learner Account
+            Platform &amp; Legal
           </h3>
           <ul className="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-400">
             <li>
+              <Link to="/pricing" className="hover:text-[#0E6B3B]">
+                Pricing &amp; Plans
+              </Link>
+            </li>
+            <li>
+              <Link to="/about" className="hover:text-[#0E6B3B]">
+                About Bornoza
+              </Link>
+            </li>
+            <li>
+              <Link to="/contact" className="hover:text-[#0E6B3B]">
+                Contact Support
+              </Link>
+            </li>
+            <li>
+              <Link to="/privacy-policy" className="hover:text-[#0E6B3B]">
+                Privacy Policy
+              </Link>
+            </li>
+            <li>
+              <Link to="/terms" className="hover:text-[#0E6B3B]">
+                Terms of Service
+              </Link>
+            </li>
+            <li>
               <Link to="/login" className="hover:text-[#0E6B3B]">
                 Sign In (Web &amp; Android Sync)
-              </Link>
-            </li>
-            <li>
-              <Link to="/register" className="hover:text-[#0E6B3B]">
-                Create Free Account
-              </Link>
-            </li>
-            <li>
-              <Link to="/forgot-password" className="hover:text-[#0E6B3B]">
-                Reset Password
               </Link>
             </li>
           </ul>
@@ -468,11 +530,18 @@ export function PublicHomePage({
 
               <div className="flex flex-wrap gap-3">
                 <Link
-                  to="/english-learning-bangladesh"
+                  to="/courses"
                   className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-5 py-3 text-xs font-bold text-white transition hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700"
                 >
-                  <MapPin className="h-4 w-4 text-emerald-400" />
-                  Bangladesh Learning Guide
+                  <GraduationCap className="h-4 w-4 text-emerald-400" />
+                  Browse Courses
+                </Link>
+                <Link
+                  to="/english-learning-bangladesh"
+                  className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
+                >
+                  <MapPin className="h-4 w-4 text-[#0E6B3B]" />
+                  Bangladesh Guide
                 </Link>
                 <a
                   href="#try-preview"
@@ -481,6 +550,14 @@ export function PublicHomePage({
                   <Volume2 className="h-4 w-4 text-[#0E6B3B]" />
                   Try Sample Lesson
                 </a>
+              </div>
+
+              <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
+                <img
+                  src="/images/banners/hero-banner.svg"
+                  alt="Bornoza 60-Day AI Spoken English Learning Ecosystem"
+                  className="h-auto w-full rounded-2xl object-cover"
+                />
               </div>
             </div>
 
@@ -492,6 +569,130 @@ export function PublicHomePage({
             >
               <AuthFormCard initialView={initialAuthView} />
             </section>
+          </div>
+        </section>
+
+        {/* Featured Guided Courses */}
+        <section id="featured-courses" className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+                Featured Guided Courses
+              </h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                Structured daily syllabi with PDFs, audio drills, and Bangla-friendly explanations.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Link
+                to="/courses"
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
+              >
+                All Courses <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                to="/pricing"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B552F]"
+              >
+                View Pricing
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
+            {STARTER_COURSES.map((course) => (
+              <Link
+                key={course.id}
+                to={`/courses/${course.slug}`}
+                className="group overflow-hidden rounded-3xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31]"
+              >
+                <div className="aspect-[16/9] overflow-hidden bg-emerald-50 dark:bg-slate-900">
+                  <img
+                    src={course.thumbnailUrl}
+                    alt={course.title}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                </div>
+                <div className="p-5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                    <span className="rounded-full bg-[#E6F4EC] px-2.5 py-0.5 text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                      {course.level} • {course.durationDays}d
+                    </span>
+                    <span className={course.isPremium ? "text-amber-600 dark:text-amber-300" : "text-emerald-600 dark:text-emerald-400"}>
+                      {course.isPremium ? `৳${course.price}` : "Free"}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 font-display text-base font-extrabold text-slate-900 dark:text-white">
+                    {course.title}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {course.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* Featured Guided Courses */}
+        <section id="featured-courses" className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+                Featured Guided Courses
+              </h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                Structured daily syllabi with PDFs, audio drills, and Bangla-friendly explanations.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Link
+                to="/courses"
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
+              >
+                All Courses <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                to="/pricing"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B552F]"
+              >
+                View Pricing
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
+            {STARTER_COURSES.map((course) => (
+              <Link
+                key={course.id}
+                to={`/courses/${course.slug}`}
+                className="group overflow-hidden rounded-3xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31]"
+              >
+                <div className="aspect-[16/9] overflow-hidden bg-emerald-50 dark:bg-slate-900">
+                  <img
+                    src={course.thumbnailUrl}
+                    alt={course.title}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                </div>
+                <div className="p-5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                    <span className="rounded-full bg-[#E6F4EC] px-2.5 py-0.5 text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                      {course.level} • {course.durationDays}d
+                    </span>
+                    <span className={course.isPremium ? "text-amber-600 dark:text-amber-300" : "text-emerald-600 dark:text-emerald-400"}>
+                      {course.isPremium ? `৳${course.price}` : "Free"}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 font-display text-base font-extrabold text-slate-900 dark:text-white">
+                    {course.title}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {course.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
           </div>
         </section>
 

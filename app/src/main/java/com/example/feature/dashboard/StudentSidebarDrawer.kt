@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Forum
@@ -113,7 +112,6 @@ fun StudentSidebarContainer(
     dailyGoalMin: Int,
     activeSessionsCount: Int,
     activeChatRoomsCount: Int,
-    isAdmin: Boolean,
     gesturesEnabled: Boolean = true,
     onSelectTab: (AppMainTab) -> Unit,
     onOpenReading: () -> Unit,
@@ -122,7 +120,6 @@ fun StudentSidebarContainer(
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
-    onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit,
     content: @Composable (openDrawer: () -> Unit, isWideScreen: Boolean) -> Unit
 ) {
@@ -164,7 +161,6 @@ fun StudentSidebarContainer(
                 dailyGoalMin = dailyGoalMin,
                 activeSessionsCount = activeSessionsCount,
                 activeChatRoomsCount = activeChatRoomsCount,
-                isAdmin = isAdmin,
                 onSelectTab = { tab -> closeIfModal { onSelectTab(tab) } },
                 onOpenReading = { closeIfModal(onOpenReading) },
                 onOpenCourses = { closeIfModal(onOpenCourses) },
@@ -172,7 +168,6 @@ fun StudentSidebarContainer(
                 onOpenProfile = { closeIfModal(onOpenProfile) },
                 onOpenSessions = { closeIfModal(onOpenSessions) },
                 onOpenSecurity = { closeIfModal(onOpenSecurity) },
-                onOpenAdmin = { closeIfModal(onOpenAdmin) },
                 onRequestLogout = { confirmLogout = true }
             )
         }
@@ -253,7 +248,6 @@ private fun StudentSidebarDrawerContent(
     dailyGoalMin: Int,
     activeSessionsCount: Int,
     activeChatRoomsCount: Int,
-    isAdmin: Boolean,
     onSelectTab: (AppMainTab) -> Unit,
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
@@ -261,7 +255,6 @@ private fun StudentSidebarDrawerContent(
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
-    onOpenAdmin: () -> Unit,
     onRequestLogout: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -581,18 +574,6 @@ private fun StudentSidebarDrawerContent(
                         onClick = onOpenSecurity
                     )
                 )
-                if (isAdmin) {
-                    add(
-                        StudentSidebarEntry(
-                            label = "Admin Console",
-                            icon = Icons.Filled.AdminPanelSettings,
-                            selected = false,
-                            badge = "Admin",
-                            tag = "student_drawer_admin",
-                            onClick = onOpenAdmin
-                        )
-                    )
-                }
             }
 
             accountEntries.forEach { entry ->

@@ -28,7 +28,7 @@ function mapCourseSummary(course, stats = {}) {
     description: course.description || "",
     level: course.level || "beginner",
     durationDays: Number(course.durationDays || 60),
-    coverImageUrl: course.coverImageUrl || null,
+    coverImageUrl: course.thumbnailUrl || course.coverImageUrl || null,
     isPremium: Boolean(course.isPremium),
     isPublished: Boolean(course.isPublished),
     sortOrder: Number(course.sortOrder || 0),

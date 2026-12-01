@@ -1,377 +1,511 @@
 package com.example.feature.reading.audio
 
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import com.example.domain.model.ReadingAccent
 import com.example.domain.model.ReadingSentence
 import com.example.domain.model.TextMatchComparisonResult
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
 
-data class AudioManagerState(
-    val status: AudioStatus = AudioStatus.LOADING,
-    val activeSentenceIndex: Int = 0,
-    val isPlayingFullPassage: Boolean = false,
-    val isMp3Active: Boolean = false,
-    val speed: Float = 1.0f,
-    val accent: String = "en-US",
-    val selectedVoiceId: String = "",
-    val availableVoices: List<TtsVoiceOption> = emptyList(),
-    val accentStatusNote: String? = null,
-    val sttSupported: Boolean = false,
-    val isListening: Boolean = false,
-    val errorMessage: String? = null
-)
-
-/**
- * Provider-independent coordinator for Reading audio, speech recognition, and text matching.
- * UI layers observe [state] and invoke AudioManager methods without referencing concrete SDKs.
- */
-class AudioManager(registry: ProviderRegistry) {
-    private val tts: TtsProvider = registry.createTtsProvider()
-    private val stt: SttProvider = registry.createSttProvider()
-    private val player: AudioPlayerProvider = registry.createAudioPlayerProvider()
-    private val assessment: PronunciationAssessmentProvider =
-        registry.createPronunciationAssessmentProvider()
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
+class AudioManager(
+    private val registry: ProviderRegistry
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(
-        AudioManagerState(
-            status = AudioStatus.LOADING,
-            sttSupported = stt.isSupported()
-        )
+        AudioManagerState(sttSupported = registry.isSpeechRecognitionAvailable())
     )
     val state: StateFlow<AudioManagerState> = _state.asStateFlow()
 
-    private var currentSentences: List<ReadingSentence> = emptyList()
-    private var currentAudioUrl: String? = null
-    private var pausedOnIndex: Int? = null
-    private var onSentenceCompletedCallback: ((Int, ReadingSentence) -> Unit)? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsInitializing = false
+    private var pendingSpeakAction: (() -> Unit)? = null
+
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var sentences: List<ReadingSentence> = emptyList()
+    private var onSentenceActiveCallback: ((Int, ReadingSentence) -> Unit)? = null
+    private var isFullPassageMode = false
+    private var currentUtteranceId: String? = null
+    private var pausedAtSentenceIndex: Int? = null
 
     init {
-        tts.initialize(_state.value.accent, _state.value.selectedVoiceId, _state.value.speed)
+        ensureTtsInitialized()
+    }
 
-        scope.launch {
-            tts.status.collect { ttsStatus ->
-                if (!_state.value.isMp3Active && _state.value.status != AudioStatus.PAUSED) {
-                    _state.update { it.copy(status = ttsStatus) }
+    private fun ensureTtsInitialized() {
+        if (ttsReady || ttsInitializing) return
+        ttsInitializing = true
+        runCatching {
+            tts = TextToSpeech(registry.appContext) { status ->
+                mainHandler.post {
+                    ttsInitializing = false
+                    if (status == TextToSpeech.SUCCESS) {
+                        ttsReady = true
+                        attachTtsListener()
+                        syncVoicesForAccent(_state.value.accent, _state.value.selectedVoiceId)
+                        pendingSpeakAction?.invoke()
+                        pendingSpeakAction = null
+                    } else {
+                        ttsReady = false
+                        _state.update {
+                            it.copy(
+                                status = AudioStatus.ERROR,
+                                errorMessage = "Text-to-Speech engine unavailable on this device."
+                            )
+                        }
+                    }
                 }
             }
-        }
-        scope.launch {
-            tts.availableVoices.collect { voices ->
-                _state.update { it.copy(availableVoices = voices) }
-            }
-        }
-        scope.launch {
-            tts.accentStatusNote.collect { note ->
-                _state.update { it.copy(accentStatusNote = note) }
-            }
-        }
-        scope.launch {
-            player.status.collect { mpStatus ->
-                if (_state.value.isMp3Active) {
-                    _state.update { it.copy(status = mpStatus) }
-                }
-            }
+        }.onFailure {
+            ttsInitializing = false
+            ttsReady = false
         }
     }
 
+    private fun attachTtsListener() {
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId != currentUtteranceId) return
+                mainHandler.post {
+                    _state.update { it.copy(status = AudioStatus.PLAYING, errorMessage = null) }
+                }
+            }
+
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId != currentUtteranceId) return
+                mainHandler.post {
+                    if (isFullPassageMode) {
+                        val nextIdx = _state.value.activeSentenceIndex + 1
+                        if (nextIdx in sentences.indices) {
+                            speakSentenceInternal(nextIdx, continuePassage = true)
+                        } else {
+                            isFullPassageMode = false
+                            _state.update { it.copy(status = AudioStatus.COMPLETED) }
+                        }
+                    } else {
+                        _state.update { it.copy(status = AudioStatus.COMPLETED) }
+                    }
+                }
+            }
+
+            @Deprecated("Deprecated in API 21")
+            override fun onError(utteranceId: String?) {
+                if (utteranceId != currentUtteranceId) return
+                mainHandler.post {
+                    isFullPassageMode = false
+                    _state.update {
+                        it.copy(
+                            status = AudioStatus.ERROR,
+                            errorMessage = "Audio playback failed."
+                        )
+                    }
+                }
+            }
+        })
+    }
+
     fun applySettings(accent: String, voiceId: String, speed: Float) {
+        val normalizedAccent = ReadingAccent.fromCode(accent).code
+        val clampedSpeed = speed.coerceIn(0.5f, 2.0f)
         _state.update {
-            it.copy(accent = accent, selectedVoiceId = voiceId, speed = speed)
+            it.copy(
+                accent = normalizedAccent,
+                selectedVoiceId = voiceId,
+                speed = clampedSpeed
+            )
         }
-        tts.setAccent(accent)
-        tts.setVoice(voiceId)
-        tts.setSpeed(speed)
-        player.setSpeed(speed)
+        if (ttsReady) {
+            syncVoicesForAccent(normalizedAccent, voiceId)
+            tts?.setSpeechRate(clampedSpeed)
+        }
     }
 
     fun setSentences(
         sentences: List<ReadingSentence>,
-        mp3Url: String? = null,
         initialIndex: Int = 0,
-        onSentenceCompleted: ((Int, ReadingSentence) -> Unit)? = null
+        onSentenceActive: (Int, ReadingSentence) -> Unit
     ) {
-        currentSentences = sentences
-        currentAudioUrl = mp3Url
-        onSentenceCompletedCallback = onSentenceCompleted
-        val safeIdx = initialIndex.coerceIn(0, (sentences.size - 1).coerceAtLeast(0))
-        _state.update { it.copy(activeSentenceIndex = safeIdx) }
+        this.sentences = sentences
+        this.onSentenceActiveCallback = onSentenceActive
+        val boundedIdx = initialIndex.coerceIn(0, (sentences.size - 1).coerceAtLeast(0))
+        isFullPassageMode = false
+        pausedAtSentenceIndex = null
+        _state.update {
+            it.copy(
+                activeSentenceIndex = boundedIdx,
+                status = if (sentences.isEmpty()) AudioStatus.READY else AudioStatus.READY,
+                errorMessage = null
+            )
+        }
     }
 
     fun playSentence(index: Int) {
-        if (currentSentences.isEmpty()) return
-        val safeIdx = index.coerceIn(0, currentSentences.lastIndex)
-        stopMp3Internal()
-        pausedOnIndex = null
-        _state.update {
-            it.copy(
-                activeSentenceIndex = safeIdx,
-                isPlayingFullPassage = false,
-                isMp3Active = false,
-                errorMessage = null
-            )
-        }
-        speakSentenceAt(safeIdx, autoAdvance = false)
+        if (index !in sentences.indices) return
+        isFullPassageMode = false
+        pausedAtSentenceIndex = null
+        speakSentenceInternal(index, continuePassage = false)
     }
 
-    fun playFullPassage(fromIndex: Int = _state.value.activeSentenceIndex) {
-        if (currentSentences.isEmpty()) return
-        val safeIdx = fromIndex.coerceIn(0, currentSentences.lastIndex)
-        stopMp3Internal()
-        pausedOnIndex = null
-        _state.update {
-            it.copy(
-                activeSentenceIndex = safeIdx,
-                isPlayingFullPassage = true,
-                isMp3Active = false,
-                errorMessage = null
-            )
-        }
-        speakSentenceAt(safeIdx, autoAdvance = true)
-    }
-
-    fun playOptionalMp3() {
-        val url = currentAudioUrl?.takeIf { it.isNotBlank() } ?: return
-        tts.stop()
-        pausedOnIndex = null
-        _state.update {
-            it.copy(
-                isMp3Active = true,
-                isPlayingFullPassage = true,
-                errorMessage = null
-            )
-        }
-        player.playUrl(
-            url = url,
-            speed = _state.value.speed,
-            onPrepared = {
-                _state.update { it.copy(status = AudioStatus.PLAYING) }
-            },
-            onComplete = {
-                _state.update {
-                    it.copy(status = AudioStatus.COMPLETED, isPlayingFullPassage = false)
-                }
-            },
-            onError = { err ->
-                _state.update {
-                    it.copy(status = AudioStatus.ERROR, isMp3Active = false, errorMessage = err)
-                }
-            }
-        )
+    fun playFullPassage(startIndex: Int = 0) {
+        if (sentences.isEmpty()) return
+        val idx = startIndex.coerceIn(0, sentences.lastIndex)
+        isFullPassageMode = true
+        pausedAtSentenceIndex = null
+        speakSentenceInternal(idx, continuePassage = true)
     }
 
     fun pause() {
-        if (_state.value.isMp3Active) {
-            player.pause()
-            _state.update { it.copy(status = AudioStatus.PAUSED) }
-            return
-        }
-        if (_state.value.status == AudioStatus.PLAYING || _state.value.status == AudioStatus.LOADING) {
-            pausedOnIndex = _state.value.activeSentenceIndex
-            tts.stop()
-            _state.update { it.copy(status = AudioStatus.PAUSED) }
-        }
+        if (_state.value.status != AudioStatus.PLAYING && _state.value.status != AudioStatus.LOADING) return
+        pausedAtSentenceIndex = _state.value.activeSentenceIndex
+        currentUtteranceId = null
+        runCatching { tts?.stop() }
+        _state.update { it.copy(status = AudioStatus.PAUSED) }
     }
 
     fun resume() {
-        if (_state.value.isMp3Active) {
-            player.resume()
-            _state.update { it.copy(status = AudioStatus.PLAYING) }
-            return
-        }
-        val idx = pausedOnIndex ?: _state.value.activeSentenceIndex
-        pausedOnIndex = null
-        if (_state.value.isPlayingFullPassage) {
-            playFullPassage(idx)
-        } else {
-            playSentence(idx)
-        }
+        if (_state.value.status != AudioStatus.PAUSED) return
+        val resumeIdx = (pausedAtSentenceIndex ?: _state.value.activeSentenceIndex)
+            .coerceIn(0, (sentences.size - 1).coerceAtLeast(0))
+        pausedAtSentenceIndex = null
+        if (sentences.isEmpty()) return
+        speakSentenceInternal(resumeIdx, continuePassage = isFullPassageMode)
     }
 
     fun stop() {
-        pausedOnIndex = null
-        stopMp3Internal()
-        tts.stop()
-        _state.update {
-            it.copy(
-                isPlayingFullPassage = false,
-                isMp3Active = false,
-                status = if (it.status == AudioStatus.UNSUPPORTED) AudioStatus.UNSUPPORTED else AudioStatus.READY
-            )
-        }
+        isFullPassageMode = false
+        pausedAtSentenceIndex = null
+        currentUtteranceId = null
+        runCatching { tts?.stop() }
+        _state.update { it.copy(status = AudioStatus.READY) }
     }
 
     fun replay() {
-        if (_state.value.isMp3Active && !currentAudioUrl.isNullOrBlank()) {
-            playOptionalMp3()
-        } else if (_state.value.isPlayingFullPassage) {
-            playFullPassage(0)
-        } else {
-            playSentence(_state.value.activeSentenceIndex)
-        }
+        if (sentences.isEmpty()) return
+        val idx = _state.value.activeSentenceIndex.coerceIn(0, sentences.lastIndex)
+        pausedAtSentenceIndex = null
+        speakSentenceInternal(idx, continuePassage = isFullPassageMode)
     }
 
     fun previousSentence() {
-        if (currentSentences.isEmpty()) return
+        if (sentences.isEmpty()) return
         val prev = (_state.value.activeSentenceIndex - 1).coerceAtLeast(0)
-        if (_state.value.isPlayingFullPassage) {
-            playFullPassage(prev)
+        val wasPlaying = _state.value.status == AudioStatus.PLAYING || isFullPassageMode
+        if (wasPlaying) {
+            speakSentenceInternal(prev, continuePassage = isFullPassageMode)
         } else {
-            playSentence(prev)
+            _state.update { it.copy(activeSentenceIndex = prev) }
         }
     }
 
     fun nextSentence() {
-        if (currentSentences.isEmpty()) return
-        val next = (_state.value.activeSentenceIndex + 1).coerceAtMost(currentSentences.lastIndex)
-        if (_state.value.isPlayingFullPassage) {
-            playFullPassage(next)
+        if (sentences.isEmpty()) return
+        val next = (_state.value.activeSentenceIndex + 1).coerceAtMost(sentences.lastIndex)
+        val wasPlaying = _state.value.status == AudioStatus.PLAYING || isFullPassageMode
+        if (wasPlaying) {
+            speakSentenceInternal(next, continuePassage = isFullPassageMode)
         } else {
-            playSentence(next)
+            _state.update { it.copy(activeSentenceIndex = next) }
         }
     }
 
     fun setSpeed(speed: Float) {
-        _state.update { it.copy(speed = speed) }
-        tts.setSpeed(speed)
-        player.setSpeed(speed)
-        // If actively speaking TTS, restart active sentence at new speed smoothly
-        if (!_state.value.isMp3Active && _state.value.status == AudioStatus.PLAYING) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        _state.update { it.copy(speed = clamped) }
+        tts?.setSpeechRate(clamped)
+        if (_state.value.status == AudioStatus.PLAYING) {
             val idx = _state.value.activeSentenceIndex
-            val full = _state.value.isPlayingFullPassage
-            if (full) playFullPassage(idx) else playSentence(idx)
+            if (idx in sentences.indices) {
+                speakSentenceInternal(idx, continuePassage = isFullPassageMode)
+            }
         }
     }
 
     fun setAccent(accent: String) {
-        _state.update { it.copy(accent = accent, selectedVoiceId = "") }
-        tts.setVoice("")
-        tts.setAccent(accent)
+        val resolved = ReadingAccent.fromCode(accent).code
+        _state.update { it.copy(accent = resolved, selectedVoiceId = "") }
+        if (ttsReady) {
+            syncVoicesForAccent(resolved, "")
+        }
     }
 
     fun selectVoice(voiceId: String) {
         _state.update { it.copy(selectedVoiceId = voiceId) }
-        tts.setVoice(voiceId)
+        if (ttsReady) {
+            syncVoicesForAccent(_state.value.accent, voiceId)
+        }
     }
 
     fun previewVoice(voiceId: String) {
         selectVoice(voiceId)
-        speakWord("Hello! This voice will read your English passage.")
+        val sample = "Good morning. Keep practicing English with confidence."
+        speakTextInternal(sample, markSentence = false)
     }
 
     fun speakWord(word: String) {
-        if (word.isBlank()) return
-        stopMp3Internal()
-        pausedOnIndex = null
-        _state.update { it.copy(isPlayingFullPassage = false, isMp3Active = false, errorMessage = null) }
-        tts.speak(
-            text = word,
-            utteranceId = "word-${System.nanoTime()}",
-            onComplete = { _state.update { it.copy(status = AudioStatus.READY) } },
-            onError = { err -> _state.update { it.copy(status = AudioStatus.ERROR, errorMessage = err) } }
-        )
+        val clean = word.trim()
+        if (clean.isBlank()) return
+        isFullPassageMode = false
+        speakTextInternal(clean, markSentence = false)
     }
+
+    private fun speakSentenceInternal(index: Int, continuePassage: Boolean) {
+        val sentence = sentences.getOrNull(index) ?: return
+        isFullPassageMode = continuePassage
+        _state.update {
+            it.copy(
+                activeSentenceIndex = index,
+                status = AudioStatus.LOADING,
+                errorMessage = null
+            )
+        }
+        onSentenceActiveCallback?.invoke(index, sentence)
+        speakTextInternal(sentence.en, markSentence = true)
+    }
+
+    private fun speakTextInternal(text: String, markSentence: Boolean) {
+        if (text.isBlank()) return
+        if (!ttsReady) {
+            pendingSpeakAction = { speakTextInternal(text, markSentence) }
+            ensureTtsInitialized()
+            return
+        }
+        val engine = tts ?: return
+        applyVoiceAndRate(engine)
+        val uttId = UUID.randomUUID().toString()
+        currentUtteranceId = uttId
+        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId)
+        if (result == TextToSpeech.ERROR) {
+            _state.update {
+                it.copy(
+                    status = AudioStatus.ERROR,
+                    errorMessage = "Unable to play audio on this device."
+                )
+            }
+        } else if (!markSentence && _state.value.status == AudioStatus.LOADING) {
+            _state.update { it.copy(status = AudioStatus.READY) }
+        }
+    }
+
+    private fun applyVoiceAndRate(engine: TextToSpeech) {
+        engine.setSpeechRate(_state.value.speed)
+        val selectedId = _state.value.selectedVoiceId
+        val voices = runCatching { engine.voices?.toList().orEmpty() }.getOrDefault(emptyList())
+        if (selectedId.isNotBlank()) {
+            val match = voices.firstOrNull { it.name == selectedId }
+            if (match != null) {
+                engine.voice = match
+                return
+            }
+        }
+        val targetLocale = localeForAccent(_state.value.accent)
+        val res = engine.setLanguage(targetLocale)
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.setLanguage(Locale.US)
+        }
+    }
+
+    private fun syncVoicesForAccent(accentCode: String, selectedVoiceId: String) {
+        val engine = tts ?: return
+        val allVoices = runCatching { engine.voices?.toList().orEmpty() }.getOrDefault(emptyList())
+        val englishVoices = allVoices.filter { v ->
+            v.locale.language.equals("en", ignoreCase = true)
+        }
+        val accent = ReadingAccent.fromCode(accentCode)
+        val preferredCountry = when (accent) {
+            ReadingAccent.BANGLADESHI -> listOf("BD", "IN", "GB")
+            ReadingAccent.BRITISH -> listOf("GB", "AU")
+            ReadingAccent.US -> listOf("US", "CA")
+        }
+
+        val sorted = englishVoices.sortedWith(
+            compareBy<Voice>(
+                { voice ->
+                    val idx = preferredCountry.indexOfFirst { country ->
+                        voice.locale.country.equals(country, ignoreCase = true)
+                    }
+                    if (idx >= 0) idx else preferredCountry.size
+                },
+                { it.isNetworkConnectionRequired },
+                { it.name }
+            )
+        )
+
+        val options = sorted.map { v ->
+            TtsVoiceOption(
+                id = v.name,
+                name = v.name.replace('_', ' ').replaceFirstChar { ch -> ch.uppercase() },
+                localeTag = v.locale.toLanguageTag(),
+                isNetworkRequired = v.isNetworkConnectionRequired
+            )
+        }
+
+        val hasExactAccent = when (accent) {
+            ReadingAccent.BANGLADESHI -> englishVoices.any {
+                it.locale.country.equals("BD", ignoreCase = true) ||
+                    it.locale.country.equals("IN", ignoreCase = true)
+            }
+            ReadingAccent.BRITISH -> englishVoices.any { it.locale.country.equals("GB", ignoreCase = true) }
+            ReadingAccent.US -> englishVoices.any { it.locale.country.equals("US", ignoreCase = true) }
+        }
+
+        val note = when {
+            englishVoices.isEmpty() -> "Using device default English speech voice."
+            !hasExactAccent -> "${accent.label} voice is not installed on this device; falling back to available English voice."
+            else -> null
+        }
+
+        val validSelected = if (selectedVoiceId.isNotBlank() && options.any { it.id == selectedVoiceId }) {
+            selectedVoiceId
+        } else ""
+
+        _state.update {
+            it.copy(
+                availableVoices = options,
+                selectedVoiceId = validSelected,
+                accentStatusNote = note
+            )
+        }
+        applyVoiceAndRate(engine)
+    }
+
+    private fun localeForAccent(accentCode: String): Locale = when (ReadingAccent.fromCode(accentCode)) {
+        ReadingAccent.BANGLADESHI -> Locale("en", "BD")
+        ReadingAccent.BRITISH -> Locale.UK
+        ReadingAccent.US -> Locale.US
+    }
+
+    // ---------- READ ALOUD SPEECH RECOGNITION ----------
 
     fun startReadAloudListening(
         onPartial: (String) -> Unit,
         onFinal: (String) -> Unit,
         onError: (String) -> Unit
     ) {
-        stop()
-        if (!stt.isSupported()) {
+        if (!registry.isSpeechRecognitionAvailable()) {
             _state.update { it.copy(sttSupported = false, isListening = false) }
             onError("Speech recognition is not supported on this device.")
             return
         }
-        _state.update { it.copy(isListening = true, errorMessage = null) }
-        stt.startListening(
-            localeTag = _state.value.accent,
-            onPartial = onPartial,
-            onFinal = { text ->
+
+        stop() // pause/stop TTS before opening microphone
+        mainHandler.post {
+            runCatching {
+                speechRecognizer?.destroy()
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(registry.appContext)
+                speechRecognizer = recognizer
+
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        _state.update { it.copy(isListening = true, errorMessage = null) }
+                    }
+
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+
+                    override fun onError(error: Int) {
+                        _state.update { it.copy(isListening = false) }
+                        val msg = when (error) {
+                            SpeechRecognizer.ERROR_AUDIO -> "Microphone audio recording error."
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
+                            SpeechRecognizer.ERROR_NETWORK,
+                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network timeout while recognizing speech."
+                            SpeechRecognizer.ERROR_NO_MATCH -> "Could not understand speech. Try speaking closer to the mic."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap Speak Sentence and try again."
+                            else -> "Speech recognition stopped (code $error)."
+                        }
+                        onError(msg)
+                    }
+
+                    override fun onResults(results: Bundle?) {
+                        _state.update { it.copy(isListening = false) }
+                        val spoken = results
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+                            .orEmpty()
+                            .trim()
+                        if (spoken.isNotBlank()) {
+                            onFinal(spoken)
+                        } else {
+                            onError("No speech recognized. Please try again.")
+                        }
+                    }
+
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val partial = partialResults
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+                            .orEmpty()
+                            .trim()
+                        if (partial.isNotBlank()) {
+                            onPartial(partial)
+                        }
+                    }
+
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                    )
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeForAccent(_state.value.accent).toLanguageTag())
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                }
+                _state.update { it.copy(isListening = true) }
+                recognizer.startListening(intent)
+            }.onFailure { err ->
                 _state.update { it.copy(isListening = false) }
-                onFinal(text)
-            },
-            onError = { err ->
-                _state.update { it.copy(isListening = false, errorMessage = err) }
-                onError(err)
+                onError(err.message ?: "Unable to start speech recognition.")
             }
-        )
-    }
-
-    fun stopReadAloudListening() {
-        stt.stopListening()
-        _state.update { it.copy(isListening = false) }
-    }
-
-    fun cancelReadAloudListening() {
-        stt.cancel()
-        _state.update { it.copy(isListening = false) }
-    }
-
-    fun assessmentLabel(): String = assessment.label
-
-    fun assessTextMatch(expectedText: String, spokenText: String): TextMatchComparisonResult =
-        assessment.assessTextMatch(expectedText, spokenText)
-
-    fun clearError() {
-        _state.update { it.copy(errorMessage = null) }
-    }
-
-    fun release() {
-        pausedOnIndex = null
-        stt.release()
-        player.release()
-        tts.release()
-        scope.cancel()
-    }
-
-    private fun stopMp3Internal() {
-        if (_state.value.isMp3Active) {
-            player.stop()
         }
     }
 
-    private fun speakSentenceAt(index: Int, autoAdvance: Boolean) {
-        val sentence = currentSentences.getOrNull(index) ?: return
-        _state.update { it.copy(activeSentenceIndex = index, status = AudioStatus.LOADING) }
-        val uttId = "sent-${sentence.sentenceId}-${System.nanoTime()}"
-        tts.speak(
-            text = sentence.en,
-            utteranceId = uttId,
-            onComplete = {
-                onSentenceCompletedCallback?.invoke(index, sentence)
-                if (autoAdvance && _state.value.isPlayingFullPassage && _state.value.status != AudioStatus.PAUSED) {
-                    val next = index + 1
-                    if (next < currentSentences.size) {
-                        speakSentenceAt(next, autoAdvance = true)
-                    } else {
-                        _state.update {
-                            it.copy(
-                                isPlayingFullPassage = false,
-                                status = AudioStatus.COMPLETED
-                            )
-                        }
-                    }
-                } else if (_state.value.status != AudioStatus.PAUSED) {
-                    _state.update { it.copy(status = AudioStatus.COMPLETED) }
-                }
-            },
-            onError = { err ->
-                _state.update {
-                    it.copy(
-                        isPlayingFullPassage = false,
-                        status = if (it.status == AudioStatus.UNSUPPORTED) AudioStatus.UNSUPPORTED else AudioStatus.ERROR,
-                        errorMessage = err
-                    )
-                }
-            }
-        )
+    fun stopReadAloudListening() {
+        mainHandler.post {
+            runCatching { speechRecognizer?.stopListening() }
+            _state.update { it.copy(isListening = false) }
+        }
+    }
+
+    fun cancelReadAloudListening() {
+        mainHandler.post {
+            runCatching { speechRecognizer?.cancel() }
+            _state.update { it.copy(isListening = false) }
+        }
+    }
+
+    fun assessTextMatch(expected: String, spoken: String): TextMatchComparisonResult =
+        TextMatchComparator.compare(expected, spoken)
+
+    fun release() {
+        mainHandler.removeCallbacksAndMessages(null)
+        pendingSpeakAction = null
+        currentUtteranceId = null
+        runCatching {
+            tts?.stop()
+            tts?.shutdown()
+        }
+        tts = null
+        ttsReady = false
+        mainHandler.post {
+            runCatching { speechRecognizer?.destroy() }
+            speechRecognizer = null
+        }
     }
 }

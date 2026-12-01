@@ -23,6 +23,7 @@ interface AuthContextValue {
   initializing: boolean;
   requiresVerification: boolean;
   isDeactivated: boolean;
+  isAdmin: boolean;
   syncError: string | null;
   signInEmail: (email: string, password: string) => Promise<void>;
   registerEmail: (params: {
@@ -79,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [backendUser, setBackendUser] = useState<PublicUser | null>(null);
   const [profileDoc, setProfileDoc] = useState<UserProfileDoc | null>(null);
   const [initializing, setInitializing] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [verificationTick, setVerificationTick] = useState(0);
 
@@ -91,6 +93,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           body: { name: preferredName || user.displayName || undefined },
         });
         setBackendUser(res.user);
+        const roleAdmin = res.user?.role === "admin";
+        setIsAdmin(roleAdmin);
+        apiRequest<{ admin?: boolean }>("/api/v1/admin/me", { directJson: true })
+          .then((adminRes) => {
+            setIsAdmin(Boolean(adminRes?.admin));
+          })
+          .catch(() => {
+            setIsAdmin(roleAdmin);
+          });
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Could not sync with server";
         setSyncError(msg);
@@ -147,6 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         setBackendUser(null);
         setProfileDoc(null);
+        setIsAdmin(false);
         setSyncError(null);
         setInitializing(false);
         return;
@@ -286,6 +298,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setBackendUser(null);
       setProfileDoc(null);
+      setIsAdmin(false);
     }
   };
 
@@ -305,6 +318,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         initializing,
         requiresVerification,
         isDeactivated,
+        isAdmin,
         syncError,
         signInEmail,
         registerEmail,

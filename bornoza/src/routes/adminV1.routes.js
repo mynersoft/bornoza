@@ -26,10 +26,16 @@ import {
   adminListPurchases,
   adminUpdatePurchaseStatus,
 } from "../modules/admin/adminPurchases.service.js";
+import { getAdminAnalytics } from "../modules/admin/adminAnalytics.service.js";
+import {
+  getAdminSiteSettings,
+  updateAdminSiteSettings,
+} from "../modules/admin/adminSettings.service.js";
 import {
   adminGetStudentDetail,
   adminListStudents,
   adminUpdateStudentAccountStatus,
+  adminUpdateStudentRole,
   adminUpdateStudentSubscription,
 } from "../modules/admin/adminStudents.service.js";
 import {
@@ -303,6 +309,7 @@ router.get(
           search: searchParams.get("search") || "",
           accountStatus: searchParams.get("status") || "all",
           subscriptionStatus: searchParams.get("subscriptionStatus") || "all",
+          role: searchParams.get("role") || "student",
         });
         return ok(data);
       },
@@ -359,6 +366,60 @@ router.patch(
       },
       { limit: 40 }
     )
+  )
+);
+
+router.patch(
+  "/students/:id/role",
+  toExpressHandler(
+    withAdmin(
+      async (req, { params, adminUid }) => {
+        const resolved = await params;
+        const body = await readJson(req);
+        const data = await adminUpdateStudentRole({
+          studentId: resolved?.id,
+          role: body?.role,
+          adminUid,
+        });
+        return ok(data);
+      },
+      { limit: 30 }
+    )
+  )
+);
+
+// --- v1 Admin Analytics & Site Settings ---
+router.get(
+  "/analytics",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const { searchParams } = new URL(req.url);
+      const data = await getAdminAnalytics({
+        range: searchParams.get("range") || "daily",
+      });
+      return ok(data);
+    }, { limit: 60 })
+  )
+);
+
+router.get(
+  "/settings",
+  toExpressHandler(
+    withAdmin(async () => {
+      const data = await getAdminSiteSettings();
+      return ok(data);
+    }, { limit: 60 })
+  )
+);
+
+router.patch(
+  "/settings",
+  toExpressHandler(
+    withAdmin(async (req, { adminUid }) => {
+      const body = await readJson(req);
+      const data = await updateAdminSiteSettings({ adminUid, body });
+      return ok(data);
+    }, { limit: 30 })
   )
 );
 

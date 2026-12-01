@@ -540,7 +540,7 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Choose how the app looks across student screens. Admin tools stay in dark mode.",
+                            text = "Choose how the app looks across all learning screens.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

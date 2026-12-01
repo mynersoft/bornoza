@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Home,
   Laptop,
+  LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
@@ -79,7 +80,7 @@ function playSoftRingTone() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { backendUser, profileDoc, firebaseUser, logout } = useAuth();
+  const { backendUser, profileDoc, firebaseUser, isAdmin, logout } = useAuth();
   const { mode, isDark, setMode, toggleLightDark } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -345,6 +346,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span>{label}</span>
               </NavLink>
             ))}
+            {isAdmin && (
+              <NavLink
+                to="/admin"
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-2xl border border-indigo-200/70 bg-indigo-50/70 px-3.5 py-2.5 text-sm font-bold transition dark:border-indigo-900/50 dark:bg-indigo-950/30 ${
+                    isActive
+                      ? "text-indigo-700 dark:text-indigo-300"
+                      : "text-indigo-700 hover:bg-indigo-100/80 dark:text-indigo-300 dark:hover:bg-indigo-950/50"
+                  }`
+                }
+              >
+                <LayoutDashboard className="h-4 w-4 shrink-0" />
+                <span>Admin Console</span>
+              </NavLink>
+            )}
           </nav>
         </div>
       </div>

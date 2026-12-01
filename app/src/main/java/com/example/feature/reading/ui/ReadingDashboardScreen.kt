@@ -78,11 +78,9 @@ import com.example.feature.reading.ReadingDashboardViewModel
 @Composable
 fun ReadingDashboardScreen(
     viewModel: ReadingDashboardViewModel,
-    isAdmin: Boolean,
     onBack: () -> Unit,
     onOpenPassage: (String) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenAdmin: () -> Unit
+    onOpenSettings: () -> Unit
 ) {
     val dashboardState by viewModel.dashboardState.collectAsStateWithLifecycle()
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()

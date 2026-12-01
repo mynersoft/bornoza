@@ -4,6 +4,7 @@ import {
   buildAdminStudentSearchFilter,
   normalizeAccountStatus,
   normalizeSubscriptionInput,
+  normalizeUserRole,
   serializeAdminStudentSummary,
 } from "../../lib/adminStudentUtils.js";
 import { buildStudentDashboardData } from "../student/student.service.js";
@@ -26,6 +27,7 @@ export async function adminListStudents({
   search = "",
   accountStatus = "all",
   subscriptionStatus = "all",
+  role = "student",
 } = {}) {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.max(1, Math.min(50, Number(limit) || 20));
@@ -35,9 +37,10 @@ export async function adminListStudents({
     search,
     accountStatus,
     subscriptionStatus,
+    role,
   });
 
-  const [students, total, statusCountsAgg, premiumActiveCount] = await Promise.all([
+  const [students, total, statusCountsAgg, premiumActiveCount, adminCount] = await Promise.all([
     User.find(filter)
       .sort({ lastLoginAt: -1, createdAt: -1 })
       .skip(skip)
@@ -52,6 +55,7 @@ export async function adminListStudents({
       role: "student",
       subscriptionStatus: { $in: ["active", "trial"] },
     }),
+    User.countDocuments({ role: "admin" }),
   ]);
 
   const counts = {
@@ -60,6 +64,7 @@ export async function adminListStudents({
     suspendedCount: 0,
     deactivatedCount: 0,
     premiumActiveCount,
+    adminCount,
   };
   for (const row of statusCountsAgg) {
     const c = Number(row.count || 0);
@@ -201,6 +206,49 @@ export async function adminUpdateStudentAccountStatus({ studentId, status, admin
   const updated = await User.findByIdAndUpdate(
     objectId,
     { $set: { status: nextStatus } },
+    { new: true }
+  ).lean();
+
+  return {
+    student: serializeAdminStudentSummary(updated),
+  };
+}
+
+export async function adminUpdateStudentRole({ studentId, role, adminUid = "" }) {
+  const objectId = assertStudentObjectId(studentId);
+  const nextRole = normalizeUserRole(role);
+  if (!nextRole) {
+    throw new AppError(400, "INVALID_ROLE", "Role must be either student or admin.");
+  }
+
+  const existing = await User.findById(objectId).lean();
+  if (!existing) {
+    throw new AppError(404, "STUDENT_NOT_FOUND", "User not found.");
+  }
+
+  if (adminUid && existing.firebaseUid === adminUid && nextRole !== "admin") {
+    throw new AppError(403, "CANNOT_DEMOTE_SELF", "You cannot remove your own admin access.");
+  }
+
+  const protectedAdminEmails = (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  if (
+    nextRole !== "admin" &&
+    existing.email &&
+    protectedAdminEmails.includes(String(existing.email).toLowerCase())
+  ) {
+    throw new AppError(
+      403,
+      "PROTECTED_ADMIN_EMAIL",
+      "Root ADMIN_EMAILS accounts cannot be demoted from the dashboard."
+    );
+  }
+
+  const updated = await User.findByIdAndUpdate(
+    objectId,
+    { $set: { role: nextRole } },
     { new: true }
   ).lean();
 

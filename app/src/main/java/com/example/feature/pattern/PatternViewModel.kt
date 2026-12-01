@@ -106,13 +106,10 @@ class PatternViewModel(
             _listState.update { it.copy(isLoading = it.patterns.isEmpty(), errorMessage = null) }
             repository.fetchPatterns(forceRefresh = forceRefresh)
                 .onSuccess { items ->
-                    _listState.update { current ->
-                        val keepSelected = current.selectedCategory.equals("All", ignoreCase = true) ||
-                            items.any { it.categoryName.trim().equals(current.selectedCategory, ignoreCase = true) }
-                        current.copy(
+                    _listState.update {
+                        it.copy(
                             isLoading = false,
                             patterns = items,
-                            selectedCategory = if (keepSelected) current.selectedCategory else "All",
                             errorMessage = null
                         )
                     }
@@ -129,12 +126,6 @@ class PatternViewModel(
                         }
                     }
                 }
-        }
-    }
-
-    fun selectCategory(category: String) {
-        _listState.update {
-            it.copy(selectedCategory = category.trim().ifBlank { "All" })
         }
     }
 
@@ -167,6 +158,10 @@ class PatternViewModel(
                     }
                 }
         }
+    }
+
+    fun selectCategory(category: String) {
+        _listState.update { it.copy(selectedCategory = category.trim().ifBlank { "All" }) }
     }
 
     fun clearSelectedPattern() {

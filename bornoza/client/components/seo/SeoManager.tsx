@@ -69,6 +69,71 @@ const PUBLIC_SEO_MAP: Record<string, RouteSeoMeta> = {
     lang: "en",
     breadcrumbName: "Sentence Patterns",
   },
+  "/courses": {
+    title: "English Courses & 60-Day Syllabi | Bornoza",
+    description:
+      "Browse Bornoza structured spoken English, IELTS Band 7+ vocabulary, and career interview courses with Bangla-friendly notes.",
+    keywords:
+      "English speaking course Bangladesh, 60 day spoken English, IELTS course Bangla, Bornoza courses",
+    canonicalPath: "/courses",
+    robots: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+    lang: "en",
+    breadcrumbName: "Courses",
+  },
+  "/reading-practice": {
+    title: "CEFR A1–C2 Interactive English Reading Practice | Bornoza",
+    description:
+      "Practice interactive English reading passages with sentence audio, Bangla translations, key vocabulary, and quizzes.",
+    keywords: "English reading practice Bangla, CEFR reading passages, Bornoza reading",
+    canonicalPath: "/reading-practice",
+    robots: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+    lang: "en",
+    breadcrumbName: "Reading Practice",
+  },
+  "/pricing": {
+    title: "Pricing & Plans (bKash, Nagad, SSLCOMMERZ) | Bornoza",
+    description:
+      "Start learning English for free or unlock Bornoza Pro courses using SSLCOMMERZ (bKash, Nagad, Rocket, Cards) or international checkout.",
+    keywords: "Bornoza pricing, English course bKash SSLCOMMERZ, Bornoza Pro plan",
+    canonicalPath: "/pricing",
+    robots: "index, follow",
+    lang: "en",
+    breadcrumbName: "Pricing",
+  },
+  "/about": {
+    title: "About Bornoza — English Fluency for Bangladesh & Global Learners",
+    description:
+      "Learn about Bornoza's mission to combine Bangla-guided AI coaching, spaced repetition vocabulary, and peer speaking calls.",
+    canonicalPath: "/about",
+    robots: "index, follow",
+    lang: "en",
+    breadcrumbName: "About",
+  },
+  "/contact": {
+    title: "Contact Bornoza Support",
+    description:
+      "Contact Bornoza support for course access, SSLCOMMERZ payments, Android sync, or institutional inquiries.",
+    canonicalPath: "/contact",
+    robots: "index, follow",
+    lang: "en",
+    breadcrumbName: "Contact",
+  },
+  "/privacy-policy": {
+    title: "Privacy Policy | Bornoza",
+    description: "Read how Bornoza protects learner data across Web and Android.",
+    canonicalPath: "/privacy-policy",
+    robots: "index, follow",
+    lang: "en",
+    breadcrumbName: "Privacy Policy",
+  },
+  "/terms": {
+    title: "Terms of Service | Bornoza",
+    description: "Bornoza platform terms of service and course enrollment policies.",
+    canonicalPath: "/terms",
+    robots: "index, follow",
+    lang: "en",
+    breadcrumbName: "Terms of Service",
+  },
   "/login": {
     title: "Sign In to Bornoza — English Learning Platform",
     description:
@@ -107,6 +172,12 @@ const PRIVATE_TITLES: Record<string, string> = {
   "/profile": "Profile & Goal | Bornoza",
   "/sessions": "Devices & Sessions | Bornoza",
   "/security": "Security & Password | Bornoza",
+  "/admin": "Admin Console | Bornoza",
+  "/pricing": "Pricing & Plans | Bornoza",
+  "/about": "About Bornoza",
+  "/contact": "Contact Support | Bornoza",
+  "/privacy-policy": "Privacy Policy | Bornoza",
+  "/terms": "Terms of Service | Bornoza",
 };
 
 function upsertMeta(attr: "name" | "property", key: string, content: string) {
@@ -149,7 +220,13 @@ export function SeoManager({ isAuthenticated }: { isAuthenticated: boolean }) {
     const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
 
     if (isAuthenticated) {
-      const appTitle = PRIVATE_TITLES[normalizedPath] || "Bornoza — English Learning Platform";
+      const appTitle =
+        PRIVATE_TITLES[normalizedPath] ||
+        (normalizedPath.startsWith("/admin")
+          ? "Admin Console | Bornoza"
+          : normalizedPath.startsWith("/courses/")
+            ? "Course Syllabus | Bornoza"
+            : "Bornoza — English Learning Platform");
       document.title = appTitle;
       document.documentElement.lang = "en";
       upsertMeta("name", "robots", "noindex, nofollow");
@@ -162,10 +239,18 @@ export function SeoManager({ isAuthenticated }: { isAuthenticated: boolean }) {
       return;
     }
 
-    const meta = PUBLIC_SEO_MAP[normalizedPath] || {
-      ...PUBLIC_SEO_MAP["/"],
-      canonicalPath: "/",
-    };
+    const meta =
+      PUBLIC_SEO_MAP[normalizedPath] ||
+      (normalizedPath.startsWith("/courses/")
+        ? {
+            ...PUBLIC_SEO_MAP["/courses"],
+            canonicalPath: normalizedPath,
+            breadcrumbName: "Course Details",
+          }
+        : {
+            ...PUBLIC_SEO_MAP["/"],
+            canonicalPath: "/",
+          });
 
     const canonicalUrl = `${origin}${meta.canonicalPath}`;
     document.title = meta.title;

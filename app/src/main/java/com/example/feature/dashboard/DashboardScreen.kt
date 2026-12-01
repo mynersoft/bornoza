@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Devices
@@ -137,7 +136,6 @@ fun DashboardScreen(
     onOpenChat: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
-    onOpenAdmin: () -> Unit = {},
     onRetryBackendSync: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
@@ -233,12 +231,10 @@ fun DashboardScreen(
                         item {
                             AccountControlsSection(
                                 activeSessionsCount = activeSessionsCount,
-                                isAdmin = actionState.isAdmin,
                                 isBusy = actionState.isBusy,
                                 onOpenProfile = onOpenProfile,
                                 onOpenSessions = onOpenSessions,
                                 onOpenSecurity = onOpenSecurity,
-                                onOpenAdmin = onOpenAdmin,
                                 onSignOut = onSignOut
                             )
                         }
@@ -311,16 +307,14 @@ fun DashboardScreen(
                             HomeAdMobBanner(isOnline = isOnline)
                         }
 
-                        // Account, Security & Admin Dashboard (Admin shown strictly to admins)
+                        // Account & Security Controls
                         item {
                             AccountControlsSection(
                                 activeSessionsCount = activeSessionsCount,
-                                isAdmin = actionState.isAdmin,
                                 isBusy = actionState.isBusy,
                                 onOpenProfile = onOpenProfile,
                                 onOpenSessions = onOpenSessions,
                                 onOpenSecurity = onOpenSecurity,
-                                onOpenAdmin = onOpenAdmin,
                                 onSignOut = onSignOut
                             )
                         }
@@ -1200,12 +1194,10 @@ private fun HomeFeatureGridCard(
 @Composable
 private fun AccountControlsSection(
     activeSessionsCount: Int,
-    isAdmin: Boolean,
     isBusy: Boolean,
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
-    onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -1242,63 +1234,6 @@ private fun AccountControlsSection(
                 onClick = onOpenSecurity,
                 modifier = Modifier.weight(1f)
             )
-        }
-
-        if (isAdmin) {
-            val adminCardBg = if (isDark) Color(0xFF281E10) else Color(0xFFFEF5E6)
-            val adminIconBg = if (isDark) Color(0xFF452D0E) else Color(0xFFFDE68A)
-            val adminAccent = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = adminCardBg,
-                border = BorderStroke(1.dp, adminAccent.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClick = onOpenAdmin)
-                    .testTag("nav_admin_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .testTag("quick_nav_admin_button"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(adminIconBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AdminPanelSettings,
-                            contentDescription = null,
-                            tint = adminAccent
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Admin Dashboard",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = homeTextPrimary()
-                        )
-                        Text(
-                            text = "Manage Patterns, Vocabulary, Categories, CSV & Reading",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = homeTextMuted()
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = adminAccent
-                    )
-                }
-            }
         }
 
         OutlinedButton(

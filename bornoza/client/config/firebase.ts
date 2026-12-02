@@ -8,19 +8,27 @@ import {
 } from "firebase/auth";
 import { Firestore, getFirestore } from "firebase/firestore";
 
-const projectId = (import.meta.env.VITE_FIREBASE_PROJECT_ID || "").trim();
+function cleanEnv(value?: string): string {
+  return (value || "")
+    .trim()
+    .replace(/,+$/, "")
+    .replace(/^['"]+|['"]+$/g, "")
+    .trim();
+}
+
+const projectId = cleanEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID);
 
 const firebaseConfig = {
-  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || "").trim(),
+  apiKey: cleanEnv(import.meta.env.VITE_FIREBASE_API_KEY),
   authDomain:
-    (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "").trim() ||
+    cleanEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN) ||
     (projectId ? `${projectId}.firebaseapp.com` : ""),
   projectId,
   storageBucket:
-    (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "").trim() ||
+    cleanEnv(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET) ||
     (projectId ? `${projectId}.firebasestorage.app` : ""),
-  messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "").trim(),
-  appId: (import.meta.env.VITE_FIREBASE_APP_ID || "").trim(),
+  messagingSenderId: cleanEnv(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID),
+  appId: cleanEnv(import.meta.env.VITE_FIREBASE_APP_ID),
 };
 
 export const configuredFirebaseProjectId = firebaseConfig.projectId;

@@ -74,6 +74,10 @@ function friendlyAuthError(err: unknown): string {
       return "This domain is not authorized for sign-in. Add your site domain under Firebase Console -> Authentication -> Settings -> Authorized domains.";
     case "auth/user-disabled":
       return "This account has been disabled. Please contact support.";
+    case "auth/api-key-not-valid":
+    case "auth/api-key-not-valid.-please-pass-a-valid-api-key.":
+    case "auth/invalid-api-key":
+      return "Firebase Web API key is invalid or restricted. Set VITE_FIREBASE_API_KEY and VITE_FIREBASE_APP_ID to your Firebase Web App config in Vercel Environment Variables and redeploy.";
     case "auth/network-request-failed":
       return "Network error. Please check your internet connection.";
     default:

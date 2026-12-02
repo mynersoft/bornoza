@@ -1,6 +1,5 @@
 package com.example.core.network
 
-import com.example.BuildConfig
 import com.example.core.network.interceptors.DebugRedactedLogging
 import com.example.data.repository.BackendApiException
 import com.google.firebase.Firebase
@@ -75,7 +74,7 @@ object NetworkClient {
         client: OkHttpClient = standard,
         notFoundHint: String? = null
     ): JSONObject {
-        val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+        val baseUrl = BackendUrlConfig.baseUrl()
         if (baseUrl.isBlank()) {
             throw BackendApiException("Backend URL is not configured.", "CONFIG_MISSING", 500)
         }
@@ -167,7 +166,7 @@ object NetworkClient {
         path: String,
         client: OkHttpClient = standard
     ): String {
-        val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+        val baseUrl = BackendUrlConfig.baseUrl()
         if (baseUrl.isBlank()) {
             throw BackendApiException("Backend URL is not configured.", "CONFIG_MISSING", 500)
         }

@@ -1,7 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
-import com.example.BuildConfig
+import com.example.core.network.BackendUrlConfig
 import com.example.core.network.NetworkClient
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -137,7 +137,7 @@ object CourseMediaFileCache {
         val target = File(cacheDir(context), "${hashKey(key)}.pdf")
         val temp = File(cacheDir(context), "${target.name}.tmp")
 
-        val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+        val baseUrl = BackendUrlConfig.baseUrl()
         val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
 
         var downloadedViaBackend = false

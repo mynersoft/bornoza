@@ -1,7 +1,7 @@
 package com.example.core.wordofday
 
 import android.content.Context
-import com.example.BuildConfig
+import com.example.core.network.BackendUrlConfig
 import com.example.core.network.NetworkClient
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -14,7 +14,7 @@ import org.json.JSONObject
 
 object WordOfTheDaySync {
     suspend fun syncPool(context: Context): List<WordOfTheDayEntry> = withContext(Dispatchers.IO) {
-        val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+        val baseUrl = BackendUrlConfig.baseUrl()
         val user = runCatching { Firebase.auth.currentUser }.getOrNull()
         val token = if (baseUrl.isNotBlank() && user != null) {
             runCatching { user.getIdToken(false).await().token }.getOrNull()

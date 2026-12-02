@@ -11,6 +11,7 @@ import {
   saveReadingProgress,
   saveReadingWordToVocabulary,
   submitReadingAttempt,
+  translateReadingSentence,
   updateUserReadingSettings,
 } from "../modules/reading/reading.service.js";
 import { readJson } from "../validators/auth.validator.js";
@@ -100,6 +101,25 @@ router.post(
       });
       return ok(data);
     }, { limit: 40 })
+  )
+);
+
+// POST /api/v1/reading/passages/:id/sentences/translate
+router.post(
+  "/passages/:id/sentences/translate",
+  toExpressHandler(
+    withAuth(async (req, { params, user }) => {
+      const { id } = await params;
+      const body = await readJson(req);
+      const data = await translateReadingSentence({
+        userDoc: user,
+        passageId: id,
+        sentenceId: body?.sentenceId || "",
+        sentenceIndex: body?.sentenceIndex ?? -1,
+        sentenceText: body?.sentenceText || "",
+      });
+      return ok(data);
+    }, { limit: 60 })
   )
 );
 

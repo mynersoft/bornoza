@@ -12,6 +12,8 @@ import { toExpressHandler } from "../lib/expressAdapter.js";
 import { ok } from "../lib/response.js";
 import {
   CEFR_LEVELS,
+  VOCAB_CSV_MAX_BYTES,
+  VOCAB_CSV_MAX_ROWS,
   normalizeVocabularyPayload,
   parseVocabularyCsv,
   slugify,
@@ -526,22 +528,67 @@ router.delete(
   )
 );
 
+function parseOptionalBooleanFlag(val, fallback) {
+  if (val === undefined || val === null || String(val).trim() === "") return fallback;
+  const normalized = String(val).trim().toLowerCase();
+  if (["false", "0", "no", "off"].includes(normalized)) return false;
+  if (["true", "1", "yes", "on"].includes(normalized)) return true;
+  return fallback;
+}
+
 router.post(
   "/vocabulary/import",
   toExpressHandler(
     withAdmin(async (request) => {
-      const body = await readJson(request);
-      const csvText = String(body?.csv || "").trim();
-      if (!csvText) {
-        throw new AppError(400, "CSV_REQUIRED", "CSV content is required.");
+      const contentType = String(request.headers.get("content-type") || "").toLowerCase();
+      let csvText = "";
+      let defaultCategoryId = "";
+      let defaultIsPublished = true;
+
+      if (contentType.includes("multipart/form-data")) {
+        const formData = await request.formData();
+        const file = formData.get("file");
+        const rawText = formData.get("csv") ?? formData.get("csvText");
+        defaultCategoryId = String(formData.get("defaultCategoryId") || "").trim();
+        defaultIsPublished = parseOptionalBooleanFlag(formData.get("defaultIsPublished"), true);
+
+        if (file && typeof file === "object" && typeof file.text === "function") {
+          const fileName = String(file.name || "").toLowerCase();
+          if (fileName && !fileName.endsWith(".csv") && !fileName.endsWith(".txt")) {
+            throw new AppError(400, "INVALID_FILE_TYPE", "Please upload a .csv file.");
+          }
+          if (typeof file.size === "number" && file.size > VOCAB_CSV_MAX_BYTES) {
+            throw new AppError(400, "CSV_TOO_LARGE", "CSV file is too large (max 2.5 MB).");
+          }
+          csvText = await file.text();
+        } else if (typeof rawText === "string") {
+          csvText = rawText;
+        }
+      } else {
+        const body = await readJson(request);
+        csvText = String(body?.csv ?? body?.csvText ?? "");
+        defaultCategoryId = String(body?.defaultCategoryId || "").trim();
+        defaultIsPublished = parseOptionalBooleanFlag(body?.defaultIsPublished, true);
       }
 
-      const { records } = parseVocabularyCsv(csvText);
+      const cleanCsv = String(csvText || "").trim();
+      if (!cleanCsv) {
+        throw new AppError(400, "CSV_REQUIRED", "CSV content is required.");
+      }
+      if (Buffer.byteLength(cleanCsv, "utf8") > VOCAB_CSV_MAX_BYTES) {
+        throw new AppError(400, "CSV_TOO_LARGE", "CSV content exceeds the 2.5 MB limit.");
+      }
+
+      const { records } = parseVocabularyCsv(cleanCsv);
       if (records.length === 0) {
         throw new AppError(400, "EMPTY_CSV", "No data rows found in CSV.");
       }
-      if (records.length > 500) {
-        throw new AppError(400, "CSV_TOO_LARGE", "Maximum 500 rows per import.");
+      if (records.length > VOCAB_CSV_MAX_ROWS) {
+        throw new AppError(
+          400,
+          "CSV_TOO_MANY_ROWS",
+          `Maximum ${VOCAB_CSV_MAX_ROWS} rows per import.`
+        );
       }
 
       const [existingCategories, existingWords] = await Promise.all([
@@ -549,21 +596,59 @@ router.post(
         Vocabulary.find().select("slug").lean(),
       ]);
 
+      const catById = new Map();
       const catByKey = new Map();
       for (const c of existingCategories) {
-        catByKey.set(c.slug.toLowerCase(), c._id);
-        catByKey.set(c.name.trim().toLowerCase(), c._id);
+        catById.set(String(c._id), c._id);
+        if (c.slug) catByKey.set(c.slug.toLowerCase(), c._id);
+        if (c.name) catByKey.set(c.name.trim().toLowerCase(), c._id);
       }
+      let resolvedDefaultCatId = null;
+      if (defaultCategoryId && mongoose.Types.ObjectId.isValid(defaultCategoryId)) {
+        resolvedDefaultCatId = catById.get(defaultCategoryId) || null;
+      }
+
       const existingSlugs = new Set(existingWords.map((w) => w.slug.toLowerCase()));
       const batchSlugs = new Set();
 
       const toInsert = [];
       const errors = [];
       let duplicates = 0;
+      let createdCategories = 0;
+
+      async function getOrCreateVocabCategory(rawName) {
+        const cleanName = String(rawName || "").trim().slice(0, 60) || "Daily Life";
+        const catKey = cleanName.toLowerCase();
+        const slugKey = slugify(cleanName);
+        const existing = catByKey.get(catKey) || (slugKey ? catByKey.get(slugKey) : null);
+        if (existing) return existing;
+        if (!slugKey) return null;
+
+        try {
+          const createdCat = await VocabularyCategory.create({
+            name: cleanName,
+            slug: slugKey,
+          });
+          createdCategories += 1;
+          catById.set(String(createdCat._id), createdCat._id);
+          catByKey.set(createdCat.slug.toLowerCase(), createdCat._id);
+          catByKey.set(createdCat.name.trim().toLowerCase(), createdCat._id);
+          return createdCat._id;
+        } catch {
+          const retry = await VocabularyCategory.findOne({ slug: slugKey }).select("_id name slug").lean();
+          if (retry) {
+            catById.set(String(retry._id), retry._id);
+            catByKey.set(String(retry.slug).toLowerCase(), retry._id);
+            catByKey.set(String(retry.name).trim().toLowerCase(), retry._id);
+            return retry._id;
+          }
+          return null;
+        }
+      }
 
       for (const rec of records) {
         const rowNum = rec._rowNumber;
-        const norm = normalizeVocabularyPayload(rec);
+        const norm = normalizeVocabularyPayload(rec, { defaultIsPublished });
         if (!norm.word || !norm.meaning) {
           errors.push(`Row ${rowNum}: word and meaning are required.`);
           continue;
@@ -572,22 +657,24 @@ router.post(
           errors.push(`Row ${rowNum} (${norm.word}): invalid CEFR level.`);
           continue;
         }
+        if (!norm.slug) {
+          errors.push(`Row ${rowNum} (${norm.word}): could not generate valid word slug.`);
+          continue;
+        }
         if (existingSlugs.has(norm.slug) || batchSlugs.has(norm.slug)) {
           duplicates += 1;
           continue;
         }
 
-        const catName = norm.category || "Daily Life";
-        const catKey = catName.trim().toLowerCase();
-        let catId = catByKey.get(catKey) || catByKey.get(slugify(catKey));
-        if (!catId && slugify(catName)) {
-          const createdCat = await VocabularyCategory.create({
-            name: catName,
-            slug: slugify(catName),
-          });
-          catId = createdCat._id;
-          catByKey.set(createdCat.slug, catId);
-          catByKey.set(createdCat.name.toLowerCase(), catId);
+        let catId = null;
+        if (norm.categoryId && mongoose.Types.ObjectId.isValid(norm.categoryId)) {
+          catId = catById.get(norm.categoryId) || null;
+        }
+        if (!catId && norm.category) {
+          catId = await getOrCreateVocabCategory(norm.category);
+        }
+        if (!catId) {
+          catId = resolvedDefaultCatId || (await getOrCreateVocabCategory("Daily Life"));
         }
         if (!catId) {
           errors.push(`Row ${rowNum} (${norm.word}): category not found.`);
@@ -624,9 +711,10 @@ router.post(
         totalRows: records.length,
         inserted,
         duplicates,
+        createdCategories,
         errors,
       });
-    }, { limit: 10 })
+    }, { limit: 15 })
   )
 );
 

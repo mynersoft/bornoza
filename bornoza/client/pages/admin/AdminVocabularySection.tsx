@@ -15,9 +15,16 @@ import {
   ModalWrapper,
   StatusBanner,
 } from "../../components/common/UiPrimitives";
+import { CsvImportModal } from "../../components/admin/CsvImportModal";
 import { adminApi } from "../../lib/adminApi";
 import { speakText } from "../../lib/speech";
-import type { AdminImportResult, AdminVocabCategory, AdminVocabWord } from "../../types/admin";
+import type { AdminVocabCategory, AdminVocabWord } from "../../types/admin";
+
+const VOCAB_SAMPLE_CSV = [
+  "word,meaning,pronunciation,partOfSpeech,level,category,exampleEn,exampleBn,isPublished",
+  'resilient,সহনশীল,/rɪˈzɪliənt/,adjective,B1,Daily Life,"She is resilient under pressure.","সে চাপের মধ্যেও দৃঢ় থাকে।",true',
+  'gratitude,কৃতজ্ঞতা,/ˈɡrætɪtjuːd/,noun,A2,Emotions,"Express gratitude every day.","প্রতিদিন কৃতজ্ঞতা প্রকাশ করো।",true',
+].join("\n");
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 const PARTS_OF_SPEECH = [
@@ -72,11 +79,8 @@ export function AdminVocabularySection() {
 
   // CSV modal
   const [csvOpen, setCsvOpen] = useState(false);
-  const [csvText, setCsvText] = useState(
-    "word,meaning,pronunciation,partOfSpeech,level,category,exampleEn,exampleBn,isPublished\nresilient,সহনশীল,/rɪˈzɪliənt/,adjective,B1,Daily Life,She is resilient under pressure.,সে চাপের মধ্যেও দৃঢ় থাকে।,true"
-  );
-  const [csvResult, setCsvResult] = useState<AdminImportResult | null>(null);
-  const [importingCsv, setImportingCsv] = useState(false);
+  const [csvDefaultCategoryId, setCsvDefaultCategoryId] = useState("");
+  const [csvDefaultPublished, setCsvDefaultPublished] = useState(true);
 
   const loadCategories = useCallback(async () => {
     const res = await adminApi.listVocabCategories();
@@ -259,21 +263,15 @@ export function AdminVocabularySection() {
     }
   };
 
-  const handleImportCsv = async () => {
-    setImportingCsv(true);
-    setCsvResult(null);
-    try {
-      const res = await adminApi.importVocabCsv(csvText);
-      setCsvResult(res);
-      await Promise.all([loadWords(), loadCategories()]);
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "CSV import failed.",
-      });
-    } finally {
-      setImportingCsv(false);
-    }
+  const handleImportCsv = async ({ file, csvText }: { file: File | null; csvText: string }) => {
+    const res = await adminApi.importVocabCsv({
+      file,
+      csv: csvText,
+      defaultCategoryId: csvDefaultCategoryId || undefined,
+      defaultIsPublished: csvDefaultPublished,
+    });
+    await Promise.all([loadWords(), loadCategories()]);
+    return res;
   };
 
   return (
@@ -302,7 +300,7 @@ export function AdminVocabularySection() {
           <button
             type="button"
             onClick={() => {
-              setCsvResult(null);
+              setCsvDefaultCategoryId(categoryFilter || "");
               setCsvOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
@@ -776,53 +774,60 @@ export function AdminVocabularySection() {
       </ModalWrapper>
 
       {/* CSV Bulk Import Modal */}
-      <ModalWrapper
+      <CsvImportModal
         open={csvOpen}
         onClose={() => setCsvOpen(false)}
         title="Bulk Import Vocabulary CSV"
-        maxWidth="max-w-2xl"
-      >
-        <div className="space-y-4 text-xs">
-          <p className="text-slate-600 dark:text-slate-300">
-            Paste up to 500 rows with headers: <code>word,meaning,pronunciation,partOfSpeech,level,category,exampleEn,exampleBn,isPublished</code>
-          </p>
-          <textarea
-            rows={8}
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            className="w-full rounded-2xl border border-slate-200 p-3 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
-          />
-          {csvResult && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-              Imported {csvResult.inserted} of {csvResult.totalRows} rows ({csvResult.duplicates} duplicates skipped).
-              {csvResult.errors.length > 0 && (
-                <ul className="mt-1 list-disc pl-4 text-rose-700 dark:text-rose-300">
-                  {csvResult.errors.slice(0, 5).map((er, i) => (
-                    <li key={i}>{er}</li>
-                  ))}
-                </ul>
-              )}
+        entityLabel="words"
+        maxRows={500}
+        requiredHeaders={["word", "meaning"]}
+        optionalHeaders={[
+          "pronunciation",
+          "partOfSpeech",
+          "level",
+          "category",
+          "exampleEn",
+          "exampleBn",
+          "example2En",
+          "example2Bn",
+          "synonyms",
+          "antonyms",
+          "isPublished",
+        ]}
+        headerHint='New categories in the "category" column are created automatically. Duplicate words are skipped safely.'
+        sampleFileName="bornoza-vocabulary-sample.csv"
+        sampleCsv={VOCAB_SAMPLE_CSV}
+        onImport={handleImportCsv}
+        extraOptions={
+          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900/50">
+            <div>
+              <label className="mb-1 block font-bold text-slate-700 dark:text-slate-200">
+                Fallback Category (when column is blank)
+              </label>
+              <select
+                value={csvDefaultCategoryId}
+                onChange={(e) => setCsvDefaultCategoryId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option value="">Auto (&quot;Daily Life&quot;)</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setCsvOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 font-bold dark:border-slate-700"
-            >
-              Close
-            </button>
-            <button
-              type="button"
-              disabled={importingCsv}
-              onClick={handleImportCsv}
-              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white hover:bg-[#0B552F]"
-            >
-              {importingCsv ? "Importing..." : "Run Import"}
-            </button>
+            <label className="flex items-center gap-2 self-end rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={csvDefaultPublished}
+                onChange={(e) => setCsvDefaultPublished(e.target.checked)}
+              />
+              Publish words by default
+            </label>
           </div>
-        </div>
-      </ModalWrapper>
+        }
+      />
     </div>
   );
 }

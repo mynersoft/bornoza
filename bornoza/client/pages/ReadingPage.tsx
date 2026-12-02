@@ -44,6 +44,46 @@ import {
 
 type ReaderMode = "listen" | "aloud" | "quiz";
 
+function splitBengaliSentences(raw: string): string[] {
+  const normalized = (raw || "").replace(/\r\n/g, "\n").trim();
+  if (!normalized) return [];
+  const result: string[] = [];
+  const lines = normalized
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  for (const line of lines) {
+    const parts = line
+      .split(/(?<=[।॥.!?]["'”’)]?)\s+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    result.push(...parts);
+  }
+  return result;
+}
+
+function alignPassageSentenceBangla(passage: ReadingPassageDetail): ReadingPassageDetail {
+  const sentences = passage.sentences || [];
+  const bnText = (passage.bengaliTranslation || "").trim();
+  if (!sentences.length || !bnText || sentences.every((s) => (s.bn || "").trim().length > 0)) {
+    return passage;
+  }
+  const bnParts = splitBengaliSentences(bnText);
+  if (!bnParts.length) return passage;
+  if (sentences.length === 1 && !(sentences[0]?.bn || "").trim()) {
+    return {
+      ...passage,
+      sentences: [{ ...sentences[0], bn: bnText }],
+    };
+  }
+  return {
+    ...passage,
+    sentences: sentences.map((s, idx) =>
+      (s.bn || "").trim() ? s : { ...s, bn: bnParts[idx] || "" }
+    ),
+  };
+}
+
 export function ReadingPage() {
   const [dash, setDash] = useState<ReadingDashboardData | null>(null);
   const [passages, setPassages] = useState<ReadingPassageSummary[]>([]);
@@ -64,6 +104,9 @@ export function ReadingPage() {
   const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
   const [isPlayingAll, setIsPlayingAll] = useState(false);
   const [showBangla, setShowBangla] = useState(true);
+  const [expandedBanglaIds, setExpandedBanglaIds] = useState<Record<string, boolean>>({});
+  const [translatingKey, setTranslatingKey] = useState<string | null>(null);
+  const [translationErrors, setTranslationErrors] = useState<Record<string, string>>({});
   const [speed, setSpeed] = useState(0.95);
   const [accent, setAccent] = useState("en-US");
   const [clientSeq, setClientSeq] = useState(1);
@@ -133,18 +176,95 @@ export function ReadingPage() {
     setQuizAttempt(null);
     setSpokenText("");
     setAloudResult(null);
+    setExpandedBanglaIds({});
+    setTranslatingKey(null);
+    setTranslationErrors({});
     setReaderMode("listen");
     try {
       const res = await apiRequest<{ passage: ReadingPassageDetail }>(
         `/api/v1/reading/passages/${passageId}`
       );
-      setActivePassage(res.passage);
+      setActivePassage(alignPassageSentenceBangla(res.passage));
       setActiveSentenceIdx(res.passage.lastSentenceIndex || 0);
     } catch (err) {
       setBanner({
         tone: "error",
         text: err instanceof Error ? err.message : "Could not open passage.",
       });
+    }
+  };
+
+  const handleToggleAllBangla = () => {
+    if (!activePassage) return;
+    const allOpen =
+      activePassage.sentences.length > 0 &&
+      activePassage.sentences.every((s, idx) => Boolean(expandedBanglaIds[s.sentenceId || String(idx)]));
+    if (allOpen) {
+      setExpandedBanglaIds({});
+      setShowBangla(false);
+    } else {
+      const next: Record<string, boolean> = {};
+      activePassage.sentences.forEach((s, idx) => {
+        next[s.sentenceId || String(idx)] = true;
+      });
+      setExpandedBanglaIds(next);
+      setShowBangla(true);
+    }
+  };
+
+  const handleToggleSentenceBangla = async (idx: number) => {
+    if (!activePassage) return;
+    const sentence = activePassage.sentences[idx];
+    if (!sentence) return;
+    const key = sentence.sentenceId || String(idx);
+    const willOpen = !expandedBanglaIds[key];
+
+    setExpandedBanglaIds((prev) => ({ ...prev, [key]: willOpen }));
+    if (!willOpen || (sentence.bn || "").trim()) {
+      return;
+    }
+
+    setTranslationErrors((prev) => {
+      if (!prev[key]) return prev;
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+    setTranslatingKey(key);
+    try {
+      const res = await apiRequest<{ sentenceId: string; bn: string }>(
+        `/api/v1/reading/passages/${activePassage.id}/sentences/translate`,
+        {
+          method: "POST",
+          body: {
+            sentenceId: sentence.sentenceId,
+            sentenceIndex: idx,
+            sentenceText: sentence.en,
+          },
+        }
+      );
+      const translatedBn = (res.bn || "").trim();
+      if (translatedBn) {
+        setActivePassage((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            sentences: prev.sentences.map((item, i) =>
+              i === idx ? { ...item, bn: translatedBn } : item
+            ),
+          };
+        });
+      }
+    } catch (err) {
+      setTranslationErrors((prev) => ({
+        ...prev,
+        [key]:
+          err instanceof Error && err.message
+            ? err.message
+            : "Bangla translation unavailable for this sentence.",
+      }));
+    } finally {
+      setTranslatingKey((curr) => (curr === key ? null : curr));
     }
   };
 
@@ -450,10 +570,13 @@ export function ReadingPage() {
               </select>
               <button
                 type="button"
-                onClick={() => setShowBangla((b) => !b)}
+                onClick={handleToggleAllBangla}
                 className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-bold hover:bg-white/30"
               >
-                {showBangla ? "Bangla: ON" : "Bangla: OFF"}
+                {activePassage.sentences.length > 0 &&
+                activePassage.sentences.every((s, idx) => Boolean(expandedBanglaIds[s.sentenceId || String(idx)]))
+                  ? "Bangla: All ON"
+                  : "All Bangla"}
               </button>
             </div>
           </div>
@@ -479,16 +602,22 @@ export function ReadingPage() {
             <div className="space-y-3">
               {activePassage.sentences.map((s, idx) => {
                 const isCurrent = idx === activeSentenceIdx;
+                const sKey = s.sentenceId || String(idx);
+                const isBnOpen = Boolean(expandedBanglaIds[sKey]);
+                const isTranslating = translatingKey === sKey;
+                const bnText = (s.bn || "").trim();
+                const bnError = translationErrors[sKey];
+
                 return (
                   <div
-                    key={s.sentenceId || idx}
+                    key={sKey}
                     className={`rounded-2xl border p-4 transition ${
                       isCurrent
                         ? "border-teal-400 bg-teal-50/70 shadow-xs dark:border-teal-700 dark:bg-teal-950/35"
                         : "border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131C31]"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start justify-between gap-2.5">
                       <p className="flex-1 text-base leading-relaxed text-slate-900 dark:text-slate-100">
                         {s.en.split(/\s+/).map((tok, tIdx) => (
                           <span
@@ -500,22 +629,48 @@ export function ReadingPage() {
                           </span>
                         ))}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsPlayingAll(false);
-                          speakSentenceAt(activePassage, idx, false);
-                        }}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200"
-                        aria-label="Play sentence"
-                      >
-                        <Volume2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleSentenceBangla(idx)}
+                          aria-pressed={isBnOpen}
+                          aria-label={isBnOpen ? `Hide Bangla for sentence ${idx + 1}` : `Show Bangla for sentence ${idx + 1}`}
+                          className={`inline-flex h-9 min-w-[38px] items-center justify-center rounded-full border px-2.5 text-xs font-extrabold tracking-wide transition ${
+                            isBnOpen
+                              ? "border-[#0F766E] bg-[#0F766E] text-white"
+                              : "border-teal-200 bg-teal-50/80 text-teal-800 hover:bg-teal-100 dark:border-teal-800/80 dark:bg-teal-950/60 dark:text-teal-200"
+                          }`}
+                        >
+                          {isTranslating ? "..." : "BN"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPlayingAll(false);
+                            speakSentenceAt(activePassage, idx, false);
+                          }}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200"
+                          aria-label="Play sentence"
+                        >
+                          <Volume2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    {showBangla && s.bn && (
-                      <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                        {s.bn}
-                      </p>
+
+                    {isBnOpen && (
+                      <div className="mt-2.5 rounded-xl border border-teal-200/70 bg-teal-50/80 px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 dark:border-teal-800/60 dark:bg-teal-950/45 dark:text-teal-100">
+                        {isTranslating ? (
+                          <span className="text-xs font-medium text-teal-700 dark:text-teal-300">
+                            Translating to Bangla...
+                          </span>
+                        ) : bnText ? (
+                          bnText
+                        ) : (
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {bnError || "Bangla translation unavailable for this sentence."}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -560,12 +715,33 @@ export function ReadingPage() {
             </div>
 
             <div className="mt-5 rounded-2xl bg-slate-50 p-5 dark:bg-slate-900">
-              <p className="font-display text-lg font-bold leading-relaxed text-slate-900 dark:text-white">
-                {activePassage.sentences[activeSentenceIdx]?.en}
-              </p>
-              {showBangla && activePassage.sentences[activeSentenceIdx]?.bn && (
-                <p className="mt-2 text-xs text-slate-500">
-                  {activePassage.sentences[activeSentenceIdx]?.bn}
+              <div className="flex items-start justify-between gap-3">
+                <p className="flex-1 font-display text-lg font-bold leading-relaxed text-slate-900 dark:text-white">
+                  {activePassage.sentences[activeSentenceIdx]?.en}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleSentenceBangla(activeSentenceIdx)}
+                  className={`inline-flex h-8 shrink-0 items-center justify-center rounded-full border px-2.5 text-xs font-extrabold tracking-wide transition ${
+                    expandedBanglaIds[
+                      activePassage.sentences[activeSentenceIdx]?.sentenceId || String(activeSentenceIdx)
+                    ]
+                      ? "border-[#0F766E] bg-[#0F766E] text-white"
+                      : "border-teal-200 bg-white text-teal-800 dark:border-teal-800 dark:bg-slate-800 dark:text-teal-200"
+                  }`}
+                >
+                  BN
+                </button>
+              </div>
+              {expandedBanglaIds[
+                activePassage.sentences[activeSentenceIdx]?.sentenceId || String(activeSentenceIdx)
+              ] && (
+                <p className="mt-2.5 rounded-xl border border-teal-200/70 bg-teal-50/70 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-100">
+                  {activePassage.sentences[activeSentenceIdx]?.bn ||
+                    (translatingKey ===
+                    (activePassage.sentences[activeSentenceIdx]?.sentenceId || String(activeSentenceIdx))
+                      ? "Translating to Bangla..."
+                      : "Bangla translation unavailable for this sentence.")}
                 </p>
               )}
               <div className="mt-5 flex flex-wrap gap-3">

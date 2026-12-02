@@ -6,6 +6,7 @@ import {
 } from "./csvUtils.js";
 import {
   READING_CEFR_LEVELS,
+  alignSentenceTranslations,
   slugifyReadingText,
   splitTextIntoSentences,
 } from "./readingUtils.js";
@@ -193,7 +194,10 @@ export function normalizeReadingCsvPayload(input = {}, options = {}) {
   const rawMinutes = parseCsvInteger(input.estimatedMinutes, wordEstimate);
   const estimatedMinutes = Math.max(1, Math.min(60, rawMinutes || 3));
 
-  const sentences = splitTextIntoSentences(englishText);
+  const sentences = alignSentenceTranslations(
+    splitTextIntoSentences(englishText),
+    bengaliTranslation
+  );
 
   return {
     title,

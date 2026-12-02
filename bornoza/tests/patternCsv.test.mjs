@@ -74,6 +74,23 @@ test("normalizePatternCsvPayload supports pipe-separated and JSON array examples
   assert.equal(second.examples[0].en, "Let me help you.");
 });
 
+test("parsePatternCsv & normalizePatternCsvPayload support unnumbered exampleEn and exampleBn headers", () => {
+  const csv = [
+    "title,meaning,categoryName,explanation,isPremium,order,exampleEn,exampleBn",
+    '"Would you mind + V-ing?","আপনি কি ... কিছু মনে করবেন?","Polite Requests","ভদ্রভাবে অনুরোধ করতে ব্যবহৃত হয়।",false,1,"Would you mind opening the window?","জানালাটা একটু খুলে দিলে কি কিছু মনে করবেন?"',
+  ].join("\n");
+
+  const { records } = parsePatternCsv(csv);
+  assert.equal(records.length, 1);
+  const norm = normalizePatternCsvPayload(records[0]);
+  assert.deepEqual(norm.examples, [
+    {
+      en: "Would you mind opening the window?",
+      bn: "জানালাটা একটু খুলে দিলে কি কিছু মনে করবেন?",
+    },
+  ]);
+});
+
 test("normalizePatternTitleKey normalizes spacing and case for deduplication", () => {
   assert.equal(
     normalizePatternTitleKey("  I   would   LIKE  to + Verb "),

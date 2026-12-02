@@ -2,7 +2,10 @@
  * Pure vocabulary learning logic: SM-2 inspired spaced repetition,
  * local-timezone day formatting, streak computation, quiz scoring, and CSV parsing.
  */
-import { canonicalCsvHeaderKey, parseCsvWithAliases } from "./csvUtils.js";
+import { canonicalCsvHeaderKey, parseCsvBoolean, parseCsvWithAliases } from "./csvUtils.js";
+
+export const VOCAB_CSV_MAX_BYTES = 2_500_000;
+export const VOCAB_CSV_MAX_ROWS = 500;
 
 export const MIN_DAILY_NEW_WORDS = 5;
 export const DEFAULT_DAILY_NEW_WORDS = 5;
@@ -198,16 +201,28 @@ const CSV_HEADER_ALIASES = {
   category: "category",
   categoryname: "category",
   categoryid: "categoryId",
+  exampleen: "example1En",
+  examplebn: "example1Bn",
+  exampleenglish: "example1En",
+  examplebangla: "example1Bn",
+  examplebengali: "example1Bn",
   example1en: "example1En",
   example1bn: "example1Bn",
+  example1english: "example1En",
+  example1bangla: "example1Bn",
+  example1bengali: "example1Bn",
   example2en: "example2En",
   example2bn: "example2Bn",
+  example2english: "example2En",
+  example2bangla: "example2Bn",
+  example2bengali: "example2Bn",
   synonyms: "synonyms",
   antonyms: "antonyms",
   tags: "tags",
   difficulty: "difficulty",
   ispublished: "isPublished",
   published: "isPublished",
+  status: "isPublished",
   imageurl: "imageUrl",
   sortorder: "sortOrder",
 };
@@ -227,7 +242,9 @@ export function parseVocabularyCsv(csvText) {
   return parseCsvWithAliases(csvText, canonicalCsvHeader);
 }
 
-export function normalizeVocabularyPayload(input = {}) {
+export function normalizeVocabularyPayload(input = {}, options = {}) {
+  const defaultIsPublished =
+    typeof options?.defaultIsPublished === "boolean" ? options.defaultIsPublished : true;
   const word = String(input.word || "").trim();
   const meaning = String(input.meaning || "").trim();
   const levelRaw = String(input.level || "A1").trim().toUpperCase();
@@ -273,10 +290,7 @@ export function normalizeVocabularyPayload(input = {}) {
     antonyms: splitList(input.antonyms),
     tags: splitList(input.tags),
     difficulty,
-    isPublished:
-      input.isPublished === undefined
-        ? true
-        : String(input.isPublished).toLowerCase() !== "false" && input.isPublished !== false,
+    isPublished: parseCsvBoolean(input.isPublished, defaultIsPublished),
     sortOrder: Number.isFinite(Number(input.sortOrder)) ? Number(input.sortOrder) : 0,
   };
 }

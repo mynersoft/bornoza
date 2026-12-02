@@ -120,9 +120,11 @@ export interface AdminDashboardOverview {
 }
 
 // --- Courses (Hierarchical + 60-Day Syllabus) ---
+export type AdminLessonContentBlockType = "video" | "pdf" | "text" | "image";
+
 export interface AdminLessonContentBlock {
   id?: string;
-  type: "text" | "video" | "image" | "pdf" | "audio" | "quiz";
+  type: AdminLessonContentBlockType;
   title: string;
   description: string;
   url: string;

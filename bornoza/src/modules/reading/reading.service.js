@@ -2,8 +2,10 @@ import mongoose from "mongoose";
 import { AppError } from "../../lib/errors.js";
 import { DEFAULT_TIMEZONE, getLocalDateString, normalizeTimezone, shiftLocalDate } from "../../lib/vocabSrs.js";
 import { buildWeekWindow, computeStreaksFromActiveDates } from "../../lib/studentStats.js";
+import { generateText } from "../../lib/aiProvider.js";
 import {
   READING_CEFR_LEVELS,
+  alignSentenceTranslations,
   buildEnglishWordCandidates,
   evaluateComprehensionAnswers,
   normalizeAccent,
@@ -460,10 +462,11 @@ export async function getReadingPassageDetail({ userId, passageId, includeUnpubl
     ReadingAttempt.find({ userId, passageId: objId }).sort({ createdAt: -1 }).limit(10).lean(),
   ]);
 
-  const sentences =
+  const rawSentences =
     Array.isArray(p.sentences) && p.sentences.length > 0
       ? p.sentences
       : splitTextIntoSentences(p.englishText);
+  const sentences = alignSentenceTranslations(rawSentences, p.bengaliTranslation || "");
 
   return {
     passage: {
@@ -1097,6 +1100,9 @@ export async function adminSavePassage({ id = null, adminUid = null, body = {} }
     throw new AppError(400, "VALIDATION_ERROR", "Passage must contain at least one sentence.");
   }
 
+  const bengaliTranslation = String(body.bengaliTranslation || "").trim();
+  sentences = alignSentenceTranslations(sentences, bengaliTranslation);
+
   const baseSlug = slugifyReadingText(title);
   let slug = existingPassage?.slug || baseSlug;
   if (!existingPassage) {
@@ -1307,5 +1313,81 @@ export async function adminImportPassagesCsv({
     duplicates,
     createdCategories,
     errors,
+  };
+}
+
+export async function translateReadingSentence({
+  userDoc,
+  passageId,
+  sentenceId = "",
+  sentenceIndex = -1,
+  sentenceText = "",
+}) {
+  const objId = assertReadingObjectId(passageId, "passageId");
+  const passage = await ReadingPassage.findOne({ _id: objId, isPublished: true })
+    .select("englishText bengaliTranslation sentences")
+    .lean();
+  if (!passage) {
+    throw new AppError(404, "PASSAGE_NOT_FOUND", "Reading passage not found.");
+  }
+
+  const rawSentences =
+    Array.isArray(passage.sentences) && passage.sentences.length > 0
+      ? passage.sentences
+      : splitTextIntoSentences(passage.englishText);
+  const aligned = alignSentenceTranslations(rawSentences, passage.bengaliTranslation || "");
+
+  const cleanId = String(sentenceId || "").trim();
+  const idxNum = Number(sentenceIndex);
+  let targetIdx = cleanId ? aligned.findIndex((s) => String(s?.sentenceId || "") === cleanId) : -1;
+  if (targetIdx < 0 && Number.isInteger(idxNum) && idxNum >= 0 && idxNum < aligned.length) {
+    targetIdx = idxNum;
+  }
+
+  const matched = targetIdx >= 0 ? aligned[targetIdx] : null;
+  const existingBn = String(matched?.bn || "").trim();
+  if (existingBn) {
+    return {
+      sentenceId: String(matched?.sentenceId || cleanId),
+      bn: existingBn,
+      cached: true,
+    };
+  }
+
+  const targetEn = String(matched?.en || sentenceText || "").trim().slice(0, 800);
+  if (!targetEn) {
+    throw new AppError(400, "VALIDATION_ERROR", "Sentence text is required for translation.");
+  }
+
+  const rawBn = await generateText({
+    userId: userDoc?.firebaseUid || "system",
+    isPremium: Boolean(userDoc?.isPremium || userDoc?.subscriptionStatus === "active"),
+    feature: "chat_grammar",
+    maxTokens: 250,
+    temperature: 0.2,
+    system:
+      "You are an expert English-to-Bengali translator for Bangladeshi learners. Translate the given English sentence into natural, clear, accurate Bengali (বাংলা). Return ONLY the Bengali translation text without quotes, labels, or explanations.",
+    messages: [{ role: "user", content: targetEn }],
+  });
+
+  const cleanBn = String(rawBn || "")
+    .trim()
+    .replace(/^["'“”]+|["'“”]+$/g, "")
+    .trim();
+  if (!cleanBn) {
+    throw new AppError(502, "TRANSLATION_FAILED", "Could not generate Bengali translation.");
+  }
+
+  if (targetIdx >= 0 && Array.isArray(passage.sentences) && passage.sentences[targetIdx]) {
+    await ReadingPassage.updateOne(
+      { _id: objId },
+      { $set: { [`sentences.${targetIdx}.bn`]: cleanBn } }
+    ).catch(() => {});
+  }
+
+  return {
+    sentenceId: String(matched?.sentenceId || cleanId),
+    bn: cleanBn,
+    cached: false,
   };
 }

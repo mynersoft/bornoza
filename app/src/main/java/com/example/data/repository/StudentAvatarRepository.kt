@@ -3,7 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import com.example.BuildConfig
+import com.example.core.network.BackendUrlConfig
 import com.example.core.network.NetworkClient
 import com.example.core.ui.AvatarImageHelper
 import com.google.firebase.Firebase
@@ -132,7 +132,7 @@ object StudentAvatarRepository {
 
     private suspend fun uploadBytesToBackend(jpegBytes: ByteArray): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+            val baseUrl = BackendUrlConfig.baseUrl()
             if (baseUrl.isBlank()) {
                 return@withContext Result.failure(IllegalStateException("BACKEND_BASE_URL not configured"))
             }

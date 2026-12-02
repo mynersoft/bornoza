@@ -20,6 +20,9 @@ export function getBackendBaseUrl(): string {
     if (parsed.hostname.endsWith(".vercel.cpp")) {
       parsed.hostname = parsed.hostname.replace(/\.vercel\.cpp$/i, ".vercel.app");
     }
+    if (parsed.hostname.toLowerCase() === "engwithai.vercel.app") {
+      parsed.hostname = "bornoza.vercel.app";
+    }
     const cleanPath = parsed.pathname.replace(/\/+$/, "").replace(/\/api$/i, "");
     if (typeof window !== "undefined" && parsed.hostname === window.location.hostname) {
       return "";

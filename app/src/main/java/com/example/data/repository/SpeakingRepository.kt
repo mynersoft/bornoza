@@ -1,6 +1,6 @@
 package com.example.data.repository
 
-import com.example.BuildConfig
+import com.example.core.network.BackendUrlConfig
 import com.example.core.network.NetworkClient
 import com.example.core.network.toUserFriendlyBackendMessage
 import com.google.firebase.auth.FirebaseAuth
@@ -101,7 +101,7 @@ class SpeakingRepository(private val auth: FirebaseAuth = FirebaseAuth.getInstan
     }
 
     private fun post(path: String, token: String, body: JSONObject?): HttpResult {
-        val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+        val baseUrl = BackendUrlConfig.baseUrl()
         if (baseUrl.isBlank()) {
             throw SpeakingException("Backend URL is not configured yet.")
         }

@@ -216,3 +216,53 @@ test("Vocabulary model and service omit audioUrl field", () => {
   assert.doesNotMatch(modelSrc, /\baudioUrl\b/);
   assert.doesNotMatch(serviceSrc, /\baudioUrl\b/);
 });
+
+test("Vocabulary CSV supports exampleEn/exampleBn aliases, boolean variants, and multipart file upload guards", async () => {
+  const csv = [
+    "word,meaning,pronunciation,partOfSpeech,level,category,exampleEn,exampleBn,isPublished",
+    'resilient,সহনশীল,/rɪˈzɪliənt/,adjective,B1,Daily Life,"She is resilient.","সে দৃঢ়।",no',
+    'calm,শান্ত,/kɑːm/,adjective,A1,,"Stay calm.","শান্ত থাকো।",',
+  ].join("\n");
+
+  const { records } = parseVocabularyCsv(csv);
+  assert.equal(records.length, 2);
+
+  const first = normalizeVocabularyPayload(records[0], { defaultIsPublished: true });
+  assert.deepEqual(first.examples, [{ en: "She is resilient.", bn: "সে দৃঢ়।" }]);
+  assert.equal(first.isPublished, false);
+
+  const second = normalizeVocabularyPayload(records[1], { defaultIsPublished: false });
+  assert.deepEqual(second.examples, [{ en: "Stay calm.", bn: "শান্ত থাকো।" }]);
+  assert.equal(second.isPublished, false);
+
+  const adminSrc = fs.readFileSync(path.join(backendRoot, "src/routes/admin.routes.js"), "utf8");
+  assert.match(adminSrc, /multipart\/form-data/);
+  assert.match(adminSrc, /VOCAB_CSV_MAX_BYTES/);
+  assert.match(adminSrc, /VOCAB_CSV_MAX_ROWS/);
+  assert.match(adminSrc, /INVALID_FILE_TYPE/);
+
+  const { buildWebRequest } = await import("../src/lib/expressAdapter.js");
+  const form = new FormData();
+  const csvBytes = new TextEncoder().encode(`\uFEFF${csv}`);
+  form.append("file", new File([csvBytes], "words.csv", { type: "text/csv" }));
+  form.append("defaultIsPublished", "false");
+  const reqRes = new Request("http://localhost/api/admin/vocabulary/import", {
+    method: "POST",
+    body: form,
+  });
+  const rawBody = Buffer.from(await reqRes.arrayBuffer());
+  const webReq = buildWebRequest({
+    method: "POST",
+    originalUrl: "/api/admin/vocabulary/import",
+    headers: {
+      host: "localhost",
+      "content-type": reqRes.headers.get("content-type"),
+    },
+    body: rawBody,
+  });
+  const parsedForm = await webReq.formData();
+  const uploaded = parsedForm.get("file");
+  assert.equal(uploaded.name, "words.csv");
+  assert.match(await uploaded.text(), /resilient,সহনশীল/);
+});
+

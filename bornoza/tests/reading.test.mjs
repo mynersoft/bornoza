@@ -5,11 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  alignSentenceTranslations,
   buildEnglishWordCandidates,
   evaluateComprehensionAnswers,
   normalizeAccent,
   normalizeReadingGoalMinutes,
   normalizeSpeed,
+  splitBengaliText,
   splitTextIntoSentences,
 } from "../src/lib/readingUtils.js";
 import {
@@ -175,4 +177,21 @@ test("buildEnglishWordCandidates resolves inflected, possessive, and irregular E
   assert.ok(buildEnglishWordCandidates("children").includes("child"));
   assert.equal(buildEnglishWordCandidates("walks")[0], "walks");
 });
+
+test("splitBengaliText and alignSentenceTranslations map passage Bengali onto each sentence", () => {
+  const english = "I was born in a small town called Mymensingh. It is famous for the Brahmaputra River and delicious sweets.";
+  const bangla = "আমার জন্ম ময়মনসিংহ নামের একটি ছোট শহরে। এটি ব্রহ্মপুত্র নদ এবং সুস্বাদু মিষ্টির জন্য বিখ্যাত।";
+
+  const bnParts = splitBengaliText(bangla);
+  assert.equal(bnParts.length, 2);
+
+  const aligned = alignSentenceTranslations(splitTextIntoSentences(english), bangla);
+  assert.equal(aligned.length, 2);
+  assert.equal(aligned[0].bn, "আমার জন্ম ময়মনসিংহ নামের একটি ছোট শহরে।");
+  assert.equal(aligned[1].bn, "এটি ব্রহ্মপুত্র নদ এবং সুস্বাদু মিষ্টির জন্য বিখ্যাত।");
+
+  const routeSrc = fs.readFileSync(path.join(__dirname, "../src/routes/reading.routes.js"), "utf8");
+  assert.ok(routeSrc.includes('"/passages/:id/sentences/translate"'));
+});
+
 

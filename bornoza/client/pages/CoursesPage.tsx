@@ -27,6 +27,45 @@ import {
 import { apiRequest, fetchAuthorizedBlobUrl } from "../lib/apiClient";
 import { CourseSummary, LessonSummary, ModuleWithLessons } from "../types/api";
 
+function getSafeVideoEmbedUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "youtu.be") {
+      const id = parsed.pathname.slice(1).split("/")[0];
+      return /^[a-zA-Z0-9_-]{6,20}$/.test(id)
+        ? `https://www.youtube-nocookie.com/embed/${id}`
+        : null;
+    }
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      if (parsed.pathname.startsWith("/embed/")) {
+        const id = parsed.pathname.slice("/embed/".length).split("/")[0];
+        return /^[a-zA-Z0-9_-]{6,20}$/.test(id)
+          ? `https://www.youtube-nocookie.com/embed/${id}`
+          : null;
+      }
+      if (parsed.pathname.startsWith("/shorts/")) {
+        const id = parsed.pathname.slice("/shorts/".length).split("/")[0];
+        return /^[a-zA-Z0-9_-]{6,20}$/.test(id)
+          ? `https://www.youtube-nocookie.com/embed/${id}`
+          : null;
+      }
+      const id = parsed.searchParams.get("v") || "";
+      return /^[a-zA-Z0-9_-]{6,20}$/.test(id)
+        ? `https://www.youtube-nocookie.com/embed/${id}`
+        : null;
+    }
+    if (host === "vimeo.com" || host === "player.vimeo.com") {
+      const id = parsed.pathname.replace(/^\/video\//, "/").split("/").filter(Boolean)[0] || "";
+      return /^\d{4,15}$/.test(id) ? `https://player.vimeo.com/video/${id}` : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function CoursesPage() {
   const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -280,12 +319,19 @@ export function CoursesPage() {
           {activeLesson.subtitle && (
             <p className="mt-1 text-sm text-blue-100">{activeLesson.subtitle}</p>
           )}
+          {activeLesson.description && (
+            <p className="mt-2 text-xs leading-relaxed text-blue-50/90">
+              {activeLesson.description}
+            </p>
+          )}
         </div>
 
         <div className="space-y-4">
           {(activeLesson.content || []).map((block) => {
             const pdfKey = `${activeLesson.id}:${block.id}`;
             const pdfUrl = pdfBlobUrls[pdfKey];
+            const videoEmbedUrl =
+              block.type === "video" && block.url ? getSafeVideoEmbedUrl(block.url) : null;
             return (
               <div
                 key={block.id}
@@ -298,11 +344,34 @@ export function CoursesPage() {
                 )}
 
                 {block.type === "video" && block.url && (
-                  <video
-                    src={block.url}
-                    controls
-                    className="w-full overflow-hidden rounded-2xl bg-black"
-                  />
+                  <div className="space-y-2">
+                    {videoEmbedUrl ? (
+                      <iframe
+                        src={videoEmbedUrl}
+                        title={block.title || "Lesson video"}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        className="aspect-video w-full overflow-hidden rounded-2xl border border-slate-200 bg-black dark:border-slate-700"
+                      />
+                    ) : (
+                      <video
+                        src={block.url}
+                        controls
+                        className="w-full overflow-hidden rounded-2xl bg-black"
+                      />
+                    )}
+                    {block.isDownloadable && !videoEmbedUrl && (
+                      <a
+                        href={block.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline dark:text-blue-400"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Download Video
+                      </a>
+                    )}
+                  </div>
                 )}
 
                 {block.type === "audio" && block.url && (

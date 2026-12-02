@@ -1,8 +1,8 @@
 package com.example.core.network.di
 
 import android.content.Context
-import com.example.BuildConfig
 import com.example.core.network.ApiJson
+import com.example.core.network.BackendUrlConfig
 import com.example.core.network.api.CourseApi
 import com.example.core.network.api.PatternApi
 import com.example.core.network.api.ReadingApi
@@ -117,8 +117,8 @@ object NetworkModule {
         @StandardOkHttpClient client: OkHttpClient,
         json: Json
     ): Retrofit {
-        val rawBase = BuildConfig.BACKEND_BASE_URL.trim().trimEnd('/')
-        val safeBase = if (rawBase.isBlank()) "https://localhost/" else "$rawBase/"
+        val rawBase = BackendUrlConfig.baseUrl()
+        val safeBase = "$rawBase/"
         return Retrofit.Builder()
             .baseUrl(safeBase)
             .client(client)

@@ -13,6 +13,14 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  DailyLessonEditorFields,
+  type DailyLessonFormState,
+} from "../../components/admin/DailyLessonEditorFields";
+import {
+  createEmptyLessonBlock,
+  LessonContentBlocksEditor,
+} from "../../components/admin/LessonContentBlocksEditor";
+import {
   ErrorCard,
   LoadingSkeleton,
   ModalWrapper,
@@ -24,11 +32,10 @@ import type {
   AdminHierarchicalCourse,
   AdminHierarchicalLesson,
   AdminLessonContentBlock,
-  AdminV1Attachment,
   AdminV1DailyLessonSummary,
 } from "../../types/admin";
 
-const COURSE_LEVELS = ["Beginner", "Intermediate", "Advanced", "IELTS"];
+const COURSE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 
 export function AdminCoursesSection() {
   const [courses, setCourses] = useState<AdminHierarchicalCourse[]>([]);
@@ -44,9 +51,10 @@ export function AdminCoursesSection() {
   const [dailyLessons, setDailyLessons] = useState<AdminV1DailyLessonSummary[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  // Course modal
+  // Course modal (Course.js model)
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<AdminHierarchicalCourse | null>(null);
+  const [courseModalError, setCourseModalError] = useState<string | null>(null);
   const [courseForm, setCourseForm] = useState({
     title: "",
     subtitle: "",
@@ -58,32 +66,44 @@ export function AdminCoursesSection() {
     price: 0,
     isPublished: false,
     thumbnailUrl: "",
+    thumbnailPublicId: "",
   });
   const [savingCourse, setSavingCourse] = useState(false);
 
   // Module modal
   const [moduleModalOpen, setModuleModalOpen] = useState(false);
   const [editingModule, setEditingModule] = useState<AdminCourseModule | null>(null);
-  const [moduleForm, setModuleForm] = useState({ title: "", description: "", isPublished: true });
+  const [moduleModalError, setModuleModalError] = useState<string | null>(null);
+  const [moduleForm, setModuleForm] = useState({
+    title: "",
+    description: "",
+    order: 1,
+    isPublished: true,
+  });
 
-  // Hierarchical Lesson modal
+  // Hierarchical Lesson modal (Lesson.js model)
   const [lessonModalOpen, setLessonModalOpen] = useState(false);
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
   const [lessonModuleId, setLessonModuleId] = useState("");
+  const [savingLesson, setSavingLesson] = useState(false);
+  const [lessonModalError, setLessonModalError] = useState<string | null>(null);
   const [lessonForm, setLessonForm] = useState({
     title: "",
     subtitle: "",
     description: "",
+    order: 1,
     estimatedDurationMinutes: 15,
     isPremium: false,
     isPublished: true,
-    blocks: [{ type: "text" as const, title: "Lesson Notes", description: "", url: "", publicId: "", text: "", alt: "", durationSeconds: 0, order: 1, isDownloadable: false }] as AdminLessonContentBlock[],
+    blocks: [createEmptyLessonBlock("text", 1)] as AdminLessonContentBlock[],
   });
 
-  // 60-Day Daily Lesson modal
+  // 60-Day Daily Lesson modal (CourseLesson.js model)
   const [dailyModalOpen, setDailyModalOpen] = useState(false);
   const [editingDailyId, setEditingDailyId] = useState<string | null>(null);
-  const [dailyForm, setDailyForm] = useState({
+  const [savingDaily, setSavingDaily] = useState(false);
+  const [dailyModalError, setDailyModalError] = useState<string | null>(null);
+  const [dailyForm, setDailyForm] = useState<DailyLessonFormState>({
     dayNumber: 1,
     orderInDay: 1,
     title: "",
@@ -92,7 +112,10 @@ export function AdminCoursesSection() {
     textContent: "",
     isFreePreview: false,
     isPublished: true,
-    attachments: [] as AdminV1Attachment[],
+    attachments: [],
+    grammarTopic: { title: "", formula: "", explanation: "", examples: [] },
+    vocabularyItems: [],
+    quizQuestions: [],
   });
 
   const loadCourses = useCallback(async () => {
@@ -143,11 +166,18 @@ export function AdminCoursesSection() {
   const handleSaveCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingCourse(true);
+    setCourseModalError(null);
     try {
       const payload = {
         ...courseForm,
+        title: courseForm.title.trim(),
+        subtitle: courseForm.subtitle.trim(),
+        description: courseForm.description.trim(),
+        category: courseForm.category.trim() || "General",
+        thumbnailUrl: courseForm.thumbnailUrl.trim(),
+        thumbnailPublicId: courseForm.thumbnailUrl.trim() ? courseForm.thumbnailPublicId.trim() : "",
         price: courseForm.isPremium ? Number(courseForm.price) || 0 : 0,
-        durationDays: Math.max(1, Number(courseForm.durationDays) || 60),
+        durationDays: Math.min(365, Math.max(1, Number(courseForm.durationDays) || 60)),
       };
       if (editingCourse) {
         await adminApi.updateCourse(editingCourse.id, payload);
@@ -160,10 +190,7 @@ export function AdminCoursesSection() {
       setCourseModalOpen(false);
       await loadCourses();
     } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "Failed to save course.",
-      });
+      setCourseModalError(err instanceof Error ? err.message : "Failed to save course.");
     } finally {
       setSavingCourse(false);
     }
@@ -186,22 +213,25 @@ export function AdminCoursesSection() {
 
   const handleUploadThumbnail = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    setCourseModalError(null);
     try {
       const res = await adminApi.uploadCourseMedia(file, "image");
-      setCourseForm((prev) => ({ ...prev, thumbnailUrl: res.url }));
-      setBanner({ tone: "success", message: "Course cover image uploaded." });
+      setCourseForm((prev) => ({
+        ...prev,
+        thumbnailUrl: res.url,
+        thumbnailPublicId: res.publicId || "",
+      }));
     } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "Thumbnail upload failed.",
-      });
+      setCourseModalError(err instanceof Error ? err.message : "Thumbnail upload failed.");
     }
   };
 
   const handleSaveModule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCourseId) return;
+    setModuleModalError(null);
     try {
       if (editingModule) {
         await adminApi.updateModule(editingModule.id, moduleForm);
@@ -213,14 +243,12 @@ export function AdminCoursesSection() {
       setModuleModalOpen(false);
       await loadCourseDetail(selectedCourseId);
     } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "Failed to save module.",
-      });
+      setModuleModalError(err instanceof Error ? err.message : "Failed to save module.");
     }
   };
 
   const openEditLesson = async (lesson: AdminHierarchicalLesson) => {
+    setLessonModalError(null);
     try {
       const res = await adminApi.getLesson(lesson.id);
       const l = res.lesson;
@@ -230,13 +258,24 @@ export function AdminCoursesSection() {
         title: l.title,
         subtitle: l.subtitle || "",
         description: l.description || "",
+        order: l.order || 1,
         estimatedDurationMinutes: l.estimatedDurationMinutes || 15,
         isPremium: l.isPremium,
         isPublished: l.isPublished,
         blocks:
           l.content && l.content.length > 0
-            ? l.content
-            : [{ type: "text", title: "Notes", description: "", url: "", publicId: "", text: "", alt: "", durationSeconds: 0, order: 1, isDownloadable: false }],
+            ? l.content.map((b, idx) => ({
+                ...b,
+                order: b.order || idx + 1,
+                description: b.description || "",
+                url: b.url || "",
+                publicId: b.publicId || "",
+                text: b.text || "",
+                alt: b.alt || "",
+                durationSeconds: Number(b.durationSeconds || 0),
+                isDownloadable: Boolean(b.isDownloadable),
+              }))
+            : [createEmptyLessonBlock("text", 1)],
       });
       setLessonModalOpen(true);
     } catch (err) {
@@ -249,41 +288,89 @@ export function AdminCoursesSection() {
 
   const handleSaveLesson = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCourseId) return;
+    if (!selectedCourseId || savingLesson) return;
+
+    const cleanTitle = lessonForm.title.trim();
+    if (cleanTitle.length < 2) {
+      setLessonModalError("Lesson title must be at least 2 characters.");
+      return;
+    }
+
+    for (let i = 0; i < lessonForm.blocks.length; i += 1) {
+      const blk = lessonForm.blocks[i];
+      if (blk.type === "text") {
+        if (!blk.text.trim() && !blk.title.trim()) {
+          setLessonModalError(`Text block #${i + 1} cannot be empty.`);
+          return;
+        }
+      } else {
+        const rawUrl = blk.url.trim();
+        let validUrl = false;
+        try {
+          const parsed = new URL(rawUrl);
+          validUrl = parsed.protocol === "http:" || parsed.protocol === "https:";
+        } catch {
+          validUrl = false;
+        }
+        if (!validUrl) {
+          setLessonModalError(
+            `${blk.type.toUpperCase()} block #${i + 1} requires a valid http/https URL or uploaded file.`
+          );
+          return;
+        }
+      }
+    }
+
+    setSavingLesson(true);
+    setLessonModalError(null);
     try {
-      const blocks = lessonForm.blocks.map((b, idx) => ({ ...b, order: idx + 1 }));
+      const blocks: AdminLessonContentBlock[] = lessonForm.blocks.map((b, idx) => ({
+        ...(b.id && !b.id.startsWith("draft_") ? { id: b.id } : {}),
+        type: b.type,
+        title: b.title.trim(),
+        description: b.description.trim(),
+        url: b.type === "text" ? "" : b.url.trim(),
+        publicId: b.type === "text" ? "" : b.publicId.trim(),
+        text: b.text,
+        alt: b.type === "image" ? b.alt.trim() : "",
+        durationSeconds:
+          b.type === "video" ? Math.max(0, Math.round(Number(b.durationSeconds) || 0)) : 0,
+        order: idx + 1,
+        isDownloadable:
+          b.type === "video" || b.type === "pdf" ? Boolean(b.isDownloadable) : false,
+      }));
+
+      const sharedPayload = {
+        title: cleanTitle,
+        subtitle: lessonForm.subtitle.trim(),
+        description: lessonForm.description.trim(),
+        order: Math.max(1, Math.round(Number(lessonForm.order) || 1)),
+        estimatedDurationMinutes: Math.min(
+          600,
+          Math.max(1, Math.round(Number(lessonForm.estimatedDurationMinutes) || 15))
+        ),
+        isPremium: lessonForm.isPremium,
+        isPublished: lessonForm.isPublished,
+        content: blocks,
+      };
+
       if (editingLessonId) {
-        await adminApi.updateLesson(editingLessonId, {
-          title: lessonForm.title,
-          subtitle: lessonForm.subtitle,
-          description: lessonForm.description,
-          estimatedDurationMinutes: Number(lessonForm.estimatedDurationMinutes) || 15,
-          isPremium: lessonForm.isPremium,
-          isPublished: lessonForm.isPublished,
-          content: blocks,
-        });
+        await adminApi.updateLesson(editingLessonId, sharedPayload);
         setBanner({ tone: "success", message: "Lesson updated." });
       } else {
         await adminApi.createLesson({
           courseId: selectedCourseId,
           moduleId: lessonModuleId,
-          title: lessonForm.title,
-          subtitle: lessonForm.subtitle,
-          description: lessonForm.description,
-          estimatedDurationMinutes: Number(lessonForm.estimatedDurationMinutes) || 15,
-          isPremium: lessonForm.isPremium,
-          isPublished: lessonForm.isPublished,
-          content: blocks,
+          ...sharedPayload,
         });
         setBanner({ tone: "success", message: "Lesson added to module." });
       }
       setLessonModalOpen(false);
       await loadCourseDetail(selectedCourseId);
     } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "Failed to save lesson.",
-      });
+      setLessonModalError(err instanceof Error ? err.message : "Failed to save lesson.");
+    } finally {
+      setSavingLesson(false);
     }
   };
 
@@ -306,13 +393,14 @@ export function AdminCoursesSection() {
 
   const openEditDailyLesson = async (lessonId: string) => {
     if (!selectedCourseId) return;
+    setDailyModalError(null);
     try {
       const res = await adminApi.getV1DailyLesson(selectedCourseId, lessonId);
       const l = res.lesson;
       setEditingDailyId(l.id);
       setDailyForm({
         dayNumber: l.dayNumber,
-        orderInDay: l.orderInDay,
+        orderInDay: l.orderInDay || 1,
         title: l.title,
         summary: l.summary || "",
         estimatedMinutes: l.estimatedMinutes || 20,
@@ -320,6 +408,14 @@ export function AdminCoursesSection() {
         isFreePreview: l.isFreePreview,
         isPublished: l.isPublished,
         attachments: l.attachments || [],
+        grammarTopic: l.grammarTopic || {
+          title: "",
+          formula: "",
+          explanation: "",
+          examples: [],
+        },
+        vocabularyItems: l.vocabularyItems || [],
+        quizQuestions: l.quizQuestions || [],
       });
       setDailyModalOpen(true);
     } catch (err) {
@@ -332,43 +428,40 @@ export function AdminCoursesSection() {
 
   const handleSaveDailyLesson = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCourseId) return;
+    if (!selectedCourseId || savingDaily) return;
+
+    const cleanVocab = dailyForm.vocabularyItems.filter(
+      (v) => v.word.trim() || v.meaningBn.trim()
+    );
+    const cleanQuiz = dailyForm.quizQuestions
+      .filter((q) => q.prompt.trim() || q.correctAnswer.trim())
+      .map((q) => ({
+        ...q,
+        options: q.options.map((o) => o.trim()).filter(Boolean),
+      }));
+
+    const payload = {
+      ...dailyForm,
+      vocabularyItems: cleanVocab,
+      quizQuestions: cleanQuiz,
+    };
+
+    setSavingDaily(true);
+    setDailyModalError(null);
     try {
       if (editingDailyId) {
-        await adminApi.updateV1DailyLesson(selectedCourseId, editingDailyId, dailyForm);
+        await adminApi.updateV1DailyLesson(selectedCourseId, editingDailyId, payload);
         setBanner({ tone: "success", message: `Updated Day ${dailyForm.dayNumber} lesson.` });
       } else {
-        await adminApi.createV1DailyLesson(selectedCourseId, dailyForm);
+        await adminApi.createV1DailyLesson(selectedCourseId, payload);
         setBanner({ tone: "success", message: `Added Day ${dailyForm.dayNumber} lesson.` });
       }
       setDailyModalOpen(false);
       await loadCourseDetail(selectedCourseId);
     } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "Failed to save daily lesson.",
-      });
-    }
-  };
-
-  const handleUploadDailyAttachment = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-    kind: "pdf" | "audio" | "video"
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const uploaded = await adminApi.uploadV1CourseAttachment(file, kind);
-      setDailyForm((prev) => ({
-        ...prev,
-        attachments: [...prev.attachments, uploaded],
-      }));
-      setBanner({ tone: "success", message: `Attached ${uploaded.title}.` });
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "Attachment upload failed.",
-      });
+      setDailyModalError(err instanceof Error ? err.message : "Failed to save daily lesson.");
+    } finally {
+      setSavingDaily(false);
     }
   };
 
@@ -387,6 +480,7 @@ export function AdminCoursesSection() {
           type="button"
           onClick={() => {
             setEditingCourse(null);
+            setCourseModalError(null);
             setCourseForm({
               title: "",
               subtitle: "",
@@ -398,6 +492,7 @@ export function AdminCoursesSection() {
               price: 0,
               isPublished: false,
               thumbnailUrl: "",
+              thumbnailPublicId: "",
             });
             setCourseModalOpen(true);
           }}
@@ -480,6 +575,7 @@ export function AdminCoursesSection() {
                       type="button"
                       onClick={() => {
                         setEditingCourse(c);
+                        setCourseModalError(null);
                         setCourseForm({
                           title: c.title,
                           subtitle: c.subtitle,
@@ -491,6 +587,7 @@ export function AdminCoursesSection() {
                           price: c.price,
                           isPublished: c.isPublished,
                           thumbnailUrl: c.thumbnailUrl,
+                          thumbnailPublicId: c.thumbnailPublicId || "",
                         });
                         setCourseModalOpen(true);
                       }}
@@ -563,7 +660,13 @@ export function AdminCoursesSection() {
                         type="button"
                         onClick={() => {
                           setEditingModule(null);
-                          setModuleForm({ title: "", description: "", isPublished: true });
+                          setModuleModalError(null);
+                          setModuleForm({
+                            title: "",
+                            description: "",
+                            order: modules.length + 1,
+                            isPublished: true,
+                          });
                           setModuleModalOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E6B3B] px-3.5 py-2 text-xs font-bold text-white"
@@ -593,14 +696,16 @@ export function AdminCoursesSection() {
                                 onClick={() => {
                                   setEditingLessonId(null);
                                   setLessonModuleId(mod.id);
+                                  setLessonModalError(null);
                                   setLessonForm({
                                     title: "",
                                     subtitle: "",
                                     description: "",
+                                    order: mod.lessons.length + 1,
                                     estimatedDurationMinutes: 15,
                                     isPremium: false,
                                     isPublished: true,
-                                    blocks: [{ type: "text", title: "Lesson Notes", description: "", url: "", publicId: "", text: "", alt: "", durationSeconds: 0, order: 1, isDownloadable: false }],
+                                    blocks: [createEmptyLessonBlock("text", 1)],
                                   });
                                   setLessonModalOpen(true);
                                 }}
@@ -612,9 +717,11 @@ export function AdminCoursesSection() {
                                 type="button"
                                 onClick={() => {
                                   setEditingModule(mod);
+                                  setModuleModalError(null);
                                   setModuleForm({
                                     title: mod.title,
                                     description: mod.description,
+                                    order: mod.order || 1,
                                     isPublished: mod.isPublished,
                                   });
                                   setModuleModalOpen(true);
@@ -651,7 +758,9 @@ export function AdminCoursesSection() {
                                       {l.order}. {l.title}
                                     </p>
                                     <p className="text-[11px] text-slate-500">
-                                      {l.estimatedDurationMinutes}m · {l.contentCount} block(s) · {l.isPublished ? "Published" : "Draft"}
+                                      {l.estimatedDurationMinutes}m · {l.contentCount} block(s)
+                                      {l.contentTypes?.length ? ` (${l.contentTypes.join(", ")})` : ""} ·{" "}
+                                      {l.isPublished ? "Published" : "Draft"}
                                     </p>
                                   </div>
                                   <div className="flex items-center gap-1">
@@ -709,6 +818,7 @@ export function AdminCoursesSection() {
                         type="button"
                         onClick={() => {
                           setEditingDailyId(null);
+                          setDailyModalError(null);
                           setDailyForm({
                             dayNumber: dailyLessons.length + 1,
                             orderInDay: 1,
@@ -719,6 +829,9 @@ export function AdminCoursesSection() {
                             isFreePreview: false,
                             isPublished: true,
                             attachments: [],
+                            grammarTopic: { title: "", formula: "", explanation: "", examples: [] },
+                            vocabularyItems: [],
+                            quizQuestions: [],
                           });
                           setDailyModalOpen(true);
                         }}
@@ -782,7 +895,7 @@ export function AdminCoursesSection() {
         </div>
       )}
 
-      {/* Course Modal */}
+      {/* Course Modal (Course.js model) */}
       <ModalWrapper
         open={courseModalOpen}
         onClose={() => setCourseModalOpen(false)}
@@ -790,39 +903,49 @@ export function AdminCoursesSection() {
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleSaveCourse} className="space-y-4 text-xs">
+          {courseModalError && (
+            <StatusBanner
+              tone="error"
+              message={courseModalError}
+              onDismiss={() => setCourseModalError(null)}
+            />
+          )}
           <div>
             <label className="mb-1 block font-bold">Course Title *</label>
             <input
               required
+              maxLength={160}
               value={courseForm.title}
               onChange={(e) => setCourseForm({ ...courseForm, title: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
           <div>
             <label className="mb-1 block font-bold">Subtitle</label>
             <input
+              maxLength={240}
               value={courseForm.subtitle}
               onChange={(e) => setCourseForm({ ...courseForm, subtitle: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
           <div>
             <label className="mb-1 block font-bold">Description</label>
             <textarea
               rows={3}
+              maxLength={4000}
               value={courseForm.description}
               onChange={(e) => setCourseForm({ ...courseForm, description: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block font-bold">Level</label>
               <select
                 value={courseForm.level}
                 onChange={(e) => setCourseForm({ ...courseForm, level: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
               >
                 {COURSE_LEVELS.map((l) => (
                   <option key={l} value={l}>
@@ -831,15 +954,16 @@ export function AdminCoursesSection() {
                 ))}
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block font-bold">Category</label>
               <input
+                maxLength={80}
                 value={courseForm.category}
                 onChange={(e) => setCourseForm({ ...courseForm, category: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block font-bold">Duration (Days)</label>
               <input
                 type="number"
@@ -849,27 +973,33 @@ export function AdminCoursesSection() {
                 onChange={(e) =>
                   setCourseForm({ ...courseForm, durationDays: Number(e.target.value) })
                 }
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
               />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block font-bold">Thumbnail URL or Upload</label>
-              <div className="flex gap-2">
+              <div className="flex min-w-0 gap-2">
                 <input
                   value={courseForm.thumbnailUrl}
-                  onChange={(e) => setCourseForm({ ...courseForm, thumbnailUrl: e.target.value })}
+                  onChange={(e) =>
+                    setCourseForm({
+                      ...courseForm,
+                      thumbnailUrl: e.target.value,
+                      thumbnailPublicId: "",
+                    })
+                  }
                   placeholder="https://..."
-                  className="flex-1 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
                 />
-                <label className="cursor-pointer rounded-xl border border-slate-200 px-3 py-2 font-bold dark:border-slate-700">
+                <label className="shrink-0 cursor-pointer rounded-xl border border-slate-200 px-3 py-2 font-bold dark:border-slate-700">
                   <Upload className="inline h-3.5 w-3.5" />
                   <input type="file" accept="image/*" onChange={handleUploadThumbnail} className="hidden" />
                 </label>
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block font-bold">Price (BDT)</label>
               <input
                 type="number"
@@ -877,10 +1007,17 @@ export function AdminCoursesSection() {
                 disabled={!courseForm.isPremium}
                 value={courseForm.price}
                 onChange={(e) => setCourseForm({ ...courseForm, price: Number(e.target.value) })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
               />
             </div>
           </div>
+          {/^https?:\/\//i.test(courseForm.thumbnailUrl.trim()) && (
+            <img
+              src={courseForm.thumbnailUrl}
+              alt={courseForm.title || "Course cover preview"}
+              className="max-h-32 rounded-2xl border border-slate-200 object-cover dark:border-slate-700"
+            />
+          )}
           <div className="flex flex-wrap gap-4">
             <label className="flex items-center gap-2 font-bold">
               <input
@@ -910,7 +1047,7 @@ export function AdminCoursesSection() {
             <button
               type="submit"
               disabled={savingCourse}
-              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white hover:bg-[#0B552F]"
+              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white hover:bg-[#0B552F] disabled:opacity-60"
             >
               {savingCourse ? "Saving..." : "Save Course"}
             </button>
@@ -926,22 +1063,48 @@ export function AdminCoursesSection() {
         maxWidth="max-w-md"
       >
         <form onSubmit={handleSaveModule} className="space-y-4 text-xs">
-          <div>
-            <label className="mb-1 block font-bold">Module Title *</label>
-            <input
-              required
-              value={moduleForm.title}
-              onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+          {moduleModalError && (
+            <StatusBanner
+              tone="error"
+              message={moduleModalError}
+              onDismiss={() => setModuleModalError(null)}
             />
+          )}
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div className="min-w-0 sm:col-span-3">
+              <label className="mb-1 block font-bold">Module Title *</label>
+              <input
+                required
+                maxLength={160}
+                value={moduleForm.title}
+                onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div className="min-w-0 sm:col-span-1">
+              <label className="mb-1 block font-bold">Order</label>
+              <input
+                type="number"
+                min={1}
+                value={moduleForm.order}
+                onChange={(e) =>
+                  setModuleForm({
+                    ...moduleForm,
+                    order: Math.max(1, Number(e.target.value) || 1),
+                  })
+                }
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
           </div>
           <div>
             <label className="mb-1 block font-bold">Description</label>
             <textarea
               rows={2}
+              maxLength={1500}
               value={moduleForm.description}
               onChange={(e) => setModuleForm({ ...moduleForm, description: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
           <label className="flex items-center gap-2 font-bold">
@@ -970,29 +1133,40 @@ export function AdminCoursesSection() {
         </form>
       </ModalWrapper>
 
-      {/* Module Lesson Modal */}
+      {/* Module Lesson Modal (Lesson.js model) */}
       <ModalWrapper
         open={lessonModalOpen}
         onClose={() => setLessonModalOpen(false)}
         title={editingLessonId ? "Edit Lesson" : "Create Module Lesson"}
-        maxWidth="max-w-xl"
+        maxWidth="max-w-3xl"
       >
-        <form onSubmit={handleSaveLesson} className="space-y-4 text-xs">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
+        <form onSubmit={handleSaveLesson} className="min-w-0 space-y-4 text-xs">
+          {lessonModalError && (
+            <StatusBanner
+              tone="error"
+              message={lessonModalError}
+              onDismiss={() => setLessonModalError(null)}
+            />
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-6">
+            <div className="min-w-0 sm:col-span-4">
               <label className="mb-1 block font-bold">Lesson Title *</label>
               <input
                 required
+                maxLength={160}
                 value={lessonForm.title}
                 onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                placeholder="e.g. Lesson 1: Mastering Everyday Greetings"
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
               />
             </div>
-            <div>
+            <div className="min-w-0 sm:col-span-1">
               <label className="mb-1 block font-bold">Minutes</label>
               <input
                 type="number"
                 min={1}
+                max={600}
                 value={lessonForm.estimatedDurationMinutes}
                 onChange={(e) =>
                   setLessonForm({
@@ -1000,24 +1174,56 @@ export function AdminCoursesSection() {
                     estimatedDurationMinutes: Number(e.target.value),
                   })
                 }
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div className="min-w-0 sm:col-span-1">
+              <label className="mb-1 block font-bold">Order</label>
+              <input
+                type="number"
+                min={1}
+                value={lessonForm.order}
+                onChange={(e) =>
+                  setLessonForm({
+                    ...lessonForm,
+                    order: Math.max(1, Number(e.target.value) || 1),
+                  })
+                }
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
               />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block font-bold">Lesson Text Block</label>
-            <textarea
-              rows={4}
-              value={lessonForm.blocks[0]?.text || ""}
-              onChange={(e) => {
-                const blocks = [...lessonForm.blocks];
-                blocks[0] = { ...blocks[0], text: e.target.value };
-                setLessonForm({ ...lessonForm, blocks });
-              }}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+
+          <div className="min-w-0">
+            <label className="mb-1 block font-bold">Subtitle</label>
+            <input
+              maxLength={240}
+              value={lessonForm.subtitle}
+              onChange={(e) => setLessonForm({ ...lessonForm, subtitle: e.target.value })}
+              placeholder="Short lesson focus or learning outcome (optional)"
+              className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
-          <div className="flex gap-4">
+
+          <div className="min-w-0">
+            <label className="mb-1 block font-bold">Description</label>
+            <textarea
+              rows={2}
+              maxLength={3000}
+              value={lessonForm.description}
+              onChange={(e) => setLessonForm({ ...lessonForm, description: e.target.value })}
+              placeholder="Overview shown to students in this lesson (optional)"
+              className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+
+          <LessonContentBlocksEditor
+            blocks={lessonForm.blocks}
+            onChange={(nextBlocks) => setLessonForm((prev) => ({ ...prev, blocks: nextBlocks }))}
+            onError={(msg) => setLessonModalError(msg || null)}
+          />
+
+          <div className="flex flex-wrap gap-4 border-t border-slate-100 pt-3 dark:border-slate-800">
             <label className="flex items-center gap-2 font-bold">
               <input
                 type="checkbox"
@@ -1045,87 +1251,107 @@ export function AdminCoursesSection() {
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white"
+              disabled={savingLesson}
+              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white hover:bg-[#0B552F] disabled:opacity-60"
             >
-              Save Lesson
+              {savingLesson ? "Saving..." : "Save Lesson"}
             </button>
           </div>
         </form>
       </ModalWrapper>
 
-      {/* 60-Day Daily Lesson Modal */}
+      {/* 60-Day Daily Lesson Modal (CourseLesson.js model) */}
       <ModalWrapper
         open={dailyModalOpen}
         onClose={() => setDailyModalOpen(false)}
         title={editingDailyId ? `Edit Day ${dailyForm.dayNumber}` : "Add Daily Syllabus Lesson"}
-        maxWidth="max-w-xl"
+        maxWidth="max-w-3xl"
       >
-        <form onSubmit={handleSaveDailyLesson} className="space-y-4 text-xs">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block font-bold">Day Number *</label>
+        <form onSubmit={handleSaveDailyLesson} className="min-w-0 space-y-4 text-xs">
+          {dailyModalError && (
+            <StatusBanner
+              tone="error"
+              message={dailyModalError}
+              onDismiss={() => setDailyModalError(null)}
+            />
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-6">
+            <div className="min-w-0 sm:col-span-1">
+              <label className="mb-1 block font-bold">Day *</label>
               <input
                 type="number"
                 min={1}
                 max={365}
                 value={dailyForm.dayNumber}
                 onChange={(e) => setDailyForm({ ...dailyForm, dayNumber: Number(e.target.value) })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="min-w-0 sm:col-span-3">
               <label className="mb-1 block font-bold">Daily Lesson Title *</label>
               <input
                 required
+                maxLength={160}
                 value={dailyForm.title}
                 onChange={(e) => setDailyForm({ ...dailyForm, title: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div className="min-w-0 sm:col-span-1">
+              <label className="mb-1 block font-bold">Minutes</label>
+              <input
+                type="number"
+                min={1}
+                max={240}
+                value={dailyForm.estimatedMinutes}
+                onChange={(e) =>
+                  setDailyForm({ ...dailyForm, estimatedMinutes: Number(e.target.value) })
+                }
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div className="min-w-0 sm:col-span-1">
+              <label className="mb-1 block font-bold">Order</label>
+              <input
+                type="number"
+                min={1}
+                value={dailyForm.orderInDay}
+                onChange={(e) =>
+                  setDailyForm({ ...dailyForm, orderInDay: Math.max(1, Number(e.target.value) || 1) })
+                }
+                className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
               />
             </div>
           </div>
-          <div>
+
+          <div className="min-w-0">
             <label className="mb-1 block font-bold">Summary</label>
             <input
+              maxLength={400}
               value={dailyForm.summary}
               onChange={(e) => setDailyForm({ ...dailyForm, summary: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
-          <div>
+
+          <div className="min-w-0">
             <label className="mb-1 block font-bold">Lesson Content</label>
             <textarea
-              rows={5}
+              rows={4}
               value={dailyForm.textContent}
               onChange={(e) => setDailyForm({ ...dailyForm, textContent: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              className="w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="cursor-pointer rounded-xl border border-slate-200 px-3 py-1.5 font-bold hover:bg-slate-50 dark:border-slate-700">
-              + Upload PDF
-              <input
-                type="file"
-                accept="application/pdf"
-                onChange={(e) => handleUploadDailyAttachment(e, "pdf")}
-                className="hidden"
-              />
-            </label>
-            <label className="cursor-pointer rounded-xl border border-slate-200 px-3 py-1.5 font-bold hover:bg-slate-50 dark:border-slate-700">
-              + Upload Audio
-              <input
-                type="file"
-                accept="audio/*"
-                onChange={(e) => handleUploadDailyAttachment(e, "audio")}
-                className="hidden"
-              />
-            </label>
-            {dailyForm.attachments.length > 0 && (
-              <span className="text-[11px] text-emerald-600">
-                {dailyForm.attachments.length} attachment(s) ready
-              </span>
-            )}
-          </div>
-          <div className="flex gap-4">
+
+          <DailyLessonEditorFields
+            form={dailyForm}
+            onChange={setDailyForm}
+            onError={(msg) => setDailyModalError(msg || null)}
+          />
+
+          <div className="flex flex-wrap gap-4 border-t border-slate-100 pt-3 dark:border-slate-800">
             <label className="flex items-center gap-2 font-bold">
               <input
                 type="checkbox"
@@ -1153,9 +1379,10 @@ export function AdminCoursesSection() {
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white"
+              disabled={savingDaily}
+              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white hover:bg-[#0B552F] disabled:opacity-60"
             >
-              Save Daily Lesson
+              {savingDaily ? "Saving..." : "Save Daily Lesson"}
             </button>
           </div>
         </form>

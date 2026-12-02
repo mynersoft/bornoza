@@ -80,11 +80,63 @@ export const adminApi = {
       method: "DELETE",
     }),
 
-  uploadCourseMedia: (file: File, mediaType: "image" | "video" | "pdf") => {
+  uploadCourseMedia: async (file: File, mediaType: "image" | "video" | "pdf") => {
+    const DIRECT_UPLOAD_THRESHOLD_BYTES = 3.5 * 1024 * 1024;
+    if (file.size > DIRECT_UPLOAD_THRESHOLD_BYTES) {
+      const signed = await apiRequest<{
+        cloudName: string;
+        apiKey: string;
+        timestamp: number;
+        signature: string;
+        folder: string;
+        resourceType: string;
+        maxBytes: number;
+        uploadUrl: string;
+      }>("/api/admin/courses/media?mode=sign", {
+        method: "POST",
+        body: { mediaType },
+      });
+
+      if (file.size > signed.maxBytes) {
+        const maxMb = Math.round(signed.maxBytes / (1024 * 1024));
+        throw new Error(`${mediaType.toUpperCase()} exceeds the ${maxMb} MB limit.`);
+      }
+
+      const cloudFd = new FormData();
+      cloudFd.append("file", file);
+      cloudFd.append("api_key", signed.apiKey);
+      cloudFd.append("timestamp", String(signed.timestamp));
+      cloudFd.append("signature", signed.signature);
+      cloudFd.append("folder", signed.folder);
+
+      const uploadRes = await fetch(signed.uploadUrl, {
+        method: "POST",
+        body: cloudFd,
+      });
+      const uploadJson = await uploadRes.json().catch(() => ({}));
+      if (!uploadRes.ok || !uploadJson?.secure_url) {
+        throw new Error(
+          uploadJson?.error?.message || `Direct ${mediaType} upload failed (${uploadRes.status}).`
+        );
+      }
+
+      return {
+        url: String(uploadJson.secure_url),
+        publicId: String(uploadJson.public_id || ""),
+        durationSeconds: Math.max(0, Math.round(Number(uploadJson.duration || 0))),
+        bytes: Number(uploadJson.bytes || file.size || 0),
+      };
+    }
+
     const fd = new FormData();
     fd.append("file", file);
     fd.append("mediaType", mediaType);
-    return apiRequest<{ url: string; publicId: string }>("/api/admin/courses/media", {
+    return apiRequest<{
+      url: string;
+      publicId: string;
+      durationSeconds?: number;
+      bytes?: number;
+    }>("/api/admin/courses/media", {
       method: "POST",
       body: fd,
     });
@@ -169,7 +221,21 @@ export const adminApi = {
       method: "DELETE",
     }),
 
-  uploadV1CourseAttachment: (file: File, kind: "pdf" | "video" | "image" | "audio") => {
+  uploadV1CourseAttachment: async (file: File, kind: "pdf" | "video" | "image" | "audio") => {
+    const DIRECT_UPLOAD_THRESHOLD_BYTES = 3.5 * 1024 * 1024;
+    if (kind !== "audio" && file.size > DIRECT_UPLOAD_THRESHOLD_BYTES) {
+      const uploaded = await adminApi.uploadCourseMedia(file, kind);
+      return {
+        attachmentId: `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        type: kind,
+        title: file.name,
+        url: uploaded.url,
+        publicId: uploaded.publicId,
+        mimeType: file.type || "application/octet-stream",
+        sizeBytes: uploaded.bytes || file.size,
+      };
+    }
+
     const fd = new FormData();
     fd.append("file", file);
     fd.append("kind", kind);
@@ -230,11 +296,41 @@ export const adminApi = {
       method: "DELETE",
     }),
 
-  importVocabCsv: (csv: string) =>
-    apiRequest<AdminImportResult>("/api/admin/vocabulary/import", {
+  importVocabCsv: (
+    input:
+      | string
+      | {
+          file?: File | null;
+          csv?: string;
+          defaultCategoryId?: string;
+          defaultIsPublished?: boolean;
+        }
+  ) => {
+    if (typeof input !== "string" && input.file) {
+      const formData = new FormData();
+      formData.append("file", input.file);
+      if (input.defaultCategoryId) formData.append("defaultCategoryId", input.defaultCategoryId);
+      if (typeof input.defaultIsPublished === "boolean") {
+        formData.append("defaultIsPublished", String(input.defaultIsPublished));
+      }
+      return apiRequest<AdminImportResult>("/api/admin/vocabulary/import", {
+        method: "POST",
+        body: formData,
+      });
+    }
+    const body =
+      typeof input === "string"
+        ? { csv: input }
+        : {
+            csv: input.csv || "",
+            defaultCategoryId: input.defaultCategoryId,
+            defaultIsPublished: input.defaultIsPublished,
+          };
+    return apiRequest<AdminImportResult>("/api/admin/vocabulary/import", {
       method: "POST",
-      body: { csv },
-    }),
+      body,
+    });
+  },
 
   // 4. Reading
   listReadingCategories: () =>
@@ -293,11 +389,33 @@ export const adminApi = {
       method: "DELETE",
     }),
 
-  importReadingCsv: (body: { csv: string; defaultCategoryId?: string; defaultIsPublished?: boolean }) =>
-    apiRequest<AdminImportResult>("/api/v1/admin/reading/passages/import", {
+  importReadingCsv: (body: {
+    file?: File | null;
+    csv?: string;
+    defaultCategoryId?: string;
+    defaultIsPublished?: boolean;
+  }) => {
+    if (body.file) {
+      const formData = new FormData();
+      formData.append("file", body.file);
+      if (body.defaultCategoryId) formData.append("defaultCategoryId", body.defaultCategoryId);
+      if (typeof body.defaultIsPublished === "boolean") {
+        formData.append("defaultIsPublished", String(body.defaultIsPublished));
+      }
+      return apiRequest<AdminImportResult>("/api/v1/admin/reading/passages/import", {
+        method: "POST",
+        body: formData,
+      });
+    }
+    return apiRequest<AdminImportResult>("/api/v1/admin/reading/passages/import", {
       method: "POST",
-      body,
-    }),
+      body: {
+        csv: body.csv || "",
+        defaultCategoryId: body.defaultCategoryId,
+        defaultIsPublished: body.defaultIsPublished,
+      },
+    });
+  },
 
   // 5. Sentence Patterns (note: list/detail/CRUD return direct JSON; /import returns { success, data })
   listPatterns: () =>
@@ -332,11 +450,33 @@ export const adminApi = {
   deletePattern: (id: string) =>
     apiRequest<{ ok: boolean }>(`/api/v1/patterns/${id}`, { method: "DELETE", directJson: true }),
 
-  importPatternsCsv: (body: { csv: string; defaultCategoryName?: string; defaultIsPremium?: boolean }) =>
-    apiRequest<AdminImportResult>("/api/v1/patterns/import", {
+  importPatternsCsv: (body: {
+    file?: File | null;
+    csv?: string;
+    defaultCategoryName?: string;
+    defaultIsPremium?: boolean;
+  }) => {
+    if (body.file) {
+      const formData = new FormData();
+      formData.append("file", body.file);
+      if (body.defaultCategoryName) formData.append("defaultCategoryName", body.defaultCategoryName);
+      if (typeof body.defaultIsPremium === "boolean") {
+        formData.append("defaultIsPremium", String(body.defaultIsPremium));
+      }
+      return apiRequest<AdminImportResult>("/api/v1/patterns/import", {
+        method: "POST",
+        body: formData,
+      });
+    }
+    return apiRequest<AdminImportResult>("/api/v1/patterns/import", {
       method: "POST",
-      body,
-    }),
+      body: {
+        csv: body.csv || "",
+        defaultCategoryName: body.defaultCategoryName,
+        defaultIsPremium: body.defaultIsPremium,
+      },
+    });
+  },
 
   // 6. Users
   listUsers: (params: {

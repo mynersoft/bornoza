@@ -1,5 +1,6 @@
 
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.net.URI
 
 plugins {
     alias(libs.plugins.android.application)
@@ -56,36 +57,74 @@ android {
         val backendBaseUrl = run {
             val defaultUrl = "https://bornoza.vercel.app"
 
-            fun readKey(file: java.io.File): String? {
+            fun readKey(file: java.io.File, key: String): String? {
                 if (!file.exists()) return null
 
                 return file.readLines()
-                    .firstOrNull {
-                        it.trimStart()
-                            .startsWith("BACKEND_BASE_URL=")
+                    .firstOrNull { line ->
+                        val trimmed = line.trimStart()
+                        !trimmed.startsWith("#") && trimmed.startsWith("$key=")
                     }
                     ?.substringAfter("=")
                     ?.trim()
                     ?.trim('"', '\'')
             }
 
-            val fromEnv = readKey(rootProject.file(".env"))
+            fun normalizeBackendUrl(raw: String): String {
+                val trimmed = raw.trim().trim('"', '\'').trimEnd('/')
+                if (trimmed.isBlank()) return ""
+                val withScheme = if (trimmed.startsWith("http://", ignoreCase = true) ||
+                    trimmed.startsWith("https://", ignoreCase = true)
+                ) {
+                    trimmed
+                } else {
+                    val isLocal = trimmed.startsWith("localhost", ignoreCase = true) ||
+                        trimmed.startsWith("127.0.0.1")
+                    "${if (isLocal) "http" else "https"}://$trimmed"
+                }
+                val fixed = try {
+                    val uri = URI(withScheme)
+                    val rawHost = uri.host?.lowercase().orEmpty()
+                    if (rawHost == "engwithai.vercel.app") {
+                        logger.warn("Retired BACKEND_BASE_URL host 'engwithai.vercel.app' detected; using '$defaultUrl'. Update BACKEND_BASE_URL secret to '$defaultUrl'.")
+                        return defaultUrl
+                    }
+                    val fixedHost = if (rawHost.endsWith(".vercel.cpp")) {
+                        rawHost.removeSuffix(".vercel.cpp") + ".vercel.app"
+                    } else {
+                        uri.host.orEmpty()
+                    }
+                    val cleanPath = (uri.path ?: "")
+                        .trimEnd('/')
+                        .let { p ->
+                            if (p.equals("/api", ignoreCase = true)) ""
+                            else if (p.endsWith("/api", ignoreCase = true)) p.dropLast(4)
+                            else p
+                        }
+                        .trimEnd('/')
+                    val portPart = if (uri.port != -1) ":${uri.port}" else ""
+                    val scheme = (uri.scheme ?: "https").lowercase()
+                    if (fixedHost.isNotBlank()) "$scheme://$fixedHost$portPart$cleanPath" else withScheme
+                } catch (_: Exception) {
+                    withScheme
+                }
+                return fixed.trimEnd('/')
+            }
 
-            val fromSystem =
-                System.getenv("BACKEND_BASE_URL")?.trim()
-
-            val fromExample =
-                readKey(rootProject.file(".env.example"))
-
-            listOfNotNull(
-                fromEnv,
-                fromSystem,
-                fromExample,
+            val candidates = listOfNotNull(
+                readKey(rootProject.file(".env"), "BACKEND_BASE_URL"),
+                System.getenv("BACKEND_BASE_URL"),
+                readKey(rootProject.file(".env.example"), "BACKEND_BASE_URL"),
+                readKey(rootProject.file(".env"), "API_BASE_URL"),
+                System.getenv("API_BASE_URL"),
+                readKey(rootProject.file(".env.example"), "API_BASE_URL"),
                 defaultUrl
             )
-                .map { it.trim().trimEnd('/') }
+
+            candidates
+                .map(::normalizeBackendUrl)
                 .firstOrNull { it.isNotBlank() }
-                .orEmpty()
+                ?: defaultUrl
         }
 
         val escapedBackendUrl = backendBaseUrl

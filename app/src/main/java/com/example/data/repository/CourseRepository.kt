@@ -8,7 +8,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
-import com.example.BuildConfig
+import com.example.core.network.BackendUrlConfig
 import com.example.core.network.NetworkClient
 import com.example.data.download.ContentDownloadManager
 import com.example.data.download.CourseDownloadSummary
@@ -361,7 +361,7 @@ class CourseRepository(
         uri: Uri,
         mediaType: String
     ): UploadedMediaResult = withContext(Dispatchers.IO) {
-        val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+        val baseUrl = BackendUrlConfig.baseUrl()
         if (baseUrl.isBlank()) {
             throw BackendApiException("Backend URL is not configured.", "CONFIG_MISSING", 500)
         }

@@ -6,9 +6,16 @@ import {
   ModalWrapper,
   StatusBanner,
 } from "../../components/common/UiPrimitives";
+import { CsvImportModal } from "../../components/admin/CsvImportModal";
 import { adminApi } from "../../lib/adminApi";
 import { speakText } from "../../lib/speech";
-import type { AdminImportResult, AdminPatternSummary } from "../../types/admin";
+import type { AdminPatternSummary } from "../../types/admin";
+
+const PATTERN_SAMPLE_CSV = [
+  "title,meaning,categoryName,explanation,isPremium,order,exampleEn,exampleBn",
+  '"Would you mind + V-ing?","আপনি কি ... কিছু মনে করবেন?","Polite Requests","ভদ্রভাবে অনুরোধ করতে ব্যবহৃত হয়।",false,1,"Would you mind opening the window?","জানালাটা একটু খুলে দিলে কি কিছু মনে করবেন?"',
+  '"Used to + Verb","অতীতে নিয়মিত করতাম","Daily Life","অতীতের অভ্যাস বোঝাতে ব্যবহৃত হয়।",false,2,"He used to live in Dhaka.","সে আগে ঢাকায় থাকত।"',
+].join("\n");
 
 export function AdminPatternsSection() {
   const [patterns, setPatterns] = useState<AdminPatternSummary[]>([]);
@@ -34,11 +41,8 @@ export function AdminPatternsSection() {
 
   // CSV Modal
   const [csvOpen, setCsvOpen] = useState(false);
-  const [csvText, setCsvText] = useState(
-    "title,meaning,categoryName,explanation,isPremium,order,exampleEn,exampleBn\nWould you mind + V-ing?,আপনি কি ... কিছু মনে করবেন?,Polite Requests,ভদ্রভাবে অনুরোধ করতে ব্যবহৃত হয়।,false,1,Would you mind opening the window?,জানালাটা একটু খুলে দিলে কি কিছু মনে করবেন?"
-  );
-  const [csvResult, setCsvResult] = useState<AdminImportResult | null>(null);
-  const [importing, setImporting] = useState(false);
+  const [csvDefaultCategoryName, setCsvDefaultCategoryName] = useState("Daily Life");
+  const [csvDefaultIsPremium, setCsvDefaultIsPremium] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -175,21 +179,15 @@ export function AdminPatternsSection() {
     }
   };
 
-  const handleImportCsv = async () => {
-    setImporting(true);
-    setCsvResult(null);
-    try {
-      const res = await adminApi.importPatternsCsv({ csv: csvText });
-      setCsvResult(res);
-      await load();
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "Pattern CSV import failed.",
-      });
-    } finally {
-      setImporting(false);
-    }
+  const handleImportCsv = async ({ file, csvText }: { file: File | null; csvText: string }) => {
+    const res = await adminApi.importPatternsCsv({
+      file,
+      csv: csvText,
+      defaultCategoryName: csvDefaultCategoryName.trim() || "All",
+      defaultIsPremium: csvDefaultIsPremium,
+    });
+    await load();
+    return res;
   };
 
   return (
@@ -207,7 +205,7 @@ export function AdminPatternsSection() {
           <button
             type="button"
             onClick={() => {
-              setCsvResult(null);
+              setCsvDefaultCategoryName(categoryFilter !== "ALL" ? categoryFilter : "Daily Life");
               setCsvOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
@@ -473,46 +471,53 @@ export function AdminPatternsSection() {
       </ModalWrapper>
 
       {/* CSV Modal */}
-      <ModalWrapper
+      <CsvImportModal
         open={csvOpen}
         onClose={() => setCsvOpen(false)}
         title="Bulk Import Sentence Patterns CSV"
-        maxWidth="max-w-2xl"
-      >
-        <div className="space-y-4 text-xs">
-          <p className="text-slate-600 dark:text-slate-300">
-            Headers: <code>title,meaning,categoryName,explanation,isPremium,order,exampleEn,exampleBn</code>
-          </p>
-          <textarea
-            rows={7}
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            className="w-full rounded-2xl border border-slate-200 p-3 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
-          />
-          {csvResult && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-              Imported {csvResult.inserted} of {csvResult.totalRows} patterns ({csvResult.duplicates} duplicates skipped).
+        entityLabel="patterns"
+        maxRows={500}
+        requiredHeaders={["title", "meaning"]}
+        optionalHeaders={[
+          "categoryName",
+          "explanation",
+          "isPremium",
+          "order",
+          "exampleEn",
+          "exampleBn",
+          "example2En",
+          "example2Bn",
+          "examples",
+        ]}
+        headerHint='Supports exampleEn/exampleBn, numbered columns (example1En, example2En...), or pipe format in "examples".'
+        sampleFileName="bornoza-sentence-patterns-sample.csv"
+        sampleCsv={PATTERN_SAMPLE_CSV}
+        onImport={handleImportCsv}
+        extraOptions={
+          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900/50">
+            <div>
+              <label className="mb-1 block font-bold text-slate-700 dark:text-slate-200">
+                Fallback Category (when column is blank)
+              </label>
+              <input
+                type="text"
+                value={csvDefaultCategoryName}
+                onChange={(e) => setCsvDefaultCategoryName(e.target.value)}
+                placeholder="Daily Life"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+              />
             </div>
-          )}
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setCsvOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 font-bold dark:border-slate-700"
-            >
-              Close
-            </button>
-            <button
-              type="button"
-              disabled={importing}
-              onClick={handleImportCsv}
-              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white hover:bg-[#0B552F]"
-            >
-              {importing ? "Importing..." : "Run Import"}
-            </button>
+            <label className="flex items-center gap-2 self-end rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={csvDefaultIsPremium}
+                onChange={(e) => setCsvDefaultIsPremium(e.target.checked)}
+              />
+              Mark as Premium by default
+            </label>
           </div>
-        </div>
-      </ModalWrapper>
+        }
+      />
     </div>
   );
 }

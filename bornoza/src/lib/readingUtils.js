@@ -104,6 +104,50 @@ export function splitTextIntoSentences(englishText, existingSentences = []) {
   });
 }
 
+export function splitBengaliText(bengaliTranslation = "") {
+  const normalized = String(bengaliTranslation || "")
+    .replace(/\r\n/g, "\n")
+    .trim();
+  if (!normalized) return [];
+
+  const result = [];
+  const lines = normalized
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  for (const line of lines) {
+    const parts = line
+      .split(/(?<=[।॥.!?]["'”’)]?)\s+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    result.push(...parts);
+  }
+  return result;
+}
+
+export function alignSentenceTranslations(sentences = [], bengaliTranslation = "") {
+  if (!Array.isArray(sentences) || sentences.length === 0) return [];
+  const bnText = String(bengaliTranslation || "").trim();
+  if (!bnText || sentences.every((s) => String(s?.bn || "").trim().length > 0)) {
+    return sentences;
+  }
+
+  const bnParts = splitBengaliText(bnText);
+  if (bnParts.length === 0) return sentences;
+
+  if (sentences.length === 1 && !String(sentences[0]?.bn || "").trim()) {
+    return [{ ...sentences[0], bn: bnText }];
+  }
+
+  return sentences.map((s, idx) => {
+    const existingBn = String(s?.bn || "").trim();
+    if (existingBn) return s;
+    const matchedBn = String(bnParts[idx] || "").trim();
+    return matchedBn ? { ...s, bn: matchedBn } : s;
+  });
+}
+
 function normalizeAnswerText(str) {
   return String(str || "")
     .trim()

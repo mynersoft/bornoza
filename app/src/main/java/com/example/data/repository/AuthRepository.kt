@@ -3,7 +3,7 @@ package com.example.data.repository
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
-import com.example.BuildConfig
+import com.example.core.network.BackendUrlConfig
 import com.example.core.network.NetworkClient
 import com.example.core.network.toUserFriendlyBackendMessage
 import com.google.firebase.Firebase
@@ -249,7 +249,7 @@ class AuthRepository(
         preferredName: String? = null,
         isRegistration: Boolean = false
     ): Result<Unit> {
-        val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd('/')
+        val baseUrl = BackendUrlConfig.baseUrl()
         if (baseUrl.isBlank()) {
             return Result.failure(IllegalStateException("BACKEND_BASE_URL is not configured."))
         }

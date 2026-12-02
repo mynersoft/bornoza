@@ -6,12 +6,17 @@ import {
   ModalWrapper,
   StatusBanner,
 } from "../../components/common/UiPrimitives";
+import { CsvImportModal } from "../../components/admin/CsvImportModal";
 import { adminApi } from "../../lib/adminApi";
 import type {
-  AdminImportResult,
   AdminReadingCategory,
   AdminReadingPassageSummary,
 } from "../../types/admin";
+
+const READING_SAMPLE_CSV = [
+  "title,level,category,estimatedMinutes,englishText,bengaliTranslation,vocabulary,questions,isPublished",
+  '"Morning Routine in Dhaka",A2,"Daily Life",4,"Arif wakes up at 6 AM every morning. He drinks tea and reads the newspaper.","আরিফ প্রতিদিন সকাল ৬টায় ঘুম থেকে ওঠে। সে চা খায় এবং পত্রিকা পড়ে।","routine:রুটিন|noun|Consistency builds a good routine.","mcq|What does Arif drink in the morning?|Coffee;Tea;Juice|Tea|সে সকালে চা পান করে।",true',
+].join("\n");
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -59,11 +64,8 @@ export function AdminReadingSection() {
 
   // CSV Modal
   const [csvOpen, setCsvOpen] = useState(false);
-  const [csvText, setCsvText] = useState(
-    'title,level,category,estimatedMinutes,englishText,bengaliTranslation,isPublished\n"Morning Routine in Dhaka",A2,"Daily Life",4,"Arif wakes up at 6 AM every morning. He drinks tea and reads the newspaper.","আরিফ প্রতিদিন সকাল ৬টায় ঘুম থেকে ওঠে। সে চা খায় এবং পত্রিকা পড়ে।",true'
-  );
-  const [csvResult, setCsvResult] = useState<AdminImportResult | null>(null);
-  const [importingCsv, setImportingCsv] = useState(false);
+  const [csvDefaultCategoryId, setCsvDefaultCategoryId] = useState("");
+  const [csvDefaultPublished, setCsvDefaultPublished] = useState(true);
 
   const loadCategories = useCallback(async () => {
     const res = await adminApi.listReadingCategories();
@@ -229,25 +231,15 @@ export function AdminReadingSection() {
     }
   };
 
-  const handleImportCsv = async () => {
-    setImportingCsv(true);
-    setCsvResult(null);
-    try {
-      const res = await adminApi.importReadingCsv({
-        csv: csvText,
-        defaultCategoryId: categoryFilter || categories[0]?.id || "",
-        defaultIsPublished: true,
-      });
-      setCsvResult(res);
-      await Promise.all([loadPassages(), loadCategories()]);
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "CSV import failed.",
-      });
-    } finally {
-      setImportingCsv(false);
-    }
+  const handleImportCsv = async ({ file, csvText }: { file: File | null; csvText: string }) => {
+    const res = await adminApi.importReadingCsv({
+      file,
+      csv: csvText,
+      defaultCategoryId: csvDefaultCategoryId || categories[0]?.id || undefined,
+      defaultIsPublished: csvDefaultPublished,
+    });
+    await Promise.all([loadPassages(), loadCategories()]);
+    return res;
   };
 
   return (
@@ -276,7 +268,7 @@ export function AdminReadingSection() {
           <button
             type="button"
             onClick={() => {
-              setCsvResult(null);
+              setCsvDefaultCategoryId(categoryFilter || categories[0]?.id || "");
               setCsvOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
@@ -738,46 +730,56 @@ export function AdminReadingSection() {
       </ModalWrapper>
 
       {/* CSV Modal */}
-      <ModalWrapper
+      <CsvImportModal
         open={csvOpen}
         onClose={() => setCsvOpen(false)}
         title="Bulk Import Reading Passages CSV"
-        maxWidth="max-w-2xl"
-      >
-        <div className="space-y-4 text-xs">
-          <p className="text-slate-600 dark:text-slate-300">
-            Headers: <code>title,level,category,estimatedMinutes,englishText,bengaliTranslation,isPublished</code>
-          </p>
-          <textarea
-            rows={7}
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            className="w-full rounded-2xl border border-slate-200 p-3 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
-          />
-          {csvResult && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
-              Imported {csvResult.inserted} of {csvResult.totalRows} passages ({csvResult.duplicates} duplicates skipped).
+        entityLabel="passages"
+        maxRows={300}
+        requiredHeaders={["title", "englishText"]}
+        optionalHeaders={[
+          "level",
+          "category",
+          "estimatedMinutes",
+          "bengaliTranslation",
+          "vocabulary",
+          "questions",
+          "isPublished",
+        ]}
+        headerHint='New categories in the "category" column are created automatically. Multi-line quoted passages and Bangla translations are supported.'
+        sampleFileName="bornoza-reading-passages-sample.csv"
+        sampleCsv={READING_SAMPLE_CSV}
+        onImport={handleImportCsv}
+        extraOptions={
+          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900/50">
+            <div>
+              <label className="mb-1 block font-bold text-slate-700 dark:text-slate-200">
+                Fallback Category (when column is blank)
+              </label>
+              <select
+                value={csvDefaultCategoryId}
+                onChange={(e) => setCsvDefaultCategoryId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option value="">Auto (&quot;General&quot;)</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setCsvOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 font-bold"
-            >
-              Close
-            </button>
-            <button
-              type="button"
-              disabled={importingCsv}
-              onClick={handleImportCsv}
-              className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white"
-            >
-              {importingCsv ? "Importing..." : "Run Import"}
-            </button>
+            <label className="flex items-center gap-2 self-end rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={csvDefaultPublished}
+                onChange={(e) => setCsvDefaultPublished(e.target.checked)}
+              />
+              Publish passages by default
+            </label>
           </div>
-        </div>
-      </ModalWrapper>
+        }
+      />
     </div>
   );
 }

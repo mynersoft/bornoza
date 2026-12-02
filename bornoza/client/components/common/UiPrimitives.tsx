@@ -175,18 +175,18 @@ export function ModalWrapper({
       onClick={onClose}
     >
       <div
-        className={`relative max-h-[90vh] w-full overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#131c31] ${maxWidth}`}
+        className={`relative max-h-[90vh] w-full min-w-0 overflow-y-auto overflow-x-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6 dark:border-slate-800 dark:bg-[#131c31] ${maxWidth}`}
         onClick={(e) => e.stopPropagation()}
       >
         {title && (
           <div className="mb-4 flex items-center justify-between gap-4">
-            <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            <h3 className="min-w-0 truncate font-display text-lg font-bold text-slate-900 dark:text-white">
               {title}
             </h3>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
               aria-label="Close modal"
             >
               <X className="h-4 w-4" />

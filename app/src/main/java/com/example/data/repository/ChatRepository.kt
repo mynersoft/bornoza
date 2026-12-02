@@ -1,6 +1,5 @@
 package com.example.data.repository
 
-import com.example.BuildConfig
 import com.example.core.network.NetworkClient
 import com.example.core.network.sanitizeForBackendFailure
 import com.example.domain.model.ChatAiCorrection

@@ -37,10 +37,10 @@ function canonicalPatternCsvHeader(rawHeader = "") {
   const key = canonicalCsvHeaderKey(trimmed);
   if (PATTERN_CSV_HEADER_ALIASES[key]) return PATTERN_CSV_HEADER_ALIASES[key];
 
-  // Numbered example columns: example1En, example_1_en, ex1en, sentence1en, etc.
-  const numberedMatch = key.match(/^(?:example|ex|sentence)(\d+)(en|english|bn|bangla|bengali)$/);
+  // Numbered or single example columns: exampleEn, exampleBn, example1En, example_1_en, ex1en, sentence1en, etc.
+  const numberedMatch = key.match(/^(?:example|ex|sentence)(\d*)(en|english|bn|bangla|bengali)$/);
   if (numberedMatch) {
-    const idx = numberedMatch[1];
+    const idx = numberedMatch[1] || "1";
     const lang = numberedMatch[2].startsWith("en") ? "En" : "Bn";
     return `example${idx}${lang}`;
   }

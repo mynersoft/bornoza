@@ -20,6 +20,7 @@ router.get(
     const status = {
       ok: true,
       firebaseAdmin: "ready",
+      firebaseProjectId: process.env.FIREBASE_PROJECT_ID?.trim() || null,
       mongodb: "connected",
       mongoPingMs: null,
       region: process.env.VERCEL_REGION || "local",

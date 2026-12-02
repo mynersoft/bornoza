@@ -114,3 +114,13 @@ test("Admin role, analytics, and settings routes are protected by withAdmin", ()
     assert.match(slice, /withAdmin\(/, `Route ${endpoint} must enforce withAdmin`);
   }
 });
+
+test("Auth middleware classifies project mismatch, expired, and revoked tokens cleanly", () => {
+  const authSrc = fs.readFileSync(path.join(__dirname, "../src/middleware/auth.js"), "utf8");
+  assert.match(authSrc, /FIREBASE_PROJECT_MISMATCH/);
+  assert.match(authSrc, /TOKEN_EXPIRED/);
+  assert.match(authSrc, /TOKEN_REVOKED/);
+
+  const healthSrc = fs.readFileSync(path.join(__dirname, "../src/routes/health.routes.js"), "utf8");
+  assert.match(healthSrc, /firebaseProjectId/);
+});

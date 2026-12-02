@@ -12,8 +12,14 @@ import {
   User as FirebaseUser,
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
-import { auth, db, googleProvider, isFirebaseConfigured } from "../config/firebase";
-import { apiRequest } from "../lib/apiClient";
+import {
+  auth,
+  configuredFirebaseProjectId,
+  db,
+  googleProvider,
+  isFirebaseConfigured,
+} from "../config/firebase";
+import { ApiError, apiRequest } from "../lib/apiClient";
 import { LearningLevel, PublicUser, UserProfileDoc } from "../types/api";
 
 interface AuthContextValue {
@@ -103,7 +109,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setIsAdmin(roleAdmin);
           });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Could not sync with server";
+        let msg = err instanceof Error ? err.message : "Could not sync with server";
+        if (err instanceof ApiError && (err.status === 401 || err.status === 500)) {
+          try {
+            const health = await apiRequest<{ firebaseProjectId?: string | null }>("/api/v1/health", {
+              skipAuth: true,
+              directJson: true,
+            });
+            if (
+              health?.firebaseProjectId &&
+              configuredFirebaseProjectId &&
+              health.firebaseProjectId !== configuredFirebaseProjectId
+            ) {
+              msg = `Firebase project mismatch: website is using "${configuredFirebaseProjectId}" but API server is using "${health.firebaseProjectId}". Update VITE_FIREBASE_* in Vercel and redeploy.`;
+            }
+          } catch {
+            // keep original error message
+          }
+        }
         setSyncError(msg);
       }
 
@@ -189,11 +212,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       localStorage.setItem("english_ai_last_email", email.trim());
       if (cred.user.emailVerified) {
-        await apiRequest<{ user: PublicUser }>("/api/v1/auth/email/login", {
+        const res = await apiRequest<{ user: PublicUser }>("/api/v1/auth/email/login", {
           method: "POST",
-        }).then((r) => setBackendUser(r.user));
+        });
+        setBackendUser(res.user);
       }
     } catch (err) {
+      if (err instanceof ApiError && err.code === "FIREBASE_PROJECT_MISMATCH") {
+        await signOut(auth).catch(() => {});
+        throw err;
+      }
       throw new Error(friendlyAuthError(err));
     }
   };
@@ -233,11 +261,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (cred.user.email) {
         localStorage.setItem("english_ai_last_email", cred.user.email);
       }
-      await apiRequest<{ user: PublicUser }>("/api/v1/auth/google", {
+      const res = await apiRequest<{ user: PublicUser }>("/api/v1/auth/google", {
         method: "POST",
-      }).then((r) => setBackendUser(r.user));
+      });
+      setBackendUser(res.user);
       await syncWithBackendAndFirestore(cred.user);
     } catch (err) {
+      if (err instanceof ApiError && err.code === "FIREBASE_PROJECT_MISMATCH") {
+        await signOut(auth).catch(() => {});
+        throw err;
+      }
       throw new Error(friendlyAuthError(err));
     }
   };

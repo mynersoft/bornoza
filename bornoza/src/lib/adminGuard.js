@@ -32,7 +32,15 @@ export async function resolveAdminCaller(req, { rethrowServerErrors = false } = 
   let decoded;
   try {
     decoded = await authClient.verifyIdToken(match[1], false);
-  } catch {
+  } catch (err) {
+    const rawMsg = String(err?.message || "");
+    if (rethrowServerErrors && /incorrect\s+"?(aud|iss)"?/i.test(rawMsg)) {
+      throw new AppError(
+        401,
+        "FIREBASE_PROJECT_MISMATCH",
+        "Firebase project mismatch between website config and server config."
+      );
+    }
     return { isAdmin: false, authenticated: false, uid: null };
   }
 

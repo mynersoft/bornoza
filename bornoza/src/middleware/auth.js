@@ -33,7 +33,23 @@ export async function verifyRequestToken(request, { checkRevoked = false } = {})
   try {
     return await authClient.verifyIdToken(token, checkRevoked);
   } catch (err) {
-    console.error("verifyIdToken failed:", err?.code || err?.message);
+    const rawMsg = String(err?.message || "");
+    const code = String(err?.code || "");
+    console.error("verifyIdToken failed:", code || rawMsg);
+
+    if (/incorrect\s+"?(aud|iss)"?/i.test(rawMsg)) {
+      throw new AppError(
+        401,
+        "FIREBASE_PROJECT_MISMATCH",
+        "Firebase project mismatch between website config and server config. Ensure VITE_FIREBASE_* and FIREBASE_PROJECT_ID use the same Firebase project and redeploy."
+      );
+    }
+    if (code === "auth/id-token-expired") {
+      throw new AppError(401, "TOKEN_EXPIRED", "Your session expired. Please sign in again.");
+    }
+    if (code === "auth/id-token-revoked") {
+      throw new AppError(401, "TOKEN_REVOKED", "Your session was revoked. Please sign in again.");
+    }
     throw new AppError(401, "UNAUTHORIZED", "Invalid or expired token. Please log in again.");
   }
 }

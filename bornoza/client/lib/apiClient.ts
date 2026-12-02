@@ -1,4 +1,4 @@
-import { auth } from "../config/firebase";
+import { auth, configuredFirebaseProjectId } from "../config/firebase";
 
 const DEFAULT_BACKEND_URL = "";
 
@@ -43,7 +43,11 @@ export class ApiError extends Error {
 }
 
 async function getIdToken(forceRefresh = false): Promise<string | null> {
-  const user = auth?.currentUser;
+  if (!auth) return null;
+  if (!auth.currentUser && typeof auth.authStateReady === "function") {
+    await auth.authStateReady().catch(() => {});
+  }
+  const user = auth.currentUser;
   if (!user) return null;
   return user.getIdToken(forceRefresh);
 }
@@ -128,6 +132,39 @@ async function parseSuccessJson<T>(res: Response, path: string): Promise<T> {
   }
 }
 
+let cachedHealthProjectId: string | null | undefined;
+let cachedHealthCheckedAt = 0;
+
+async function detectFirebaseProjectMismatch(): Promise<ApiError | null> {
+  if (!configuredFirebaseProjectId) return null;
+  const now = Date.now();
+  if (cachedHealthProjectId === undefined || now - cachedHealthCheckedAt > 30_000) {
+    cachedHealthCheckedAt = now;
+    try {
+      const baseUrl = getBackendBaseUrl();
+      const healthRes = await fetch(`${baseUrl}/api/v1/health`, {
+        headers: { Accept: "application/json" },
+      });
+      if (healthRes.ok) {
+        const json = (await healthRes.json().catch(() => null)) as {
+          firebaseProjectId?: string | null;
+        } | null;
+        cachedHealthProjectId = json?.firebaseProjectId || null;
+      }
+    } catch {
+      cachedHealthProjectId = null;
+    }
+  }
+  if (cachedHealthProjectId && cachedHealthProjectId !== configuredFirebaseProjectId) {
+    return new ApiError(
+      `Firebase project mismatch: website is using "${configuredFirebaseProjectId}" but API server is using "${cachedHealthProjectId}". Update VITE_FIREBASE_* in Vercel and redeploy.`,
+      "FIREBASE_PROJECT_MISMATCH",
+      401
+    );
+  }
+  return null;
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
@@ -135,8 +172,12 @@ export async function apiRequest<T>(
   let token = options.skipAuth ? null : await getIdToken(false);
   let res = await rawFetch(path, options, token);
 
-  // Refresh Firebase ID token once on 401
+  // Refresh Firebase ID token once on 401 (unless it is a project mismatch)
   if (res.status === 401 && !options.skipAuth && auth?.currentUser) {
+    const previewErr = await parseErrorResponse(res.clone());
+    if (previewErr.code === "FIREBASE_PROJECT_MISMATCH") {
+      throw (await detectFirebaseProjectMismatch()) || previewErr;
+    }
     token = await getIdToken(true);
     res = await rawFetch(path, options, token);
   }
@@ -156,7 +197,12 @@ export async function apiRequest<T>(
   }
 
   if (!res.ok) {
-    throw await parseErrorResponse(res);
+    const apiErr = await parseErrorResponse(res);
+    if (res.status === 401 && !options.skipAuth && path !== "/api/v1/health") {
+      const mismatchErr = await detectFirebaseProjectMismatch();
+      if (mismatchErr) throw mismatchErr;
+    }
+    throw apiErr;
   }
 
   if (options.directJson) {

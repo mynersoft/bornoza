@@ -37,7 +37,7 @@ import {
   StudentDashboardData,
   WordOfTheDayData,
 } from "../../types/api";
-import { ModalWrapper, StudentAvatar } from "../common/UiPrimitives";
+import { ModalWrapper, StatusBanner, StudentAvatar } from "../common/UiPrimitives";
 
 const NAV_LEARNING_ITEMS = [
   { to: "/", label: "Home", icon: Home },
@@ -80,7 +80,7 @@ function playSoftRingTone() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { backendUser, profileDoc, firebaseUser, isAdmin, logout } = useAuth();
+  const { backendUser, profileDoc, firebaseUser, isAdmin, syncError, refreshProfile, logout } = useAuth();
   const { mode, isDark, setMode, toggleLightDark } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -548,6 +548,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Routed Page Body */}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10">
+          {syncError && (
+            <div className="mb-4 flex flex-col gap-2">
+              <StatusBanner tone="error" message={syncError} />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => logout()}
+                  className="rounded-xl border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50 dark:border-rose-900/50 dark:bg-slate-900 dark:text-rose-300"
+                >
+                  Sign Out
+                </button>
+                <button
+                  type="button"
+                  onClick={() => refreshProfile()}
+                  className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700"
+                >
+                  Retry Server Sync
+                </button>
+              </div>
+            </div>
+          )}
           {children}
         </main>
 

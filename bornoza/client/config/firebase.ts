@@ -8,14 +8,22 @@ import {
 } from "firebase/auth";
 import { Firestore, getFirestore } from "firebase/firestore";
 
+const projectId = (import.meta.env.VITE_FIREBASE_PROJECT_ID || "").trim();
+
 const firebaseConfig = {
   apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || "").trim(),
-  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "").trim(),
-  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || "").trim(),
-  storageBucket: (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "").trim(),
+  authDomain:
+    (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "").trim() ||
+    (projectId ? `${projectId}.firebaseapp.com` : ""),
+  projectId,
+  storageBucket:
+    (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "").trim() ||
+    (projectId ? `${projectId}.firebasestorage.app` : ""),
   messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "").trim(),
   appId: (import.meta.env.VITE_FIREBASE_APP_ID || "").trim(),
 };
+
+export const configuredFirebaseProjectId = firebaseConfig.projectId;
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId

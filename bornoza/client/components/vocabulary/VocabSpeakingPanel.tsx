@@ -1,15 +1,41 @@
 import React, { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Mic, MicOff, Send, Sparkles, Volume2 } from "lucide-react";
+import { Info, Mic, Send, Square, Volume2 } from "lucide-react";
 import { apiRequest } from "../../lib/apiClient";
 import { createSpeechRecognizer, isSpeechRecognitionSupported, speakText } from "../../lib/speech";
 import { VocabSpeakingSession, VocabWord } from "../../types/api";
-import { LoadingSkeleton, StatusBanner } from "../common/UiPrimitives";
+import {
+  VocabFeedbackBanner,
+  VocabLoadingSkeleton,
+  VocabTopBar,
+} from "./VocabUi";
+
+function ScoreBarRow({ label, score }: { label: string; score: number }) {
+  const safeScore = Math.max(0, Math.min(100, score));
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-[#6B7280] dark:text-[#A7BDB0]">{label}</span>
+        <span className="font-bold text-[#0E6B3B] dark:text-[#52B788]">{safeScore}/100</span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-[3px] bg-[#E5E7EB] dark:bg-[#263B2E]">
+        <div
+          className="h-full rounded-[3px] bg-[#0E6B3B] transition-all dark:bg-[#52B788]"
+          style={{ width: `${safeScore}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 export function VocabSpeakingPanel({
   targetWords,
+  onBack,
+  onRetryLoadWords,
   onSessionSaved,
 }: {
   targetWords: VocabWord[];
+  onBack?: () => void;
+  onRetryLoadWords?: () => void;
   onSessionSaved?: () => void;
 }) {
   const [sessions, setSessions] = useState<VocabSpeakingSession[]>([]);
@@ -19,7 +45,6 @@ export function VocabSpeakingPanel({
   const [listening, setListening] = useState(false);
   const [durationSec, setDurationSec] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [latestResult, setLatestResult] = useState<VocabSpeakingSession | null>(null);
   const [banner, setBanner] = useState<{ tone: "error" | "info" | "success"; text: string } | null>(
     null
   );
@@ -27,6 +52,7 @@ export function VocabSpeakingPanel({
   const recognizerRef = useRef<{ start: () => void; stop: () => void; abort: () => void } | null>(
     null
   );
+  const speechSupported = isSpeechRecognitionSupported();
 
   const loadSessions = async () => {
     setLoading(true);
@@ -67,10 +93,10 @@ export function VocabSpeakingPanel({
       setListening(false);
       return;
     }
-    if (!isSpeechRecognitionSupported()) {
+    if (!speechSupported) {
       setBanner({
         tone: "info",
-        text: "Voice mic is supported in Chrome & Edge. You can still type your English sentences below!",
+        text: "Voice mic is supported in Chrome & Edge. You can still type your English sentences below.",
       });
       return;
     }
@@ -94,7 +120,7 @@ export function VocabSpeakingPanel({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!transcript.trim() || submitting) return;
+    if (transcript.trim().length < 3 || submitting || !aiConfigured) return;
     if (listening && recognizerRef.current) {
       recognizerRef.current.stop();
       setListening(false);
@@ -111,7 +137,6 @@ export function VocabSpeakingPanel({
         },
       });
       if (res.session) {
-        setLatestResult(res.session);
         setSessions((prev) => [res.session, ...prev]);
         setTranscript("");
         setDurationSec(0);
@@ -128,181 +153,152 @@ export function VocabSpeakingPanel({
     }
   };
 
-  const lowerTranscript = transcript.toLowerCase();
-
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      {!aiConfigured && (
-        <StatusBanner
-          tone="info"
-          message="AI speaking feedback requires a configured backend AI key. Recording & typing remain ready."
-        />
-      )}
-      {banner && (
-        <StatusBanner
-          tone={banner.tone}
-          message={banner.text}
-          onDismiss={() => setBanner(null)}
-        />
-      )}
+    <div className="space-y-3.5 pb-4">
+      <VocabTopBar
+        title="Speaking Practice"
+        subtitle="Use today's words in speech"
+        onBack={onBack}
+      />
 
-      {/* Target Words Prompt */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              Speak Using Target Words
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Speak 2–3 natural English sentences incorporating today's vocabulary words.
+      {loading ? (
+        <VocabLoadingSkeleton lines={3} />
+      ) : (
+        <div className="space-y-3.5">
+          {!aiConfigured && (
+            <div className="flex items-center gap-2.5 rounded-[16px] border border-[#D97706]/45 bg-[#FEF3C7] p-3.5 text-xs text-[#111827] dark:border-[#F3B44B]/45 dark:bg-[#3E2B0D] dark:text-[#F0F7F2]">
+              <Info className="h-5 w-5 shrink-0 text-[#D97706] dark:text-[#F3B44B]" />
+              <span>
+                AI feedback is currently not configured on the server. Record or transcribe your
+                practice below; scoring requires server AI configuration.
+              </span>
+            </div>
+          )}
+
+          {banner && (
+            <VocabFeedbackBanner
+              message={banner.text}
+              isError={banner.tone === "error"}
+              onDismiss={() => setBanner(null)}
+            />
+          )}
+
+          {/* Challenge Prompt Card matching VocabSpeakingPracticeScreen */}
+          <div className="space-y-2.5 rounded-[20px] border border-[#E5E7EB] bg-white p-[18px] dark:border-[#263B2E] dark:bg-[#15221A]">
+            <p className="text-xs font-bold text-[#0E6B3B] dark:text-[#52B788]">
+              Challenge Prompt
             </p>
-          </div>
-          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
-            {targetWords.filter((w) => lowerTranscript.includes(w.word.toLowerCase())).length}/
-            {targetWords.length} used
-          </span>
-        </div>
+            <p className="text-sm text-[#111827] dark:text-[#F0F7F2]">
+              Speak 2–3 English sentences about your day using at least two of today's words:
+            </p>
 
-        {targetWords.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {targetWords.map((w) => {
-              const used = lowerTranscript.includes(w.word.toLowerCase());
-              return (
+            {targetWords.length === 0 ? (
+              onRetryLoadWords ? (
                 <button
-                  key={w.id}
                   type="button"
-                  onClick={() => speakText(w.word)}
-                  className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-bold transition ${
-                    used
-                      ? "border-emerald-400 bg-emerald-50 text-[#0E6B3B] dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                  }`}
+                  onClick={onRetryLoadWords}
+                  className="rounded-[12px] border border-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#0E6B3B] dark:border-[#263B2E] dark:text-[#52B788]"
                 >
-                  {used ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Volume2 className="h-3.5 w-3.5 text-slate-400" />}
-                  <span>{w.word}</span>
-                  <span className="font-normal opacity-75">({w.meaning})</span>
+                  Load Today's Words
                 </button>
-              );
-            })}
-          </div>
-        )}
+              ) : null
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {targetWords.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => speakText(w.word)}
+                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E5E7EB] bg-[#F8FAF9] px-3 py-1.5 text-xs font-medium text-[#111827] transition hover:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#0D1510] dark:text-[#F0F7F2]"
+                  >
+                    <Volume2 className="h-3.5 w-3.5 text-[#0E6B3B] dark:text-[#52B788]" />
+                    <span>
+                      {w.word} ({w.meaning})
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={toggleMic}
-              className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold text-white transition ${
-                listening ? "animate-pulse bg-rose-600" : "bg-[#0E6B3B] hover:bg-[#0B552F]"
-              }`}
-            >
-              {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-              {listening ? `Stop Mic (${durationSec}s)` : "Start Speaking"}
-            </button>
-            {transcript && (
+            {!speechSupported ? (
+              <p className="text-xs text-[#D97706] dark:text-[#F3B44B]">
+                On-device speech recognition is unavailable in this browser. Please type your spoken
+                sentences below.
+              </p>
+            ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setTranscript("");
-                  setDurationSec(0);
-                }}
-                className="text-xs font-semibold text-slate-400 hover:text-slate-700"
+                onClick={toggleMic}
+                className={`inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] text-sm font-bold text-white transition ${
+                  listening
+                    ? "bg-[#DC2626] dark:bg-[#FCA5A5] dark:text-[#072214]"
+                    : "bg-[#0E6B3B] hover:bg-[#0B552F] dark:bg-[#52B788] dark:text-[#072214]"
+                }`}
               >
-                Clear
+                {listening ? (
+                  <>
+                    <Square className="h-4 w-4 fill-current" />
+                    <span>Stop Recording ({durationSec}s)</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-5 w-5" />
+                    <span>Start Speaking</span>
+                  </>
+                )}
               </button>
             )}
           </div>
 
-          <textarea
-            rows={4}
-            value={transcript}
-            onChange={(e) => setTranscript(e.target.value)}
-            placeholder="Tap Start Speaking or type 2-3 English sentences using the target words above..."
-            className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-900"
-          />
+          <form onSubmit={handleSubmit} className="space-y-2.5">
+            <textarea
+              rows={3}
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+              placeholder="Your Transcript"
+              className="w-full rounded-[16px] border border-[#E5E7EB] bg-white p-3.5 text-sm text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2] dark:focus:border-[#52B788]"
+            />
+            <button
+              type="submit"
+              disabled={submitting || transcript.trim().length < 3 || !aiConfigured}
+              className="inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#D97706] text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50 dark:bg-[#F3B44B] dark:text-[#072214]"
+            >
+              <Send className="h-[18px] w-[18px]" />
+              <span>
+                {submitting
+                  ? "Evaluating..."
+                  : aiConfigured
+                    ? "Evaluate Speaking"
+                    : "AI Feedback Not Configured"}
+              </span>
+            </button>
+          </form>
 
-          <button
-            type="submit"
-            disabled={!transcript.trim() || submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] py-3 text-sm font-bold text-white transition hover:bg-[#0B552F] disabled:opacity-50"
-          >
-            <Send className="h-4 w-4" />
-            {submitting ? "Evaluating with AI Coach..." : "Evaluate My Speaking"}
-          </button>
-        </form>
-      </div>
-
-      {/* Latest AI Feedback Result */}
-      {latestResult && (
-        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5 dark:border-emerald-900/50 dark:bg-emerald-950/30">
-          <div className="flex items-center gap-2 font-display text-base font-extrabold text-[#0E6B3B] dark:text-emerald-300">
-            <Sparkles className="h-5 w-5" />
-            AI Evaluation Results
-          </div>
-          <div className="mt-3 grid grid-cols-3 gap-3 text-center">
-            {[
-              { label: "Grammar", val: latestResult.grammarScore },
-              { label: "Vocabulary", val: latestResult.vocabularyScore },
-              { label: "Fluency", val: latestResult.fluencyScore },
-            ].map((s) => (
-              <div
-                key={s.label}
-                className="rounded-2xl bg-white p-3 shadow-xs dark:bg-slate-900"
-              >
-                <p className="text-[11px] font-bold uppercase text-slate-400">{s.label}</p>
-                <p className="mt-1 font-display text-2xl font-extrabold text-[#0E6B3B] dark:text-emerald-400">
-                  {s.val}%
-                </p>
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-            {latestResult.feedback}
-          </p>
+          {sessions.length > 0 && (
+            <div className="space-y-2.5 pt-1">
+              <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">
+                Recent Speaking Sessions
+              </h2>
+              {sessions.map((s) => (
+                <div
+                  key={s.id}
+                  className="space-y-2 rounded-[18px] border border-[#E5E7EB] bg-white p-4 dark:border-[#263B2E] dark:bg-[#15221A]"
+                >
+                  <p className="text-sm font-semibold text-[#111827] dark:text-[#F0F7F2]">
+                    "{s.transcript}"
+                  </p>
+                  <ScoreBarRow label="Grammar" score={s.grammarScore} />
+                  <ScoreBarRow label="Vocabulary" score={s.vocabularyScore} />
+                  <ScoreBarRow label="Fluency" score={s.fluencyScore} />
+                  {s.feedback && (
+                    <p className="text-xs text-[#6B7280] dark:text-[#A7BDB0]">{s.feedback}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
-
-      {/* Past Sessions */}
-      <div className="space-y-3">
-        <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-          Recent Speaking Sessions ({sessions.length})
-        </h3>
-        {loading ? (
-          <LoadingSkeleton rows={2} />
-        ) : sessions.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-[#131C31]">
-            Complete your first speaking practice above to see scores & coach tips here.
-          </div>
-        ) : (
-          sessions.map((s) => (
-            <div
-              key={s.id}
-              className="rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#131C31]"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-slate-400">
-                  {new Date(s.createdAt).toLocaleString()} • {s.duration}s
-                </span>
-                <div className="flex gap-1.5 font-bold">
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
-                    G: {s.grammarScore}%
-                  </span>
-                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                    V: {s.vocabularyScore}%
-                  </span>
-                  <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
-                    F: {s.fluencyScore}%
-                  </span>
-                </div>
-              </div>
-              <p className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                "{s.transcript}"
-              </p>
-              <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{s.feedback}</p>
-            </div>
-          ))
-        )}
-      </div>
     </div>
   );
 }

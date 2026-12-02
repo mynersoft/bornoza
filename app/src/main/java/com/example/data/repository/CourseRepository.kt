@@ -894,7 +894,7 @@ class CourseRepository(
                 val existing = existingLessonMap[lesson.id]
                 val shouldKeepOldFullContent = !hasFullContent && existing?.hasFullContent == true && !lesson.isLocked
                 val contentJson = if (shouldKeepOldFullContent) {
-                    existing!!.contentJson
+                    existing.contentJson
                 } else {
                     CourseJsonMapper.contentBlocksToJsonArray(lesson.content).toString()
                 }

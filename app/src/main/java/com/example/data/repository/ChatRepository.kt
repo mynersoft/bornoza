@@ -190,16 +190,14 @@ class ChatRepository {
         val trimmed = token.trim()
         if (trimmed.isBlank()) return@safeCall Unit
         val payload = JSONObject().put("token", trimmed)
-        requestJson("POST", "/api/chat/push-token", payload)
-        Unit
+        requestJson("POST", "/api/chat/push-token", payload).let { }
     }
 
     suspend fun unregisterPushToken(token: String): Result<Unit> = safeCall {
         val trimmed = token.trim()
         if (trimmed.isBlank()) return@safeCall Unit
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
-        requestJson("DELETE", "/api/chat/push-token?token=$encoded")
-        Unit
+        requestJson("DELETE", "/api/chat/push-token?token=$encoded").let { }
     }
 
     // ---------- Helpers ----------

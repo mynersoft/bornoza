@@ -234,10 +234,19 @@ object DailySessionReminderScheduler {
             .setAutoCancel(true)
             .build()
 
-        runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        try {
             NotificationManagerCompat.from(appContext)
                 .notify(DailySessionReminderReceiver.NOTIFICATION_ID, notification)
             DailySessionReminderPrefs.markNotifiedToday(appContext)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently; skip without crashing.
         }
     }
 

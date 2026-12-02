@@ -58,15 +58,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.common.IsoTimeCompat
 import com.example.domain.model.ChatAiCorrection
 import com.example.domain.model.ChatMessageItem
 import com.example.domain.model.ChatReplyQuote
 import com.example.ui.theme.LocalIsDarkTheme
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.abs
 
 private val OutgoingGreen = Color(0xFF0E7A3E)
@@ -627,26 +623,9 @@ private fun ReplyQuoteCard(
     }
 }
 
-fun formatMessageTime(iso: String): String {
-    if (iso.isBlank()) return ""
-    return runCatching {
-        val zdt = Instant.parse(iso).atZone(ZoneId.systemDefault())
-        DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(zdt)
-    }.getOrDefault("")
-}
+fun formatMessageTime(iso: String): String = IsoTimeCompat.formatLocalTime(iso)
 
-fun formatDateDivider(iso: String): String {
-    if (iso.isBlank()) return "Today"
-    return runCatching {
-        val date = Instant.parse(iso).atZone(ZoneId.systemDefault()).toLocalDate()
-        val today = LocalDate.now(ZoneId.systemDefault())
-        when (date) {
-            today -> "Today"
-            today.minusDays(1) -> "Yesterday"
-            else -> DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).format(date)
-        }
-    }.getOrDefault("Today")
-}
+fun formatDateDivider(iso: String): String = IsoTimeCompat.formatDateDivider(iso)
 
 private fun copyChatText(context: Context, text: String) {
     if (text.isBlank()) return

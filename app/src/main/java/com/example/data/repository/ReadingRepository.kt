@@ -363,7 +363,7 @@ class ReadingRepository(
             progressPercent = computedPct,
             totalSeconds = (existing?.totalSeconds ?: 0) + elapsedDeltaSeconds.coerceAtLeast(0)
         )
-        if (existing != null && dao != null) {
+        if (existing != null) {
             dao.upsertPassage(
                 existing.copy(
                     status = optimistic.status,
@@ -389,7 +389,7 @@ class ReadingRepository(
             val data = requestJson("POST", "/api/v1/reading/passages/$passageId/progress", payload)
             invalidateDashboardCache()
             val remote = parseUserProgress(data)
-            if (existing != null && dao != null) {
+            if (existing != null) {
                 dao.upsertPassage(
                     existing.copy(
                         status = remote.status,
@@ -967,8 +967,7 @@ class ReadingRepository(
     }
 
     suspend fun adminDeleteCategory(id: String): Result<Unit> = safeCall {
-        requestJson("DELETE", "/api/v1/admin/reading/categories/$id", useAdminClient = true)
-        Unit
+        requestJson("DELETE", "/api/v1/admin/reading/categories/$id", useAdminClient = true).let { }
     }
 
     suspend fun adminFetchPassages(
@@ -1062,8 +1061,7 @@ class ReadingRepository(
     }
 
     suspend fun adminDeletePassage(id: String): Result<Unit> = safeCall {
-        requestJson("DELETE", "/api/v1/admin/reading/passages/$id", useAdminClient = true)
-        Unit
+        requestJson("DELETE", "/api/v1/admin/reading/passages/$id", useAdminClient = true).let { }
     }
 
     suspend fun adminImportPassagesCsv(

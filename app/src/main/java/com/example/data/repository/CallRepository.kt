@@ -223,8 +223,7 @@ class CallRepository {
 
     suspend fun leaveRoom(roomId: String, endRoom: Boolean = false): Result<Unit> = safeCall {
         val payload = JSONObject().put("endRoom", endRoom)
-        requestJson("POST", "/api/calls/rooms/$roomId/leave", payload)
-        Unit
+        requestJson("POST", "/api/calls/rooms/$roomId/leave", payload).let { }
     }
 
     suspend fun pollRoom(
@@ -267,8 +266,7 @@ class CallRepository {
             .put("toUserId", toUserId)
             .put("type", type)
             .put("payload", payload)
-        requestJson("POST", "/api/calls/rooms/$roomId/signal", body)
-        Unit
+        requestJson("POST", "/api/calls/rooms/$roomId/signal", body).let { }
     }
 
     private suspend fun <T> safeCall(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {

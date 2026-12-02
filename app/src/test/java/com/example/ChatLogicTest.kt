@@ -8,8 +8,10 @@ import com.example.feature.chat.HandwritingImageHelper
 import com.example.feature.chat.displayTextForViewer
 import com.example.feature.chat.formatDateDivider
 import com.example.feature.chat.formatMessageTime
+import com.example.core.common.IsoTimeCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +25,10 @@ class ChatLogicTest {
         assertEquals("Today", formatDateDivider(nowIso))
         assertEquals("", formatMessageTime(""))
         assertTrue(formatMessageTime(nowIso).isNotBlank())
+        assertEquals("Today", IsoTimeCompat.formatDateDivider("2026-12-01T12:00:00Z", IsoTimeCompat.parseIsoEpochMillisOrNull("2026-12-01T15:00:00.123456Z")!!))
+        assertNotNull(IsoTimeCompat.parseIsoEpochMillisOrNull("2026-12-01T12:00:00.123456Z"))
+        assertNotNull(IsoTimeCompat.parseIsoEpochMillisOrNull("2026-12-01T12:00:00+06:00"))
+        assertNull(IsoTimeCompat.parseIsoEpochMillisOrNull("not-a-date"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.example.core.wordofday
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,9 +8,11 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.core.reminder.DailySessionReminderPrefs
@@ -146,12 +149,21 @@ object WordOfTheDayScheduler {
             .setAutoCancel(true)
             .build()
 
-        return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+
+        return try {
             NotificationManagerCompat.from(appContext)
                 .notify(WordOfTheDayNotificationConstants.NOTIFICATION_ID, notification)
             WordOfTheDayStorage.markWordShown(appContext, entry)
             WordOfTheDayStorage.markNotifiedToday(appContext, todayKey)
             true
-        }.getOrDefault(false)
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }

@@ -1,21 +1,24 @@
 package com.example.core.chat
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.core.common.IsoTimeCompat
 import com.example.core.reminder.DailySessionReminderPrefs
 import com.example.domain.model.ChatIncomingNotification
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.Instant
 
 object ChatNotificationConstants {
     const val CHANNEL_ID = "chat_messages"
@@ -161,10 +164,19 @@ object ChatMessageNotifier {
             .setGroup("chat_room_${notification.roomId}")
             .build()
 
-        return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+
+        return try {
             NotificationManagerCompat.from(appContext).notify(notificationId, built)
             true
-        }.getOrDefault(false)
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     fun clearRoomNotifications(context: Context, roomId: String) {
@@ -246,9 +258,8 @@ object ChatMessageNotifier {
             }
         }
 
-        val tsMs = runCatching {
-            Instant.parse(item.createdAt).toEpochMilli()
-        }.getOrElse { System.currentTimeMillis() }
+        val tsMs = IsoTimeCompat.parseIsoEpochMillisOrNull(item.createdAt)
+            ?: System.currentTimeMillis()
 
         entries.add(
             StackedChatEntry(

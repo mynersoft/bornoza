@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import android.os.Build
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,10 +89,14 @@ fun LoginScreen(
     val busy = uiState.isLoading || uiState.isGoogleLoading
 
     DisposableEffect(view) {
-        val previousImportance = view.importantForAutofill
-        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        onDispose {
-            view.importantForAutofill = previousImportance
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val previousImportance = view.importantForAutofill
+            view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            onDispose {
+                view.importantForAutofill = previousImportance
+            }
+        } else {
+            onDispose {}
         }
     }
 

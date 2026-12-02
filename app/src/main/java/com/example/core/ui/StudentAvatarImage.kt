@@ -19,7 +19,7 @@ fun StudentAvatarImage(
     modifier: Modifier = Modifier
 ) {
     val cleanUrl = photoUrl?.trim()?.takeIf { it.isNotBlank() && it != "null" }
-    val fallbackPainter = painterResource(id = R.drawable.img_student_avatar)
+    val fallbackPainter = painterResource(id = R.drawable.ic_student_avatar_placeholder)
 
     if (cleanUrl == null) {
         Image(

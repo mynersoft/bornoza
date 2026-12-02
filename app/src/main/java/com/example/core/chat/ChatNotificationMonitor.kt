@@ -1,6 +1,7 @@
 package com.example.core.chat
 
 import android.content.Context
+import com.example.core.common.IsoTimeCompat
 import com.example.data.repository.ChatRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -9,7 +10,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.tasks.await
-import java.time.Instant
 
 object ChatNotificationMonitor {
     private const val PREFS_NAME = "english_ai_chat_monitor"
@@ -77,7 +77,7 @@ object ChatNotificationMonitor {
         val key = "$KEY_LAST_POLL_ISO_PREFIX$userId"
         val existing = prefs.getString(key, null)
         if (!existing.isNullOrBlank()) return existing
-        val nowIso = Instant.now().toString()
+        val nowIso = IsoTimeCompat.nowIsoUtc()
         prefs.edit().putString(key, nowIso).apply()
         return nowIso
     }

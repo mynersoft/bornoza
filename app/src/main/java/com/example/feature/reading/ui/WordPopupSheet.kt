@@ -156,7 +156,7 @@ fun WordPopupSheet(
                             if (!lookup?.example.isNullOrBlank()) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "Example: ${lookup?.example}",
+                                    text = "Example: ${lookup.example}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = pal.textSecondary
                                 )

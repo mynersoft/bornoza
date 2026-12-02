@@ -54,7 +54,7 @@ android {
 
         // Backend URL configuration
         val backendBaseUrl = run {
-            val defaultUrl = "https://engwithai.vercel.app"
+            val defaultUrl = "https://bornoza.vercel.app"
 
             fun readKey(file: java.io.File): String? {
                 if (!file.exists()) return null

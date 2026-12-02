@@ -36,6 +36,7 @@ import {
   adminDuplicateLesson,
   adminGetCourseDetail,
   adminGetLesson,
+  adminImportCoursesCsv,
   adminListCourses,
   adminListLessons,
   adminListModules,
@@ -45,6 +46,7 @@ import {
   adminUpdateLesson,
   adminUpdateModule,
 } from "../modules/courses/course.service.js";
+import { COURSE_CSV_MAX_BYTES } from "../lib/courseCsvUtils.js";
 import { assertObjectId } from "../modules/vocabulary/vocabulary.service.js";
 import { readJson } from "../validators/auth.validator.js";
 
@@ -119,6 +121,65 @@ router.post(
       const data = await adminCreateCourse({ adminUid, body });
       return ok(data, 201);
     }, { limit: 40 })
+  )
+);
+
+// IMPORTANT: /courses/import BEFORE /courses/:id
+router.post(
+  "/courses/import",
+  toExpressHandler(
+    withAdmin(async (req, { adminUid }) => {
+      const contentType = String(req.headers.get("content-type") || "").toLowerCase();
+      let csvText = "";
+      let targetCourseId = "";
+      let defaultLevel = "Beginner";
+      let defaultCategory = "General";
+      let defaultIsPublished = false;
+      let defaultIsPremium = false;
+
+      if (contentType.includes("multipart/form-data")) {
+        const formData = await req.formData();
+        const file = formData.get("file");
+        const rawText = formData.get("csv") ?? formData.get("csvText");
+        targetCourseId = String(formData.get("targetCourseId") || "").trim();
+        defaultLevel = String(formData.get("defaultLevel") || "Beginner").trim() || "Beginner";
+        defaultCategory = String(formData.get("defaultCategory") || "General").trim() || "General";
+        defaultIsPublished = parseOptionalBooleanFlag(formData.get("defaultIsPublished"), false);
+        defaultIsPremium = parseOptionalBooleanFlag(formData.get("defaultIsPremium"), false);
+
+        if (file && typeof file === "object" && typeof file.text === "function") {
+          const fileName = String(file.name || "").toLowerCase();
+          if (fileName && !fileName.endsWith(".csv") && !fileName.endsWith(".txt")) {
+            throw new AppError(400, "INVALID_FILE_TYPE", "Please upload a .csv file.");
+          }
+          if (typeof file.size === "number" && file.size > COURSE_CSV_MAX_BYTES) {
+            throw new AppError(400, "CSV_TOO_LARGE", "CSV file is too large (max 2.5 MB).");
+          }
+          csvText = await file.text();
+        } else if (typeof rawText === "string") {
+          csvText = rawText;
+        }
+      } else {
+        const body = await readJson(req);
+        csvText = String(body?.csv ?? body?.csvText ?? "");
+        targetCourseId = String(body?.targetCourseId || "").trim();
+        defaultLevel = String(body?.defaultLevel || "Beginner").trim() || "Beginner";
+        defaultCategory = String(body?.defaultCategory || "General").trim() || "General";
+        defaultIsPublished = parseOptionalBooleanFlag(body?.defaultIsPublished, false);
+        defaultIsPremium = parseOptionalBooleanFlag(body?.defaultIsPremium, false);
+      }
+
+      const summary = await adminImportCoursesCsv({
+        csvText,
+        targetCourseId,
+        defaultLevel,
+        defaultCategory,
+        defaultIsPublished,
+        defaultIsPremium,
+        adminUid,
+      });
+      return ok(summary);
+    }, { limit: 15 })
   )
 );
 

@@ -10,6 +10,10 @@ import {
   validateExternalMediaUrl,
   validateUploadFile,
 } from "../src/lib/courseUtils.js";
+import {
+  normalizeDailyLessonCsvRecord,
+  parseDailyLessonCsv,
+} from "../src/lib/courseCsvUtils.js";
 
 test("slugifyCourseTitle creates clean lowercase URL slugs", () => {
   assert.equal(slugifyCourseTitle("60-Day Spoken English Mastery!"), "60-day-spoken-english-mastery");
@@ -127,9 +131,38 @@ test("All admin course & lesson routes enforce withAdmin guard", () => {
     "/courses",
     "/courses/:id",
     "/courses/:id/lessons",
+    "/courses/:id/lessons/import",
     "/courses/:id/lessons/:lessonId",
     "/courses/upload",
   ]) {
     assert.ok(src.includes(`"${endpoint}"`), `adminV1.routes.js must define ${endpoint}`);
   }
+});
+
+test("parseDailyLessonCsv and normalizeDailyLessonCsvRecord validate CourseLesson CSV rows", () => {
+  const csv = [
+    "dayNumber,orderInDay,title,summary,estimatedMinutes,isFreePreview,isPublished,textContent,grammarTitle,grammarFormula,grammarExplanation,grammarExamples,vocabularyItems,quizQuestions,pdfUrl,videoUrl",
+    '1,1,"Day 1: Greetings","Polite replies",20,true,true,"Practice daily.","Be Verb","S + am/is/are","Present tense.","I am here.|আমি এখানে।","Ready:প্রস্তুত|adjective|/ˈredi/|I am ready.|আমি প্রস্তুত।","mcq|Pick one|am;is|is|Singular subject","https://example.com/d1.pdf","https://example.com/d1.mp4"',
+  ].join("\n");
+
+  const { records } = parseDailyLessonCsv(csv);
+  assert.equal(records.length, 1);
+
+  const res = normalizeDailyLessonCsvRecord(records[0], { maxDays: 60 });
+  assert.equal(res.errors.length, 0);
+  assert.equal(res.data.dayNumber, 1);
+  assert.equal(res.data.title, "Day 1: Greetings");
+  assert.equal(res.data.isFreePreview, true);
+  assert.equal(res.data.isPublished, true);
+  assert.equal(res.data.grammarTopic.title, "Be Verb");
+  assert.equal(res.data.grammarTopic.examples.length, 1);
+  assert.equal(res.data.vocabularyItems.length, 1);
+  assert.equal(res.data.quizQuestions.length, 1);
+  assert.equal(res.data.attachments.length, 2);
+
+  const outOfRange = normalizeDailyLessonCsvRecord(
+    { dayNumber: "90", title: "Too Late" },
+    { maxDays: 60 }
+  );
+  assert.ok(outOfRange.errors.length > 0);
 });

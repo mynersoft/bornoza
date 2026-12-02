@@ -433,7 +433,10 @@ export function CsvImportModal({
               <span>
                 Imported {result.inserted} of {result.totalRows} {entityLabel} ({result.duplicates} duplicate
                 {result.duplicates === 1 ? "" : "s"} skipped
-                {result.createdCategories ? `, ${result.createdCategories} new categories created` : ""}).
+                {result.createdCategories ? `, ${result.createdCategories} new categories created` : ""}
+                {result.createdCourses ? `, ${result.createdCourses} course${result.createdCourses === 1 ? "" : "s"}` : ""}
+                {result.createdModules ? `, ${result.createdModules} module${result.createdModules === 1 ? "" : "s"}` : ""}
+                {result.createdLessons ? `, ${result.createdLessons} lesson${result.createdLessons === 1 ? "" : "s"}` : ""}).
               </span>
             </div>
             {result.errors.length > 0 && (

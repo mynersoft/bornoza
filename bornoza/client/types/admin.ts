@@ -295,6 +295,9 @@ export interface AdminImportResult {
   inserted: number;
   duplicates: number;
   createdCategories?: number;
+  createdCourses?: number;
+  createdModules?: number;
+  createdLessons?: number;
   errors: string[];
 }
 

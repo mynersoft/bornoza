@@ -12,6 +12,12 @@ import {
   resolvePrevNextLessons,
   slugifyCourseText,
 } from "../../lib/courseUtils.js";
+import {
+  COURSE_CSV_MAX_BYTES,
+  COURSE_CSV_MAX_ROWS,
+  normalizeCourseCsvRecord,
+  parseCourseCsv,
+} from "../../lib/courseCsvUtils.js";
 import Course from "../../models/Course.js";
 import CoursePurchase from "../../models/CoursePurchase.js";
 import Module from "../../models/Module.js";
@@ -1398,5 +1404,371 @@ export async function upsertLessonProgress({ lessonId, userDoc, body = {} }) {
       completionPercentage,
       enrollmentStatus,
     },
+  };
+}
+
+/* ============================================================================
+ * ADMIN: CSV BULK IMPORT (COURSE + MODULE + LESSON + CONTENT BLOCKS)
+ * ========================================================================== */
+
+export async function adminImportCoursesCsv({
+  csvText,
+  targetCourseId = "",
+  defaultLevel = "Beginner",
+  defaultCategory = "General",
+  defaultIsPublished = false,
+  defaultIsPremium = false,
+  adminUid = null,
+} = {}) {
+  const cleanCsv = String(csvText || "").trim();
+  if (!cleanCsv) {
+    throw new AppError(400, "CSV_REQUIRED", "CSV content is required.");
+  }
+  if (Buffer.byteLength(cleanCsv, "utf8") > COURSE_CSV_MAX_BYTES) {
+    throw new AppError(400, "CSV_TOO_LARGE", "CSV content exceeds the 2.5 MB limit.");
+  }
+
+  const { records } = parseCourseCsv(cleanCsv);
+  if (records.length === 0) {
+    throw new AppError(400, "EMPTY_CSV", "No course or lesson rows found in CSV.");
+  }
+  if (records.length > COURSE_CSV_MAX_ROWS) {
+    throw new AppError(
+      400,
+      "CSV_TOO_MANY_ROWS",
+      `Maximum ${COURSE_CSV_MAX_ROWS} rows per import.`
+    );
+  }
+
+  const hasTargetCourse = Boolean(String(targetCourseId || "").trim());
+  const errors = [];
+  let duplicates = 0;
+  let insertedRows = 0;
+  let createdCourses = 0;
+  let createdModules = 0;
+  let createdLessons = 0;
+
+  if (hasTargetCourse) {
+    const courseOid = assertCourseObjectId(targetCourseId, "targetCourseId");
+    const targetCourse = await Course.findById(courseOid).lean();
+    if (!targetCourse) {
+      throw new AppError(404, "COURSE_NOT_FOUND", "Target course not found.");
+    }
+
+    const [existingModules, existingLessons] = await Promise.all([
+      Module.find({ courseId: courseOid }).sort({ order: 1, createdAt: 1 }).lean(),
+      Lesson.find({ courseId: courseOid }).select("_id moduleId title order").lean(),
+    ]);
+
+    const moduleByTitleKey = new Map();
+    let maxModuleOrder = 0;
+    for (const m of existingModules) {
+      moduleByTitleKey.set(String(m.title || "").trim().toLowerCase(), m);
+      maxModuleOrder = Math.max(maxModuleOrder, Number(m.order || 0));
+    }
+
+    const existingLessonsByModule = new Map();
+    const maxLessonOrderByModule = new Map();
+    for (const l of existingLessons) {
+      const mid = String(l.moduleId);
+      if (!existingLessonsByModule.has(mid)) existingLessonsByModule.set(mid, new Set());
+      existingLessonsByModule.get(mid).add(String(l.title || "").trim().toLowerCase());
+      maxLessonOrderByModule.set(
+        mid,
+        Math.max(maxLessonOrderByModule.get(mid) || 0, Number(l.order || 0))
+      );
+    }
+
+    const stagedModules = new Map();
+
+    for (const rec of records) {
+      const rowNum = rec._rowNumber;
+      let norm;
+      try {
+        norm = normalizeCourseCsvRecord(rec, {
+          hasTargetCourse: true,
+          defaultLevel,
+          defaultCategory,
+          defaultIsPublished,
+          defaultIsPremium,
+        });
+      } catch (err) {
+        errors.push(`Row ${rowNum}: ${err.message}`);
+        continue;
+      }
+
+      if (!norm.hasModule && !norm.hasLesson) {
+        errors.push(`Row ${rowNum}: moduleTitle or lessonTitle is required.`);
+        continue;
+      }
+
+      const modTitleKey = norm.module.title.trim().toLowerCase();
+      const existingMod = moduleByTitleKey.get(modTitleKey);
+      const lessonTitleKey = norm.hasLesson ? norm.lesson.title.trim().toLowerCase() : "";
+
+      if (existingMod && lessonTitleKey) {
+        const existingSet = existingLessonsByModule.get(String(existingMod._id));
+        if (existingSet && existingSet.has(lessonTitleKey)) {
+          duplicates += 1;
+          continue;
+        }
+      }
+
+      let modGroup = stagedModules.get(modTitleKey);
+      if (!modGroup) {
+        modGroup = {
+          existingModule: existingMod || null,
+          title: norm.module.title,
+          description: norm.module.description,
+          order: norm.module.order,
+          isPublished: norm.module.isPublished,
+          lessons: new Map(),
+          rowCount: 0,
+        };
+        stagedModules.set(modTitleKey, modGroup);
+      }
+      modGroup.rowCount += 1;
+
+      if (norm.hasLesson) {
+        const lessonKey = `${norm.lesson.order ?? ""}:${lessonTitleKey}`;
+        let lessonGroup = modGroup.lessons.get(lessonKey);
+        if (!lessonGroup) {
+          lessonGroup = {
+            ...norm.lesson,
+            content: [...norm.lesson.content],
+          };
+          modGroup.lessons.set(lessonKey, lessonGroup);
+        } else if (norm.lesson.content.length > 0) {
+          lessonGroup.content = normalizeContentBlocks([
+            ...lessonGroup.content,
+            ...norm.lesson.content,
+          ]);
+        }
+      }
+    }
+
+    for (const modGroup of stagedModules.values()) {
+      let modDoc = modGroup.existingModule;
+      if (!modDoc) {
+        maxModuleOrder += 1;
+        modDoc = await Module.create({
+          courseId: courseOid,
+          title: modGroup.title,
+          description: modGroup.description,
+          order: modGroup.order || maxModuleOrder,
+          isPublished: modGroup.isPublished,
+        });
+        createdModules += 1;
+        moduleByTitleKey.set(modGroup.title.trim().toLowerCase(), modDoc);
+      }
+
+      const modIdStr = String(modDoc._id);
+      let nextOrder = maxLessonOrderByModule.get(modIdStr) || 0;
+      const seenTitles = existingLessonsByModule.get(modIdStr) || new Set();
+
+      for (const lessonItem of modGroup.lessons.values()) {
+        const lKey = lessonItem.title.trim().toLowerCase();
+        if (seenTitles.has(lKey)) {
+          duplicates += 1;
+          continue;
+        }
+        nextOrder += 1;
+        await Lesson.create({
+          courseId: courseOid,
+          moduleId: modDoc._id,
+          title: lessonItem.title,
+          subtitle: lessonItem.subtitle,
+          description: lessonItem.description,
+          order: lessonItem.order || nextOrder,
+          estimatedDurationMinutes: lessonItem.estimatedDurationMinutes,
+          isPremium: lessonItem.isPremium,
+          isPublished: lessonItem.isPublished,
+          content: normalizeContentBlocks(lessonItem.content || []),
+          createdByUid: adminUid || null,
+        });
+        seenTitles.add(lKey);
+        createdLessons += 1;
+      }
+
+      insertedRows += modGroup.rowCount;
+    }
+
+    if (createdModules > 0 || createdLessons > 0) {
+      await recalculateCourseCounts(courseOid);
+    }
+
+    return {
+      totalRows: records.length,
+      inserted: insertedRows,
+      duplicates,
+      createdCourses,
+      createdModules,
+      createdLessons,
+      errors,
+    };
+  }
+
+  // Creating new courses (and nested modules, lessons, and content blocks)
+  const existingCourses = await Course.find().select("slug title").lean();
+  const existingSlugs = new Set(existingCourses.map((c) => String(c.slug || "").toLowerCase()));
+  const existingTitles = new Set(
+    existingCourses.map((c) => String(c.title || "").trim().toLowerCase())
+  );
+
+  const courseGroups = new Map();
+
+  for (const rec of records) {
+    const rowNum = rec._rowNumber;
+    let norm;
+    try {
+      norm = normalizeCourseCsvRecord(rec, {
+        hasTargetCourse: false,
+        defaultLevel,
+        defaultCategory,
+        defaultIsPublished,
+        defaultIsPremium,
+      });
+    } catch (err) {
+      errors.push(`Row ${rowNum}: ${err.message}`);
+      continue;
+    }
+
+    if (!norm.course.title || norm.course.title.length < 2) {
+      errors.push(`Row ${rowNum}: courseTitle (at least 2 characters) is required.`);
+      continue;
+    }
+    if (!norm.course.level) {
+      errors.push(
+        `Row ${rowNum} (${norm.course.title}): invalid level. Use Beginner, Intermediate, or Advanced.`
+      );
+      continue;
+    }
+    if (!norm.course.slug) {
+      errors.push(`Row ${rowNum} (${norm.course.title}): could not generate valid course slug.`);
+      continue;
+    }
+
+    const titleKey = norm.course.title.trim().toLowerCase();
+    if (existingSlugs.has(norm.course.slug) || existingTitles.has(titleKey)) {
+      duplicates += 1;
+      continue;
+    }
+
+    const courseKey = norm.course.slug;
+    let cGroup = courseGroups.get(courseKey);
+    if (!cGroup) {
+      cGroup = {
+        course: norm.course,
+        modules: new Map(),
+        rowCount: 0,
+      };
+      courseGroups.set(courseKey, cGroup);
+    }
+    cGroup.rowCount += 1;
+
+    if (norm.hasModule || norm.hasLesson) {
+      const modKey = norm.module.title.trim().toLowerCase();
+      let modGroup = cGroup.modules.get(modKey);
+      if (!modGroup) {
+        modGroup = {
+          title: norm.module.title,
+          description: norm.module.description,
+          order: norm.module.order || cGroup.modules.size + 1,
+          isPublished: norm.module.isPublished,
+          lessons: new Map(),
+        };
+        cGroup.modules.set(modKey, modGroup);
+      }
+
+      if (norm.hasLesson) {
+        const lTitleKey = norm.lesson.title.trim().toLowerCase();
+        const lKey = `${norm.lesson.order ?? ""}:${lTitleKey}`;
+        let lessonGroup = modGroup.lessons.get(lKey);
+        if (!lessonGroup) {
+          lessonGroup = {
+            ...norm.lesson,
+            order: norm.lesson.order || modGroup.lessons.size + 1,
+            content: [...norm.lesson.content],
+          };
+          modGroup.lessons.set(lKey, lessonGroup);
+        } else if (norm.lesson.content.length > 0) {
+          lessonGroup.content = normalizeContentBlocks([
+            ...lessonGroup.content,
+            ...norm.lesson.content,
+          ]);
+        }
+      }
+    }
+  }
+
+  for (const cGroup of courseGroups.values()) {
+    const uniqueSlug = await ensureUniqueCourseSlug(cGroup.course.slug || cGroup.course.title);
+    const createdCourse = await Course.create({
+      title: cGroup.course.title,
+      slug: uniqueSlug,
+      subtitle: cGroup.course.subtitle,
+      description: cGroup.course.description,
+      thumbnailUrl: cGroup.course.thumbnailUrl,
+      thumbnailPublicId: "",
+      level: cGroup.course.level,
+      category: cGroup.course.category,
+      durationDays: cGroup.course.durationDays,
+      isPremium: cGroup.course.isPremium,
+      price: cGroup.course.price,
+      isPublished: cGroup.course.isPublished,
+      totalModules: 0,
+      totalLessons: 0,
+      createdByUid: adminUid || null,
+    });
+    createdCourses += 1;
+    existingSlugs.add(uniqueSlug.toLowerCase());
+    existingTitles.add(cGroup.course.title.trim().toLowerCase());
+
+    const sortedModules = Array.from(cGroup.modules.values()).sort((a, b) => a.order - b.order);
+    for (let mIdx = 0; mIdx < sortedModules.length; mIdx += 1) {
+      const mData = sortedModules[mIdx];
+      const createdModule = await Module.create({
+        courseId: createdCourse._id,
+        title: mData.title,
+        description: mData.description,
+        order: mData.order || mIdx + 1,
+        isPublished: mData.isPublished,
+      });
+      createdModules += 1;
+
+      const sortedLessons = Array.from(mData.lessons.values()).sort(
+        (a, b) => Number(a.order || 0) - Number(b.order || 0)
+      );
+      for (let lIdx = 0; lIdx < sortedLessons.length; lIdx += 1) {
+        const lData = sortedLessons[lIdx];
+        await Lesson.create({
+          courseId: createdCourse._id,
+          moduleId: createdModule._id,
+          title: lData.title,
+          subtitle: lData.subtitle,
+          description: lData.description,
+          order: lData.order || lIdx + 1,
+          estimatedDurationMinutes: lData.estimatedDurationMinutes,
+          isPremium: lData.isPremium,
+          isPublished: lData.isPublished,
+          content: normalizeContentBlocks(lData.content || []),
+          createdByUid: adminUid || null,
+        });
+        createdLessons += 1;
+      }
+    }
+
+    await recalculateCourseCounts(createdCourse._id);
+    insertedRows += cGroup.rowCount;
+  }
+
+  return {
+    totalRows: records.length,
+    inserted: insertedRows,
+    duplicates,
+    createdCourses,
+    createdModules,
+    createdLessons,
+    errors,
   };
 }

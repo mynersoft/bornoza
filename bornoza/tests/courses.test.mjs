@@ -18,6 +18,11 @@ import {
   slugifyCourseText,
   validateMediaUpload,
 } from "../src/lib/courseUtils.js";
+import {
+  buildLessonBlocksFromCsvRecord,
+  normalizeCourseCsvRecord,
+  parseCourseCsv,
+} from "../src/lib/courseCsvUtils.js";
 
 test("normalizeCourseLevel handles case-insensitive input and fallback", () => {
   assert.deepEqual(COURSE_LEVELS, ["Beginner", "Intermediate", "Advanced"]);
@@ -177,12 +182,60 @@ test("all course/module/lesson admin and student Express routes enforce auth & n
   const coursesSrc = fs.readFileSync(path.join(root, "src/routes/courses.routes.js"), "utf8");
   const serviceSrc = fs.readFileSync(path.join(root, "src/modules/courses/course.service.js"), "utf8");
 
-  assert.ok((adminSrc.match(/withAdmin\(/g) || []).length >= 14);
+  assert.ok((adminSrc.match(/withAdmin\(/g) || []).length >= 15);
   assert.ok(adminSrc.includes('"/courses"'));
+  assert.ok(adminSrc.includes('"/courses/import"'));
+  assert.ok(
+    adminSrc.indexOf('"/courses/import"') < adminSrc.indexOf('"/courses/:id"'),
+    "/courses/import must be registered before /courses/:id"
+  );
   assert.ok(adminSrc.includes('"/modules"'));
   assert.ok(adminSrc.includes('"/lessons/:id/duplicate"'));
   assert.ok((coursesSrc.match(/withAuth\(/g) || []).length >= 5);
   assert.match(coursesSrc, /resolveAdminCaller\(/);
   assert.equal(serviceSrc.includes("body.userId"), false);
   assert.match(serviceSrc, /userId:\s*userDoc\.firebaseUid/);
+});
+
+test("parseCourseCsv and normalizeCourseCsvRecord map Course, Module, Lesson, and content blocks", () => {
+  const csv = [
+    "\uFEFFcourseTitle,subtitle,level,category,durationDays,isPremium,price,isPublished,moduleOrder,moduleTitle,lessonOrder,lessonTitle,estimatedDurationMinutes,videoUrl,videoTitle,pdfUrl,pdfTitle,textContent,imageUrl,imageAlt",
+    '"Spoken Mastery","Daily fluency",Intermediate,"Spoken English",45,true,990,true,1,"Module 1: Core",1,"Greetings",12,"https://example.com/v.mp4","Intro Video","https://example.com/s.pdf","Notes PDF","Hello **world**","https://example.com/chart.png","Chart"',
+    '"Spoken Mastery","Daily fluency",Intermediate,"Spoken English",45,true,990,true,1,"Module 1: Core",2,"Part 2",,,,,,"Only notes text",,',
+  ].join("\n");
+
+  const { records } = parseCourseCsv(csv);
+  assert.equal(records.length, 2);
+
+  const r1 = normalizeCourseCsvRecord(records[0]);
+  assert.equal(r1.course.title, "Spoken Mastery");
+  assert.equal(r1.course.slug, "spoken-mastery");
+  assert.equal(r1.course.level, "Intermediate");
+  assert.equal(r1.course.durationDays, 45);
+  assert.equal(r1.course.isPremium, true);
+  assert.equal(r1.course.price, 990);
+  assert.equal(r1.course.isPublished, true);
+  assert.equal(r1.hasModule, true);
+  assert.equal(r1.module.title, "Module 1: Core");
+  assert.equal(r1.hasLesson, true);
+  assert.equal(r1.lesson.title, "Greetings");
+  assert.equal(r1.lesson.estimatedDurationMinutes, 12);
+  assert.deepEqual(
+    r1.lesson.content.map((b) => b.type),
+    ["video", "pdf", "image", "text"]
+  );
+  assert.equal(r1.lesson.content[1].isDownloadable, true);
+
+  const r2 = normalizeCourseCsvRecord(records[1]);
+  assert.equal(r2.lesson.content.length, 1);
+  assert.equal(r2.lesson.content[0].type, "text");
+
+  assert.throws(
+    () => buildLessonBlocksFromCsvRecord({ videoUrl: "http://127.0.0.1/secret.mp4" }),
+    /Private, loopback/i
+  );
+  assert.throws(
+    () => buildLessonBlocksFromCsvRecord({ blockType: "exe", blockUrl: "https://example.com/a" }),
+    /Unsupported blockType/i
+  );
 });

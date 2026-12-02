@@ -3,6 +3,7 @@ import {
   Calendar,
   Copy,
   Edit3,
+  FileSpreadsheet,
   FolderPlus,
   GraduationCap,
   Layers,
@@ -12,6 +13,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { CsvImportModal } from "../../components/admin/CsvImportModal";
 import {
   DailyLessonEditorFields,
   type DailyLessonFormState,
@@ -36,6 +38,17 @@ import type {
 } from "../../types/admin";
 
 const COURSE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
+
+const COURSE_SAMPLE_CSV = [
+  "courseTitle,subtitle,level,category,durationDays,isPremium,price,isPublished,moduleOrder,moduleTitle,lessonOrder,lessonTitle,estimatedDurationMinutes,videoUrl,videoTitle,pdfUrl,pdfTitle,textContent,imageUrl,imageAlt",
+  '"Spoken English Foundation","Speak naturally in 30 days",Beginner,"Spoken English",30,false,0,true,1,"Module 1: Greetings & Basics",1,"Lesson 1: Everyday Greetings",12,"https://www.youtube.com/watch?v=dQw4w9WgXcQ","Greeting Dialogues","https://example.com/greetings-sheet.pdf","Greetings Worksheet","Practice Hello, Good morning, How are you doing today?","",""',
+  '"Spoken English Foundation","Speak naturally in 30 days",Beginner,"Spoken English",30,false,0,true,1,"Module 1: Greetings & Basics",2,"Lesson 2: Polite Introductions",15,"","","","","Write down 5 ways to introduce yourself at work or school.","https://example.com/intro-chart.png","Introduction chart"',
+].join("\n");
+
+const DAILY_LESSON_SAMPLE_CSV = [
+  "dayNumber,orderInDay,title,summary,estimatedMinutes,isFreePreview,isPublished,textContent,grammarTitle,grammarFormula,grammarExplanation,vocabularyItems,quizQuestions,pdfUrl,videoUrl",
+  '1,1,"Day 1: Daily Greetings","Essential English greetings and polite replies",20,true,true,"Practice greeting friends, colleagues, and elders naturally.","Present Simple Be-Verb","Subject + am/is/are + Complement","Use am with I, is with singular subjects, and are with plural/you.","Confident:আত্মবিশ্বাসী|adjective|/ˈkɒnfɪdənt/|I feel confident today.|আমি আজ আত্মবিশ্বাসী বোধ করছি।","mcq|Which verb completes: She ___ happy.|am;is;are|is|She singular হওয়ায় is বসবে।","https://example.com/day1-notes.pdf","https://www.youtube.com/watch?v=dQw4w9WgXcQ"',
+].join("\n");
 
 export function AdminCoursesSection() {
   const [courses, setCourses] = useState<AdminHierarchicalCourse[]>([]);
@@ -117,6 +130,18 @@ export function AdminCoursesSection() {
     vocabularyItems: [],
     quizQuestions: [],
   });
+
+  // Course & Curriculum CSV Import modal (Course.js + Module.js + Lesson.js)
+  const [courseCsvOpen, setCourseCsvOpen] = useState(false);
+  const [courseCsvTargetId, setCourseCsvTargetId] = useState("");
+  const [courseCsvDefaultLevel, setCourseCsvDefaultLevel] = useState("Beginner");
+  const [courseCsvDefaultCategory, setCourseCsvDefaultCategory] = useState("Spoken English");
+  const [courseCsvDefaultPublished, setCourseCsvDefaultPublished] = useState(true);
+  const [courseCsvDefaultPremium, setCourseCsvDefaultPremium] = useState(false);
+
+  // Daily Syllabus CSV Import modal (CourseLesson.js)
+  const [dailyCsvOpen, setDailyCsvOpen] = useState(false);
+  const [dailyCsvDefaultPublished, setDailyCsvDefaultPublished] = useState(true);
 
   const loadCourses = useCallback(async () => {
     setLoading(true);
@@ -476,30 +501,42 @@ export function AdminCoursesSection() {
             Manage courses, modular lessons with media blocks, and 60-day guided daily syllabi.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditingCourse(null);
-            setCourseModalError(null);
-            setCourseForm({
-              title: "",
-              subtitle: "",
-              description: "",
-              level: "Beginner",
-              category: "Spoken English",
-              durationDays: 60,
-              isPremium: false,
-              price: 0,
-              isPublished: false,
-              thumbnailUrl: "",
-              thumbnailPublicId: "",
-            });
-            setCourseModalOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 rounded-2xl bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B552F]"
-        >
-          <Plus className="h-3.5 w-3.5" /> New Course
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setCourseCsvTargetId("");
+              setCourseCsvOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" /> CSV Import
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCourse(null);
+              setCourseModalError(null);
+              setCourseForm({
+                title: "",
+                subtitle: "",
+                description: "",
+                level: "Beginner",
+                category: "Spoken English",
+                durationDays: 60,
+                isPremium: false,
+                price: 0,
+                isPublished: false,
+                thumbnailUrl: "",
+                thumbnailPublicId: "",
+              });
+              setCourseModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B552F]"
+          >
+            <Plus className="h-3.5 w-3.5" /> New Course
+          </button>
+        </div>
       </div>
 
       {banner && (
@@ -655,7 +692,17 @@ export function AdminCoursesSection() {
                   <LoadingSkeleton rows={3} />
                 ) : viewMode === "modules" ? (
                   <div className="space-y-4">
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCourseCsvTargetId(selectedCourse.id);
+                          setCourseCsvOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        <Upload className="h-3.5 w-3.5" /> Import Modules CSV
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -807,13 +854,22 @@ export function AdminCoursesSection() {
                 ) : (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={handleSeed60Days}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"
-                      >
-                        <Sparkles className="h-3.5 w-3.5" /> Auto-Seed {selectedCourse.durationDays}-Day Syllabus
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSeed60Days}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" /> Auto-Seed {selectedCourse.durationDays}-Day Syllabus
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDailyCsvOpen(true)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          <Upload className="h-3.5 w-3.5" /> Import Daily CSV
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
@@ -1387,6 +1443,177 @@ export function AdminCoursesSection() {
           </div>
         </form>
       </ModalWrapper>
+
+      {/* Course + Module + Lesson CSV Import Modal */}
+      <CsvImportModal
+        open={courseCsvOpen}
+        onClose={() => setCourseCsvOpen(false)}
+        title="Bulk Import Courses & Lessons CSV"
+        entityLabel="rows"
+        maxRows={500}
+        requiredHeaders={courseCsvTargetId ? ["moduleTitle", "lessonTitle"] : ["courseTitle"]}
+        optionalHeaders={[
+          "subtitle",
+          "level",
+          "category",
+          "durationDays",
+          "isPremium",
+          "price",
+          "thumbnailUrl",
+          "isPublished",
+          "moduleOrder",
+          "moduleTitle",
+          "lessonOrder",
+          "lessonTitle",
+          "estimatedDurationMinutes",
+          "videoUrl",
+          "pdfUrl",
+          "imageUrl",
+          "textContent",
+          "blockType",
+          "blockUrl",
+          "content",
+        ]}
+        headerHint="Rows with the same courseTitle, moduleTitle, and lessonTitle automatically group into Course -> Module -> Lesson with ordered video, PDF, text, and image blocks."
+        sampleFileName="bornoza-courses-sample.csv"
+        sampleCsv={COURSE_SAMPLE_CSV}
+        onImport={async ({ file, csvText }) => {
+          const res = await adminApi.importCoursesCsv({
+            file,
+            csv: csvText,
+            targetCourseId: courseCsvTargetId || undefined,
+            defaultLevel: courseCsvDefaultLevel,
+            defaultCategory: courseCsvDefaultCategory,
+            defaultIsPublished: courseCsvDefaultPublished,
+            defaultIsPremium: courseCsvDefaultPremium,
+          });
+          await loadCourses();
+          if (selectedCourseId) {
+            await loadCourseDetail(selectedCourseId);
+          }
+          return res;
+        }}
+        extraOptions={
+          <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block font-bold text-slate-700 dark:text-slate-200">
+                  Import Target
+                </label>
+                <select
+                  value={courseCsvTargetId}
+                  onChange={(e) => setCourseCsvTargetId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <option value="">Create New Course(s) from CSV</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Append to: {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-bold text-slate-700 dark:text-slate-200">
+                  Fallback Level
+                </label>
+                <select
+                  value={courseCsvDefaultLevel}
+                  onChange={(e) => setCourseCsvDefaultLevel(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                >
+                  {COURSE_LEVELS.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-bold text-slate-700 dark:text-slate-200">
+                  Fallback Category
+                </label>
+                <input
+                  value={courseCsvDefaultCategory}
+                  onChange={(e) => setCourseCsvDefaultCategory(e.target.value)}
+                  placeholder="Spoken English"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={courseCsvDefaultPublished}
+                  onChange={(e) => setCourseCsvDefaultPublished(e.target.checked)}
+                />
+                Publish imported items by default
+              </label>
+              <label className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={courseCsvDefaultPremium}
+                  onChange={(e) => setCourseCsvDefaultPremium(e.target.checked)}
+                />
+                Mark courses premium by default
+              </label>
+            </div>
+          </div>
+        }
+      />
+
+      {/* Daily Syllabus CSV Import Modal (CourseLesson.js model) */}
+      {selectedCourse && (
+        <CsvImportModal
+          open={dailyCsvOpen}
+          onClose={() => setDailyCsvOpen(false)}
+          title={`Import Daily Syllabus CSV — ${selectedCourse.title}`}
+          entityLabel="daily lessons"
+          maxRows={365}
+          requiredHeaders={["dayNumber", "title"]}
+          optionalHeaders={[
+            "orderInDay",
+            "summary",
+            "textContent",
+            "estimatedMinutes",
+            "isFreePreview",
+            "isPublished",
+            "grammarTitle",
+            "grammarFormula",
+            "grammarExplanation",
+            "grammarExamples",
+            "vocabularyItems",
+            "quizQuestions",
+            "pdfUrl",
+            "videoUrl",
+            "imageUrl",
+            "audioUrl",
+          ]}
+          headerHint="Matches CourseLesson schema (dayNumber 1..durationDays). Duplicate dayNumber+orderInDay rows are skipped."
+          sampleFileName="bornoza-daily-syllabus-sample.csv"
+          sampleCsv={DAILY_LESSON_SAMPLE_CSV}
+          onImport={async ({ file, csvText }) => {
+            const res = await adminApi.importV1DailyLessonsCsv(selectedCourse.id, {
+              file,
+              csv: csvText,
+              defaultIsPublished: dailyCsvDefaultPublished,
+            });
+            await loadCourseDetail(selectedCourse.id);
+            return res;
+          }}
+          extraOptions={
+            <label className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={dailyCsvDefaultPublished}
+                onChange={(e) => setDailyCsvDefaultPublished(e.target.checked)}
+              />
+              Publish daily lessons by default
+            </label>
+          }
+        />
+      )}
     </div>
   );
 }

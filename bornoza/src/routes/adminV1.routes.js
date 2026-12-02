@@ -15,11 +15,13 @@ import {
   adminDeleteLesson,
   adminGetCourseDetail,
   adminGetLessonDetail,
+  adminImportDailyLessonsCsv,
   adminListCourses,
   adminSeedCourseSyllabus,
   adminUpdateCourse,
   adminUpdateLesson,
 } from "../modules/admin/adminCourses.service.js";
+import { COURSE_CSV_MAX_BYTES } from "../lib/courseCsvUtils.js";
 import { getAdminDashboardOverview } from "../modules/admin/adminDashboard.service.js";
 import {
   adminCreateManualPurchase,
@@ -202,6 +204,50 @@ router.post(
       const data = await adminCreateLesson({ courseId: id, body, adminUid });
       return ok(data, 201);
     }, { limit: 40 })
+  )
+);
+
+router.post(
+  "/courses/:id/lessons/import",
+  toExpressHandler(
+    withAdmin(async (req, { params, adminUid }) => {
+      const { id } = await params;
+      const contentType = String(req.headers.get("content-type") || "").toLowerCase();
+      let csvText = "";
+      let defaultIsPublished = false;
+
+      if (contentType.includes("multipart/form-data")) {
+        const formData = await req.formData();
+        const file = formData.get("file");
+        const rawText = formData.get("csv") ?? formData.get("csvText");
+        defaultIsPublished = parseOptionalBoolean(formData.get("defaultIsPublished"), false);
+
+        if (file && typeof file === "object" && typeof file.text === "function") {
+          const fileName = String(file.name || "").toLowerCase();
+          if (fileName && !fileName.endsWith(".csv") && !fileName.endsWith(".txt")) {
+            throw new AppError(400, "INVALID_FILE_TYPE", "Please upload a .csv file.");
+          }
+          if (typeof file.size === "number" && file.size > COURSE_CSV_MAX_BYTES) {
+            throw new AppError(400, "CSV_TOO_LARGE", "CSV file is too large (max 2.5 MB).");
+          }
+          csvText = await file.text();
+        } else if (typeof rawText === "string") {
+          csvText = rawText;
+        }
+      } else {
+        const body = await readJson(req);
+        csvText = String(body?.csv ?? body?.csvText ?? "");
+        defaultIsPublished = parseOptionalBoolean(body?.defaultIsPublished, false);
+      }
+
+      const summary = await adminImportDailyLessonsCsv({
+        courseId: id,
+        csvText,
+        defaultIsPublished,
+        adminUid,
+      });
+      return ok(summary);
+    }, { limit: 15 })
   )
 );
 

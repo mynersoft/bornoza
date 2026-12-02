@@ -80,6 +80,45 @@ export const adminApi = {
       method: "DELETE",
     }),
 
+  importCoursesCsv: (body: {
+    file?: File | null;
+    csv?: string;
+    targetCourseId?: string;
+    defaultLevel?: string;
+    defaultCategory?: string;
+    defaultIsPublished?: boolean;
+    defaultIsPremium?: boolean;
+  }) => {
+    if (body.file) {
+      const formData = new FormData();
+      formData.append("file", body.file);
+      if (body.targetCourseId) formData.append("targetCourseId", body.targetCourseId);
+      if (body.defaultLevel) formData.append("defaultLevel", body.defaultLevel);
+      if (body.defaultCategory) formData.append("defaultCategory", body.defaultCategory);
+      if (typeof body.defaultIsPublished === "boolean") {
+        formData.append("defaultIsPublished", String(body.defaultIsPublished));
+      }
+      if (typeof body.defaultIsPremium === "boolean") {
+        formData.append("defaultIsPremium", String(body.defaultIsPremium));
+      }
+      return apiRequest<AdminImportResult>("/api/admin/courses/import", {
+        method: "POST",
+        body: formData,
+      });
+    }
+    return apiRequest<AdminImportResult>("/api/admin/courses/import", {
+      method: "POST",
+      body: {
+        csv: body.csv || "",
+        targetCourseId: body.targetCourseId,
+        defaultLevel: body.defaultLevel,
+        defaultCategory: body.defaultCategory,
+        defaultIsPublished: body.defaultIsPublished,
+        defaultIsPremium: body.defaultIsPremium,
+      },
+    });
+  },
+
   uploadCourseMedia: async (file: File, mediaType: "image" | "video" | "pdf") => {
     const DIRECT_UPLOAD_THRESHOLD_BYTES = 3.5 * 1024 * 1024;
     if (file.size > DIRECT_UPLOAD_THRESHOLD_BYTES) {
@@ -220,6 +259,34 @@ export const adminApi = {
     apiRequest<{ deletedId: string }>(`/api/v1/admin/courses/${courseId}/lessons/${lessonId}`, {
       method: "DELETE",
     }),
+
+  importV1DailyLessonsCsv: (
+    courseId: string,
+    body: {
+      file?: File | null;
+      csv?: string;
+      defaultIsPublished?: boolean;
+    }
+  ) => {
+    if (body.file) {
+      const formData = new FormData();
+      formData.append("file", body.file);
+      if (typeof body.defaultIsPublished === "boolean") {
+        formData.append("defaultIsPublished", String(body.defaultIsPublished));
+      }
+      return apiRequest<AdminImportResult>(`/api/v1/admin/courses/${courseId}/lessons/import`, {
+        method: "POST",
+        body: formData,
+      });
+    }
+    return apiRequest<AdminImportResult>(`/api/v1/admin/courses/${courseId}/lessons/import`, {
+      method: "POST",
+      body: {
+        csv: body.csv || "",
+        defaultIsPublished: body.defaultIsPublished,
+      },
+    });
+  },
 
   uploadV1CourseAttachment: async (file: File, kind: "pdf" | "video" | "image" | "audio") => {
     const DIRECT_UPLOAD_THRESHOLD_BYTES = 3.5 * 1024 * 1024;

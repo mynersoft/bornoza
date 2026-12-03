@@ -70,6 +70,20 @@ export function withAuth(handler, { roles, limit, checkRevoked = false } = {}) {
     }
     if (user.status !== "active") throw new AppError(403, "ACCOUNT_DISABLED", "This account is deactivated.");
     if (roles && !roles.includes(user.role)) throw new AppError(403, "FORBIDDEN", "You do not have access.");
-    return handler(request, { ...context, decoded, user });
+    const response = await handler(request, { ...context, decoded, user });
+    if (response instanceof Response && !response.headers.has("Cache-Control")) {
+      try {
+        response.headers.set("Cache-Control", "private, no-store");
+      } catch {
+        const headers = new Headers(response.headers);
+        headers.set("Cache-Control", "private, no-store");
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
+      }
+    }
+    return response;
   }, { limit });
 }

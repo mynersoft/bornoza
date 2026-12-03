@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
@@ -14,7 +15,6 @@ import {
   PlayCircle,
   RefreshCw,
   Search,
-  Sparkles,
   Volume2,
 } from "lucide-react";
 import {
@@ -24,7 +24,9 @@ import {
   ModalWrapper,
   StatusBanner,
 } from "../components/common/UiPrimitives";
+import { useAuth } from "../context/AuthContext";
 import { apiRequest, fetchAuthorizedBlobUrl } from "../lib/apiClient";
+import { queryClient, queryKeys } from "../lib/queryClient";
 import { CourseSummary, LessonSummary, ModuleWithLessons } from "../types/api";
 
 function getSafeVideoEmbedUrl(rawUrl: string): string | null {
@@ -67,27 +69,24 @@ function getSafeVideoEmbedUrl(rawUrl: string): string | null {
 }
 
 export function CoursesPage() {
-  const [courses, setCourses] = useState<CourseSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
+
   const [banner, setBanner] = useState<{ tone: "info" | "success" | "error"; text: string } | null>(
     null
   );
 
   // Filters
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [level, setLevel] = useState("ALL");
 
-  // Course Detail
-  const [selectedCourse, setSelectedCourse] = useState<CourseSummary | null>(null);
-  const [modules, setModules] = useState<ModuleWithLessons[]>([]);
+  // Course Detail & Active Lesson IDs
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
-  const [detailLoading, setDetailLoading] = useState(false);
-
-  // Active Lesson
-  const [activeLesson, setActiveLesson] = useState<LessonSummary | null>(null);
-  const [lessonLoading, setLessonLoading] = useState(false);
+  const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [pdfBlobUrls, setPdfBlobUrls] = useState<Record<string, string>>({});
+  const pdfBlobUrlsRef = useRef<Record<string, string>>({});
 
   // SSLCOMMERZ Checkout Modal
   const [checkoutCourse, setCheckoutCourse] = useState<CourseSummary | null>(null);
@@ -97,65 +96,120 @@ export function CoursesPage() {
   const [tranId, setTranId] = useState<string | null>(null);
   const [paymentStatusMsg, setPaymentStatusMsg] = useState<string | null>(null);
 
-  const loadCourses = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ page: "1", limit: "30", level });
-      if (search.trim()) params.set("search", search.trim());
-      const res = await apiRequest<{ courses?: CourseSummary[]; items?: CourseSummary[] }>(
-        `/api/courses?${params.toString()}`
-      );
-      setCourses(res.courses || res.items || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load courses.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    pdfBlobUrlsRef.current = pdfBlobUrls;
+  }, [pdfBlobUrls]);
 
   useEffect(() => {
-    loadCourses();
     return () => {
-      Object.values(pdfBlobUrls).forEach((u) => URL.revokeObjectURL(u));
+      Object.values(pdfBlobUrlsRef.current).forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [level]);
+  }, []);
 
-  const openCourse = async (courseId: string) => {
-    setDetailLoading(true);
-    setActiveLesson(null);
-    try {
-      const res = await apiRequest<{ course: CourseSummary; modules: ModuleWithLessons[] }>(
-        `/api/courses/${courseId}?includeContent=true`
+  const coursesQuery = useQuery({
+    queryKey: queryKeys.coursesList(uid, { level, search: submittedSearch }),
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ page: "1", limit: "30", level });
+      if (submittedSearch) params.set("search", submittedSearch);
+      const res = await apiRequest<{ courses?: CourseSummary[]; items?: CourseSummary[] }>(
+        `/api/courses?${params.toString()}`,
+        { signal }
       );
-      setSelectedCourse(res.course);
-      setModules(res.modules || []);
-      if (res.modules?.[0]) {
-        setExpandedModules(new Set([res.modules[0].id]));
-      }
-    } catch (err) {
+      return res.courses || res.items || [];
+    },
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 2 * 60_000,
+  });
+
+  const courses = coursesQuery.data ?? [];
+  const loading = coursesQuery.isLoading;
+  const error = coursesQuery.isError
+    ? coursesQuery.error instanceof Error
+      ? coursesQuery.error.message
+      : "Could not load courses."
+    : null;
+
+  const courseDetailQuery = useQuery({
+    queryKey: queryKeys.courseDetail(uid, selectedCourseId || ""),
+    queryFn: ({ signal }) =>
+      apiRequest<{ course: CourseSummary; modules: ModuleWithLessons[] }>(
+        `/api/courses/${selectedCourseId}?includeContent=true`,
+        { signal }
+      ),
+    enabled: Boolean(firebaseUser?.uid && selectedCourseId),
+    staleTime: 2 * 60_000,
+  });
+
+  const selectedCourse =
+    courseDetailQuery.data?.course ??
+    (selectedCourseId ? courses.find((c) => c.id === selectedCourseId) ?? null : null);
+  const modules = courseDetailQuery.data?.modules ?? [];
+  const detailLoading = courseDetailQuery.isLoading;
+
+  useEffect(() => {
+    if (modules[0] && expandedModules.size === 0) {
+      setExpandedModules(new Set([modules[0].id]));
+    }
+  }, [selectedCourseId, modules]);
+
+  useEffect(() => {
+    if (courseDetailQuery.isError) {
       setBanner({
         tone: "error",
-        text: err instanceof Error ? err.message : "Could not load course details.",
+        text:
+          courseDetailQuery.error instanceof Error
+            ? courseDetailQuery.error.message
+            : "Could not load course details.",
       });
-    } finally {
-      setDetailLoading(false);
+    }
+  }, [courseDetailQuery.isError, courseDetailQuery.error]);
+
+  const lessonDetailQuery = useQuery({
+    queryKey: queryKeys.lessonDetail(uid, activeLessonId || ""),
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest<{ lesson: LessonSummary }>(`/api/lessons/${activeLessonId}`, {
+        signal,
+      });
+      return res.lesson;
+    },
+    enabled: Boolean(firebaseUser?.uid && activeLessonId),
+    staleTime: 5 * 60_000,
+  });
+
+  const activeLesson = lessonDetailQuery.data ?? null;
+  const lessonLoading = lessonDetailQuery.isLoading;
+
+  useEffect(() => {
+    if (lessonDetailQuery.isError) {
+      setBanner({
+        tone: "error",
+        text:
+          lessonDetailQuery.error instanceof Error
+            ? lessonDetailQuery.error.message
+            : "Could not open lesson.",
+      });
+    }
+  }, [lessonDetailQuery.isError, lessonDetailQuery.error]);
+
+  const applySearch = () => {
+    const trimmed = search.trim();
+    if (trimmed === submittedSearch) {
+      void coursesQuery.refetch();
+    } else {
+      setSubmittedSearch(trimmed);
     }
   };
 
-  const openLesson = async (lessonId: string) => {
-    setLessonLoading(true);
-    try {
-      const res = await apiRequest<{ lesson: LessonSummary }>(`/api/lessons/${lessonId}`);
-      setActiveLesson(res.lesson);
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        text: err instanceof Error ? err.message : "Could not open lesson.",
-      });
-    } finally {
-      setLessonLoading(false);
-    }
+  const openCourse = (courseId: string) => {
+    setBanner(null);
+    setActiveLessonId(null);
+    setExpandedModules(new Set());
+    setSelectedCourseId(courseId);
+  };
+
+  const openLesson = (lessonId: string) => {
+    setBanner(null);
+    setActiveLessonId(lessonId);
   };
 
   const toggleLessonComplete = async (lesson: LessonSummary) => {
@@ -168,28 +222,30 @@ export function CoursesPage() {
           progressPercentage: nextDone ? 100 : 50,
         },
       });
-      setActiveLesson((prev) =>
-        prev
-          ? {
-              ...prev,
-              progress: {
-                ...(prev.progress || {
-                  id: "",
-                  courseId: prev.courseId,
-                  moduleId: prev.moduleId,
-                  lessonId: prev.id,
-                  lastContentId: "",
-                  lastPositionSeconds: 0,
-                }),
-                isCompleted: nextDone,
-                progressPercentage: nextDone ? 100 : 50,
-              },
-            }
-          : null
+      queryClient.setQueryData<LessonSummary>(
+        queryKeys.lessonDetail(uid, lesson.id),
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                progress: {
+                  ...(prev.progress || {
+                    id: "",
+                    courseId: prev.courseId,
+                    moduleId: prev.moduleId,
+                    lessonId: prev.id,
+                    lastContentId: "",
+                    lastPositionSeconds: 0,
+                  }),
+                  isCompleted: nextDone,
+                  progressPercentage: nextDone ? 100 : 50,
+                },
+              }
+            : prev
       );
-      if (selectedCourse) {
-        openCourse(selectedCourse.id);
-      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lessonDetail(uid, lesson.id) });
+      void queryClient.invalidateQueries({ queryKey: ["user", uid, "courses"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
       setBanner({
         tone: "success",
         text: nextDone ? "Lesson marked as completed!" : "Lesson marked in progress.",
@@ -204,7 +260,7 @@ export function CoursesPage() {
 
   const loadPdfForBlock = async (lessonId: string, blockId: string) => {
     const key = `${lessonId}:${blockId}`;
-    if (pdfBlobUrls[key]) return;
+    if (pdfBlobUrlsRef.current[key]) return;
     try {
       const url = await fetchAuthorizedBlobUrl(
         `/api/lessons/${lessonId}/pdf?blockId=${encodeURIComponent(blockId)}`
@@ -262,7 +318,8 @@ export function CoursesPage() {
         setCheckoutCourse(null);
         setGatewayUrl(null);
         setTranId(null);
-        loadCourses();
+        void queryClient.invalidateQueries({ queryKey: ["user", uid, "courses"] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
         if (unlockedId) openCourse(unlockedId);
       } else {
         setPaymentStatusMsg(res.message || `Current status: ${st || "pending"}. Complete checkout in the opened tab, then click Verify again.`);
@@ -288,7 +345,7 @@ export function CoursesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setActiveLesson(null)}
+            onClick={() => setActiveLessonId(null)}
             className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -385,6 +442,8 @@ export function CoursesPage() {
                   <img
                     src={block.url}
                     alt={block.alt || block.title || "Lesson visual"}
+                    loading="lazy"
+                    decoding="async"
                     className="max-h-96 w-full rounded-2xl object-contain"
                   />
                 )}
@@ -464,7 +523,10 @@ export function CoursesPage() {
       <div className="space-y-5">
         <button
           type="button"
-          onClick={() => setSelectedCourse(null)}
+          onClick={() => {
+            setSelectedCourseId(null);
+            setActiveLessonId(null);
+          }}
           className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -702,7 +764,7 @@ export function CoursesPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") loadCourses();
+              if (e.key === "Enter") applySearch();
             }}
             placeholder="Search courses..."
             className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none dark:border-slate-700 dark:bg-[#131C31]"
@@ -721,7 +783,7 @@ export function CoursesPage() {
         </select>
         <button
           type="button"
-          onClick={loadCourses}
+          onClick={applySearch}
           className="rounded-2xl bg-[#1D4ED8] px-4 py-2.5 text-xs font-bold text-white"
         >
           Search
@@ -731,7 +793,7 @@ export function CoursesPage() {
       {loading ? (
         <LoadingSkeleton rows={3} />
       ) : error ? (
-        <ErrorCard message={error} onRetry={loadCourses} />
+        <ErrorCard message={error} onRetry={() => void coursesQuery.refetch()} />
       ) : courses.length === 0 ? (
         <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#131C31]">
           No courses found matching your search.
@@ -750,6 +812,8 @@ export function CoursesPage() {
                   <img
                     src={c.thumbnailUrl}
                     alt={c.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover"
                   />
                 ) : (

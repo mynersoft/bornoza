@@ -534,6 +534,8 @@ export function DownloadPage() {
                     alt="Bornoza Android App icon"
                     width={52}
                     height={52}
+                    loading="lazy"
+                    decoding="async"
                     className="h-13 w-13 rounded-2xl shadow-xs"
                   />
                   <div>
@@ -671,6 +673,8 @@ export function DownloadPage() {
               alt="Bornoza emblem"
               width={36}
               height={36}
+              loading="lazy"
+              decoding="async"
               className="h-9 w-9 rounded-xl border border-[#1F5D3B]/10"
             />
             <div>

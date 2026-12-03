@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -16,7 +17,9 @@ import {
   LoadingSkeleton,
   StatusBanner,
 } from "../components/common/UiPrimitives";
+import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../lib/apiClient";
+import { queryClient, queryKeys } from "../lib/queryClient";
 import {
   compareSpokenToExpected,
   createSpeechRecognizer,
@@ -27,16 +30,14 @@ import {
 import { PatternDetail, PatternSummary } from "../types/api";
 
 export function PatternsPage() {
-  const [patterns, setPatterns] = useState<PatternSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
 
   // Detail & Speaking Drill
-  const [selectedPattern, setSelectedPattern] = useState<PatternDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [selectedPatternId, setSelectedPatternId] = useState<string | null>(null);
   const [practiceMode, setPracticeMode] = useState(false);
   const [drillIndex, setDrillIndex] = useState(0);
   const [isListening, setIsListening] = useState(false);
@@ -45,32 +46,67 @@ export function PatternsPage() {
     typeof compareSpokenToExpected
   > | null>(null);
   const [recognizerRef, setRecognizerRef] = useState<SpeechRecognitionInstance | null>(null);
+  const recognizerAbortRef = useRef<SpeechRecognitionInstance | null>(null);
 
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
   const [celebrationOpen, setCelebrationOpen] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
 
-  const loadPatterns = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const list = await apiRequest<PatternSummary[]>("/api/v1/patterns", {
-        directJson: true,
-      });
-      setPatterns(Array.isArray(list) ? list : []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load sentence patterns.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    recognizerAbortRef.current = recognizerRef;
+  }, [recognizerRef]);
 
   useEffect(() => {
-    loadPatterns();
     return () => {
-      recognizerRef?.abort();
+      recognizerAbortRef.current?.abort();
     };
   }, []);
+
+  const patternsQuery = useQuery({
+    queryKey: queryKeys.patternsList(uid),
+    queryFn: async ({ signal }) => {
+      const list = await apiRequest<PatternSummary[]>("/api/v1/patterns", {
+        directJson: true,
+        signal,
+      });
+      return Array.isArray(list) ? list : [];
+    },
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 5 * 60_000,
+  });
+
+  const patterns = patternsQuery.data ?? [];
+  const loading = patternsQuery.isLoading;
+  const error = patternsQuery.isError
+    ? patternsQuery.error instanceof Error
+      ? patternsQuery.error.message
+      : "Could not load sentence patterns."
+    : null;
+
+  const patternDetailQuery = useQuery({
+    queryKey: queryKeys.patternDetail(uid, selectedPatternId || ""),
+    queryFn: ({ signal }) =>
+      apiRequest<PatternDetail>(`/api/v1/patterns/${selectedPatternId}`, {
+        directJson: true,
+        signal,
+      }),
+    enabled: Boolean(firebaseUser?.uid && selectedPatternId),
+    staleTime: 5 * 60_000,
+  });
+
+  const selectedPattern = selectedPatternId ? patternDetailQuery.data ?? null : null;
+  const detailLoading = Boolean(selectedPatternId && patternDetailQuery.isLoading);
+
+  useEffect(() => {
+    if (patternDetailQuery.isError) {
+      setBanner(
+        patternDetailQuery.error instanceof Error
+          ? patternDetailQuery.error.message
+          : "Could not load pattern details."
+      );
+      setSelectedPatternId(null);
+    }
+  }, [patternDetailQuery.isError, patternDetailQuery.error]);
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(patterns.map((p) => p.categoryName).filter(Boolean)));
@@ -90,22 +126,12 @@ export function PatternsPage() {
     });
   }, [patterns, search, category]);
 
-  const openPattern = async (id: string) => {
-    setDetailLoading(true);
+  const openPattern = (id: string) => {
     setPracticeMode(false);
     setSpokenText("");
     setMatchResult(null);
     setDrillIndex(0);
-    try {
-      const detail = await apiRequest<PatternDetail>(`/api/v1/patterns/${id}`, {
-        directJson: true,
-      });
-      setSelectedPattern(detail);
-    } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not load pattern details.");
-    } finally {
-      setDetailLoading(false);
-    }
+    setSelectedPatternId(id);
   };
 
   const markCompleted = async (patternId: string) => {
@@ -121,6 +147,8 @@ export function PatternsPage() {
       }).catch(() => {});
       setCompletedIds((prev) => new Set(prev).add(patternId));
       setCelebrationOpen(true);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patternsList(uid) });
     } catch (err) {
       setBanner(err instanceof Error ? err.message : "Failed to save progress.");
     }
@@ -171,7 +199,7 @@ export function PatternsPage() {
           onClick={() => {
             recognizerRef?.abort();
             setIsListening(false);
-            setSelectedPattern(null);
+            setSelectedPatternId(null);
           }}
           className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         >
@@ -430,7 +458,7 @@ export function PatternsPage() {
       {loading || detailLoading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
-        <ErrorCard message={error} onRetry={loadPatterns} />
+        <ErrorCard message={error} onRetry={() => void patternsQuery.refetch()} />
       ) : filtered.length === 0 ? (
         <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-[#131C31]">
           <p className="text-sm font-semibold text-slate-500">

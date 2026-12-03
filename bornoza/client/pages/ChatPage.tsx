@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Camera,
@@ -27,6 +28,8 @@ import {
 } from "../components/common/UiPrimitives";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../lib/apiClient";
+import { queryClient, queryKeys } from "../lib/queryClient";
+import { useDocumentVisible } from "../lib/useDocumentVisible";
 import {
   ChatMemberSummary,
   ChatMessageItem,
@@ -37,14 +40,11 @@ import {
 export function ChatPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { backendUser } = useAuth();
+  const { backendUser, firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
+  const isVisible = useDocumentVisible();
   const initialRoomParam = searchParams.get("room");
 
-  const [groupRooms, setGroupRooms] = useState<ChatRoomSummary[]>([]);
-  const [directRooms, setDirectRooms] = useState<ChatRoomSummary[]>([]);
-  const [starterChips, setStarterChips] = useState<string[]>([]);
-  const [loadingRooms, setLoadingRooms] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
 
   const [lobbyTab, setLobbyTab] = useState<"group" | "direct">("group");
@@ -80,48 +80,52 @@ export function ChatPage() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastMessageIsoRef = useRef<string | undefined>(undefined);
+  const openRoomAbortRef = useRef<AbortController | null>(null);
+  const handledRoomParamRef = useRef<string | null>(null);
+  const pollInFlightRef = useRef(false);
+  const wasHiddenRef = useRef(false);
 
-  const loadLobby = async (preserveActive = true) => {
-    setLoadingRooms(true);
-    setError(null);
-    try {
-      const res = await apiRequest<{
+  useEffect(() => {
+    return () => {
+      openRoomAbortRef.current?.abort();
+    };
+  }, []);
+
+  const roomsQuery = useQuery({
+    queryKey: queryKeys.chatRooms(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<{
         groupRooms: ChatRoomSummary[];
         directRooms: ChatRoomSummary[];
         starterChips: string[];
-      }>("/api/chat/rooms");
-      const groups = res.groupRooms || [];
-      const directs = res.directRooms || [];
-      setGroupRooms(groups);
-      setDirectRooms(directs);
-      setStarterChips(res.starterChips || []);
+      }>("/api/chat/rooms", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 45_000,
+  });
 
-      if (initialRoomParam) {
-        const target =
-          groups.find((r) => r.id === initialRoomParam) ||
-          directs.find((r) => r.id === initialRoomParam);
-        if (target) {
-          setLobbyTab(target.roomType === "direct" ? "direct" : "group");
-          await openRoom(target);
-          return;
-        }
-      }
+  const groupRooms = roomsQuery.data?.groupRooms ?? [];
+  const directRooms = roomsQuery.data?.directRooms ?? [];
+  const starterChips = roomsQuery.data?.starterChips ?? [];
+  const loadingRooms = roomsQuery.isLoading;
+  const error = roomsQuery.isError
+    ? roomsQuery.error instanceof Error
+      ? roomsQuery.error.message
+      : "Could not load chat rooms."
+    : null;
 
-      if (!preserveActive || (!activeRoom && groups[0])) {
-        if (groups[0]) await openRoom(groups[0], false);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load chat rooms.");
-    } finally {
-      setLoadingRooms(false);
+  const loadLobby = async (preserveActive = true) => {
+    const res = await roomsQuery.refetch();
+    const groups = res.data?.groupRooms || [];
+    if (!preserveActive && groups[0]) {
+      await openRoom(groups[0], false);
     }
   };
 
-  useEffect(() => {
-    loadLobby();
-  }, [initialRoomParam]);
-
   const openRoom = async (room: ChatRoomSummary, focusMobile = true) => {
+    openRoomAbortRef.current?.abort();
+    const controller = new AbortController();
+    openRoomAbortRef.current = controller;
+
     setActiveRoom(room);
     if (focusMobile) setMobileView("thread");
     setLoadingMsgs(true);
@@ -132,13 +136,15 @@ export function ChatPage() {
         await apiRequest(`/api/chat/rooms/${room.id}/join`, {
           method: "POST",
           body: { action: "join" },
+          signal: controller.signal,
         }).catch(() => {});
       }
       const res = await apiRequest<{
         room: ChatRoomSummary;
         members?: ChatMemberSummary[];
         messages: ChatMessageItem[];
-      }>(`/api/chat/rooms/${room.id}/messages?limit=60`);
+      }>(`/api/chat/rooms/${room.id}/messages?limit=60`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setActiveRoom(res.room);
       setRoomMembers(res.members || []);
       const loaded = res.messages || [];
@@ -146,23 +152,56 @@ export function ChatPage() {
       lastMessageIsoRef.current = loaded[loaded.length - 1]?.createdAt;
       setSearchParams({ room: res.room.id }, { replace: true });
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setBanner(err instanceof Error ? err.message : "Could not load messages.");
     } finally {
-      setLoadingMsgs(false);
+      if (openRoomAbortRef.current === controller) {
+        setLoadingMsgs(false);
+      }
     }
   };
 
-  // Stable 4-second polling using lastMessageIsoRef
   useEffect(() => {
-    if (!activeRoom) return;
+    if (!roomsQuery.data) return;
+    if (initialRoomParam && handledRoomParamRef.current !== initialRoomParam) {
+      const target =
+        groupRooms.find((r) => r.id === initialRoomParam) ||
+        directRooms.find((r) => r.id === initialRoomParam);
+      if (target) {
+        handledRoomParamRef.current = initialRoomParam;
+        setLobbyTab(target.roomType === "direct" ? "direct" : "group");
+        void openRoom(target);
+        return;
+      }
+    }
+    if (!initialRoomParam && !activeRoom && groupRooms[0]) {
+      void openRoom(groupRooms[0], false);
+    }
+  }, [roomsQuery.data, initialRoomParam]);
+
+  // Stable 4-second polling paused when tab is hidden, with in-flight lock + AbortController
+  useEffect(() => {
+    if (!activeRoom?.id) return;
+    if (!isVisible) {
+      wasHiddenRef.current = true;
+      return;
+    }
+
     const id = activeRoom.id;
-    const timer = window.setInterval(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
+    const pollOnce = () => {
+      if (cancelled || pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
       const lastIso = lastMessageIsoRef.current;
       const qs = lastIso ? `?after=${encodeURIComponent(lastIso)}&limit=50` : "?limit=50";
       apiRequest<{ messages: ChatMessageItem[]; members?: ChatMemberSummary[]; room?: ChatRoomSummary }>(
-        `/api/chat/rooms/${id}/messages${qs}`
+        `/api/chat/rooms/${id}/messages${qs}`,
+        { signal: controller.signal }
       )
         .then((res) => {
+          if (cancelled) return;
           if (res.members) setRoomMembers(res.members);
           if (res.room) setActiveRoom(res.room);
           if (res.messages?.length) {
@@ -176,10 +215,25 @@ export function ChatPage() {
             });
           }
         })
-        .catch(() => {});
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [activeRoom?.id]);
+        .catch(() => {})
+        .finally(() => {
+          pollInFlightRef.current = false;
+        });
+    };
+
+    if (wasHiddenRef.current) {
+      wasHiddenRef.current = false;
+      pollOnce();
+    }
+
+    const timer = window.setInterval(pollOnce, 4000);
+    return () => {
+      cancelled = true;
+      pollInFlightRef.current = false;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [activeRoom?.id, isVisible]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -295,6 +349,7 @@ export function ChatPage() {
       setCreateOpen(false);
       setNewRoomName("");
       setNewRoomDesc("");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.chatRooms(uid) });
       await loadLobby();
       if (res.room) openRoom(res.room);
     } catch (err) {
@@ -314,6 +369,7 @@ export function ChatPage() {
       setMessages([]);
       setMobileView("lobby");
       setSearchParams({}, { replace: true });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.chatRooms(uid) });
       await loadLobby(false);
       setBanner("Left study room.");
     } catch (err) {
@@ -321,16 +377,28 @@ export function ChatPage() {
     }
   };
 
-  const searchStudentsList = async (q = studentQuery) => {
-    try {
-      const res = await apiRequest<{ students: ChatStudentSummary[] }>(
-        `/api/chat/students?search=${encodeURIComponent(q)}`
-      );
-      setStudents(res.students || []);
-    } catch {
-      // ignore
-    }
-  };
+  useEffect(() => {
+    if (!findOpen) return;
+    const controller = new AbortController();
+    const trimmed = studentQuery.trim();
+    const delay = trimmed ? 250 : 0;
+    const timer = window.setTimeout(() => {
+      apiRequest<{ students: ChatStudentSummary[] }>(
+        `/api/chat/students?search=${encodeURIComponent(trimmed)}`,
+        { signal: controller.signal }
+      )
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setStudents(res.students || []);
+          }
+        })
+        .catch(() => {});
+    }, delay);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [findOpen, studentQuery]);
 
   const startDirectChat = async (peerUserId: string) => {
     try {
@@ -340,6 +408,7 @@ export function ChatPage() {
       });
       setFindOpen(false);
       setLobbyTab("direct");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.chatRooms(uid) });
       await loadLobby();
       if (res.room) openRoom(res.room);
     } catch (err) {
@@ -398,10 +467,7 @@ export function ChatPage() {
           <div className="flex gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setFindOpen(true);
-                searchStudentsList("");
-              }}
+              onClick={() => setFindOpen(true)}
               className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
               title="Find Student"
               aria-label="Find Student"
@@ -845,10 +911,7 @@ export function ChatPage() {
             <input
               type="text"
               value={studentQuery}
-              onChange={(e) => {
-                setStudentQuery(e.target.value);
-                searchStudentsList(e.target.value);
-              }}
+              onChange={(e) => setStudentQuery(e.target.value)}
               placeholder="Search students by name..."
               className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-900"
             />

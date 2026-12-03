@@ -92,55 +92,65 @@ router.get(
         .lean(),
     ]);
 
-    return ok({
-      courses: courses.map((c) => ({
-        id: String(c._id),
-        slug: String(c.slug || ""),
-        title: String(c.title || ""),
-        subtitle: String(c.subtitle || ""),
-        description: String(c.description || ""),
-        thumbnailUrl: String(c.thumbnailUrl || ""),
-        level: String(c.level || "Beginner"),
-        category: String(c.category || "General"),
-        durationDays: Number(c.durationDays || 30),
-        isPremium: Boolean(c.isPremium),
-        price: Number(c.price || 0),
-        totalModules: Number(c.totalModules || 0),
-        totalLessons: Number(c.totalLessons || 0),
-      })),
-      vocabulary: words.map((w) => ({
-        id: String(w._id),
-        slug: String(w.slug || ""),
-        word: String(w.word || ""),
-        meaning: String(w.meaning || ""),
-        pronunciation: String(w.pronunciation || ""),
-        partOfSpeech: String(w.partOfSpeech || "noun"),
-        level: String(w.level || "A1"),
-        examples: (w.examples || []).slice(0, 2).map((e) => ({ en: e.en, bn: e.bn })),
-        synonyms: Array.isArray(w.synonyms) ? w.synonyms.slice(0, 4) : [],
-      })),
-      readingPassages: passages.map((p) => ({
-        id: String(p._id),
-        slug: String(p.slug || ""),
-        title: String(p.title || ""),
-        level: String(p.level || "A1"),
-        estimatedMinutes: Number(p.estimatedMinutes || 3),
-        englishText: String(p.englishText || ""),
-        bengaliTranslation: String(p.bengaliTranslation || ""),
-        sentenceCount: Array.isArray(p.sentences) ? p.sentences.length : 0,
-        questionCount: Array.isArray(p.questions) ? p.questions.length : 0,
-      })),
-      patterns: patterns.map((p) => ({
-        id: String(p._id),
-        title: String(p.title || ""),
-        meaning: String(p.meaning || ""),
-        categoryName: String(p.categoryName || "All"),
-        explanation: String(p.explanation || ""),
-        isPremium: Boolean(p.isPremium),
-        order: Number(p.order || 0),
-        examples: (p.examples || []).slice(0, 3).map((e) => ({ en: e.en, bn: e.bn })),
-      })),
-    });
+    return Response.json(
+      {
+        success: true,
+        data: {
+          courses: courses.map((c) => ({
+            id: String(c._id),
+            slug: String(c.slug || ""),
+            title: String(c.title || ""),
+            subtitle: String(c.subtitle || ""),
+            description: String(c.description || ""),
+            thumbnailUrl: String(c.thumbnailUrl || ""),
+            level: String(c.level || "Beginner"),
+            category: String(c.category || "General"),
+            durationDays: Number(c.durationDays || 30),
+            isPremium: Boolean(c.isPremium),
+            price: Number(c.price || 0),
+            totalModules: Number(c.totalModules || 0),
+            totalLessons: Number(c.totalLessons || 0),
+          })),
+          vocabulary: words.map((w) => ({
+            id: String(w._id),
+            slug: String(w.slug || ""),
+            word: String(w.word || ""),
+            meaning: String(w.meaning || ""),
+            pronunciation: String(w.pronunciation || ""),
+            partOfSpeech: String(w.partOfSpeech || "noun"),
+            level: String(w.level || "A1"),
+            examples: (w.examples || []).slice(0, 2).map((e) => ({ en: e.en, bn: e.bn })),
+            synonyms: Array.isArray(w.synonyms) ? w.synonyms.slice(0, 4) : [],
+          })),
+          readingPassages: passages.map((p) => ({
+            id: String(p._id),
+            slug: String(p.slug || ""),
+            title: String(p.title || ""),
+            level: String(p.level || "A1"),
+            estimatedMinutes: Number(p.estimatedMinutes || 3),
+            englishText: String(p.englishText || ""),
+            bengaliTranslation: String(p.bengaliTranslation || ""),
+            sentenceCount: Array.isArray(p.sentences) ? p.sentences.length : 0,
+            questionCount: Array.isArray(p.questions) ? p.questions.length : 0,
+          })),
+          patterns: patterns.map((p) => ({
+            id: String(p._id),
+            title: String(p.title || ""),
+            meaning: String(p.meaning || ""),
+            categoryName: String(p.categoryName || "All"),
+            explanation: String(p.explanation || ""),
+            isPremium: Boolean(p.isPremium),
+            order: Number(p.order || 0),
+            examples: (p.examples || []).slice(0, 3).map((e) => ({ en: e.en, bn: e.bn })),
+          })),
+        },
+      },
+      {
+        headers: {
+          "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+        },
+      }
+    );
   })
 );
 

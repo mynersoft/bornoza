@@ -229,12 +229,15 @@ export async function apiRequest<T>(
   return envelope as T;
 }
 
-export async function fetchAuthorizedBlobUrl(path: string): Promise<string> {
+export async function fetchAuthorizedBlobUrl(
+  path: string,
+  signal?: AbortSignal
+): Promise<string> {
   let token = await getIdToken(false);
-  let res = await rawFetch(path, { method: "GET" }, token);
+  let res = await rawFetch(path, { method: "GET", signal }, token);
   if (res.status === 401 && auth?.currentUser) {
     token = await getIdToken(true);
-    res = await rawFetch(path, { method: "GET" }, token);
+    res = await rawFetch(path, { method: "GET", signal }, token);
   }
   if (!res.ok) {
     throw await parseErrorResponse(res);

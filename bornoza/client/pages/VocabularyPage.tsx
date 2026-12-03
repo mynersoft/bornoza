@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { CelebrationModal } from "../components/common/UiPrimitives";
 import { VocabDashboardView } from "../components/vocabulary/VocabDashboardView";
 import {
@@ -19,7 +20,9 @@ import {
   VocabSentenceBuildView,
 } from "../components/vocabulary/VocabPracticeViews";
 import { VocabSpeakingPanel } from "../components/vocabulary/VocabSpeakingPanel";
+import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../lib/apiClient";
+import { queryClient, queryKeys } from "../lib/queryClient";
 import { speakText } from "../lib/speech";
 import {
   VocabCategory,
@@ -52,22 +55,18 @@ type VocabScreen =
 type ReviewSubTab = "due" | "difficult" | "learning" | "mastered";
 
 export function VocabularyPage() {
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
+
   const [screen, setScreen] = useState<VocabScreen>("dashboard");
   const [returnStack, setReturnStack] = useState<VocabScreen[]>([]);
-
-  // Dashboard & Categories
-  const [dash, setDash] = useState<VocabDashboardData | null>(null);
-  const [categories, setCategories] = useState<VocabCategory[]>([]);
-  const [loadingDash, setLoadingDash] = useState(true);
-  const [dashError, setDashError] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ tone: "info" | "success" | "error"; text: string } | null>(
     null
   );
 
   // Daily words & active deck
+  const [deckSource, setDeckSource] = useState<"daily" | "custom">("daily");
   const [dailySession, setDailySession] = useState<VocabLearnSession | null>(null);
-  const [dailyLoading, setDailyLoading] = useState(false);
-  const [dailyError, setDailyError] = useState<string | null>(null);
   const [deck, setDeck] = useState<VocabWord[]>([]);
   const [deckIndex, setDeckIndex] = useState(0);
   const [learnBusy, setLearnBusy] = useState(false);
@@ -75,26 +74,19 @@ export function VocabularyPage() {
 
   // Review state
   const [reviewSubTab, setReviewSubTab] = useState<ReviewSubTab>("due");
-  const [reviewData, setReviewData] = useState<VocabReviewResponse | null>(null);
-  const [reviewLoading, setReviewLoading] = useState(false);
-  const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
 
-  // Browser state
+  // Browser state (with 300ms debounced search)
   const [browserTitle, setBrowserTitle] = useState("All Words");
   const [browserCategoryId, setBrowserCategoryId] = useState("");
   const [browserSearch, setBrowserSearch] = useState("");
+  const [debouncedBrowserSearch, setDebouncedBrowserSearch] = useState("");
   const [browserLevel, setBrowserLevel] = useState("ALL");
   const [browserPage, setBrowserPage] = useState(1);
-  const [browserTotalPages, setBrowserTotalPages] = useState(1);
   const [browserWords, setBrowserWords] = useState<VocabWord[]>([]);
-  const [browserLoading, setBrowserLoading] = useState(false);
-  const [browserError, setBrowserError] = useState<string | null>(null);
 
   // Bookmarks state
   const [bookmarks, setBookmarks] = useState<VocabWord[]>([]);
-  const [bookmarksLoading, setBookmarksLoading] = useState(false);
-  const [bookmarksError, setBookmarksError] = useState<string | null>(null);
 
   // Quiz state
   const [quizType, setQuizType] = useState<QuizMode>("mixed");
@@ -115,16 +107,8 @@ export function VocabularyPage() {
   const [sentenceError, setSentenceError] = useState<string | null>(null);
   const [sentenceResult, setSentenceResult] = useState<VocabSentenceCheckResult | null>(null);
 
-  // Analytics & History state
-  const [analytics, setAnalytics] = useState<VocabProgressAnalytics | null>(null);
-  const [historyData, setHistoryData] = useState<VocabHistoryResponse | null>(null);
-  const [analyticsLoading, setAnalyticsLoading] = useState(false);
-  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
-
   // Settings state
   const [settings, setSettings] = useState<VocabSettings | null>(null);
-  const [settingsLoading, setSettingsLoading] = useState(false);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsSaving, setSettingsSaving] = useState(false);
 
   const navigateTo = (next: VocabScreen) => {
@@ -143,75 +127,188 @@ export function VocabularyPage() {
     });
   };
 
-  const loadDashboard = async () => {
-    setLoadingDash(true);
-    setDashError(null);
-    try {
-      const [d, catRes, settingsRes] = await Promise.all([
-        apiRequest<VocabDashboardData>("/api/vocabulary/dashboard"),
-        apiRequest<{ categories: VocabCategory[] }>("/api/vocabulary/categories").catch(() => ({
-          categories: [],
-        })),
-        apiRequest<{ settings: VocabSettings }>("/api/vocabulary/settings").catch(() => null),
-      ]);
-      setDash(d);
-      setCategories(catRes.categories || d.categories || []);
-      if (settingsRes?.settings) {
-        setSettings(settingsRes.settings);
-      }
-    } catch (err) {
-      setDashError(err instanceof Error ? err.message : "Failed to load vocabulary dashboard.");
-    } finally {
-      setLoadingDash(false);
+  // Debounce word browser search input
+  useEffect(() => {
+    const trimmed = browserSearch.trim();
+    if (!trimmed) {
+      setDebouncedBrowserSearch("");
+      return;
     }
-  };
+    const timer = window.setTimeout(() => {
+      setDebouncedBrowserSearch(trimmed);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [browserSearch]);
+
+  // Queries — enabled only when the corresponding screen needs them
+  const dashQuery = useQuery({
+    queryKey: queryKeys.vocabDashboard(uid),
+    queryFn: ({ signal }) => apiRequest<VocabDashboardData>("/api/vocabulary/dashboard", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 90_000,
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: queryKeys.vocabCategories(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<{ categories: VocabCategory[] }>("/api/vocabulary/categories", { signal }),
+    enabled: Boolean(
+      firebaseUser?.uid &&
+        (screen === "dashboard" || screen === "categories" || screen === "settings")
+    ),
+    staleTime: 10 * 60_000,
+  });
+
+  const settingsQuery = useQuery({
+    queryKey: queryKeys.vocabSettings(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<{ settings: VocabSettings }>("/api/vocabulary/settings", { signal }),
+    enabled: Boolean(
+      firebaseUser?.uid &&
+        (screen === "dashboard" ||
+          screen === "word_detail" ||
+          screen === "flashcards" ||
+          screen === "settings")
+    ),
+    staleTime: 5 * 60_000,
+  });
 
   useEffect(() => {
-    loadDashboard();
-  }, []);
-
-  const fetchDailyWords = async (): Promise<VocabLearnSession | null> => {
-    setDailyLoading(true);
-    setDailyError(null);
-    try {
-      const session = await apiRequest<VocabLearnSession>("/api/vocabulary/daily");
-      setDailySession(session);
-      setDeck(session.words || []);
-      return session;
-    } catch (err) {
-      setDailyError(err instanceof Error ? err.message : "Could not load daily words.");
-      return null;
-    } finally {
-      setDailyLoading(false);
+    if (settingsQuery.data?.settings) {
+      setSettings(settingsQuery.data.settings);
     }
+  }, [settingsQuery.data]);
+
+  const dailyEnabled = Boolean(
+    firebaseUser?.uid &&
+      (screen === "sentence" ||
+        screen === "speaking" ||
+        (deckSource === "daily" && (screen === "word_detail" || screen === "flashcards")))
+  );
+
+  const dailyQuery = useQuery({
+    queryKey: queryKeys.vocabDaily(uid),
+    queryFn: ({ signal }) => apiRequest<VocabLearnSession>("/api/vocabulary/daily", { signal }),
+    enabled: dailyEnabled,
+    staleTime: 2 * 60_000,
+  });
+
+  useEffect(() => {
+    if (dailyEnabled && dailyQuery.data) {
+      setDailySession(dailyQuery.data);
+      setDeck(dailyQuery.data.words || []);
+    }
+  }, [dailyEnabled, dailyQuery.data]);
+
+  const reviewQuery = useQuery({
+    queryKey: queryKeys.vocabReview(uid, reviewSubTab),
+    queryFn: ({ signal }) =>
+      apiRequest<VocabReviewResponse>(
+        `/api/vocabulary/review/due?tab=${reviewSubTab}&page=1&limit=30`,
+        { signal }
+      ),
+    enabled: Boolean(firebaseUser?.uid && screen === "review"),
+    staleTime: 60_000,
+  });
+
+  const browserQuery = useQuery({
+    queryKey: queryKeys.vocabWords(uid, {
+      categoryId: browserCategoryId,
+      level: browserLevel,
+      search: debouncedBrowserSearch,
+      page: browserPage,
+    }),
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({
+        page: String(browserPage),
+        limit: "20",
+        level: browserLevel,
+      });
+      if (browserCategoryId) params.set("categoryId", browserCategoryId);
+      if (debouncedBrowserSearch) params.set("search", debouncedBrowserSearch);
+      return apiRequest<{ items: VocabWord[]; page: number; totalPages: number }>(
+        `/api/vocabulary/words?${params.toString()}`,
+        { signal }
+      );
+    },
+    enabled: Boolean(firebaseUser?.uid && screen === "browser"),
+    staleTime: 2 * 60_000,
+  });
+
+  useEffect(() => {
+    if (browserQuery.data?.items) {
+      setBrowserWords(browserQuery.data.items);
+    }
+  }, [browserQuery.data]);
+
+  const bookmarksQuery = useQuery({
+    queryKey: queryKeys.vocabBookmarks(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<{ items: VocabWord[] }>("/api/vocabulary/favorites?limit=50", { signal }),
+    enabled: Boolean(firebaseUser?.uid && screen === "bookmarks"),
+    staleTime: 2 * 60_000,
+  });
+
+  useEffect(() => {
+    if (bookmarksQuery.data?.items) {
+      setBookmarks(bookmarksQuery.data.items);
+    }
+  }, [bookmarksQuery.data]);
+
+  const analyticsQuery = useQuery({
+    queryKey: queryKeys.vocabProgress(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<VocabProgressAnalytics>("/api/vocabulary/progress", { signal }),
+    enabled: Boolean(firebaseUser?.uid && screen === "analytics"),
+    staleTime: 2 * 60_000,
+  });
+
+  const historyQuery = useQuery({
+    queryKey: queryKeys.vocabHistory(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<VocabHistoryResponse>("/api/vocabulary/history?page=1&limit=15", { signal }),
+    enabled: Boolean(firebaseUser?.uid && screen === "analytics"),
+    staleTime: 2 * 60_000,
+  });
+
+  const dash = dashQuery.data ?? null;
+  const categories = categoriesQuery.data?.categories || dash?.categories || [];
+  const loadingDash = dashQuery.isLoading;
+  const dashError = dashQuery.isError
+    ? dashQuery.error instanceof Error
+      ? dashQuery.error.message
+      : "Failed to load vocabulary dashboard."
+    : null;
+
+  const loadDashboard = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+    void dashQuery.refetch();
   };
 
-  const openLearnDeck = async () => {
+  const openLearnDeck = () => {
+    setDeckSource("daily");
     setDeckIndex(0);
     navigateTo("word_detail");
-    await fetchDailyWords();
   };
 
-  const openFlashcards = async () => {
+  const openFlashcards = () => {
+    setDeckSource("daily");
     setDeckIndex(0);
     navigateTo("flashcards");
-    await fetchDailyWords();
   };
 
-  const openSentenceBuild = async () => {
+  const openSentenceBuild = () => {
+    setDeckSource("daily");
     setSentenceIndex(0);
     setSentenceInput("");
     setSentenceResult(null);
     setSentenceError(null);
     navigateTo("sentence");
-    await fetchDailyWords();
   };
 
-  const openSpeaking = async () => {
+  const openSpeaking = () => {
+    setDeckSource("daily");
     navigateTo("speaking");
-    if (!dailySession) {
-      await fetchDailyWords();
-    }
   };
 
   const handleKnowWord = async (wordId: string, knowsWord: boolean) => {
@@ -260,11 +357,16 @@ export function VocabularyPage() {
         );
       }
 
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+      void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "review"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabProgress(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+
       if (deckIndex + 1 < deck.length) {
         setDeckIndex((idx) => idx + 1);
       } else {
         setCelebrationOpen(true);
-        loadDashboard();
+        void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) });
       }
     } catch (err) {
       setBanner({
@@ -298,6 +400,9 @@ export function VocabularyPage() {
       } else {
         setBookmarks((prev) => prev.map(patchWord));
       }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabBookmarks(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+      void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "words"] });
       setBanner({
         tone: "success",
         text: nextFav ? `Saved "${word.word}" to bookmarks.` : `Removed "${word.word}" from bookmarks.`,
@@ -307,21 +412,6 @@ export function VocabularyPage() {
         tone: "error",
         text: err instanceof Error ? err.message : "Could not update bookmark.",
       });
-    }
-  };
-
-  const loadReviewQueue = async (subTab: ReviewSubTab = reviewSubTab) => {
-    setReviewLoading(true);
-    setReviewError(null);
-    try {
-      const data = await apiRequest<VocabReviewResponse>(
-        `/api/vocabulary/review/due?tab=${subTab}&page=1&limit=30`
-      );
-      setReviewData(data);
-    } catch (err) {
-      setReviewError(err instanceof Error ? err.message : "Could not load review queue.");
-    } finally {
-      setReviewLoading(false);
     }
   };
 
@@ -335,8 +425,10 @@ export function VocabularyPage() {
         body: { vocabularyId, quality },
       });
       setBanner({ tone: "success", text: "Review saved & schedule updated." });
-      await loadReviewQueue(reviewSubTab);
-      loadDashboard();
+      await queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "review"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabProgress(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
     } catch (err) {
       setBanner({
         tone: "error",
@@ -397,7 +489,11 @@ export function VocabularyPage() {
         body: { quizType, timeTaken, answers },
       });
       setQuizResult(res);
-      loadDashboard();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabProgress(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabHistory(uid) });
+      void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "review"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
     } catch (err) {
       setQuizError(err instanceof Error ? err.message : "Failed to submit quiz.");
     } finally {
@@ -423,95 +519,14 @@ export function VocabularyPage() {
     }
   };
 
-  const browserReqIdRef = React.useRef(0);
-
-  const loadBrowserWords = async (
-    page = browserPage,
-    level = browserLevel,
-    catId = browserCategoryId,
-    search = browserSearch
-  ) => {
-    const reqId = ++browserReqIdRef.current;
-    setBrowserLoading(true);
-    setBrowserError(null);
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: "20",
-        level,
-      });
-      if (catId) params.set("categoryId", catId);
-      if (search.trim()) params.set("search", search.trim());
-      const res = await apiRequest<{
-        items: VocabWord[];
-        page: number;
-        totalPages: number;
-      }>(`/api/vocabulary/words?${params.toString()}`);
-      if (reqId !== browserReqIdRef.current) return;
-      setBrowserWords(res.items || []);
-      setBrowserPage(res.page || page);
-      setBrowserTotalPages(res.totalPages || 1);
-    } catch (err) {
-      if (reqId !== browserReqIdRef.current) return;
-      setBrowserError(err instanceof Error ? err.message : "Failed to load words.");
-    } finally {
-      if (reqId === browserReqIdRef.current) {
-        setBrowserLoading(false);
-      }
-    }
-  };
-
   const openCategoryWords = (cat: VocabCategory) => {
     setBrowserTitle(cat.name);
     setBrowserCategoryId(cat.id);
     setBrowserSearch("");
+    setDebouncedBrowserSearch("");
     setBrowserLevel("ALL");
     setBrowserPage(1);
     navigateTo("browser");
-    loadBrowserWords(1, "ALL", cat.id, "");
-  };
-
-  const loadBookmarks = async () => {
-    setBookmarksLoading(true);
-    setBookmarksError(null);
-    try {
-      const res = await apiRequest<{ items: VocabWord[] }>("/api/vocabulary/favorites?limit=50");
-      setBookmarks(res.items || []);
-    } catch (err) {
-      setBookmarksError(err instanceof Error ? err.message : "Could not load bookmarked words.");
-    } finally {
-      setBookmarksLoading(false);
-    }
-  };
-
-  const loadAnalytics = async () => {
-    setAnalyticsLoading(true);
-    setAnalyticsError(null);
-    try {
-      const [data, hist] = await Promise.all([
-        apiRequest<VocabProgressAnalytics>("/api/vocabulary/progress"),
-        apiRequest<VocabHistoryResponse>("/api/vocabulary/history?page=1&limit=15").catch(() => null),
-      ]);
-      setAnalytics(data);
-      if (hist) setHistoryData(hist);
-    } catch (err) {
-      setAnalyticsError(err instanceof Error ? err.message : "Could not load analytics.");
-    } finally {
-      setAnalyticsLoading(false);
-    }
-  };
-
-  const loadSettings = async () => {
-    setSettingsLoading(true);
-    setSettingsError(null);
-    try {
-      const res = await apiRequest<{ settings: VocabSettings }>("/api/vocabulary/settings");
-      setSettings(res.settings);
-    } catch (err) {
-      setSettingsError(err instanceof Error ? err.message : "Could not load settings.");
-    } finally {
-      setSettingsLoading(false);
-    }
   };
 
   const saveSettings = async (nextSettings: VocabSettings) => {
@@ -523,8 +538,10 @@ export function VocabularyPage() {
         body: nextSettings,
       });
       setSettings(res.settings);
+      queryClient.setQueryData(queryKeys.vocabSettings(uid), res);
       setBanner({ tone: "success", text: "Vocabulary settings saved." });
-      loadDashboard();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) });
     } catch (err) {
       setBanner({
         tone: "error",
@@ -536,6 +553,46 @@ export function VocabularyPage() {
   };
 
   const autoPronounce = settings?.autoPronounce ?? true;
+  const dailyLoading = dailyQuery.isLoading;
+  const dailyError = dailyQuery.isError
+    ? dailyQuery.error instanceof Error
+      ? dailyQuery.error.message
+      : "Could not load daily words."
+    : null;
+  const reviewData = reviewQuery.data ?? null;
+  const reviewLoading = reviewQuery.isLoading;
+  const reviewError = reviewQuery.isError
+    ? reviewQuery.error instanceof Error
+      ? reviewQuery.error.message
+      : "Could not load review queue."
+    : null;
+  const browserTotalPages = browserQuery.data?.totalPages || 1;
+  const browserLoading = browserQuery.isLoading;
+  const browserError = browserQuery.isError
+    ? browserQuery.error instanceof Error
+      ? browserQuery.error.message
+      : "Failed to load words."
+    : null;
+  const bookmarksLoading = bookmarksQuery.isLoading;
+  const bookmarksError = bookmarksQuery.isError
+    ? bookmarksQuery.error instanceof Error
+      ? bookmarksQuery.error.message
+      : "Could not load bookmarked words."
+    : null;
+  const analytics = analyticsQuery.data ?? null;
+  const historyData = historyQuery.data ?? null;
+  const analyticsLoading = analyticsQuery.isLoading;
+  const analyticsError = analyticsQuery.isError
+    ? analyticsQuery.error instanceof Error
+      ? analyticsQuery.error.message
+      : "Could not load analytics."
+    : null;
+  const settingsLoading = settingsQuery.isLoading && !settings;
+  const settingsError = settingsQuery.isError
+    ? settingsQuery.error instanceof Error
+      ? settingsQuery.error.message
+      : "Could not load settings."
+    : null;
 
   return (
     <div className="mx-auto w-full max-w-[640px]">
@@ -552,7 +609,6 @@ export function VocabularyPage() {
           onStartReview={() => {
             setReviewSubTab("due");
             navigateTo("review");
-            loadReviewQueue("due");
           }}
           onOpenFlashcards={openFlashcards}
           onOpenQuiz={() => {
@@ -561,20 +617,11 @@ export function VocabularyPage() {
           }}
           onOpenSentenceBuilding={openSentenceBuild}
           onOpenSpeaking={openSpeaking}
-          onOpenProgress={() => {
-            navigateTo("analytics");
-            loadAnalytics();
-          }}
+          onOpenProgress={() => navigateTo("analytics")}
           onOpenCategories={() => navigateTo("categories")}
           onOpenCategoryWords={openCategoryWords}
-          onOpenBookmarks={() => {
-            navigateTo("bookmarks");
-            loadBookmarks();
-          }}
-          onOpenSettings={() => {
-            navigateTo("settings");
-            loadSettings();
-          }}
+          onOpenBookmarks={() => navigateTo("bookmarks")}
+          onOpenSettings={() => navigateTo("settings")}
         />
       )}
 
@@ -589,7 +636,7 @@ export function VocabularyPage() {
           banner={banner}
           onDismissBanner={() => setBanner(null)}
           onBack={navigateBack}
-          onRetry={fetchDailyWords}
+          onRetry={() => void dailyQuery.refetch()}
           onMove={(delta) =>
             setDeckIndex((idx) => Math.max(0, Math.min(deck.length - 1, idx + delta)))
           }
@@ -608,7 +655,7 @@ export function VocabularyPage() {
           banner={banner}
           onDismissBanner={() => setBanner(null)}
           onBack={navigateBack}
-          onRetry={fetchDailyWords}
+          onRetry={() => void dailyQuery.refetch()}
           onMove={(delta) =>
             setDeckIndex((idx) => Math.max(0, Math.min(deck.length - 1, idx + delta)))
           }
@@ -626,10 +673,7 @@ export function VocabularyPage() {
           banner={banner}
           onDismissBanner={() => setBanner(null)}
           onBack={navigateBack}
-          onSelectTab={(sub) => {
-            setReviewSubTab(sub);
-            loadReviewQueue(sub);
-          }}
+          onSelectTab={(sub) => setReviewSubTab(sub)}
           onSubmitReview={handleSubmitReview}
         />
       )}
@@ -673,7 +717,7 @@ export function VocabularyPage() {
           error={sentenceError}
           result={sentenceResult}
           onBack={navigateBack}
-          onRetryLoad={fetchDailyWords}
+          onRetryLoad={() => void dailyQuery.refetch()}
           onChangeSentence={setSentenceInput}
           onMoveWord={(delta) => {
             const list = dailySession?.words || deck;
@@ -690,8 +734,13 @@ export function VocabularyPage() {
         <VocabSpeakingPanel
           targetWords={dailySession?.words || []}
           onBack={navigateBack}
-          onRetryLoadWords={fetchDailyWords}
-          onSessionSaved={loadDashboard}
+          onRetryLoadWords={() => void dailyQuery.refetch()}
+          onSessionSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.vocabProgress(uid) });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.vocabHistory(uid) });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+          }}
         />
       )}
 
@@ -702,14 +751,17 @@ export function VocabularyPage() {
           loading={analyticsLoading}
           error={analyticsError}
           onBack={navigateBack}
-          onRetry={loadAnalytics}
+          onRetry={() => {
+            void analyticsQuery.refetch();
+            void historyQuery.refetch();
+          }}
         />
       )}
 
       {screen === "categories" && (
         <VocabCategoriesView
           categories={categories}
-          loading={loadingDash}
+          loading={loadingDash || categoriesQuery.isLoading}
           error={dashError}
           onBack={navigateBack}
           onRetry={loadDashboard}
@@ -731,19 +783,17 @@ export function VocabularyPage() {
           onSearchChange={(val) => {
             setBrowserSearch(val);
             setBrowserPage(1);
-            loadBrowserWords(1, browserLevel, browserCategoryId, val);
           }}
           onLevelChange={(lvl) => {
             setBrowserLevel(lvl);
             setBrowserPage(1);
-            loadBrowserWords(1, lvl, browserCategoryId, browserSearch);
           }}
           onPageChange={(nextPage) => {
             setBrowserPage(nextPage);
-            loadBrowserWords(nextPage, browserLevel, browserCategoryId, browserSearch);
           }}
-          onRetry={() => loadBrowserWords(browserPage, browserLevel, browserCategoryId, browserSearch)}
+          onRetry={() => void browserQuery.refetch()}
           onOpenDeck={(wordsList, index) => {
+            setDeckSource("custom");
             setDeck(wordsList);
             setDeckIndex(index);
             navigateTo("word_detail");
@@ -757,8 +807,9 @@ export function VocabularyPage() {
           loading={bookmarksLoading}
           error={bookmarksError}
           onBack={navigateBack}
-          onRetry={loadBookmarks}
+          onRetry={() => void bookmarksQuery.refetch()}
           onOpenDeck={(wordsList, index) => {
+            setDeckSource("custom");
             setDeck(wordsList);
             setDeckIndex(index);
             navigateTo("word_detail");
@@ -777,7 +828,7 @@ export function VocabularyPage() {
           banner={banner}
           onDismissBanner={() => setBanner(null)}
           onBack={navigateBack}
-          onRetry={loadSettings}
+          onRetry={() => void settingsQuery.refetch()}
           onSave={saveSettings}
         />
       )}

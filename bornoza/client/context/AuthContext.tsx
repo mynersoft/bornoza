@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -20,6 +20,7 @@ import {
   isFirebaseConfigured,
 } from "../config/firebase";
 import { ApiError, apiRequest } from "../lib/apiClient";
+import { clearUserScopedCache } from "../lib/queryClient";
 import { LearningLevel, PublicUser, UserProfileDoc } from "../types/api";
 
 interface AuthContextValue {
@@ -93,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [verificationTick, setVerificationTick] = useState(0);
+  const activeUidRef = useRef<string | null>(null);
 
   const syncWithBackendAndFirestore = useCallback(
     async (user: FirebaseUser, preferredName?: string, extras?: Partial<UserProfileDoc>) => {
@@ -181,8 +183,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const unsub = onAuthStateChanged(auth, async (user) => {
+      const nextUid = user?.uid || null;
+      if (activeUidRef.current !== null && activeUidRef.current !== nextUid) {
+        clearUserScopedCache();
+      }
+      activeUidRef.current = nextUid;
       setFirebaseUser(user);
       if (!user) {
+        clearUserScopedCache();
         setBackendUser(null);
         setProfileDoc(null);
         setIsAdmin(false);
@@ -327,12 +335,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    clearUserScopedCache();
     try {
       await apiRequest("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
     } finally {
       if (auth) {
         await signOut(auth);
       }
+      clearUserScopedCache();
       setBackendUser(null);
       setProfileDoc(null);
       setIsAdmin(false);
@@ -341,6 +351,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = async () => {
     await apiRequest("/api/v1/auth/account", { method: "DELETE" });
+    clearUserScopedCache();
     if (auth) {
       await signOut(auth);
     }

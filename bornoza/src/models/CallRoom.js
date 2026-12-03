@@ -85,6 +85,8 @@ const callRoomSchema = new mongoose.Schema(
 );
 
 callRoomSchema.index({ mode: 1, status: 1, updatedAt: -1 });
+callRoomSchema.index({ mode: 1, status: 1, createdAt: -1 });
+callRoomSchema.index({ status: 1, updatedAt: -1 });
 callRoomSchema.index({ targetUserId: 1, status: 1, createdAt: -1 });
 callRoomSchema.index({ hostUserId: 1, status: 1, createdAt: -1 });
 callRoomSchema.index({ invitedUserIds: 1, status: 1, updatedAt: -1 });

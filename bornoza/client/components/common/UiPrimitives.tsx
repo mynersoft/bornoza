@@ -36,6 +36,8 @@ export function StudentAvatar({
         <img
           src={photoUrl}
           alt={name || "Student avatar"}
+          loading="lazy"
+          decoding="async"
           className={`${sizeMap[size]} rounded-full object-cover ring-2 ring-emerald-500/25`}
         />
       ) : (

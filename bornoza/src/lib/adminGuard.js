@@ -87,6 +87,20 @@ export function withAdmin(handler, { limit = 40 } = {}) {
     if (!caller.isAdmin) {
       throw new AppError(403, "FORBIDDEN", "Admin access is required.");
     }
-    return handler(request, { ...context, adminUid: caller.uid });
+    const response = await handler(request, { ...context, adminUid: caller.uid });
+    if (response instanceof Response && !response.headers.has("Cache-Control")) {
+      try {
+        response.headers.set("Cache-Control", "private, no-store");
+      } catch {
+        const headers = new Headers(response.headers);
+        headers.set("Cache-Control", "private, no-store");
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
+      }
+    }
+    return response;
   }, { limit });
 }

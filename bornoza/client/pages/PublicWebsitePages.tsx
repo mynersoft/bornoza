@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +21,7 @@ import { CefrBadge, StatusBanner } from "../components/common/UiPrimitives";
 import { useAuth } from "../context/AuthContext";
 import { PRICING_PLANS, STARTER_COURSES, STARTER_READING_PASSAGES, StarterCourse, StarterReadingPassage } from "../data/starterContent";
 import { apiRequest } from "../lib/apiClient";
+import { queryKeys } from "../lib/queryClient";
 import { speakText } from "../lib/speech";
 import { PublicFooter, PublicHeader } from "./PublicSeoPages";
 
@@ -50,26 +52,29 @@ interface CatalogResponse {
   }>;
 }
 
+function usePublicCatalog() {
+  return useQuery({
+    queryKey: queryKeys.publicCatalog(),
+    queryFn: ({ signal }) =>
+      apiRequest<CatalogResponse>("/api/v1/public/catalog", { skipAuth: true, signal }),
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
+  });
+}
+
 export function PublicCoursesCatalogPage() {
   const { firebaseUser } = useAuth();
-  const [liveCourses, setLiveCourses] = useState<StarterCourse[]>([]);
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState("ALL");
+  const { data: catalogData } = usePublicCatalog();
 
-  useEffect(() => {
-    apiRequest<CatalogResponse>("/api/v1/public/catalog", { skipAuth: true })
-      .then((res) => {
-        if (Array.isArray(res?.courses) && res.courses.length > 0) {
-          setLiveCourses(
-            res.courses.map((c) => ({
-              ...c,
-              thumbnailUrl: c.thumbnailUrl || "/images/courses/course-spoken-60.svg",
-            }))
-          );
-        }
-      })
-      .catch(() => {});
-  }, []);
+  const liveCourses = useMemo<StarterCourse[]>(() => {
+    if (!Array.isArray(catalogData?.courses) || catalogData.courses.length === 0) return [];
+    return catalogData.courses.map((c) => ({
+      ...c,
+      thumbnailUrl: c.thumbnailUrl || "/images/courses/course-spoken-60.svg",
+    }));
+  }, [catalogData]);
 
   const courses = useMemo(() => {
     const map = new Map<string, StarterCourse>();
@@ -149,6 +154,8 @@ export function PublicCoursesCatalogPage() {
                 <img
                   src={c.thumbnailUrl || "/images/courses/course-spoken-60.svg"}
                   alt={c.title}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -193,28 +200,19 @@ export function PublicCoursesCatalogPage() {
 export function PublicCourseDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const { firebaseUser } = useAuth();
-  const [course, setCourse] = useState<StarterCourse>(
-    () => STARTER_COURSES.find((c) => c.slug === slug) || STARTER_COURSES[0]
-  );
+  const { data: catalogData } = usePublicCatalog();
 
-  useEffect(() => {
-    const localMatch = STARTER_COURSES.find((c) => c.slug === slug);
-    if (localMatch) {
-      setCourse(localMatch);
-    }
-    apiRequest<CatalogResponse>("/api/v1/public/catalog", { skipAuth: true })
-      .then((res) => {
-        const matched = res?.courses?.find((c) => c.slug === slug);
-        if (matched) {
-          setCourse((prev) => ({
-            ...prev,
-            ...matched,
-            thumbnailUrl: matched.thumbnailUrl || prev.thumbnailUrl || "/images/courses/course-spoken-60.svg",
-          }));
-        }
-      })
-      .catch(() => {});
-  }, [slug]);
+  const course = useMemo<StarterCourse>(() => {
+    const localMatch = STARTER_COURSES.find((c) => c.slug === slug) || STARTER_COURSES[0];
+    const matched = catalogData?.courses?.find((c) => c.slug === slug);
+    if (!matched) return localMatch;
+    return {
+      ...localMatch,
+      ...matched,
+      thumbnailUrl:
+        matched.thumbnailUrl || localMatch.thumbnailUrl || "/images/courses/course-spoken-60.svg",
+    };
+  }, [slug, catalogData]);
 
   return (
     <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">

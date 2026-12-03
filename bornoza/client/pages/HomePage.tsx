@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   BarChart3,
@@ -18,31 +19,28 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../lib/apiClient";
+import { queryKeys } from "../lib/queryClient";
 import { StudentDashboardData, VocabDashboardData } from "../types/api";
 
 export function HomePage() {
   const { backendUser, profileDoc, firebaseUser } = useAuth();
   const navigate = useNavigate();
+  const uid = firebaseUser?.uid || "anon";
 
-  const [dashboard, setDashboard] = useState<StudentDashboardData | null>(null);
-  const [vocabDash, setVocabDash] = useState<VocabDashboardData | null>(null);
+  const { data: dashboard } = useQuery({
+    queryKey: queryKeys.studentDashboard(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<StudentDashboardData>("/api/v1/student/dashboard", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 120_000,
+  });
 
-  useEffect(() => {
-    let active = true;
-    apiRequest<StudentDashboardData>("/api/v1/student/dashboard")
-      .then((d) => {
-        if (active) setDashboard(d);
-      })
-      .catch(() => {});
-    apiRequest<VocabDashboardData>("/api/vocabulary/dashboard")
-      .then((v) => {
-        if (active) setVocabDash(v);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { data: vocabDash } = useQuery({
+    queryKey: queryKeys.vocabDashboard(uid),
+    queryFn: ({ signal }) => apiRequest<VocabDashboardData>("/api/vocabulary/dashboard", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 90_000,
+  });
 
   const displayName =
     dashboard?.user?.name ||

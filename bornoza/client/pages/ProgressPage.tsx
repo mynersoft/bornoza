@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   Award,
@@ -21,7 +22,9 @@ import {
   ModalWrapper,
   StudentAvatar,
 } from "../components/common/UiPrimitives";
+import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../lib/apiClient";
+import { queryKeys } from "../lib/queryClient";
 import { StudentDashboardData } from "../types/api";
 
 type SectionFilter = "all" | "progress" | "activity" | "courses";
@@ -40,36 +43,33 @@ function mapBackendRoute(route?: string): string {
 
 export function ProgressPage() {
   const navigate = useNavigate();
-  const [data, setData] = useState<StudentDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
   const [filter, setFilter] = useState<SectionFilter>("all");
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [reportExpanded, setReportExpanded] = useState(true);
 
-  const loadDashboard = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiRequest<StudentDashboardData>("/api/v1/student/dashboard");
-      setData(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load student activity dashboard.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const {
+    data,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.studentDashboard(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<StudentDashboardData>("/api/v1/student/dashboard", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 120_000,
+  });
 
-  useEffect(() => {
-    loadDashboard();
-  }, []);
-
-  if (loading) return <LoadingSkeleton rows={5} />;
+  if (isLoading && !data) return <LoadingSkeleton rows={5} />;
   if (error || !data) {
     return (
       <ErrorCard
-        message={error || "Dashboard unavailable."}
-        onRetry={loadDashboard}
+        message={
+          error instanceof Error ? error.message : "Could not load student activity dashboard."
+        }
+        onRetry={() => refetch()}
       />
     );
   }

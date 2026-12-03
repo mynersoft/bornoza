@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpenCheck,
@@ -24,7 +25,9 @@ import {
   ModalWrapper,
   StatusBanner,
 } from "../components/common/UiPrimitives";
+import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../lib/apiClient";
+import { queryClient, queryKeys } from "../lib/queryClient";
 import {
   compareSpokenToExpected,
   createSpeechRecognizer,
@@ -85,21 +88,21 @@ function alignPassageSentenceBangla(passage: ReadingPassageDetail): ReadingPassa
 }
 
 export function ReadingPage() {
-  const [dash, setDash] = useState<ReadingDashboardData | null>(null);
-  const [passages, setPassages] = useState<ReadingPassageSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
+
   const [banner, setBanner] = useState<{ tone: "info" | "success" | "error"; text: string } | null>(
     null
   );
 
   // Filters
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [level, setLevel] = useState("ALL");
   const [categoryId, setCategoryId] = useState("");
 
   // Reader State
-  const [activePassage, setActivePassage] = useState<ReadingPassageDetail | null>(null);
+  const [activePassageId, setActivePassageId] = useState<string | null>(null);
   const [readerMode, setReaderMode] = useState<ReaderMode>("listen");
   const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
   const [isPlayingAll, setIsPlayingAll] = useState(false);
@@ -123,6 +126,7 @@ export function ReadingPage() {
     typeof compareSpokenToExpected
   > | null>(null);
   const [recognizerRef, setRecognizerRef] = useState<SpeechRecognitionInstance | null>(null);
+  const recognizerAbortRef = useRef<SpeechRecognitionInstance | null>(null);
 
   // Quiz State
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
@@ -132,44 +136,114 @@ export function ReadingPage() {
   // Settings Modal
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<ReadingSettings | null>(null);
+  const settingsInitializedRef = useRef(false);
+  const lastInitPassageIdRef = useRef<string | null>(null);
 
-  const loadData = async () => {
-    setLoading(true);
-    setError(null);
-    try {
+  useEffect(() => {
+    recognizerAbortRef.current = recognizerRef;
+  }, [recognizerRef]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      recognizerAbortRef.current?.abort();
+    };
+  }, []);
+
+  const dashQuery = useQuery({
+    queryKey: queryKeys.readingDashboard(uid),
+    queryFn: ({ signal }) => apiRequest<ReadingDashboardData>("/api/v1/reading/dashboard", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 2 * 60_000,
+  });
+
+  const passagesQuery = useQuery({
+    queryKey: queryKeys.readingPassages(uid, { level, categoryId, search: submittedSearch }),
+    queryFn: ({ signal }) => {
       const params = new URLSearchParams({ page: "1", limit: "24", level });
       if (categoryId) params.set("categoryId", categoryId);
-      if (search.trim()) params.set("search", search.trim());
-      const [d, list] = await Promise.all([
-        apiRequest<ReadingDashboardData>("/api/v1/reading/dashboard"),
-        apiRequest<{ items: ReadingPassageSummary[] }>(
-          `/api/v1/reading/passages?${params.toString()}`
-        ),
-      ]);
-      setDash(d);
-      setPassages(list.items || []);
-      if (d.settings) {
-        setSettings(d.settings);
-        setShowBangla(d.settings.showBengali ?? true);
-        setSpeed(d.settings.defaultSpeed || 0.95);
-        setAccent(d.settings.accent || "en-US");
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load reading practice.");
-    } finally {
-      setLoading(false);
+      if (submittedSearch) params.set("search", submittedSearch);
+      return apiRequest<{ items: ReadingPassageSummary[] }>(
+        `/api/v1/reading/passages?${params.toString()}`,
+        { signal }
+      );
+    },
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 2 * 60_000,
+  });
+
+  const dash = dashQuery.data ?? null;
+  const passages = passagesQuery.data?.items ?? [];
+  const loading =
+    (dashQuery.isLoading && !dashQuery.data) || (passagesQuery.isLoading && !passagesQuery.data);
+  const queryErr = dashQuery.error || passagesQuery.error;
+  const error =
+    dashQuery.isError || passagesQuery.isError
+      ? queryErr instanceof Error
+        ? queryErr.message
+        : "Could not load reading practice."
+      : null;
+
+  useEffect(() => {
+    if (dash?.settings && !settingsInitializedRef.current) {
+      settingsInitializedRef.current = true;
+      setSettings(dash.settings);
+      setShowBangla(dash.settings.showBengali ?? true);
+      setSpeed(dash.settings.defaultSpeed || 0.95);
+      setAccent(dash.settings.accent || "en-US");
+    }
+  }, [dash]);
+
+  const passageQuery = useQuery({
+    queryKey: queryKeys.readingPassageDetail(uid, activePassageId || ""),
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest<{ passage: ReadingPassageDetail }>(
+        `/api/v1/reading/passages/${activePassageId}`,
+        { signal }
+      );
+      return alignPassageSentenceBangla(res.passage);
+    },
+    enabled: Boolean(firebaseUser?.uid && activePassageId),
+    staleTime: 5 * 60_000,
+  });
+
+  const activePassage = activePassageId ? passageQuery.data ?? null : null;
+
+  useEffect(() => {
+    if (passageQuery.data && lastInitPassageIdRef.current !== passageQuery.data.id) {
+      lastInitPassageIdRef.current = passageQuery.data.id;
+      setActiveSentenceIdx(passageQuery.data.lastSentenceIndex || 0);
+    }
+  }, [passageQuery.data]);
+
+  useEffect(() => {
+    if (passageQuery.isError) {
+      setBanner({
+        tone: "error",
+        text:
+          passageQuery.error instanceof Error
+            ? passageQuery.error.message
+            : "Could not open passage.",
+      });
+      setActivePassageId(null);
+    }
+  }, [passageQuery.isError, passageQuery.error]);
+
+  const reloadDashboardAndList = () => {
+    void dashQuery.refetch();
+    void passagesQuery.refetch();
+  };
+
+  const applyFilter = () => {
+    const trimmed = search.trim();
+    if (trimmed === submittedSearch) {
+      void passagesQuery.refetch();
+    } else {
+      setSubmittedSearch(trimmed);
     }
   };
 
-  useEffect(() => {
-    loadData();
-    return () => {
-      stopSpeaking();
-      recognizerRef?.abort();
-    };
-  }, [level, categoryId]);
-
-  const openPassage = async (passageId: string) => {
+  const openPassage = (passageId: string) => {
     stopSpeaking();
     setIsPlayingAll(false);
     setQuizAnswers({});
@@ -180,18 +254,8 @@ export function ReadingPage() {
     setTranslatingKey(null);
     setTranslationErrors({});
     setReaderMode("listen");
-    try {
-      const res = await apiRequest<{ passage: ReadingPassageDetail }>(
-        `/api/v1/reading/passages/${passageId}`
-      );
-      setActivePassage(alignPassageSentenceBangla(res.passage));
-      setActiveSentenceIdx(res.passage.lastSentenceIndex || 0);
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        text: err instanceof Error ? err.message : "Could not open passage.",
-      });
-    }
+    lastInitPassageIdRef.current = null;
+    setActivePassageId(passageId);
   };
 
   const handleToggleAllBangla = () => {
@@ -245,15 +309,18 @@ export function ReadingPage() {
       );
       const translatedBn = (res.bn || "").trim();
       if (translatedBn) {
-        setActivePassage((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            sentences: prev.sentences.map((item, i) =>
-              i === idx ? { ...item, bn: translatedBn } : item
-            ),
-          };
-        });
+        queryClient.setQueryData<ReadingPassageDetail>(
+          queryKeys.readingPassageDetail(uid, activePassage.id),
+          (prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              sentences: prev.sentences.map((item, i) =>
+                i === idx ? { ...item, bn: translatedBn } : item
+              ),
+            };
+          }
+        );
       }
     } catch (err) {
       setTranslationErrors((prev) => ({
@@ -286,7 +353,15 @@ export function ReadingPage() {
         clientSequence: nextSeq,
         markCompleted,
       },
-    }).catch(() => {});
+    })
+      .then(() => {
+        if (markCompleted) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.readingDashboard(uid) });
+          void queryClient.invalidateQueries({ queryKey: ["user", uid, "reading", "passages"] });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+        }
+      })
+      .catch(() => {});
   };
 
   const speakSentenceAt = (passage: ReadingPassageDetail, idx: number, chain = false) => {
@@ -363,6 +438,8 @@ export function ReadingPage() {
         },
       });
       setLookupWord({ ...lookupWord, inUserVocabulary: true });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabBookmarks(uid) });
       setBanner({ tone: "success", text: `"${lookupWord.word}" saved to your Vocabulary Hub!` });
     } catch (err) {
       setBanner({
@@ -438,7 +515,9 @@ export function ReadingPage() {
         }
       );
       setQuizAttempt(res.attempt);
-      loadData();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.readingDashboard(uid) });
+      void queryClient.invalidateQueries({ queryKey: ["user", uid, "reading", "passages"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
     } catch (err) {
       setBanner({
         tone: "error",
@@ -463,6 +542,7 @@ export function ReadingPage() {
       });
       setSettings(res.settings);
       setSettingsOpen(false);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.readingDashboard(uid) });
       setBanner({ tone: "success", text: "Reading preferences saved." });
     } catch (err) {
       setBanner({
@@ -471,6 +551,27 @@ export function ReadingPage() {
       });
     }
   };
+
+  if (activePassageId && !activePassage) {
+    return (
+      <div className="space-y-5">
+        <button
+          type="button"
+          onClick={() => {
+            stopSpeaking();
+            recognizerRef?.abort();
+            setIsPlayingAll(false);
+            setActivePassageId(null);
+          }}
+          className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          All Passages
+        </button>
+        <LoadingSkeleton rows={4} />
+      </div>
+    );
+  }
 
   // PASSAGE READER VIEW
   if (activePassage) {
@@ -483,7 +584,7 @@ export function ReadingPage() {
               stopSpeaking();
               recognizerRef?.abort();
               setIsPlayingAll(false);
-              setActivePassage(null);
+              setActivePassageId(null);
             }}
             className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
           >
@@ -971,7 +1072,7 @@ export function ReadingPage() {
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
-        <ErrorCard message={error} onRetry={loadData} />
+        <ErrorCard message={error} onRetry={reloadDashboardAndList} />
       ) : (
         <>
           {dash && (
@@ -1033,7 +1134,7 @@ export function ReadingPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") loadData();
+                  if (e.key === "Enter") applyFilter();
                 }}
                 placeholder="Search reading passages..."
                 className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none dark:border-slate-700 dark:bg-[#131C31]"
@@ -1066,7 +1167,7 @@ export function ReadingPage() {
             )}
             <button
               type="button"
-              onClick={loadData}
+              onClick={applyFilter}
               className="rounded-2xl bg-[#0F766E] px-4 py-2.5 text-xs font-bold text-white"
             >
               Filter

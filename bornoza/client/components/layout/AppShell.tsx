@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   BarChart3,
@@ -30,7 +31,9 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { ThemeMode, useTheme } from "../../context/ThemeContext";
 import { apiRequest } from "../../lib/apiClient";
+import { queryClient, queryKeys } from "../../lib/queryClient";
 import { speakText } from "../../lib/speech";
+import { useDocumentVisible } from "../../lib/useDocumentVisible";
 import {
   CallRoomSummary,
   ChatNotificationItem,
@@ -59,7 +62,9 @@ const NAV_ACCOUNT_ITEMS = [
 
 function playSoftRingTone() {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     if (ctx.state === "suspended") return;
@@ -79,184 +84,43 @@ function playSoftRingTone() {
   }
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const { backendUser, profileDoc, firebaseUser, isAdmin, syncError, refreshProfile, logout } = useAuth();
-  const { mode, isDark, setMode, toggleLightDark } = useTheme();
-  const navigate = useNavigate();
-  const location = useLocation();
+interface SidebarContentProps {
+  displayName: string;
+  photoUrl: string | null;
+  levelLabel: string;
+  currentDay: number;
+  streakDays: number;
+  dailyGoalMinutes: number;
+  activeChatRooms: number;
+  isAdmin: boolean;
+  mode: ThemeMode;
+  onSetMode: (mode: ThemeMode) => void;
+  onNavigateProfile: () => void;
+  onOpenWordOfTheDay: () => void;
+  onRequestLogout: () => void;
+}
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
-
-  // Header summary stats
-  const [streakDays, setStreakDays] = useState<number>(profileDoc?.streakDays || 1);
-  const [activeChatRooms, setActiveChatRooms] = useState<number>(0);
-
-  // Word of the Day Modal
-  const [wotdOpen, setWotdOpen] = useState(false);
-  const [wotd, setWotd] = useState<WordOfTheDayData | null>(null);
-
-  // Incoming Call & Live Chat Toast
-  const [incomingCall, setIncomingCall] = useState<CallRoomSummary | null>(null);
-  const [chatToast, setChatToast] = useState<ChatNotificationItem | null>(null);
-
-  const lastChatNotifIsoRef = useRef<string>(new Date().toISOString());
-  const seenChatIdsRef = useRef<Set<string>>(new Set());
-
-  const displayName =
-    backendUser?.name || profileDoc?.displayName || firebaseUser?.displayName || "Learner";
-  const photoUrl = backendUser?.photoUrl || firebaseUser?.photoURL || null;
-  const levelLabel = backendUser?.learningLevel || profileDoc?.learningLevel || "Beginner";
-  const currentDay = profileDoc?.currentDay || 1;
-
-  // Close mobile drawer on route change
-  useEffect(() => {
-    setDrawerOpen(false);
-  }, [location.pathname]);
-
-  // Fetch lightweight student summary & Word of the Day
-  useEffect(() => {
-    let active = true;
-    apiRequest<StudentDashboardData>("/api/v1/student/dashboard")
-      .then((data) => {
-        if (!active) return;
-        setStreakDays(data.stats?.streakDays ?? 1);
-        setActiveChatRooms(data.stats?.activeChatRooms ?? 0);
-      })
-      .catch(() => {});
-
-    const todayKey = new Date().toISOString().slice(0, 10);
-    const seenKey = `english_ai_wotd_seen_${todayKey}`;
-    apiRequest<{ wordOfTheDay?: WordOfTheDayData | null } & Partial<WordOfTheDayData>>(
-      "/api/vocabulary/word-of-the-day"
-    )
-      .then((res) => {
-        const wordData = res?.wordOfTheDay ?? (res?.word ? (res as WordOfTheDayData) : null);
-        if (!active || !wordData?.word) return;
-        setWotd(wordData);
-        if (!localStorage.getItem(seenKey)) {
-          localStorage.setItem(seenKey, "1");
-          setWotdOpen(true);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Poll incoming call invites every 4s
-  useEffect(() => {
-    let active = true;
-    const poll = () => {
-      apiRequest<{ invites: CallRoomSummary[] }>("/api/calls/invites")
-        .then((res) => {
-          if (!active) return;
-          const first = res.invites?.find((r) => r.status === "ringing") || null;
-          setIncomingCall(first);
-        })
-        .catch(() => {});
-    };
-    poll();
-    const timer = window.setInterval(poll, 4000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  // Play soft ring chime while incomingCall is ringing outside /calls
-  useEffect(() => {
-    if (!incomingCall || location.pathname.startsWith("/calls")) return;
-    playSoftRingTone();
-    const chime = window.setInterval(playSoftRingTone, 3600);
-    return () => window.clearInterval(chime);
-  }, [incomingCall?.id, location.pathname]);
-
-  // Poll global chat notifications every 6s
-  useEffect(() => {
-    let active = true;
-    const pollNotifs = () => {
-      const qs = `?after=${encodeURIComponent(lastChatNotifIsoRef.current)}&limit=10`;
-      apiRequest<{ serverTime: string; notifications: ChatNotificationItem[] }>(
-        `/api/chat/notifications${qs}`
-      )
-        .then((res) => {
-          if (!active) return;
-          if (res.serverTime) lastChatNotifIsoRef.current = res.serverTime;
-          const activeRoomInUrl = new URLSearchParams(window.location.search).get("room");
-          const fresh = (res.notifications || []).filter((n) => {
-            if (seenChatIdsRef.current.has(n.messageId)) return false;
-            seenChatIdsRef.current.add(n.messageId);
-            if (window.location.pathname.startsWith("/chat") && activeRoomInUrl === n.roomId) {
-              return false;
-            }
-            return true;
-          });
-          if (fresh.length > 0) {
-            setChatToast(fresh[fresh.length - 1]);
-          }
-        })
-        .catch(() => {});
-    };
-    const timer = window.setInterval(pollNotifs, 6000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  // Auto-dismiss chat toast after 6s
-  useEffect(() => {
-    if (!chatToast) return;
-    const t = window.setTimeout(() => setChatToast(null), 6000);
-    return () => window.clearTimeout(t);
-  }, [chatToast?.messageId]);
-
-  const handleOpenWordOfTheDay = async () => {
-    if (!wotd) {
-      const res = await apiRequest<
-        { wordOfTheDay?: WordOfTheDayData | null } & Partial<WordOfTheDayData>
-      >("/api/vocabulary/word-of-the-day").catch(() => null);
-      const wordData = res?.wordOfTheDay ?? (res?.word ? (res as WordOfTheDayData) : null);
-      if (wordData) setWotd(wordData);
-    }
-    setWotdOpen(true);
-    setDrawerOpen(false);
-  };
-
-  const handleAcceptCall = async (withVideo: boolean) => {
-    if (!incomingCall) return;
-    const roomId = incomingCall.id;
-    try {
-      await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
-        method: "POST",
-        body: { action: "accept", videoEnabled: withVideo },
-      });
-    } catch {
-      // Ignore if already joined
-    }
-    setIncomingCall(null);
-    navigate(`/calls?room=${encodeURIComponent(roomId)}${withVideo ? "" : "&audioOnly=1"}`);
-  };
-
-  const handleDeclineCall = async () => {
-    if (!incomingCall) return;
-    const roomId = incomingCall.id;
-    setIncomingCall(null);
-    await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
-      method: "POST",
-      body: { action: "decline" },
-    }).catch(() => {});
-  };
-
-  const SidebarContent = () => (
+const SidebarContent = memo(function SidebarContent({
+  displayName,
+  photoUrl,
+  levelLabel,
+  currentDay,
+  streakDays,
+  dailyGoalMinutes,
+  activeChatRooms,
+  isAdmin,
+  mode,
+  onSetMode,
+  onNavigateProfile,
+  onOpenWordOfTheDay,
+  onRequestLogout,
+}: SidebarContentProps) {
+  return (
     <div className="flex h-full flex-col justify-between overflow-y-auto px-4 py-5">
       <div>
         {/* Mint-Emerald Profile Card matching StudentSidebarDrawer.kt */}
         <div
-          onClick={() => navigate("/profile")}
+          onClick={onNavigateProfile}
           className="cursor-pointer rounded-3xl bg-gradient-to-br from-[#ECFDF5] via-[#D1FAE5] to-[#A7F3D0] p-4 shadow-xs transition hover:brightness-95 dark:from-[#064E3B] dark:via-[#065F46] dark:to-[#047857]"
         >
           <div className="flex items-center gap-3">
@@ -275,7 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Flame className="h-3.5 w-3.5 text-orange-500" />
               {streakDays}d Streak
             </span>
-            <span>Goal {profileDoc?.dailyGoalMinutes || 20}m</span>
+            <span>Goal {dailyGoalMinutes}m</span>
           </div>
         </div>
 
@@ -316,7 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-4">
           <button
             type="button"
-            onClick={handleOpenWordOfTheDay}
+            onClick={onOpenWordOfTheDay}
             className="flex w-full items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-left text-xs font-bold text-amber-900 transition hover:bg-amber-100/70 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
           >
             <Sparkles className="h-4 w-4 shrink-0 text-amber-500" />
@@ -382,7 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setMode(opt.id)}
+                onClick={() => onSetMode(opt.id)}
                 className={`rounded-xl py-1.5 text-xs font-bold transition ${
                   mode === opt.id
                     ? "bg-white text-[#0E6B3B] shadow-xs dark:bg-slate-800 dark:text-emerald-300"
@@ -397,7 +261,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <button
           type="button"
-          onClick={() => setLogoutConfirmOpen(true)}
+          onClick={onRequestLogout}
           className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-bold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
         >
           <LogOut className="h-4 w-4" />
@@ -406,12 +270,257 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
     </div>
   );
+});
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { backendUser, profileDoc, firebaseUser, isAdmin, syncError, refreshProfile, logout } =
+    useAuth();
+  const { mode, isDark, setMode, toggleLightDark } = useTheme();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isVisible = useDocumentVisible();
+  const uid = firebaseUser?.uid || "anon";
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+
+  // Word of the Day Modal
+  const [wotdOpen, setWotdOpen] = useState(false);
+  const [wotd, setWotd] = useState<WordOfTheDayData | null>(null);
+
+  // Incoming Call & Live Chat Toast
+  const [incomingCall, setIncomingCall] = useState<CallRoomSummary | null>(null);
+  const [chatToast, setChatToast] = useState<ChatNotificationItem | null>(null);
+
+  const lastChatNotifIsoRef = useRef<string>(new Date().toISOString());
+  const seenChatIdsRef = useRef<Set<string>>(new Set());
+
+  const displayName =
+    backendUser?.name || profileDoc?.displayName || firebaseUser?.displayName || "Learner";
+  const photoUrl = backendUser?.photoUrl || firebaseUser?.photoURL || null;
+  const levelLabel = backendUser?.learningLevel || profileDoc?.learningLevel || "Beginner";
+  const currentDay = profileDoc?.currentDay || 1;
+
+  // Deduplicated student dashboard summary shared with HomePage & ProgressPage
+  const { data: dashboardData } = useQuery({
+    queryKey: queryKeys.studentDashboard(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<StudentDashboardData>("/api/v1/student/dashboard", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    staleTime: 120_000,
+    gcTime: 10 * 60_000,
+  });
+
+  const streakDays = dashboardData?.stats?.streakDays ?? profileDoc?.streakDays ?? 1;
+  const activeChatRooms = dashboardData?.stats?.activeChatRooms ?? 0;
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [location.pathname]);
+
+  // Fetch Word of the Day ONLY if unseen today (cached per user/day)
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const seenKey = `english_ai_wotd_seen_${uid}_${todayKey}`;
+  const isUnseenToday =
+    typeof window !== "undefined" && Boolean(firebaseUser?.uid) && !localStorage.getItem(seenKey);
+
+  const { data: wotdData } = useQuery({
+    queryKey: queryKeys.wordOfTheDay(uid, todayKey),
+    queryFn: async ({ signal }) => {
+      const res = await apiRequest<
+        { wordOfTheDay?: WordOfTheDayData | null } & Partial<WordOfTheDayData>
+      >("/api/vocabulary/word-of-the-day", { signal });
+      return res?.wordOfTheDay ?? (res?.word ? (res as WordOfTheDayData) : null);
+    },
+    enabled: Boolean(firebaseUser?.uid) && (isUnseenToday || wotdOpen),
+    staleTime: 24 * 60 * 60 * 1000,
+  });
+
+  useEffect(() => {
+    if (!wotdData?.word) return;
+    setWotd(wotdData);
+    if (typeof window !== "undefined" && !localStorage.getItem(seenKey)) {
+      localStorage.setItem(seenKey, "1");
+      setWotdOpen(true);
+    }
+  }, [wotdData, seenKey]);
+
+  // Route-scoped call invitations polling: practice/call routes only, 20s interval, visibility-paused, overlap-guarded
+  const isCallOrPracticeRoute =
+    location.pathname.startsWith("/calls") || location.pathname.startsWith("/speaking");
+
+  useEffect(() => {
+    if (!firebaseUser?.uid || !isCallOrPracticeRoute || !isVisible) {
+      if (!isCallOrPracticeRoute || !firebaseUser?.uid) {
+        setIncomingCall(null);
+      }
+      return;
+    }
+
+    let active = true;
+    let inFlight = false;
+    let controller: AbortController | null = null;
+
+    const pollInvites = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      controller = new AbortController();
+      try {
+        const res = await apiRequest<{ invites: CallRoomSummary[] }>("/api/calls/invites", {
+          signal: controller.signal,
+        });
+        if (!active) return;
+        const first = res.invites?.find((r) => r.status === "ringing") || null;
+        setIncomingCall(first);
+      } catch {
+        // ignore aborted / transient polling errors
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    pollInvites();
+    const timer = window.setInterval(pollInvites, 20_000);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.clearInterval(timer);
+    };
+  }, [firebaseUser?.uid, isCallOrPracticeRoute, isVisible]);
+
+  // Play soft ring chime while incomingCall is ringing outside /calls
+  useEffect(() => {
+    if (!incomingCall || location.pathname.startsWith("/calls")) return;
+    playSoftRingTone();
+    const chime = window.setInterval(playSoftRingTone, 3600);
+    return () => window.clearInterval(chime);
+  }, [incomingCall?.id, location.pathname]);
+
+  // Visibility-paused chat notification polling every 45s on relevant student hub/chat/practice routes
+  const isChatNotificationRoute =
+    !location.pathname.startsWith("/calls") && !location.pathname.startsWith("/admin");
+
+  useEffect(() => {
+    if (!firebaseUser?.uid || !isChatNotificationRoute || !isVisible) return;
+
+    let active = true;
+    let inFlight = false;
+    let controller: AbortController | null = null;
+
+    const pollNotifs = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      controller = new AbortController();
+      try {
+        const qs = `?after=${encodeURIComponent(lastChatNotifIsoRef.current)}&limit=10`;
+        const res = await apiRequest<{ serverTime: string; notifications: ChatNotificationItem[] }>(
+          `/api/chat/notifications${qs}`,
+          { signal: controller.signal }
+        );
+        if (!active) return;
+        if (res.serverTime) lastChatNotifIsoRef.current = res.serverTime;
+        const activeRoomInUrl = new URLSearchParams(window.location.search).get("room");
+        const fresh = (res.notifications || []).filter((n) => {
+          if (seenChatIdsRef.current.has(n.messageId)) return false;
+          seenChatIdsRef.current.add(n.messageId);
+          if (window.location.pathname.startsWith("/chat") && activeRoomInUrl === n.roomId) {
+            return false;
+          }
+          return true;
+        });
+        if (fresh.length > 0) {
+          setChatToast(fresh[fresh.length - 1]);
+        }
+      } catch {
+        // ignore aborted / transient notification poll errors
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(pollNotifs, 45_000);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.clearInterval(timer);
+    };
+  }, [firebaseUser?.uid, isChatNotificationRoute, isVisible]);
+
+  // Auto-dismiss chat toast after 6s
+  useEffect(() => {
+    if (!chatToast) return;
+    const t = window.setTimeout(() => setChatToast(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [chatToast?.messageId]);
+
+  const handleOpenWordOfTheDay = useCallback(async () => {
+    setWotdOpen(true);
+    setDrawerOpen(false);
+    if (!wotd) {
+      const wordData = await queryClient
+        .fetchQuery({
+          queryKey: queryKeys.wordOfTheDay(uid, todayKey),
+          queryFn: async ({ signal }) => {
+            const res = await apiRequest<
+              { wordOfTheDay?: WordOfTheDayData | null } & Partial<WordOfTheDayData>
+            >("/api/vocabulary/word-of-the-day", { signal });
+            return res?.wordOfTheDay ?? (res?.word ? (res as WordOfTheDayData) : null);
+          },
+          staleTime: 24 * 60 * 60 * 1000,
+        })
+        .catch(() => null);
+      if (wordData) setWotd(wordData);
+    }
+  }, [wotd, uid, todayKey]);
+
+  const handleNavigateProfile = useCallback(() => navigate("/profile"), [navigate]);
+  const handleRequestLogout = useCallback(() => setLogoutConfirmOpen(true), []);
+
+  const handleAcceptCall = async (withVideo: boolean) => {
+    if (!incomingCall) return;
+    const roomId = incomingCall.id;
+    try {
+      await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
+        method: "POST",
+        body: { action: "accept", videoEnabled: withVideo },
+      });
+    } catch {
+      // Ignore if already joined
+    }
+    setIncomingCall(null);
+    navigate(`/calls?room=${encodeURIComponent(roomId)}${withVideo ? "" : "&audioOnly=1"}`);
+  };
+
+  const handleDeclineCall = async () => {
+    if (!incomingCall) return;
+    const roomId = incomingCall.id;
+    setIncomingCall(null);
+    await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
+      method: "POST",
+      body: { action: "decline" },
+    }).catch(() => {});
+  };
 
   return (
     <div className="flex min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
       {/* Desktop Permanent Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-72 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111827] lg:block">
-        <SidebarContent />
+        <SidebarContent
+          displayName={displayName}
+          photoUrl={photoUrl}
+          levelLabel={levelLabel}
+          currentDay={currentDay}
+          streakDays={streakDays}
+          dailyGoalMinutes={profileDoc?.dailyGoalMinutes || 20}
+          activeChatRooms={activeChatRooms}
+          isAdmin={isAdmin}
+          mode={mode}
+          onSetMode={setMode}
+          onNavigateProfile={handleNavigateProfile}
+          onOpenWordOfTheDay={handleOpenWordOfTheDay}
+          onRequestLogout={handleRequestLogout}
+        />
       </aside>
 
       {/* Mobile Slide-Over Drawer */}
@@ -433,7 +542,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <X className="h-4 w-4" />
             </button>
-            <SidebarContent />
+            <SidebarContent
+              displayName={displayName}
+              photoUrl={photoUrl}
+              levelLabel={levelLabel}
+              currentDay={currentDay}
+              streakDays={streakDays}
+              dailyGoalMinutes={profileDoc?.dailyGoalMinutes || 20}
+              activeChatRooms={activeChatRooms}
+              isAdmin={isAdmin}
+              mode={mode}
+              onSetMode={setMode}
+              onNavigateProfile={handleNavigateProfile}
+              onOpenWordOfTheDay={handleOpenWordOfTheDay}
+              onRequestLogout={handleRequestLogout}
+            />
           </div>
         </div>
       )}

@@ -105,6 +105,8 @@ export function VocabWordDetailDeckView({
             <img
               src={currentWord.imageUrl}
               alt={currentWord.word}
+              loading="lazy"
+              decoding="async"
               className="h-[170px] w-full rounded-[18px] object-cover"
             />
           )}

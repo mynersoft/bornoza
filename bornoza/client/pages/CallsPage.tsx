@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   KeyRound,
   Lock,
@@ -20,7 +21,9 @@ import {
   StatusBanner,
   StudentAvatar,
 } from "../components/common/UiPrimitives";
+import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../lib/apiClient";
+import { queryClient, queryKeys } from "../lib/queryClient";
 import {
   CallIceServer,
   CallRoomSummary,
@@ -32,14 +35,12 @@ type LobbyTab = "public" | "private" | "direct";
 
 export function CallsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
   const initialRoomParam = searchParams.get("room");
   const initialAudioOnlyParam = searchParams.get("audioOnly") === "1";
 
   const [lobbyTab, setLobbyTab] = useState<LobbyTab>("public");
-  const [publicRooms, setPublicRooms] = useState<CallRoomSummary[]>([]);
-  const [privateRooms, setPrivateRooms] = useState<CallRoomSummary[]>([]);
-  const [directCalls, setDirectCalls] = useState<CallRoomSummary[]>([]);
-  const [incomingInvites, setIncomingInvites] = useState<CallRoomSummary[]>([]);
   const [iceServers, setIceServers] = useState<CallIceServer[]>([
     { urls: ["stun:stun.l.google.com:19302"] },
   ]);
@@ -48,8 +49,6 @@ export function CallsPage() {
   const [studentQuery, setStudentQuery] = useState("");
   const [loadingStudents, setLoadingStudents] = useState(false);
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [callPreferenceVideo, setCallPreferenceVideo] = useState(true);
 
@@ -100,42 +99,58 @@ export function CallsPage() {
       .catch(() => {});
   }, []);
 
-  const loadLobby = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiRequest<{
+  const lobbyQuery = useQuery({
+    queryKey: queryKeys.callLobby(uid),
+    queryFn: ({ signal }) =>
+      apiRequest<{
         config?: { iceServers?: CallIceServer[] };
         publicRooms: CallRoomSummary[];
         privateRooms: CallRoomSummary[];
         directCalls?: CallRoomSummary[];
         incomingInvites?: CallRoomSummary[];
-      }>("/api/calls/rooms");
-      setPublicRooms(res.publicRooms || []);
-      setPrivateRooms(res.privateRooms || []);
-      setDirectCalls(res.directCalls || []);
-      setIncomingInvites(res.incomingInvites || []);
-      if (res.config?.iceServers?.length) {
-        setIceServers(res.config.iceServers);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load video call lobby.");
-    } finally {
-      setLoading(false);
+      }>("/api/calls/rooms", { signal }),
+    enabled: Boolean(firebaseUser?.uid && !activeRoom),
+    staleTime: 20_000,
+  });
+
+  const publicRooms = lobbyQuery.data?.publicRooms ?? [];
+  const privateRooms = lobbyQuery.data?.privateRooms ?? [];
+  const directCalls = lobbyQuery.data?.directCalls ?? [];
+  const incomingInvites = lobbyQuery.data?.incomingInvites ?? [];
+  const loading = lobbyQuery.isLoading;
+  const error = lobbyQuery.isError
+    ? lobbyQuery.error instanceof Error
+      ? lobbyQuery.error.message
+      : "Could not load video call lobby."
+    : null;
+
+  useEffect(() => {
+    if (lobbyQuery.data?.config?.iceServers?.length) {
+      setIceServers(lobbyQuery.data.config.iceServers);
     }
+  }, [lobbyQuery.data]);
+
+  const loadLobby = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.callLobby(uid) });
+    void lobbyQuery.refetch();
   };
 
-  const searchStudents = async (query = studentQuery) => {
+  const searchStudents = async (query = studentQuery, signal?: AbortSignal) => {
     setLoadingStudents(true);
     try {
       const res = await apiRequest<{ students: ChatStudentSummary[] }>(
-        `/api/chat/students?search=${encodeURIComponent(query.trim())}`
+        `/api/chat/students?search=${encodeURIComponent(query.trim())}`,
+        { signal }
       );
-      setStudents(res.students || []);
+      if (!signal?.aborted) {
+        setStudents(res.students || []);
+      }
     } catch {
-      // ignore
+      // ignore aborted or transient errors
     } finally {
-      setLoadingStudents(false);
+      if (!signal?.aborted) {
+        setLoadingStudents(false);
+      }
     }
   };
 
@@ -274,12 +289,25 @@ export function CallsPage() {
   };
 
   useEffect(() => {
-    loadLobby();
-    searchStudents("");
     return () => {
       cleanupMediaAndPeers();
     };
   }, []);
+
+  // Defer student directory fetch until 1-on-1 tab is active, debounced with AbortController
+  useEffect(() => {
+    if (lobbyTab !== "direct" || activeRoom || !firebaseUser?.uid) return;
+    const controller = new AbortController();
+    const trimmed = studentQuery.trim();
+    const delay = trimmed ? 250 : 0;
+    const timer = window.setTimeout(() => {
+      void searchStudents(trimmed, controller.signal);
+    }, delay);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [lobbyTab, studentQuery, activeRoom?.id, firebaseUser?.uid]);
 
   useEffect(() => {
     if (initialRoomParam && !activeRoom) {
@@ -302,12 +330,17 @@ export function CallsPage() {
     }
   }, [activeRoom?.id]);
 
-  // Stable active call heartbeat + WebRTC signal polling
+  // Stable active call heartbeat + WebRTC signal polling (kept active in background tabs for heartbeat TTL)
   useEffect(() => {
     if (!activeRoom) return;
     const roomId = activeRoom.id;
+    let cancelled = false;
+    let inFlight = false;
+    const controller = new AbortController();
 
     const poll = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try {
         const afterQs = lastSignalIsoRef.current
           ? `&after=${encodeURIComponent(lastSignalIsoRef.current)}`
@@ -319,8 +352,10 @@ export function CallsPage() {
         }>(
           `/api/calls/rooms/${roomId}?audioMuted=${audioMutedRef.current ? "1" : "0"}&videoEnabled=${
             videoEnabledRef.current ? "1" : "0"
-          }${afterQs}`
+          }${afterQs}`,
+          { signal: controller.signal }
         );
+        if (cancelled) return;
         lastSignalIsoRef.current = res.serverTime;
         setActiveRoom(res.room);
 
@@ -411,12 +446,20 @@ export function CallsPage() {
         }
       } catch {
         // transient poll error
+      } finally {
+        inFlight = false;
       }
     };
 
-    poll();
-    const timer = window.setInterval(poll, 2200);
-    return () => window.clearInterval(timer);
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 2200);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearInterval(timer);
+    };
   }, [activeRoom?.id]);
 
   const handleToggleMic = () => {
@@ -922,10 +965,7 @@ export function CallsPage() {
                   <input
                     type="text"
                     value={studentQuery}
-                    onChange={(e) => {
-                      setStudentQuery(e.target.value);
-                      searchStudents(e.target.value);
-                    }}
+                    onChange={(e) => setStudentQuery(e.target.value)}
                     placeholder="Search students by name to start a 1-on-1 call..."
                     className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#7C3AED] dark:border-slate-700 dark:bg-[#131C31]"
                   />

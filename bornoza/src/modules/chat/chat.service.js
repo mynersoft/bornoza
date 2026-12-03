@@ -658,6 +658,7 @@ export async function getRecentIncomingMessages(userDoc, { afterIso, limit = 25 
     senderId: { $ne: userDoc._id },
     createdAt: { $gt: afterDate },
   })
+    .select("roomId senderId senderName senderBadge text replyTo aiCorrection createdAt")
     .sort({ createdAt: 1 })
     .limit(safeLimit)
     .lean();

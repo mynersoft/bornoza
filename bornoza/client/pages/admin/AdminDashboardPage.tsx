@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -17,19 +17,39 @@ import {
   Sun,
   Users,
 } from "lucide-react";
+import { LoadingSkeleton } from "../../components/common/UiPrimitives";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import type { AdminSectionId } from "../../types/admin";
-import { AdminAiSettingsSection } from "./AdminAiSettingsSection";
-import { AdminAnalyticsSection } from "./AdminAnalyticsSection";
-import { AdminCoursesSection } from "./AdminCoursesSection";
 import { AdminOverviewSection } from "./AdminOverviewSection";
-import { AdminPatternsSection } from "./AdminPatternsSection";
-import { AdminPaymentsSection } from "./AdminPaymentsSection";
-import { AdminReadingSection } from "./AdminReadingSection";
-import { AdminSettingsSection } from "./AdminSettingsSection";
-import { AdminUsersSection } from "./AdminUsersSection";
-import { AdminVocabularySection } from "./AdminVocabularySection";
+
+const AdminAiSettingsSection = lazy(() =>
+  import("./AdminAiSettingsSection").then((m) => ({ default: m.AdminAiSettingsSection }))
+);
+const AdminAnalyticsSection = lazy(() =>
+  import("./AdminAnalyticsSection").then((m) => ({ default: m.AdminAnalyticsSection }))
+);
+const AdminCoursesSection = lazy(() =>
+  import("./AdminCoursesSection").then((m) => ({ default: m.AdminCoursesSection }))
+);
+const AdminPatternsSection = lazy(() =>
+  import("./AdminPatternsSection").then((m) => ({ default: m.AdminPatternsSection }))
+);
+const AdminPaymentsSection = lazy(() =>
+  import("./AdminPaymentsSection").then((m) => ({ default: m.AdminPaymentsSection }))
+);
+const AdminReadingSection = lazy(() =>
+  import("./AdminReadingSection").then((m) => ({ default: m.AdminReadingSection }))
+);
+const AdminSettingsSection = lazy(() =>
+  import("./AdminSettingsSection").then((m) => ({ default: m.AdminSettingsSection }))
+);
+const AdminUsersSection = lazy(() =>
+  import("./AdminUsersSection").then((m) => ({ default: m.AdminUsersSection }))
+);
+const AdminVocabularySection = lazy(() =>
+  import("./AdminVocabularySection").then((m) => ({ default: m.AdminVocabularySection }))
+);
 
 const ADMIN_NAV_ITEMS: Array<{
   id: AdminSectionId;
@@ -167,18 +187,20 @@ export function AdminDashboardPage() {
 
         {/* Main Panel */}
         <main className="min-w-0 flex-1">
-          {section === "overview" && (
-            <AdminOverviewSection onNavigateSection={(target) => setSection(target)} />
-          )}
-          {section === "courses" && <AdminCoursesSection />}
-          {section === "vocabulary" && <AdminVocabularySection />}
-          {section === "reading" && <AdminReadingSection />}
-          {section === "patterns" && <AdminPatternsSection />}
-          {section === "users" && <AdminUsersSection />}
-          {section === "payments" && <AdminPaymentsSection />}
-          {section === "ai" && <AdminAiSettingsSection />}
-          {section === "analytics" && <AdminAnalyticsSection />}
-          {section === "settings" && <AdminSettingsSection />}
+          <Suspense fallback={<LoadingSkeleton rows={4} />}>
+            {section === "overview" && (
+              <AdminOverviewSection onNavigateSection={(target) => setSection(target)} />
+            )}
+            {section === "courses" && <AdminCoursesSection />}
+            {section === "vocabulary" && <AdminVocabularySection />}
+            {section === "reading" && <AdminReadingSection />}
+            {section === "patterns" && <AdminPatternsSection />}
+            {section === "users" && <AdminUsersSection />}
+            {section === "payments" && <AdminPaymentsSection />}
+            {section === "ai" && <AdminAiSettingsSection />}
+            {section === "analytics" && <AdminAnalyticsSection />}
+            {section === "settings" && <AdminSettingsSection />}
+          </Suspense>
         </main>
       </div>
     </div>

@@ -99,63 +99,89 @@ function serializeCallRoom(room, currentUserIdStr) {
   };
 }
 
-export async function cleanupStaleCalls() {
-  const now = Date.now();
-  const ringCutoff = new Date(now - RINGING_TIMEOUT_MS);
-  const randomRingCutoff = new Date(now - RANDOM_RINGING_TIMEOUT_MS);
-  const participantCutoff = new Date(now - PARTICIPANT_HEARTBEAT_TTL_MS);
-  const emptyCutoff = new Date(now - EMPTY_ROOM_GRACE_MS);
+const STALE_CLEANUP_COOLDOWN_MS = 15_000;
+let lastStaleCleanupAt = 0;
+let staleCleanupInFlight = null;
 
-  await Promise.all([
-    CallRoom.updateMany(
-      { mode: "direct", status: "ringing", createdAt: { $lt: ringCutoff } },
-      {
-        $set: {
-          status: "missed",
-          endedReason: "no_answer",
-          endedAt: new Date(now),
-          participants: [],
+export async function cleanupStaleCalls({ force = false } = {}) {
+  const bypassThrottle = force || process.env.NODE_ENV === "test";
+  const now = Date.now();
+  if (!bypassThrottle && staleCleanupInFlight) {
+    return staleCleanupInFlight;
+  }
+  if (!bypassThrottle && now - lastStaleCleanupAt < STALE_CLEANUP_COOLDOWN_MS) {
+    return;
+  }
+
+  const runCleanup = async () => {
+    const ts = Date.now();
+    const ringCutoff = new Date(ts - RINGING_TIMEOUT_MS);
+    const randomRingCutoff = new Date(ts - RANDOM_RINGING_TIMEOUT_MS);
+    const participantCutoff = new Date(ts - PARTICIPANT_HEARTBEAT_TTL_MS);
+    const emptyCutoff = new Date(ts - EMPTY_ROOM_GRACE_MS);
+
+    await Promise.all([
+      CallRoom.updateMany(
+        { mode: "direct", status: "ringing", createdAt: { $lt: ringCutoff } },
+        {
+          $set: {
+            status: "missed",
+            endedReason: "no_answer",
+            endedAt: new Date(ts),
+            participants: [],
+          },
+        }
+      ),
+      CallRoom.updateMany(
+        { mode: "random", status: "ringing", createdAt: { $lt: randomRingCutoff } },
+        {
+          $set: {
+            status: "missed",
+            endedReason: "no_answer",
+            endedAt: new Date(ts),
+            participants: [],
+          },
+        }
+      ),
+      CallRoom.updateMany(
+        {
+          status: "active",
+          "participants.lastHeartbeatAt": { $lt: participantCutoff },
         },
-      }
-    ),
-    CallRoom.updateMany(
-      { mode: "random", status: "ringing", createdAt: { $lt: randomRingCutoff } },
-      {
-        $set: {
-          status: "missed",
-          endedReason: "no_answer",
-          endedAt: new Date(now),
-          participants: [],
-        },
-      }
-    ),
-    CallRoom.updateMany(
+        {
+          $pull: {
+            participants: { lastHeartbeatAt: { $lt: participantCutoff } },
+          },
+        }
+      ),
+    ]);
+
+    await CallRoom.updateMany(
       {
         status: "active",
-        "participants.lastHeartbeatAt": { $lt: participantCutoff },
+        participants: { $size: 0 },
+        updatedAt: { $lt: emptyCutoff },
       },
       {
-        $pull: {
-          participants: { lastHeartbeatAt: { $lt: participantCutoff } },
+        $set: {
+          status: "ended",
+          endedReason: "idle_timeout",
+          endedAt: new Date(ts),
         },
       }
-    ),
-  ]);
+    );
 
-  await CallRoom.updateMany(
-    {
-      status: "active",
-      participants: { $size: 0 },
-      updatedAt: { $lt: emptyCutoff },
-    },
-    {
-      $set: {
-        status: "ended",
-        endedReason: "idle_timeout",
-        endedAt: new Date(now),
-      },
-    }
-  );
+    lastStaleCleanupAt = Date.now();
+  };
+
+  if (bypassThrottle) {
+    return runCleanup();
+  }
+
+  staleCleanupInFlight = runCleanup().finally(() => {
+    staleCleanupInFlight = null;
+  });
+  return staleCleanupInFlight;
 }
 
 async function dispatchIncomingCallPush({ room, targetUserId, callerName }) {

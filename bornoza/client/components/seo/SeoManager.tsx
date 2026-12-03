@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { APP_DOWNLOAD_CONFIG } from "../../config/appDownload";
 
 interface RouteSeoMeta {
   title: string;
@@ -126,6 +127,17 @@ const PUBLIC_SEO_MAP: Record<string, RouteSeoMeta> = {
     lang: "en",
     breadcrumbName: "Privacy Policy",
   },
+  "/download": {
+    title: "Download Bornoza Android App (APK) — Learn English. Speak Confidently.",
+    description:
+      "Download the official Bornoza Android APK. Your personal English learning companion for daily speaking practice, vocabulary, reading, listening, and sentence patterns.",
+    keywords:
+      "Bornoza APK, Download Bornoza Android app, Bornoza English learning app, com.mynersoft.bornoza, English speaking app Android",
+    canonicalPath: "/download",
+    robots: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+    lang: "en",
+    breadcrumbName: "Download Android App",
+  },
   "/terms": {
     title: "Terms of Service | Bornoza",
     description: "Bornoza platform terms of service and course enrollment policies.",
@@ -219,7 +231,7 @@ export function SeoManager({ isAuthenticated }: { isAuthenticated: boolean }) {
     const origin = getSiteOrigin();
     const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
 
-    if (isAuthenticated) {
+    if (isAuthenticated && normalizedPath !== "/download") {
       const appTitle =
         PRIVATE_TITLES[normalizedPath] ||
         (normalizedPath.startsWith("/admin")
@@ -236,6 +248,7 @@ export function SeoManager({ isAuthenticated }: { isAuthenticated: boolean }) {
         "Bornoza student workspace for AI English speaking, vocabulary, patterns, reading, courses, chat, and live calls."
       );
       upsertLink("canonical", `${origin}${normalizedPath}`);
+      document.getElementById("bornoza-download-app-ld")?.remove();
       return;
     }
 
@@ -252,7 +265,10 @@ export function SeoManager({ isAuthenticated }: { isAuthenticated: boolean }) {
             canonicalPath: "/",
           });
 
-    const canonicalUrl = `${origin}${meta.canonicalPath}`;
+    const canonicalUrl =
+      normalizedPath === "/download"
+        ? APP_DOWNLOAD_CONFIG.canonicalUrl
+        : `${origin}${meta.canonicalPath}`;
     document.title = meta.title;
     document.documentElement.lang = meta.lang || "en";
 
@@ -302,6 +318,42 @@ export function SeoManager({ isAuthenticated }: { isAuthenticated: boolean }) {
       });
     } else if (ldEl) {
       ldEl.remove();
+    }
+
+    const downloadLdId = "bornoza-download-app-ld";
+    let downloadLdEl = document.getElementById(downloadLdId) as HTMLScriptElement | null;
+    if (normalizedPath === "/download") {
+      if (!downloadLdEl) {
+        downloadLdEl = document.createElement("script");
+        downloadLdEl.id = downloadLdId;
+        downloadLdEl.type = "application/ld+json";
+        document.head.appendChild(downloadLdEl);
+      }
+      downloadLdEl.textContent = JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: APP_DOWNLOAD_CONFIG.appName,
+        operatingSystem: APP_DOWNLOAD_CONFIG.platform,
+        applicationCategory: "EducationalApplication",
+        softwareRequirements: "Android",
+        fileSize: APP_DOWNLOAD_CONFIG.approximateFileSize,
+        downloadUrl: APP_DOWNLOAD_CONFIG.apkDownloadUrl,
+        url: canonicalUrl,
+        description: meta.description,
+        image: `${origin}${APP_DOWNLOAD_CONFIG.largeIconUrl}`,
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "USD",
+        },
+        publisher: {
+          "@type": "Organization",
+          name: APP_DOWNLOAD_CONFIG.appName,
+          url: APP_DOWNLOAD_CONFIG.githubRepoUrl,
+        },
+      });
+    } else if (downloadLdEl) {
+      downloadLdEl.remove();
     }
   }, [pathname, isAuthenticated]);
 

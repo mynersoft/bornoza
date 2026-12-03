@@ -4,6 +4,7 @@ Allow: /english-learning-bangladesh
 Allow: /ai-speaking-practice
 Allow: /vocabulary-builder
 Allow: /sentence-patterns
+Allow: /download
 Disallow: /api/
 Disallow: /profile
 Disallow: /sessions

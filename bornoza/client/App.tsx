@@ -12,6 +12,7 @@ import { ProfilePage, SecurityPage, SessionsPage } from "./pages/AccountPages";
 import { CallsPage } from "./pages/CallsPage";
 import { ChatPage } from "./pages/ChatPage";
 import { CoursesPage } from "./pages/CoursesPage";
+import { DownloadPage } from "./pages/DownloadPage";
 import { HomePage } from "./pages/HomePage";
 import { PatternsPage } from "./pages/PatternsPage";
 import { ProgressPage } from "./pages/ProgressPage";
@@ -64,6 +65,7 @@ function AppContent() {
           <Route path="/pricing" element={<PublicPricingPage />} />
           <Route path="/about" element={<PublicAboutPage />} />
           <Route path="/contact" element={<PublicContactPage />} />
+          <Route path="/download" element={<DownloadPage />} />
           <Route path="/privacy-policy" element={<PublicPrivacyPage />} />
           <Route path="/terms" element={<PublicTermsPage />} />
           <Route
@@ -119,6 +121,7 @@ function AppContent() {
         <Route path="/pricing" element={<PublicPricingPage />} />
         <Route path="/about" element={<PublicAboutPage />} />
         <Route path="/contact" element={<PublicContactPage />} />
+        <Route path="/download" element={<DownloadPage />} />
         <Route path="/privacy-policy" element={<PublicPrivacyPage />} />
         <Route path="/terms" element={<PublicTermsPage />} />
         <Route

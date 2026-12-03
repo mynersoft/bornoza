@@ -45,7 +45,7 @@ export class ApiError extends Error {
   }
 }
 
-async function getIdToken(forceRefresh = false): Promise<string | null> {
+export async function getIdToken(forceRefresh = false): Promise<string | null> {
   if (!auth) return null;
   if (!auth.currentUser && typeof auth.authStateReady === "function") {
     await auth.authStateReady().catch(() => {});

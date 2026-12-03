@@ -8,6 +8,7 @@ export type AdminSectionId =
   | "payments"
   | "ai"
   | "analytics"
+  | "apk"
   | "settings";
 
 export interface AdminDashboardOverview {
@@ -685,4 +686,45 @@ export interface AdminSiteSettingsResponse {
       lastLoginAt: string | null;
     }>;
   };
+}
+
+// --- Android App (APK on Vercel Blob) ---
+export interface AdminApkRelease {
+  fileName: string;
+  apkUrl: string;
+  downloadUrl: string;
+  blobPathname: string;
+  versionName: string;
+  versionCode: number;
+  fileSizeBytes: number;
+  fileSizeLabel: string;
+  releaseNotes: string;
+  source: "vercel_blob" | "github";
+  hasVercelBlobApk: boolean;
+  uploadedBy: string;
+  uploadedAt: string | null;
+}
+
+export interface PublicAppReleaseInfo {
+  fileName: string;
+  versionName: string;
+  versionCode: number;
+  fileSizeBytes: number;
+  fileSizeLabel: string;
+  releaseNotes: string;
+  source: "vercel_blob" | "github";
+  hasVercelBlobApk: boolean;
+  uploadedAt: string | null;
+  downloadUrl: string;
+  directBlobUrl: string | null;
+  fallbackGithubUrl: string;
+  releasesUrl: string;
+}
+
+export interface AdminApkStatusResponse {
+  blobConfigured: boolean;
+  release: AdminApkRelease;
+  publicInfo: PublicAppReleaseInfo;
+  deletedOldCount?: number;
+  deletedCount?: number;
 }

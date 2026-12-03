@@ -25,6 +25,7 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   publicCatalog: () => ["public", "catalog"] as const,
   publicSiteSettings: () => ["public", "siteSettings"] as const,
+  publicAppRelease: () => ["public", "appRelease"] as const,
   studentDashboard: (uid: string) => ["user", uid, "student", "dashboard"] as const,
   wordOfTheDay: (uid: string, dateKey: string) =>
     ["user", uid, "vocabulary", "wotd", dateKey] as const,

@@ -1,7 +1,9 @@
 import compression from "compression";
 import cors from "cors";
 import express from "express";
+import { buildPublicApkDownloadTarget } from "./lib/apkReleaseUtils.js";
 import { normalizeApiError, sanitizeServerText } from "./lib/errorMapper.js";
+import { getStoredAndroidAppDoc } from "./modules/admin/adminApk.service.js";
 import apiRouter from "./routes/index.js";
 
 const app = express();
@@ -34,6 +36,18 @@ app.get("/", (_req, res) => {
     service: "English AI Express API",
     health: "/api/v1/health",
   });
+});
+
+app.get("/bornoza.apk", async (_req, res) => {
+  let target = buildPublicApkDownloadTarget(null);
+  try {
+    const info = await getStoredAndroidAppDoc();
+    target = buildPublicApkDownloadTarget(info);
+  } catch {
+    // Fallback cleanly to official GitHub release if DB is temporarily unreachable
+  }
+  res.setHeader("Cache-Control", "no-store");
+  res.redirect(302, target);
 });
 
 app.use("/api", apiRouter);

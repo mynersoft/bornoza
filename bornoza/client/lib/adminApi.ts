@@ -3,6 +3,7 @@ import type {
   AdminAiOverviewResponse,
   AdminAnalyticsRange,
   AdminAnalyticsResponse,
+  AdminApkStatusResponse,
   AdminCourseModule,
   AdminDashboardOverview,
   AdminHierarchicalCourse,
@@ -638,5 +639,28 @@ export const adminApi = {
     apiRequest<AdminSiteSettingsResponse>("/api/v1/admin/settings", {
       method: "PATCH",
       body,
+    }),
+
+  // 11. Android App (APK on Vercel Blob)
+  getApkStatus: () =>
+    apiRequest<AdminApkStatusResponse>("/api/v1/admin/apk"),
+
+  finalizeApkUpload: (body: {
+    blobUrl: string;
+    downloadUrl?: string;
+    pathname?: string;
+    versionName: string;
+    versionCode: number;
+    releaseNotes: string;
+    fileSizeBytes: number;
+  }) =>
+    apiRequest<AdminApkStatusResponse>("/api/v1/admin/apk/finalize", {
+      method: "POST",
+      body,
+    }),
+
+  deleteApkRelease: () =>
+    apiRequest<AdminApkStatusResponse>("/api/v1/admin/apk", {
+      method: "DELETE",
     }),
 };

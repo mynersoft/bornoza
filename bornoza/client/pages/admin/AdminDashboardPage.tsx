@@ -14,6 +14,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Sun,
   Users,
 } from "lucide-react";
@@ -50,6 +51,9 @@ const AdminUsersSection = lazy(() =>
 const AdminVocabularySection = lazy(() =>
   import("./AdminVocabularySection").then((m) => ({ default: m.AdminVocabularySection }))
 );
+const AdminApkSection = lazy(() =>
+  import("./AdminApkSection").then((m) => ({ default: m.AdminApkSection }))
+);
 
 const ADMIN_NAV_ITEMS: Array<{
   id: AdminSectionId;
@@ -65,6 +69,7 @@ const ADMIN_NAV_ITEMS: Array<{
   { id: "payments", label: "Payments & Subscriptions", icon: CreditCard },
   { id: "ai", label: "AI Settings", icon: Bot },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
+  { id: "apk", label: "Android App (APK)", icon: Smartphone },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
@@ -199,6 +204,7 @@ export function AdminDashboardPage() {
             {section === "payments" && <AdminPaymentsSection />}
             {section === "ai" && <AdminAiSettingsSection />}
             {section === "analytics" && <AdminAnalyticsSection />}
+            {section === "apk" && <AdminApkSection />}
             {section === "settings" && <AdminSettingsSection />}
           </Suspense>
         </main>

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import mongoose from "mongoose";
+import { buildPublicApkDownloadTarget } from "../lib/apkReleaseUtils.js";
 import { connectDB } from "../lib/db.js";
 import { adminAuth } from "../lib/firebaseAdmin.js";
 import { sanitizeServerText } from "../lib/errorMapper.js";
@@ -9,6 +10,7 @@ import Course from "../models/Course.js";
 import Pattern from "../models/Pattern.js";
 import ReadingPassage from "../models/ReadingPassage.js";
 import Vocabulary from "../models/Vocabulary.js";
+import { getPublicAppRelease, getStoredAndroidAppDoc } from "../modules/admin/adminApk.service.js";
 import { getPublicSiteSettings } from "../modules/admin/adminSettings.service.js";
 
 const router = Router();
@@ -61,6 +63,43 @@ router.get(
       { success: true, data: settings },
       { headers: { "Cache-Control": "no-store" } }
     );
+  })
+);
+
+// GET /api/v1/public/app-release -> live Android APK release info for /download page.
+router.get(
+  "/public/app-release",
+  toExpressHandler(async () => {
+    const release = await getPublicAppRelease();
+    return Response.json(
+      { success: true, data: release },
+      {
+        headers: {
+          "Cache-Control": "public, max-age=15, stale-while-revalidate=30",
+        },
+      }
+    );
+  })
+);
+
+// GET /api/v1/public/download/bornoza.apk -> always serves latest bornoza.apk (Vercel Blob or GitHub fallback).
+router.get(
+  "/public/download/bornoza.apk",
+  toExpressHandler(async () => {
+    let target = buildPublicApkDownloadTarget(null);
+    try {
+      const info = await getStoredAndroidAppDoc();
+      target = buildPublicApkDownloadTarget(info);
+    } catch {
+      // Fallback cleanly to official GitHub release if DB is unreachable
+    }
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: target,
+        "Cache-Control": "no-store",
+      },
+    });
   })
 );
 

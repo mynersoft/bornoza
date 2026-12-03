@@ -379,8 +379,8 @@ class WebRtcMeshCallEngine(
                         mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "true"))
                     }
                     pc.createAnswer(object : SimpleSdpObserver("createAnswer") {
-                        override fun onCreateSuccess(answerDesc: SessionDescription?) {
-                            val ans = answerDesc ?: return
+                        override fun onCreateSuccess(desc: SessionDescription?) {
+                            val ans = desc ?: return
                             pc.setLocalDescription(SimpleSdpObserver("setLocalAnswer") {
                                 val payload = JSONObject()
                                     .put("type", ans.type.canonicalForm())
@@ -600,7 +600,7 @@ private open class SimpleSdpObserver(
     private val label: String,
     private val onSetSuccessAction: (() -> Unit)? = null
 ) : SdpObserver {
-    override fun onCreateSuccess(p0: SessionDescription?) {}
+    override fun onCreateSuccess(desc: SessionDescription?) {}
     override fun onSetSuccess() {
         onSetSuccessAction?.invoke()
     }

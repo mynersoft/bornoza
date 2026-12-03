@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,19 @@ fun SslCommerzCheckoutDialog(
 ) {
     var isWebLoading by remember(session.tranId) { mutableStateOf(true) }
     var callbackTriggered by remember(session.tranId) { mutableStateOf(false) }
+    var webViewRef by remember(session.tranId) { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(session.tranId) {
+        onDispose {
+            webViewRef?.let { wv ->
+                runCatching {
+                    wv.stopLoading()
+                    wv.destroy()
+                }
+            }
+            webViewRef = null
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -210,6 +224,7 @@ fun SslCommerzCheckoutDialog(
                                     }
                                 }
                                 loadUrl(session.gatewayUrl)
+                                webViewRef = this
                             }
                         },
                         update = { webView ->

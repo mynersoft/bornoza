@@ -26,16 +26,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -130,6 +136,7 @@ import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.EnglishAITheme
 import com.example.ui.theme.resolveIsDarkTheme
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.AndroidEntryPoint
@@ -253,6 +260,17 @@ fun EnglishAIApp(
     onConsumeCallDeepLink: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val isFirebaseInitialized = remember(context) {
+        FirebaseApp.getApps(context).isNotEmpty()
+    }
+    if (!isFirebaseInitialized) {
+        SystemBarsAppearance(lightStatusBars = !appDark, lightNavigationBars = !appDark)
+        FirebaseSetupRequiredScreen(
+            packageName = context.packageName,
+            backendBaseUrl = com.example.core.network.BackendUrlConfig.baseUrl()
+        )
+        return
+    }
     val scope = rememberCoroutineScope()
     val authRepository = remember { AuthRepository(Firebase.auth) }
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -1198,6 +1216,57 @@ private fun ProfileLoadingFallbackScreen(
                         .testTag("loading_sign_out_button")
                 ) {
                     Text("Sign Out")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FirebaseSetupRequiredScreen(
+    packageName: String,
+    backendBaseUrl: String
+) {
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                tonalElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudOff,
+                        contentDescription = "Firebase configuration missing",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Text(
+                        text = "Firebase Configuration Missing",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "This build does not include app/google-services.json, so authentication and cloud sync are disabled.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Package: $packageName\nBackend: $backendBaseUrl",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }

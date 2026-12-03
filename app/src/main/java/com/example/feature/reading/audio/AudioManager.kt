@@ -382,7 +382,7 @@ class AudioManager(
     }
 
     private fun localeForAccent(accentCode: String): Locale = when (ReadingAccent.fromCode(accentCode)) {
-        ReadingAccent.BANGLADESHI -> Locale("en", "BD")
+        ReadingAccent.BANGLADESHI -> Locale.forLanguageTag("en-BD")
         ReadingAccent.BRITISH -> Locale.UK
         ReadingAccent.US -> Locale.US
     }

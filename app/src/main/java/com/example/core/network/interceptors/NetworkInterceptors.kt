@@ -28,7 +28,7 @@ class FirebaseAuthTokenProvider @Inject constructor() : FirebaseTokenProvider {
     private val refreshMutex = Mutex()
 
     override fun getToken(forceRefresh: Boolean): String? {
-        val user = Firebase.auth.currentUser ?: return null
+        val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return null
         return runBlocking {
             if (forceRefresh) {
                 refreshMutex.withLock {

@@ -230,8 +230,8 @@ jobs:
       - name: Build Signed Release APK
         id: release_build
         env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         shell: bash
@@ -248,7 +248,7 @@ jobs:
                 -z "$STORE_PASSWORD" ||
                 -z "$KEY_PASSWORD" ||
                 -z "$KEY_ALIAS" ]]; then
-            echo "::error::Release signing secrets are missing."
+            echo "::error::Release signing secrets are missing (need RELEASE_KEYSTORE_BASE64 or KEYSTORE_BASE64, STORE_PASSWORD or KEYSTORE_PASSWORD, KEY_PASSWORD, KEY_ALIAS)."
             exit 1
           fi
 

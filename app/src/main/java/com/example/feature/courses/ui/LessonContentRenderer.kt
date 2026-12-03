@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.TextSnippet
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.ZoomIn
@@ -478,7 +478,7 @@ private fun BlockHeaderRow(block: LessonContentBlock) {
             "PDF Document"
         )
         ContentBlockType.TEXT -> Triple(
-            Icons.Filled.TextSnippet,
+            Icons.AutoMirrored.Filled.TextSnippet,
             if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
             "Notes"
         )
@@ -622,9 +622,14 @@ private fun VideoBlockContent(
                                 if (dur > 0) durationMs = dur
                                 val vol = if (isMuted) 0f else 1f
                                 mp.setVolume(vol, vol)
-                                if (!appliedInitialSeek && initialPositionSeconds > 0) {
-                                    appliedInitialSeek = true
-                                    val targetMs = (initialPositionSeconds * 1000).coerceIn(0, dur.coerceAtLeast(0))
+                                val resumeTargetMs = when {
+                                    currentPosMs > 0 -> currentPosMs
+                                    !appliedInitialSeek && initialPositionSeconds > 0 -> initialPositionSeconds * 1000
+                                    else -> 0
+                                }
+                                appliedInitialSeek = true
+                                if (resumeTargetMs > 0) {
+                                    val targetMs = resumeTargetMs.coerceIn(0, dur.coerceAtLeast(0))
                                     seekTo(targetMs)
                                     currentPosMs = targetMs
                                 }
@@ -762,8 +767,12 @@ private fun VideoBlockContent(
 
             IconButton(
                 onClick = {
+                    currentPosMs = runCatching { videoViewRef?.currentPosition }.getOrNull()
+                        ?.coerceAtLeast(0)
+                        ?: currentPosMs
                     runCatching { videoViewRef?.pause() }
                     isPlaying = false
+                    isPrepared = false
                     isFullscreen = true
                 },
                 enabled = isPrepared,

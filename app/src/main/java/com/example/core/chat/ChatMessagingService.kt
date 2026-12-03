@@ -15,10 +15,13 @@ import kotlinx.coroutines.launch
 class ChatMessagingService : FirebaseMessagingService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         saveCachedFcmToken(applicationContext, token)
-        if (Firebase.auth.currentUser != null) {
+        val hasSignedInUser = com.google.firebase.FirebaseApp.getApps(applicationContext).isNotEmpty() &&
+            runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
+        if (hasSignedInUser) {
             serviceScope.launch {
                 runCatching { ChatRepository().registerPushToken(token) }
             }

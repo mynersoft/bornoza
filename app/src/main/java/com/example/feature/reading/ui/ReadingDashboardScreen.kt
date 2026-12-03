@@ -29,7 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
@@ -533,7 +533,7 @@ private fun PassageSummaryCard(
                     Text("${passage.estimatedMinutes} min", style = MaterialTheme.typography.labelSmall, color = pal.textSecondary)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.MenuBook, null, tint = pal.textSecondary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = pal.textSecondary, modifier = Modifier.size(14.dp))
                     Text("${passage.sentenceCount} sentences · ${passage.questionCount} quiz", style = MaterialTheme.typography.labelSmall, color = pal.textSecondary)
                 }
             }
@@ -592,7 +592,7 @@ private fun EmptyReadingCard(title: String, subtitle: String) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Filled.MenuBook, contentDescription = null, tint = pal.primary, modifier = Modifier.size(36.dp))
+            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = pal.primary, modifier = Modifier.size(36.dp))
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = pal.textPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = pal.textSecondary)
         }

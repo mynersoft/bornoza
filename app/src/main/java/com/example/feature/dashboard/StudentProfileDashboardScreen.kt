@@ -51,7 +51,7 @@ import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -897,7 +897,7 @@ private fun ProfileHeaderSection(
                 modifier = Modifier.weight(1f)
             )
             InlineStatMetric(
-                icon = Icons.Outlined.MenuBook,
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
                 iconTint = dashVocabGreen(),
                 valueText = "$vocabCount",
                 labelText = "vocabulary",
@@ -945,7 +945,7 @@ private fun ProfileHeaderSection(
                 modifier = Modifier.weight(1f)
             )
             InlineStatMetric(
-                icon = Icons.Outlined.MenuBook,
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
                 iconTint = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
                 valueText = "${readingMinutes}m",
                 labelText = "reading",

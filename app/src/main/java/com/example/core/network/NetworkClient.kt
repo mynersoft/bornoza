@@ -78,8 +78,13 @@ object NetworkClient {
         if (baseUrl.isBlank()) {
             throw BackendApiException("Backend URL is not configured.", "CONFIG_MISSING", 500)
         }
-        val user = Firebase.auth.currentUser
-            ?: throw BackendApiException("Please sign in to continue.", "UNAUTHORIZED", 401)
+        val user = runCatching { Firebase.auth.currentUser }.getOrElse { err ->
+            throw BackendApiException(
+                "Firebase is not initialized. Add app/google-services.json and rebuild.",
+                "FIREBASE_NOT_INITIALIZED",
+                500
+            ).apply { initCause(err) }
+        } ?: throw BackendApiException("Please sign in to continue.", "UNAUTHORIZED", 401)
 
         var token = user.getIdToken(false).await().token
             ?: throw BackendApiException("Could not verify authentication token.", "UNAUTHORIZED", 401)

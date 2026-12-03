@@ -20,7 +20,8 @@ object ChatNotificationMonitor {
         context: Context,
         repo: ChatRepository = ChatRepository()
     ) {
-        if (Firebase.auth.currentUser == null) return
+        if (runCatching { Firebase.auth.currentUser }.getOrNull() == null) return
+        @Suppress("DEPRECATION")
         val token = runCatching {
             FirebaseMessaging.getInstance().token.await()
         }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -35,6 +36,7 @@ object ChatNotificationMonitor {
         context: Context,
         repo: ChatRepository = ChatRepository()
     ) {
+        @Suppress("DEPRECATION")
         val token = ChatMessagingService.getCachedFcmToken(context)
             ?: runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull()
         if (!token.isNullOrBlank()) {
@@ -54,7 +56,7 @@ object ChatNotificationMonitor {
         syncCurrentFcmToken(appContext, repo)
 
         var lastPollIso = getOrInitLastPollIso(appContext, userId)
-        while (currentCoroutineContext().isActive && Firebase.auth.currentUser != null) {
+        while (currentCoroutineContext().isActive && runCatching { Firebase.auth.currentUser }.getOrNull() != null) {
             repo.fetchIncomingNotifications(afterIso = lastPollIso)
                 .onSuccess { batch ->
                     batch.notifications.forEach { item ->

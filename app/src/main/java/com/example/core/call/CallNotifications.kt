@@ -14,6 +14,22 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.core.reminder.DailySessionReminderPrefs
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+
+sealed interface CallPushEvent {
+    data class CallEnded(val roomId: String, val reason: String) : CallPushEvent
+}
+
+object CallPushEventBus {
+    private val _events = MutableSharedFlow<CallPushEvent>(extraBufferCapacity = 16)
+    val events: SharedFlow<CallPushEvent> = _events.asSharedFlow()
+
+    fun emit(event: CallPushEvent) {
+        _events.tryEmit(event)
+    }
+}
 
 object CallNotificationConstants {
     const val CHANNEL_ID = "call_invites"

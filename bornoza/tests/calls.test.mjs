@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  buildCallEndedPushPayload,
   buildCallInvitePushPayload,
   buildClientJoinTransportConfig,
   collectBusyUserIdsFromRooms,
@@ -183,3 +184,24 @@ test("pickRandomFreeCandidate prioritizes online free students and falls back to
   assert.equal(fallbackPicked._id, "u2");
   assert.equal(pickRandomFreeCandidate([], new Set(["u2"])), null);
 });
+
+test("buildCallEndedPushPayload and call.service.js dispatch instant call_ended pushes and bye signals", () => {
+  const payload = buildCallEndedPushPayload({
+    roomId: "room_xyz",
+    reason: "cancelled",
+    actorName: "Mahir",
+  });
+  assert.equal(payload.type, "call_ended");
+  assert.equal(payload.callRoomId, "room_xyz");
+  assert.equal(payload.reason, "cancelled");
+  assert.equal(payload.actorName, "Mahir");
+  assert.ok(payload.endedAt);
+
+  const serviceSrc = fs.readFileSync(
+    path.join(backendRoot, "src/modules/calls/call.service.js"),
+    "utf8"
+  );
+  assert.ok(serviceSrc.includes("dispatchCallEndedPush"));
+  assert.ok(serviceSrc.includes('type: "bye"'));
+});
+

@@ -16,9 +16,6 @@ import {
   MessageSquare,
   Mic,
   Moon,
-  Phone,
-  PhoneIncoming,
-  PhoneOff,
   Puzzle,
   ShieldCheck,
   Sparkles,
@@ -35,7 +32,6 @@ import { queryClient, queryKeys } from "../../lib/queryClient";
 import { speakText } from "../../lib/speech";
 import { useDocumentVisible } from "../../lib/useDocumentVisible";
 import {
-  CallRoomSummary,
   ChatNotificationItem,
   StudentDashboardData,
   WordOfTheDayData,
@@ -59,30 +55,6 @@ const NAV_ACCOUNT_ITEMS = [
   { to: "/sessions", label: "Devices & Sessions", icon: Laptop },
   { to: "/security", label: "Security & Password", icon: ShieldCheck },
 ];
-
-function playSoftRingTone() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    if (ctx.state === "suspended") return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(523.25, ctx.currentTime);
-    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.16);
-    gain.gain.setValueAtTime(0.05, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.45);
-  } catch {
-    // ignore browser autoplay restriction
-  }
-}
 
 interface SidebarContentProps {
   displayName: string;
@@ -288,8 +260,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [wotdOpen, setWotdOpen] = useState(false);
   const [wotd, setWotd] = useState<WordOfTheDayData | null>(null);
 
-  // Incoming Call & Live Chat Toast
-  const [incomingCall, setIncomingCall] = useState<CallRoomSummary | null>(null);
+  // Live Chat Toast
   const [chatToast, setChatToast] = useState<ChatNotificationItem | null>(null);
 
   const lastChatNotifIsoRef = useRef<string>(new Date().toISOString());
@@ -345,57 +316,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setWotdOpen(true);
     }
   }, [wotdData, seenKey]);
-
-  // Route-scoped call invitations polling: practice/call routes only, 20s interval, visibility-paused, overlap-guarded
-  const isCallOrPracticeRoute =
-    location.pathname.startsWith("/calls") || location.pathname.startsWith("/speaking");
-
-  useEffect(() => {
-    if (!firebaseUser?.uid || !isCallOrPracticeRoute || !isVisible) {
-      if (!isCallOrPracticeRoute || !firebaseUser?.uid) {
-        setIncomingCall(null);
-      }
-      return;
-    }
-
-    let active = true;
-    let inFlight = false;
-    let controller: AbortController | null = null;
-
-    const pollInvites = async () => {
-      if (!active || inFlight) return;
-      inFlight = true;
-      controller = new AbortController();
-      try {
-        const res = await apiRequest<{ invites: CallRoomSummary[] }>("/api/calls/invites", {
-          signal: controller.signal,
-        });
-        if (!active) return;
-        const first = res.invites?.find((r) => r.status === "ringing") || null;
-        setIncomingCall(first);
-      } catch {
-        // ignore aborted / transient polling errors
-      } finally {
-        inFlight = false;
-      }
-    };
-
-    pollInvites();
-    const timer = window.setInterval(pollInvites, 20_000);
-    return () => {
-      active = false;
-      controller?.abort();
-      window.clearInterval(timer);
-    };
-  }, [firebaseUser?.uid, isCallOrPracticeRoute, isVisible]);
-
-  // Play soft ring chime while incomingCall is ringing outside /calls
-  useEffect(() => {
-    if (!incomingCall || location.pathname.startsWith("/calls")) return;
-    playSoftRingTone();
-    const chime = window.setInterval(playSoftRingTone, 3600);
-    return () => window.clearInterval(chime);
-  }, [incomingCall?.id, location.pathname]);
 
   // Visibility-paused chat notification polling every 45s on relevant student hub/chat/practice routes
   const isChatNotificationRoute =
@@ -476,31 +396,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const handleNavigateProfile = useCallback(() => navigate("/profile"), [navigate]);
   const handleRequestLogout = useCallback(() => setLogoutConfirmOpen(true), []);
-
-  const handleAcceptCall = async (withVideo: boolean) => {
-    if (!incomingCall) return;
-    const roomId = incomingCall.id;
-    try {
-      await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
-        method: "POST",
-        body: { action: "accept", videoEnabled: withVideo },
-      });
-    } catch {
-      // Ignore if already joined
-    }
-    setIncomingCall(null);
-    navigate(`/calls?room=${encodeURIComponent(roomId)}${withVideo ? "" : "&audioOnly=1"}`);
-  };
-
-  const handleDeclineCall = async () => {
-    if (!incomingCall) return;
-    const roomId = incomingCall.id;
-    setIncomingCall(null);
-    await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
-      method: "POST",
-      body: { action: "decline" },
-    }).catch(() => {});
-  };
 
   return (
     <div className="flex min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
@@ -622,52 +517,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
-
-        {/* Prominent Incoming Call Overlay matching IncomingCallOverlay.kt */}
-        {incomingCall && !location.pathname.startsWith("/calls") && (
-          <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-emerald-400/60 bg-gradient-to-r from-[#064E3B] via-[#0E6B3B] to-[#15803D] px-5 py-4 text-white shadow-xl sm:mx-6">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-full bg-white/20">
-                <PhoneIncoming className="h-6 w-6" />
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">
-                  {incomingCall.isRandom ? "Random Speaking Match" : "Incoming Call"}
-                </span>
-                <p className="font-display text-base font-extrabold">{incomingCall.hostName}</p>
-                <p className="text-xs text-emerald-100">
-                  {incomingCall.topic || incomingCall.title || "English Speaking Practice"}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleDeclineCall}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700"
-              >
-                <PhoneOff className="h-3.5 w-3.5" />
-                Decline
-              </button>
-              <button
-                type="button"
-                onClick={() => handleAcceptCall(false)}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
-              >
-                <Phone className="h-3.5 w-3.5" />
-                Audio
-              </button>
-              <button
-                type="button"
-                onClick={() => handleAcceptCall(true)}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-2 text-xs font-extrabold text-[#0E6B3B] hover:bg-emerald-50"
-              >
-                <Video className="h-3.5 w-3.5" />
-                Accept Video
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Routed Page Body */}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10">

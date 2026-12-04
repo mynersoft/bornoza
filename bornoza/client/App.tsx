@@ -1,9 +1,11 @@
 import React, { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { GlobalCallOverlay } from "./components/calls/ActiveCallStage";
 import { LoadingSkeleton } from "./components/common/UiPrimitives";
 import { AppShell } from "./components/layout/AppShell";
 import { SeoManager } from "./components/seo/SeoManager";
 import { useAuth } from "./context/AuthContext";
+import { CallSessionProvider } from "./context/CallSessionContext";
 
 const AuthPortal = lazy(() =>
   import("./components/auth/AuthScreens").then((m) => ({ default: m.AuthPortal }))
@@ -182,8 +184,9 @@ function AppContent() {
   }
 
   return (
-    <>
+    <CallSessionProvider>
       <SeoManager isAuthenticated={true} />
+      <GlobalCallOverlay />
       <Suspense fallback={<RouteSuspenseFallback />}>
         <Routes>
           <Route path="/admin" element={<AdminDashboardPage />} />
@@ -220,7 +223,7 @@ function AppContent() {
           />
         </Routes>
       </Suspense>
-    </>
+    </CallSessionProvider>
   );
 }
 

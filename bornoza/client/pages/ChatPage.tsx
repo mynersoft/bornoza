@@ -27,6 +27,7 @@ import {
   StudentAvatar,
 } from "../components/common/UiPrimitives";
 import { useAuth } from "../context/AuthContext";
+import { useCallSession } from "../context/CallSessionContext";
 import { apiRequest } from "../lib/apiClient";
 import { queryClient, queryKeys } from "../lib/queryClient";
 import { useDocumentVisible } from "../lib/useDocumentVisible";
@@ -41,6 +42,7 @@ export function ChatPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { backendUser, firebaseUser } = useAuth();
+  const { startDirectCall: launchDirectCall } = useCallSession();
   const uid = firebaseUser?.uid || "anon";
   const isVisible = useDocumentVisible();
   const initialRoomParam = searchParams.get("room");
@@ -417,25 +419,8 @@ export function ChatPage() {
   };
 
   const startDirectCall = async (peerUserId: string, withVideo = true) => {
-    try {
-      const res = await apiRequest<{ room: { id: string } }>("/api/calls/rooms", {
-        method: "POST",
-        body: {
-          mode: "direct",
-          targetUserId: peerUserId,
-          videoEnabled: withVideo,
-          topic: withVideo ? "Direct Video Call" : "Direct Audio Call",
-        },
-      });
-      setFindOpen(false);
-      if (res.room?.id) {
-        navigate(
-          `/calls?room=${encodeURIComponent(res.room.id)}${withVideo ? "" : "&audioOnly=1"}`
-        );
-      }
-    } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not place call.");
-    }
+    setFindOpen(false);
+    await launchDirectCall(peerUserId, withVideo);
   };
 
   const copyMessageText = async (msg: ChatMessageItem) => {

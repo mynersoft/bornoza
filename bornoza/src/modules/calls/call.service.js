@@ -3,6 +3,7 @@ import { AppError } from "../../lib/errors.js";
 import { adminMessaging } from "../../lib/firebaseAdmin.js";
 import { extractInvalidFcmTokens } from "../../lib/chatNotifications.js";
 import {
+  buildCallEndedPushPayload,
   buildCallInvitePushPayload,
   buildClientJoinTransportConfig,
   collectBusyUserIdsFromRooms,
@@ -219,6 +220,48 @@ async function dispatchIncomingCallPush({ room, targetUserId, callerName }) {
   }
 }
 
+async function dispatchCallEndedPush({ targetUserIds = [], roomId, reason = "ended", actorName = "" }) {
+  try {
+    const cleanIds = Array.from(
+      new Set((targetUserIds || []).map((id) => String(id || "").trim()).filter(Boolean))
+    );
+    if (!cleanIds.length || !roomId) return;
+
+    const targets = await User.find({
+      _id: { $in: cleanIds },
+      status: "active",
+      "fcmTokens.0": { $exists: true },
+    })
+      .select("fcmTokens")
+      .lean();
+    const tokens = Array.from(
+      new Set(
+        targets.flatMap((t) => (Array.isArray(t?.fcmTokens) ? t.fcmTokens : [])).filter(Boolean)
+      )
+    );
+    if (!tokens.length) return;
+
+    const messaging = adminMessaging();
+    const dataPayload = buildCallEndedPushPayload({ roomId, reason, actorName });
+    const batchRes = await messaging.sendEachForMulticast({
+      tokens: tokens.slice(0, 50),
+      data: dataPayload,
+      android: {
+        priority: "high",
+      },
+    });
+    const invalidTokens = extractInvalidFcmTokens(tokens.slice(0, 50), batchRes);
+    if (invalidTokens.length) {
+      await User.updateMany(
+        { fcmTokens: { $in: invalidTokens } },
+        { $pullAll: { fcmTokens: invalidTokens } }
+      );
+    }
+  } catch (err) {
+    console.warn("FCM call ended push skipped:", err?.message || err);
+  }
+}
+
 export async function getCallProviderConfigForUser() {
   return {
     config: resolveCallProviderConfig(process.env),
@@ -351,20 +394,35 @@ export async function createCallRoom(userDoc, body = {}) {
     });
 
     if (existing) {
-      const alreadyJoined = (existing.participants || []).some((p) => String(p.userId) === uid);
-      if (!alreadyJoined) {
-        existing.participants.push(selfParticipant);
+      const existingParticipants = Array.isArray(existing.participants) ? existing.participants : [];
+      if (existingParticipants.length === 0) {
+        existing.status = "ended";
+        existing.endedReason = "superseded";
+        existing.endedAt = new Date();
+        await existing.save();
+      } else {
+        const alreadyJoined = existingParticipants.some((p) => String(p.userId) === uid);
+        if (!alreadyJoined) {
+          existing.participants.push(selfParticipant);
+        }
+        if (String(existing.targetUserId) === uid && existing.status === "ringing") {
+          existing.status = "active";
+          existing.startedAt = new Date();
+        }
+        await existing.save();
+        const plain = existing.toObject();
+        if (existing.status === "ringing" && String(existing.hostUserId) === uid) {
+          await dispatchIncomingCallPush({
+            room: plain,
+            targetUserId: targetUser._id,
+            callerName: userDoc.name || "Learner",
+          });
+        }
+        return {
+          room: serializeCallRoom(plain, uid),
+          transport: buildClientJoinTransportConfig({ room: plain, user: userDoc, env: process.env }),
+        };
       }
-      if (String(existing.targetUserId) === uid && existing.status === "ringing") {
-        existing.status = "active";
-        existing.startedAt = new Date();
-      }
-      await existing.save();
-      const plain = existing.toObject();
-      return {
-        room: serializeCallRoom(plain, uid),
-        transport: buildClientJoinTransportConfig({ room: plain, user: userDoc, env: process.env }),
-      };
     }
 
     const created = await CallRoom.create({
@@ -578,15 +636,51 @@ export async function respondToCall(userDoc, roomIdRaw, body = {}) {
       room.endedAt = new Date();
       room.participants = [];
       await room.save();
+      await Promise.all([
+        room.hostUserId
+          ? CallSignal.create({
+              roomId: room._id,
+              fromUserId: userDoc._id,
+              toUserId: room.hostUserId,
+              type: "bye",
+              payload: JSON.stringify({ userId: uid, reason: "declined" }),
+            }).catch(() => {})
+          : Promise.resolve(),
+        dispatchCallEndedPush({
+          targetUserIds: [room.hostUserId],
+          roomId: room._id,
+          reason: "declined",
+          actorName: userDoc.name || "",
+        }),
+      ]);
       return { room: serializeCallRoom(room.toObject(), uid) };
     }
 
     // cancel or end
+    const peerId = isHost ? room.targetUserId : room.hostUserId;
+    const endedReason = action === "cancel" ? "cancelled" : "ended";
     room.status = "ended";
-    room.endedReason = action === "cancel" ? "cancelled" : "ended";
+    room.endedReason = endedReason;
     room.endedAt = new Date();
     room.participants = [];
     await room.save();
+    await Promise.all([
+      peerId
+        ? CallSignal.create({
+            roomId: room._id,
+            fromUserId: userDoc._id,
+            toUserId: peerId,
+            type: "bye",
+            payload: JSON.stringify({ userId: uid, reason: endedReason }),
+          }).catch(() => {})
+        : Promise.resolve(),
+      dispatchCallEndedPush({
+        targetUserIds: [peerId],
+        roomId: room._id,
+        reason: endedReason,
+        actorName: userDoc.name || "",
+      }),
+    ]);
     return { room: serializeCallRoom(room.toObject(), uid) };
   }
 
@@ -595,11 +689,33 @@ export async function respondToCall(userDoc, roomIdRaw, body = {}) {
     if (!isHost) {
       throw new AppError(403, "FORBIDDEN", "Only the room host can end the group call.");
     }
+    const notifyTargets = (room.participants || [])
+      .map((p) => p.userId)
+      .filter((id) => id && String(id) !== uid);
     room.status = "ended";
     room.endedReason = "host_ended";
     room.endedAt = new Date();
     room.participants = [];
     await room.save();
+    if (notifyTargets.length > 0) {
+      await Promise.all([
+        CallSignal.insertMany(
+          notifyTargets.map((targetId) => ({
+            roomId: room._id,
+            fromUserId: userDoc._id,
+            toUserId: targetId,
+            type: "bye",
+            payload: JSON.stringify({ userId: uid, reason: "host_ended" }),
+          }))
+        ).catch(() => {}),
+        dispatchCallEndedPush({
+          targetUserIds: notifyTargets,
+          roomId: room._id,
+          reason: "host_ended",
+          actorName: userDoc.name || "",
+        }),
+      ]);
+    }
     return { room: serializeCallRoom(room.toObject(), uid) };
   }
 
@@ -617,26 +733,60 @@ export async function leaveCallRoom(userDoc, roomIdRaw, body = {}) {
   }
 
   const remaining = (room.participants || []).filter((p) => String(p.userId) !== uid);
-  if (remaining.length > 0) {
+  const wasRinging = room.status === "ringing";
+  const oneOnOnePeerId = isOneOnOneCallMode(room.mode)
+    ? String(room.hostUserId) === uid
+      ? room.targetUserId
+      : room.hostUserId
+    : null;
+
+  const signalTargetMap = new Map();
+  for (const p of remaining) {
+    if (p?.userId && String(p.userId) !== uid) {
+      signalTargetMap.set(String(p.userId), p.userId);
+    }
+  }
+  if (oneOnOnePeerId && String(oneOnOnePeerId) !== uid) {
+    signalTargetMap.set(String(oneOnOnePeerId), oneOnOnePeerId);
+  }
+  const signalTargets = Array.from(signalTargetMap.values());
+
+  if (signalTargets.length > 0) {
     await CallSignal.insertMany(
-      remaining.map((p) => ({
+      signalTargets.map((targetId) => ({
         roomId: room._id,
         fromUserId: userDoc._id,
-        toUserId: p.userId,
+        toUserId: targetId,
         type: "bye",
-        payload: JSON.stringify({ userId: uid }),
+        payload: JSON.stringify({ userId: uid, reason: wasRinging ? "cancelled" : "ended" }),
       }))
-    );
+    ).catch(() => {});
   }
 
   room.participants = remaining;
   const endRoomRequested = Boolean(body?.endRoom) && String(room.hostUserId) === uid;
-  if (isOneOnOneCallMode(room.mode) || endRoomRequested || remaining.length === 0) {
+  const shouldEndRoom = isOneOnOneCallMode(room.mode) || endRoomRequested || remaining.length === 0;
+  const endedReason = endRoomRequested
+    ? "host_ended"
+    : wasRinging
+      ? "cancelled"
+      : "completed";
+
+  if (shouldEndRoom) {
     room.status = "ended";
-    room.endedReason = endRoomRequested ? "host_ended" : "completed";
+    room.endedReason = endedReason;
     room.endedAt = new Date();
   }
   await room.save();
+
+  if (shouldEndRoom && signalTargets.length > 0) {
+    await dispatchCallEndedPush({
+      targetUserIds: signalTargets,
+      roomId: room._id,
+      reason: endedReason,
+      actorName: userDoc.name || "",
+    });
+  }
 
   return {
     left: true,

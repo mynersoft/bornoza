@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   KeyRound,
   Lock,
+  Maximize2,
   Phone,
   PhoneIncoming,
   Plus,
@@ -22,12 +23,12 @@ import {
   StudentAvatar,
 } from "../components/common/UiPrimitives";
 import { useAuth } from "../context/AuthContext";
+import { useCallSession } from "../context/CallSessionContext";
 import { apiRequest } from "../lib/apiClient";
 import { queryClient, queryKeys } from "../lib/queryClient";
 import {
   CallIceServer,
   CallRoomSummary,
-  CallSignalMessage,
   ChatStudentSummary,
 } from "../types/api";
 
@@ -36,68 +37,48 @@ type LobbyTab = "public" | "private" | "direct";
 export function CallsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { firebaseUser } = useAuth();
+  const {
+    activeRoom,
+    isMinimized,
+    isSearchingRandom,
+    banner,
+    incomingCall,
+    setBanner,
+    setIceServersConfig,
+    startDirectCall,
+    startRandomCall,
+    createGroupRoom,
+    joinRoom,
+    joinPrivateByCode,
+    acceptIncomingInvite,
+    declineIncomingInvite,
+    restoreCall,
+  } = useCallSession();
+
   const uid = firebaseUser?.uid || "anon";
   const initialRoomParam = searchParams.get("room");
   const initialAudioOnlyParam = searchParams.get("audioOnly") === "1";
 
   const [lobbyTab, setLobbyTab] = useState<LobbyTab>("public");
-  const [iceServers, setIceServers] = useState<CallIceServer[]>([
-    { urls: ["stun:stun.l.google.com:19302"] },
-  ]);
-
   const [students, setStudents] = useState<ChatStudentSummary[]>([]);
   const [studentQuery, setStudentQuery] = useState("");
   const [loadingStudents, setLoadingStudents] = useState(false);
-
-  const [banner, setBanner] = useState<string | null>(null);
   const [callPreferenceVideo, setCallPreferenceVideo] = useState(true);
 
   // Create / Join Code Modals
   const [createOpen, setCreateOpen] = useState(false);
   const [roomTitle, setRoomTitle] = useState("English Speaking Practice");
   const [roomTopic, setRoomTopic] = useState("Daily Conversation");
-  const [roomLevel, setRoomLevel] = useState<"all" | "beginner" | "intermediate" | "advanced">("all");
-  const [roomMode, setRoomMode] = useState<"group_public" | "group_private">("group_public");
+  const [roomLevel, setRoomLevel] = useState<
+    "all" | "beginner" | "intermediate" | "advanced"
+  >("all");
+  const [roomMode, setRoomMode] = useState<"group_public" | "group_private">(
+    "group_public"
+  );
   const [codeInput, setCodeInput] = useState("");
   const [joinCodeOpen, setJoinCodeOpen] = useState(false);
 
-  // Active Call & WebRTC State
-  const [activeRoom, setActiveRoom] = useState<CallRoomSummary | null>(null);
-  const [audioMuted, setAudioMuted] = useState(false);
-  const [videoEnabled, setVideoEnabled] = useState(true);
-  const [connectionState, setConnectionState] = useState("connecting");
-  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
-  const [canSwitchCamera, setCanSwitchCamera] = useState(false);
-  const [skipBusy, setSkipBusy] = useState(false);
-  const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
-
-  const localVideoRef = useRef<HTMLVideoElement | null>(null);
-  const localStreamRef = useRef<MediaStream | null>(null);
-  const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
-  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
-  const seenSignalsRef = useRef<Set<string>>(new Set());
-  const lastSignalIsoRef = useRef<string | undefined>(undefined);
-  const audioMutedRef = useRef(false);
-  const videoEnabledRef = useRef(true);
-  const excludedRandomIdsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    audioMutedRef.current = audioMuted;
-  }, [audioMuted]);
-
-  useEffect(() => {
-    videoEnabledRef.current = videoEnabled;
-  }, [videoEnabled]);
-
-  useEffect(() => {
-    navigator.mediaDevices
-      ?.enumerateDevices?.()
-      .then((devices) => {
-        const videoInputs = devices.filter((d) => d.kind === "videoinput");
-        setCanSwitchCamera(videoInputs.length > 1);
-      })
-      .catch(() => {});
-  }, []);
+  const joinedUrlRoomRef = useRef<string | null>(null);
 
   const lobbyQuery = useQuery({
     queryKey: queryKeys.callLobby(uid),
@@ -109,8 +90,8 @@ export function CallsPage() {
         directCalls?: CallRoomSummary[];
         incomingInvites?: CallRoomSummary[];
       }>("/api/calls/rooms", { signal }),
-    enabled: Boolean(firebaseUser?.uid && !activeRoom),
-    staleTime: 20_000,
+    enabled: Boolean(firebaseUser?.uid && (!activeRoom || isMinimized)),
+    staleTime: 15_000,
   });
 
   const publicRooms = lobbyQuery.data?.publicRooms ?? [];
@@ -126,9 +107,9 @@ export function CallsPage() {
 
   useEffect(() => {
     if (lobbyQuery.data?.config?.iceServers?.length) {
-      setIceServers(lobbyQuery.data.config.iceServers);
+      setIceServersConfig(lobbyQuery.data.config.iceServers);
     }
-  }, [lobbyQuery.data]);
+  }, [lobbyQuery.data, setIceServersConfig]);
 
   const loadLobby = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.callLobby(uid) });
@@ -154,149 +135,9 @@ export function CallsPage() {
     }
   };
 
-  const closePeersOnly = () => {
-    peersRef.current.forEach((pc) => pc.close());
-    peersRef.current.clear();
-    pendingIceRef.current.clear();
-    setRemoteStreams({});
-    seenSignalsRef.current.clear();
-    lastSignalIsoRef.current = undefined;
-    setConnectionState("connecting");
-  };
-
-  const cleanupMediaAndPeers = () => {
-    closePeersOnly();
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((t) => t.stop());
-      localStreamRef.current = null;
-    }
-  };
-
-  const ensureLocalMedia = async (wantVideo: boolean) => {
-    if (localStreamRef.current) {
-      localStreamRef.current.getAudioTracks().forEach((t) => {
-        t.enabled = !audioMutedRef.current;
-      });
-      localStreamRef.current.getVideoTracks().forEach((t) => {
-        t.enabled = wantVideo;
-      });
-      if (wantVideo && localStreamRef.current.getVideoTracks().length === 0) {
-        // Need to upgrade audio-only stream to include video
-        localStreamRef.current.getTracks().forEach((t) => t.stop());
-        localStreamRef.current = null;
-      } else {
-        return localStreamRef.current;
-      }
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: wantVideo ? { facingMode } : false,
-      });
-      stream.getAudioTracks().forEach((t) => {
-        t.enabled = !audioMutedRef.current;
-      });
-      stream.getVideoTracks().forEach((t) => {
-        t.enabled = wantVideo;
-      });
-      localStreamRef.current = stream;
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream;
-      }
-      return stream;
-    } catch {
-      try {
-        const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        localStreamRef.current = audioOnly;
-        setVideoEnabled(false);
-        videoEnabledRef.current = false;
-        if (wantVideo) {
-          setBanner("Camera unavailable — joined in Audio-Only mode.");
-        }
-        return audioOnly;
-      } catch {
-        setBanner("Camera/Microphone permission denied. Media tracks are muted.");
-        return null;
-      }
-    }
-  };
-
-  const flushPendingIce = async (peerUserId: string, pc: RTCPeerConnection) => {
-    const queue = pendingIceRef.current.get(peerUserId);
-    if (!queue?.length || !pc.remoteDescription) return;
-    pendingIceRef.current.delete(peerUserId);
-    for (const candidateInit of queue) {
-      await pc.addIceCandidate(new RTCIceCandidate(candidateInit)).catch(() => {});
-    }
-  };
-
-  const getOrCreatePeer = (roomId: string, peerUserId: string): RTCPeerConnection => {
-    const existing = peersRef.current.get(peerUserId);
-    if (existing) return existing;
-
-    const pc = new RTCPeerConnection({ iceServers });
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => {
-        pc.addTrack(track, localStreamRef.current!);
-      });
-    }
-
-    pc.onicecandidate = (ev) => {
-      if (ev.candidate) {
-        apiRequest(`/api/calls/rooms/${roomId}/signal`, {
-          method: "POST",
-          body: {
-            toUserId: peerUserId,
-            type: "ice",
-            payload: JSON.stringify(ev.candidate.toJSON()),
-          },
-        }).catch(() => {});
-      }
-    };
-
-    pc.ontrack = (ev) => {
-      const stream = ev.streams?.[0];
-      if (stream) {
-        setRemoteStreams((prev) => ({ ...prev, [peerUserId]: stream }));
-      }
-    };
-
-    pc.onconnectionstatechange = () => {
-      const st = pc.connectionState;
-      if (st === "connected") {
-        setConnectionState("connected");
-      } else if (st === "connecting" || st === "new") {
-        setConnectionState("connecting");
-      } else if (st === "disconnected") {
-        setConnectionState("reconnecting");
-      }
-    };
-
-    peersRef.current.set(peerUserId, pc);
-    return pc;
-  };
-
-  const enterCallRoom = async (room: CallRoomSummary, withVideo = callPreferenceVideo) => {
-    closePeersOnly();
-    setAudioMuted(false);
-    audioMutedRef.current = false;
-    setVideoEnabled(withVideo);
-    videoEnabledRef.current = withVideo;
-    await ensureLocalMedia(withVideo);
-    setActiveRoom(room);
-    setSearchParams({ room: room.id });
-  };
-
-  useEffect(() => {
-    return () => {
-      cleanupMediaAndPeers();
-    };
-  }, []);
-
   // Defer student directory fetch until 1-on-1 tab is active, debounced with AbortController
   useEffect(() => {
-    if (lobbyTab !== "direct" || activeRoom || !firebaseUser?.uid) return;
+    if (lobbyTab !== "direct" || (activeRoom && !isMinimized) || !firebaseUser?.uid) return;
     const controller = new AbortController();
     const trimmed = studentQuery.trim();
     const delay = trimmed ? 250 : 0;
@@ -307,410 +148,105 @@ export function CallsPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [lobbyTab, studentQuery, activeRoom?.id, firebaseUser?.uid]);
+  }, [lobbyTab, studentQuery, activeRoom?.id, isMinimized, firebaseUser?.uid]);
 
+  // Deep-link /calls?room=... support (skips re-joining if already active or already attempted)
   useEffect(() => {
-    if (initialRoomParam && !activeRoom) {
-      const wantVideo = !initialAudioOnlyParam;
-      setCallPreferenceVideo(wantVideo);
-      apiRequest<{ room: CallRoomSummary }>(`/api/calls/rooms/${initialRoomParam}/join`, {
-        method: "POST",
-        body: { audioMuted: false, videoEnabled: wantVideo },
-      })
-        .then((res) => {
-          if (res.room) enterCallRoom(res.room, wantVideo);
-        })
-        .catch(() => {});
+    if (!initialRoomParam) {
+      joinedUrlRoomRef.current = null;
+      return;
     }
-  }, [initialRoomParam]);
-
-  useEffect(() => {
-    if (localVideoRef.current && localStreamRef.current) {
-      localVideoRef.current.srcObject = localStreamRef.current;
-    }
-  }, [activeRoom?.id]);
-
-  // Stable active call heartbeat + WebRTC signal polling (kept active in background tabs for heartbeat TTL)
-  useEffect(() => {
-    if (!activeRoom) return;
-    const roomId = activeRoom.id;
-    let cancelled = false;
-    let inFlight = false;
-    const controller = new AbortController();
-
-    const poll = async () => {
-      if (cancelled || inFlight) return;
-      inFlight = true;
-      try {
-        const afterQs = lastSignalIsoRef.current
-          ? `&after=${encodeURIComponent(lastSignalIsoRef.current)}`
-          : "";
-        const res = await apiRequest<{
-          serverTime: string;
-          room: CallRoomSummary;
-          signals: CallSignalMessage[];
-        }>(
-          `/api/calls/rooms/${roomId}?audioMuted=${audioMutedRef.current ? "1" : "0"}&videoEnabled=${
-            videoEnabledRef.current ? "1" : "0"
-          }${afterQs}`,
-          { signal: controller.signal }
-        );
-        if (cancelled) return;
-        lastSignalIsoRef.current = res.serverTime;
-        setActiveRoom(res.room);
-
-        if (["ended", "declined", "missed"].includes(res.room.status)) {
-          const reasonLabel =
-            res.room.status === "declined"
-              ? "Call was declined."
-              : res.room.status === "missed"
-                ? "Partner did not answer."
-                : "Call has ended.";
-          setBanner(reasonLabel);
-          cleanupMediaAndPeers();
-          setActiveRoom(null);
-          setSearchParams({});
-          loadLobby();
-          return;
-        }
-
-        const selfParticipant = res.room.participants.find((p) => p.isSelf);
-        const selfId = selfParticipant?.userId || "";
-
-        // Initiate WebRTC offer deterministically when selfId < peerId
-        for (const peer of res.room.participants) {
-          if (peer.isSelf || !selfId) continue;
-          if (!peersRef.current.has(peer.userId) && selfId < peer.userId) {
-            const pc = getOrCreatePeer(roomId, peer.userId);
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            await apiRequest(`/api/calls/rooms/${roomId}/signal`, {
-              method: "POST",
-              body: {
-                toUserId: peer.userId,
-                type: "offer",
-                payload: JSON.stringify(offer),
-              },
-            });
-          }
-        }
-
-        // Process incoming signaling messages
-        for (const sig of res.signals || []) {
-          if (seenSignalsRef.current.has(sig.id)) continue;
-          seenSignalsRef.current.add(sig.id);
-
-          if (sig.type === "bye") {
-            const pc = peersRef.current.get(sig.fromUserId);
-            pc?.close();
-            peersRef.current.delete(sig.fromUserId);
-            pendingIceRef.current.delete(sig.fromUserId);
-            setRemoteStreams((prev) => {
-              const copy = { ...prev };
-              delete copy[sig.fromUserId];
-              return copy;
-            });
-            continue;
-          }
-
-          const pc = getOrCreatePeer(roomId, sig.fromUserId);
-          const parsed = JSON.parse(sig.payload);
-
-          if (sig.type === "offer" || sig.type === "renegotiate") {
-            await pc.setRemoteDescription(new RTCSessionDescription(parsed));
-            await flushPendingIce(sig.fromUserId, pc);
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            await apiRequest(`/api/calls/rooms/${roomId}/signal`, {
-              method: "POST",
-              body: {
-                toUserId: sig.fromUserId,
-                type: "answer",
-                payload: JSON.stringify(answer),
-              },
-            });
-          } else if (sig.type === "answer") {
-            if (pc.signalingState !== "stable") {
-              await pc.setRemoteDescription(new RTCSessionDescription(parsed));
-              await flushPendingIce(sig.fromUserId, pc);
-            }
-          } else if (sig.type === "ice") {
-            if (pc.remoteDescription) {
-              await pc.addIceCandidate(new RTCIceCandidate(parsed)).catch(() => {});
-            } else {
-              const queue = pendingIceRef.current.get(sig.fromUserId) || [];
-              queue.push(parsed);
-              pendingIceRef.current.set(sig.fromUserId, queue);
-            }
-          }
-        }
-      } catch {
-        // transient poll error
-      } finally {
-        inFlight = false;
-      }
-    };
-
-    void poll();
-    const timer = window.setInterval(() => {
-      void poll();
-    }, 2200);
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [activeRoom?.id]);
-
-  const handleToggleMic = () => {
-    const next = !audioMuted;
-    setAudioMuted(next);
-    audioMutedRef.current = next;
-    localStreamRef.current?.getAudioTracks().forEach((t) => {
-      t.enabled = !next;
-    });
-  };
-
-  const handleToggleVideo = async () => {
-    const next = !videoEnabled;
-    setVideoEnabled(next);
-    videoEnabledRef.current = next;
-    if (next && localStreamRef.current && localStreamRef.current.getVideoTracks().length === 0) {
-      try {
-        const camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode } });
-        const track = camStream.getVideoTracks()[0];
-        if (track && localStreamRef.current) {
-          localStreamRef.current.addTrack(track);
-          peersRef.current.forEach((pc) => {
-            pc.addTrack(track, localStreamRef.current!);
-          });
-          if (localVideoRef.current) {
-            localVideoRef.current.srcObject = localStreamRef.current;
-          }
-        }
-      } catch {
-        setVideoEnabled(false);
-        videoEnabledRef.current = false;
-        setBanner("Could not access camera.");
+    if (activeRoom?.id === initialRoomParam) {
+      if (isMinimized) {
+        restoreCall();
       }
       return;
     }
-    localStreamRef.current?.getVideoTracks().forEach((t) => {
-      t.enabled = next;
+    if (activeRoom || isSearchingRandom || joinedUrlRoomRef.current === initialRoomParam) {
+      return;
+    }
+    joinedUrlRoomRef.current = initialRoomParam;
+    const wantVideo = !initialAudioOnlyParam;
+    setCallPreferenceVideo(wantVideo);
+    void joinRoom(initialRoomParam, wantVideo).then((ok) => {
+      if (!ok) {
+        setSearchParams({}, { replace: true });
+      }
     });
-  };
-
-  const handleSwitchCamera = async () => {
-    if (!localStreamRef.current) return;
-    const nextFacing = facingMode === "user" ? "environment" : "user";
-    try {
-      const nextStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: nextFacing },
-      });
-      const newTrack = nextStream.getVideoTracks()[0];
-      if (!newTrack) return;
-      const oldTrack = localStreamRef.current.getVideoTracks()[0];
-      if (oldTrack) {
-        oldTrack.stop();
-        localStreamRef.current.removeTrack(oldTrack);
-      }
-      localStreamRef.current.addTrack(newTrack);
-      newTrack.enabled = videoEnabledRef.current;
-
-      peersRef.current.forEach((pc) => {
-        const sender = pc.getSenders().find((s) => s.track?.kind === "video");
-        if (sender) sender.replaceTrack(newTrack).catch(() => {});
-      });
-
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = localStreamRef.current;
-      }
-      setFacingMode(nextFacing);
-    } catch {
-      setBanner("Could not switch camera.");
-    }
-  };
-
-  const handleLeaveCall = async (endForAll = false) => {
-    if (!activeRoom) return;
-    const roomId = activeRoom.id;
-    cleanupMediaAndPeers();
-    setActiveRoom(null);
-    setSearchParams({});
-    await apiRequest(`/api/calls/rooms/${roomId}/leave`, {
-      method: "POST",
-      body: endForAll ? { endRoom: true } : {},
-    }).catch(() => {});
-    loadLobby();
-  };
-
-  const handleSkipRandomPartner = async () => {
-    if (!activeRoom || skipBusy) return;
-    setSkipBusy(true);
-    const partner = activeRoom.participants.find((p) => !p.isSelf);
-    if (partner?.userId) excludedRandomIdsRef.current.add(partner.userId);
-    if (activeRoom.targetUserId) excludedRandomIdsRef.current.add(activeRoom.targetUserId);
-
-    try {
-      const res = await apiRequest<{ room: CallRoomSummary }>("/api/calls/random", {
-        method: "POST",
-        body: {
-          previousRoomId: activeRoom.id,
-          excludeUserIds: Array.from(excludedRandomIdsRef.current),
-          topic: "Random 1-on-1 English Practice",
-          audioMuted: audioMutedRef.current,
-          videoEnabled: videoEnabledRef.current,
-        },
-      });
-      if (res.room) {
-        await enterCallRoom(res.room, videoEnabledRef.current);
-      }
-    } catch (err) {
-      setBanner(
-        err instanceof Error
-          ? err.message
-          : "No other free students right now. Try again shortly."
-      );
-    } finally {
-      setSkipBusy(false);
-    }
-  };
+  }, [
+    initialRoomParam,
+    initialAudioOnlyParam,
+    activeRoom?.id,
+    isMinimized,
+    isSearchingRandom,
+    joinRoom,
+    restoreCall,
+    setSearchParams,
+  ]);
 
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      const res = await apiRequest<{ room: CallRoomSummary }>("/api/calls/rooms", {
-        method: "POST",
-        body: {
-          mode: roomMode,
-          title: roomTitle.trim() || "English Speaking Practice",
-          topic: roomTopic.trim(),
-          learningLevel: roomLevel,
-          videoEnabled: callPreferenceVideo,
-        },
-      });
+    const ok = await createGroupRoom({
+      mode: roomMode,
+      title: roomTitle,
+      topic: roomTopic,
+      learningLevel: roomLevel,
+      withVideo: callPreferenceVideo,
+    });
+    if (ok) {
       setCreateOpen(false);
-      if (res.room) enterCallRoom(res.room, callPreferenceVideo);
-    } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not create room.");
-    }
-  };
-
-  const handleJoinRoom = async (roomId: string, withVideo = callPreferenceVideo) => {
-    try {
-      const res = await apiRequest<{ room: CallRoomSummary }>(`/api/calls/rooms/${roomId}/join`, {
-        method: "POST",
-        body: { audioMuted: false, videoEnabled: withVideo },
-      });
-      if (res.room) enterCallRoom(res.room, withVideo);
-    } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not join call room.");
-    }
-  };
-
-  const handleDirectStudentCall = async (targetUserId: string, withVideo: boolean) => {
-    try {
-      setCallPreferenceVideo(withVideo);
-      const res = await apiRequest<{ room: CallRoomSummary }>("/api/calls/rooms", {
-        method: "POST",
-        body: {
-          mode: "direct",
-          targetUserId,
-          videoEnabled: withVideo,
-          topic: withVideo ? "1-on-1 Video Practice" : "1-on-1 Audio Practice",
-        },
-      });
-      if (res.room) enterCallRoom(res.room, withVideo);
-    } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not place call.");
     }
   };
 
   const handleJoinByCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!codeInput.trim()) return;
-    try {
-      const res = await apiRequest<{ room: CallRoomSummary }>("/api/calls/rooms/join-by-code", {
-        method: "POST",
-        body: {
-          roomCode: codeInput.trim().toUpperCase(),
-          videoEnabled: callPreferenceVideo,
-        },
-      });
+    const ok = await joinPrivateByCode(codeInput, callPreferenceVideo);
+    if (ok) {
       setJoinCodeOpen(false);
       setCodeInput("");
-      if (res.room) enterCallRoom(res.room, callPreferenceVideo);
-    } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Invalid room code.");
     }
   };
 
-  const handleRandomCall = async (withVideo = callPreferenceVideo) => {
-    excludedRandomIdsRef.current.clear();
-    setCallPreferenceVideo(withVideo);
-    try {
-      const res = await apiRequest<{ room: CallRoomSummary }>("/api/calls/random", {
-        method: "POST",
-        body: {
-          topic: "Random 1-on-1 English Practice",
-          videoEnabled: withVideo,
-        },
-      });
-      if (res.room) enterCallRoom(res.room, withVideo);
-    } catch (err) {
-      setBanner(
-        err instanceof Error
-          ? err.message
-          : "No free students available right now. Try creating a public room!"
-      );
-    }
-  };
-
-  const handleRespondInvite = async (roomId: string, action: "accept" | "decline", withVideo = true) => {
-    try {
-      if (action === "decline") {
-        await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
-          method: "POST",
-          body: { action: "decline" },
-        });
-        loadLobby();
-        return;
-      }
-      const res = await apiRequest<{ room: CallRoomSummary }>(`/api/calls/rooms/${roomId}/respond`, {
-        method: "POST",
-        body: { action: "accept", videoEnabled: withVideo },
-      });
-      if (res.room) enterCallRoom(res.room, withVideo);
-    } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not respond to call invite.");
-    }
-  };
-
-  // ACTIVE CALL VIEW
-  if (activeRoom) {
-    return (
-      <ActiveCallStage
-        room={activeRoom}
-        audioMuted={audioMuted}
-        videoEnabled={videoEnabled}
-        connectionState={connectionState}
-        remoteStreams={remoteStreams}
-        localVideoRef={localVideoRef}
-        canSwitchCamera={canSwitchCamera}
-        skipBusy={skipBusy}
-        onToggleMic={handleToggleMic}
-        onToggleVideo={handleToggleVideo}
-        onSwitchCamera={handleSwitchCamera}
-        onSkipRandomPartner={handleSkipRandomPartner}
-        onLeaveCall={handleLeaveCall}
-      />
-    );
+  // Show full-screen Android-matching ActiveCallStage when active & not minimized
+  if ((activeRoom || isSearchingRandom) && !isMinimized) {
+    return <ActiveCallStage />;
   }
 
-  // CALL LOBBY VIEW
+  const effectiveInvites =
+    incomingInvites.length > 0
+      ? incomingInvites
+      : incomingCall
+        ? [incomingCall]
+        : [];
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 rounded-3xl bg-gradient-to-br from-[#7C3AED] to-[#DB2777] p-6 text-white shadow-lg sm:flex-row sm:items-center">
+      {/* Minimized Call Banner when on Calls Lobby */}
+      {(activeRoom || isSearchingRandom) && isMinimized && (
+        <div
+          onClick={restoreCall}
+          className="flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-3xl border border-emerald-400/60 bg-[#0B1220] px-5 py-3.5 text-white shadow-lg transition hover:brightness-110"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex h-3 w-3 rounded-full bg-emerald-400 animate-pulse" />
+            <div>
+              <p className="font-display text-sm font-extrabold">
+                Call in progress: {activeRoom?.title || "Finding partner..."}
+              </p>
+              <p className="text-xs text-emerald-300">
+                Tap to return to full call screen
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-white">
+            <Maximize2 className="h-3.5 w-3.5" /> Return to Call
+          </span>
+        </div>
+      )}
+
+      {/* Hero Header matching Bornoza Emerald & CallLobbyScreen.kt */}
+      <div className="flex flex-col justify-between gap-4 rounded-3xl bg-gradient-to-br from-[#064E3B] via-[#0E6B3B] to-[#10B981] p-6 text-white shadow-lg sm:flex-row sm:items-center">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
             <Video className="h-3.5 w-3.5" /> Live Video & Audio Speaking Practice
@@ -718,7 +254,7 @@ export function CallsPage() {
           <h1 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
             Practice Real Conversations
           </h1>
-          <p className="mt-1 text-sm text-pink-100/90">
+          <p className="mt-1 text-sm text-emerald-100/95">
             Call students 1-on-1, match randomly, or join group English speaking rooms.
           </p>
         </div>
@@ -729,7 +265,7 @@ export function CallsPage() {
               type="button"
               onClick={() => setCallPreferenceVideo(true)}
               className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 transition ${
-                callPreferenceVideo ? "bg-white text-[#7C3AED]" : "text-white"
+                callPreferenceVideo ? "bg-white text-[#0E6B3B]" : "text-white"
               }`}
             >
               <Video className="h-3.5 w-3.5" /> Video
@@ -738,7 +274,7 @@ export function CallsPage() {
               type="button"
               onClick={() => setCallPreferenceVideo(false)}
               className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 transition ${
-                !callPreferenceVideo ? "bg-white text-[#7C3AED]" : "text-white"
+                !callPreferenceVideo ? "bg-white text-[#0E6B3B]" : "text-white"
               }`}
             >
               <Phone className="h-3.5 w-3.5" /> Audio
@@ -746,8 +282,8 @@ export function CallsPage() {
           </div>
           <button
             type="button"
-            onClick={() => handleRandomCall(callPreferenceVideo)}
-            className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#7C3AED] shadow-md hover:bg-pink-50"
+            onClick={() => void startRandomCall(callPreferenceVideo)}
+            className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#0E6B3B] shadow-md hover:bg-emerald-50"
           >
             <Shuffle className="h-4 w-4" /> Random 1-on-1
           </button>
@@ -769,7 +305,7 @@ export function CallsPage() {
       </div>
 
       {/* Ringing invites directly inside Call Lobby */}
-      {incomingInvites.map((inv) => (
+      {effectiveInvites.map((inv) => (
         <div
           key={inv.id}
           className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-800 dark:bg-emerald-950/40"
@@ -782,27 +318,29 @@ export function CallsPage() {
               <p className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
                 Incoming Call from {inv.hostName}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-300">{inv.topic || inv.title}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-300">
+                {inv.topic || inv.title}
+              </p>
             </div>
           </div>
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => handleRespondInvite(inv.id, "decline")}
+              onClick={() => void declineIncomingInvite(inv.id)}
               className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white"
             >
               Decline
             </button>
             <button
               type="button"
-              onClick={() => handleRespondInvite(inv.id, "accept", false)}
+              onClick={() => void acceptIncomingInvite(inv.id, false)}
               className="rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-[#0E6B3B] dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-300"
             >
               Audio Only
             </button>
             <button
               type="button"
-              onClick={() => handleRespondInvite(inv.id, "accept", true)}
+              onClick={() => void acceptIncomingInvite(inv.id, true)}
               className="rounded-xl bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white"
             >
               Accept Video
@@ -811,15 +349,29 @@ export function CallsPage() {
         </div>
       ))}
 
-      {banner && <StatusBanner tone="warning" message={banner} onDismiss={() => setBanner(null)} />}
+      {banner && (
+        <StatusBanner
+          tone="warning"
+          message={banner}
+          onDismiss={() => setBanner(null)}
+        />
+      )}
 
       {/* 3-Tab Switcher + Refresh matching CallLobbyScreen.kt */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2 overflow-x-auto pb-1">
           {(
             [
-              { id: "public", label: `Public Rooms (${publicRooms.length})`, icon: Users },
-              { id: "private", label: `Private Rooms (${privateRooms.length})`, icon: Lock },
+              {
+                id: "public",
+                label: `Public Rooms (${publicRooms.length})`,
+                icon: Users,
+              },
+              {
+                id: "private",
+                label: `Private Rooms (${privateRooms.length})`,
+                icon: Lock,
+              },
               { id: "direct", label: "1-on-1 Students", icon: Phone },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
@@ -829,7 +381,7 @@ export function CallsPage() {
               onClick={() => setLobbyTab(id)}
               className={`inline-flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${
                 lobbyTab === id
-                  ? "bg-[#7C3AED] text-white shadow-sm"
+                  ? "bg-[#0E6B3B] text-white shadow-sm"
                   : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-300"
               }`}
             >
@@ -843,7 +395,7 @@ export function CallsPage() {
           type="button"
           onClick={() => {
             loadLobby();
-            if (lobbyTab === "direct") searchStudents(studentQuery);
+            if (lobbyTab === "direct") void searchStudents(studentQuery);
           }}
           className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-300"
         >
@@ -874,14 +426,16 @@ export function CallsPage() {
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-bold text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
+                          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
                             {r.participantCount}/{r.maxParticipants} active
                           </span>
                           <span className="text-[11px] font-bold uppercase text-slate-400">
                             {r.learningLevel}
                           </span>
                         </div>
-                        <h3 className="mt-2 font-display text-base font-extrabold">{r.title}</h3>
+                        <h3 className="mt-2 font-display text-base font-extrabold">
+                          {r.title}
+                        </h3>
                         <p className="mt-1 text-xs text-slate-500">
                           Host: {r.hostName} • {r.topic}
                         </p>
@@ -889,14 +443,14 @@ export function CallsPage() {
                       <div className="mt-4 flex gap-2">
                         <button
                           type="button"
-                          onClick={() => handleJoinRoom(r.id, true)}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#7C3AED] py-2.5 text-xs font-bold text-white hover:bg-purple-700"
+                          onClick={() => void joinRoom(r.id, true)}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#0E6B3B] py-2.5 text-xs font-bold text-white hover:bg-[#0B552F]"
                         >
                           <Video className="h-3.5 w-3.5" /> Video
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleJoinRoom(r.id, false)}
+                          onClick={() => void joinRoom(r.id, false)}
                           className="inline-flex items-center justify-center gap-1 rounded-2xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
                           title="Join Audio Only"
                         >
@@ -921,7 +475,7 @@ export function CallsPage() {
                   <button
                     type="button"
                     onClick={() => setJoinCodeOpen(true)}
-                    className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-[#7C3AED] px-5 py-2.5 text-xs font-bold text-white"
+                    className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-bold text-white"
                   >
                     <KeyRound className="h-4 w-4" /> Enter Private Code
                   </button>
@@ -934,18 +488,20 @@ export function CallsPage() {
                       className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]"
                     >
                       <div>
-                        <span className="rounded-full bg-pink-50 px-2.5 py-0.5 font-mono text-xs font-bold text-pink-700 dark:bg-pink-950/60 dark:text-pink-300">
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-bold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
                           Code: {r.roomCode}
                         </span>
-                        <h3 className="mt-2 font-display text-base font-extrabold">{r.title}</h3>
+                        <h3 className="mt-2 font-display text-base font-extrabold">
+                          {r.title}
+                        </h3>
                         <p className="mt-1 text-xs text-slate-500">
                           {r.participantCount}/{r.maxParticipants} active • {r.topic}
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleJoinRoom(r.id, callPreferenceVideo)}
-                        className="mt-4 w-full rounded-2xl bg-slate-900 py-2.5 text-xs font-bold text-white dark:bg-slate-700"
+                        onClick={() => void joinRoom(r.id, callPreferenceVideo)}
+                        className="mt-4 w-full rounded-2xl bg-[#0E6B3B] py-2.5 text-xs font-bold text-white hover:bg-[#0B552F]"
                       >
                         Rejoin Room
                       </button>
@@ -959,6 +515,30 @@ export function CallsPage() {
           {/* TAB 3: 1-ON-1 DIRECT STUDENTS & RECENT CALLS */}
           {lobbyTab === "direct" && (
             <section className="space-y-6">
+              {/* Random 1-on-1 Hero Card matching CallLobbyScreen.kt */}
+              <div className="flex flex-col justify-between gap-4 rounded-3xl border border-emerald-200 bg-white p-5 shadow-xs dark:border-emerald-800/60 dark:bg-[#131C31] sm:flex-row sm:items-center">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <Shuffle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                      Random 1-on-1 Call
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-300">
+                      Auto-matches with a free student not in another call. If declined or cancelled, connects to the next student.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void startRandomCall(callPreferenceVideo)}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#0B552F]"
+                >
+                  <Shuffle className="h-4 w-4" /> Start Random Call
+                </button>
+              </div>
+
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -967,7 +547,7 @@ export function CallsPage() {
                     value={studentQuery}
                     onChange={(e) => setStudentQuery(e.target.value)}
                     placeholder="Search students by name to start a 1-on-1 call..."
-                    className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#7C3AED] dark:border-slate-700 dark:bg-[#131C31]"
+                    className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-[#131C31]"
                   />
                 </div>
               </div>
@@ -991,13 +571,15 @@ export function CallsPage() {
                           <p className="truncate font-display text-sm font-extrabold text-slate-900 dark:text-white">
                             {st.name}
                           </p>
-                          <p className="text-[11px] font-semibold text-slate-500">{st.badge}</p>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            {st.badge}
+                          </p>
                         </div>
                       </div>
                       <div className="flex shrink-0 gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleDirectStudentCall(st.id, false)}
+                          onClick={() => void startDirectCall(st.id, false)}
                           className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
                           title="Audio Call"
                           aria-label={`Audio call ${st.name}`}
@@ -1006,8 +588,8 @@ export function CallsPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDirectStudentCall(st.id, true)}
-                          className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#7C3AED] text-white hover:bg-purple-700"
+                          onClick={() => void startDirectCall(st.id, true)}
+                          className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0E6B3B] text-white hover:bg-[#0B552F]"
                           title="Video Call"
                           aria-label={`Video call ${st.name}`}
                         >
@@ -1026,7 +608,8 @@ export function CallsPage() {
                   </h3>
                   <div className="space-y-2">
                     {directCalls.map((dc) => {
-                      const canRejoin = dc.status === "active" || dc.status === "ringing";
+                      const canRejoin =
+                        dc.status === "active" || dc.status === "ringing";
                       return (
                         <div
                           key={dc.id}
@@ -1037,15 +620,18 @@ export function CallsPage() {
                               {dc.title}
                             </p>
                             <p className="text-xs text-slate-500">
-                              {dc.isRandom ? "Random Match" : "Direct"} • Status: {dc.status} •{" "}
+                              {dc.isRandom ? "Random Match" : "Direct"} • Status:{" "}
+                              {dc.status} •{" "}
                               {new Date(dc.createdAt).toLocaleString()}
                             </p>
                           </div>
                           {canRejoin && (
                             <button
                               type="button"
-                              onClick={() => handleJoinRoom(dc.id, callPreferenceVideo)}
-                              className="rounded-xl bg-[#7C3AED] px-3.5 py-1.5 text-xs font-bold text-white"
+                              onClick={() =>
+                                void joinRoom(dc.id, callPreferenceVideo)
+                              }
+                              className="rounded-xl bg-[#0E6B3B] px-3.5 py-1.5 text-xs font-bold text-white"
                             >
                               Join
                             </button>
@@ -1082,7 +668,7 @@ export function CallsPage() {
                 onClick={() => setRoomMode(opt.id)}
                 className={`rounded-xl border py-2 text-xs font-bold ${
                   roomMode === opt.id
-                    ? "border-purple-500 bg-purple-50 text-purple-800 dark:bg-purple-950/60 dark:text-purple-200"
+                    ? "border-emerald-500 bg-emerald-50 text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-200"
                     : "border-slate-200 dark:border-slate-700"
                 }`}
               >
@@ -1108,7 +694,9 @@ export function CallsPage() {
           />
 
           <div>
-            <label className="mb-1 block text-xs font-bold text-slate-500">Target Level</label>
+            <label className="mb-1 block text-xs font-bold text-slate-500">
+              Target Level
+            </label>
             <select
               value={roomLevel}
               onChange={(e) => setRoomLevel(e.target.value as typeof roomLevel)}
@@ -1123,7 +711,7 @@ export function CallsPage() {
 
           <button
             type="submit"
-            className="w-full rounded-2xl bg-[#7C3AED] py-3 text-sm font-bold text-white"
+            className="w-full rounded-2xl bg-[#0E6B3B] py-3 text-sm font-bold text-white hover:bg-[#0B552F]"
           >
             Start {callPreferenceVideo ? "Video" : "Audio"} Room
           </button>
@@ -1147,7 +735,7 @@ export function CallsPage() {
           />
           <button
             type="submit"
-            className="w-full rounded-2xl bg-[#7C3AED] py-3 text-sm font-bold text-white"
+            className="w-full rounded-2xl bg-[#0E6B3B] py-3 text-sm font-bold text-white hover:bg-[#0B552F]"
           >
             Join Private Room
           </button>

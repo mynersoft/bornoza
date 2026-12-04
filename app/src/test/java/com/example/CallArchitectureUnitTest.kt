@@ -8,15 +8,22 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.call.CallPushEvent
+import com.example.core.call.CallPushEventBus
 import com.example.data.repository.CallRepository
 import com.example.domain.model.CallMode
 import com.example.domain.model.CallParticipantSummary
 import com.example.domain.model.CallProviderType
 import com.example.domain.model.CallRoomSummary
+import com.example.feature.call.ActiveCallUiState
 import com.example.feature.call.IncomingCallBanner
 import com.example.feature.call.engine.CallEngineFactory
 import com.example.ui.theme.EnglishAITheme
 import com.example.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -186,4 +193,24 @@ class CallArchitectureUnitTest {
         assertEquals(1, accepted)
         assertEquals(1, declined)
     }
+
+    @Test
+    fun activeCallUiState_defaultsNotMinimized_andCallPushEventBusEmitsCallEnded() {
+        val state = ActiveCallUiState(
+            room = CallRoomSummary(id = "r_min", mode = CallMode.DIRECT, status = "active")
+        )
+        assertFalse(state.isMinimized)
+        assertTrue(state.copy(isMinimized = true).isMinimized)
+
+        val received = runBlocking {
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) {
+                CallPushEventBus.events.first()
+            }
+            CallPushEventBus.emit(CallPushEvent.CallEnded(roomId = "r_min", reason = "cancelled"))
+            deferred.await()
+        }
+        assertTrue(received is CallPushEvent.CallEnded)
+        assertEquals("r_min", (received as CallPushEvent.CallEnded).roomId)
+    }
 }
+

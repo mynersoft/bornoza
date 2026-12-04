@@ -7,6 +7,7 @@ export const DEFAULT_FREE_ICE_SERVERS = [
     urls: [
       "stun:stun.l.google.com:19302",
       "stun:stun1.l.google.com:19302",
+      "stun:stun2.l.google.com:19302",
     ],
   },
   {
@@ -278,5 +279,15 @@ export function buildCallInvitePushPayload({ room, callerName }) {
     callerName: safeCaller,
     title: String(room?.title || `${safeCaller} is calling`),
     createdAt: String(room?.createdAt ? new Date(room.createdAt).toISOString() : new Date().toISOString()),
+  };
+}
+
+export function buildCallEndedPushPayload({ roomId, reason = "ended", actorName = "" }) {
+  return {
+    type: "call_ended",
+    callRoomId: String(roomId || ""),
+    reason: String(reason || "ended"),
+    actorName: String(actorName || "").trim(),
+    endedAt: new Date().toISOString(),
   };
 }

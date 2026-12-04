@@ -112,6 +112,7 @@ import com.example.feature.auth.LoginScreen
 import com.example.feature.auth.RegisterScreen
 import com.example.feature.call.CallViewModel
 import com.example.feature.call.IncomingCallBanner
+import com.example.feature.call.MinimizedCallFloatingWindow
 import com.example.feature.call.VideoCallRoute
 import com.example.feature.chat.ChatRoute
 import com.example.feature.chat.ChatViewModel
@@ -519,6 +520,7 @@ private fun AuthenticatedNavGraph(
     val chatLobbyState by chatViewModel.lobby.collectAsStateWithLifecycle()
     val callLobbyState by callViewModel.lobby.collectAsStateWithLifecycle()
     val activeCallState by callViewModel.activeCall.collectAsStateWithLifecycle()
+    val activeCallEngine by callViewModel.activeEngine.collectAsStateWithLifecycle()
 
     val isOnline by remember(context) {
         NetworkMonitor.observeIsOnline(context)
@@ -649,11 +651,18 @@ private fun AuthenticatedNavGraph(
         }
     }
 
-    LaunchedEffect(currentUserId, isOnline, activeCallState.room?.id, activeCallState.isSearchingNextRandom) {
+    LaunchedEffect(
+        currentUserId,
+        isOnline,
+        activeCallState.room?.id,
+        activeCallState.isSearchingNextRandom,
+        callLobbyState.incomingInvites.isNotEmpty()
+    ) {
         if (isOnline && activeCallState.room == null && !activeCallState.isSearchingNextRandom) {
+            val pollInterval = if (callLobbyState.incomingInvites.isNotEmpty()) 2_000L else 5_000L
             while (isActive) {
                 callViewModel.refreshIncomingInvites()
-                delay(6_000L)
+                delay(pollInterval)
             }
         }
     }
@@ -701,7 +710,9 @@ private fun AuthenticatedNavGraph(
     val isImeVisible = WindowInsets.ime.getBottom(density) > WindowInsets.navigationBars.getBottom(density)
 
     val (lightStatusBars, lightNavigationBars) = when {
-        currentRoute == AppRoutes.VIDEO_CALLS && (activeCallState.room != null || activeCallState.isSearchingNextRandom) -> false to false
+        currentRoute == AppRoutes.VIDEO_CALLS &&
+            (activeCallState.room != null || activeCallState.isSearchingNextRandom) &&
+            !activeCallState.isMinimized -> false to false
         currentRoute == AppRoutes.MAIN_TABS && selectedTab == AppMainTab.SPEAKING ->
             (!appDark) to (if (isImeVisible) !appDark else !appDark)
         else ->
@@ -1149,6 +1160,25 @@ private fun AuthenticatedNavGraph(
                     callViewModel.declineIncomingInvite(context, incomingInvite.id)
                 },
                 modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
+
+        val showMinimizedPiP = (activeCallState.room != null || activeCallState.isSearchingNextRandom) &&
+            (activeCallState.isMinimized || currentRoute != AppRoutes.VIDEO_CALLS)
+        if (showMinimizedPiP) {
+            MinimizedCallFloatingWindow(
+                state = activeCallState,
+                engine = activeCallEngine,
+                onRestoreCall = {
+                    callViewModel.restoreCall()
+                    if (currentRoute != AppRoutes.VIDEO_CALLS) {
+                        navController.navigate(AppRoutes.VIDEO_CALLS) {
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                onToggleMic = { callViewModel.toggleMic() },
+                onEndCall = { callViewModel.leaveActiveCall(false) }
             )
         }
 

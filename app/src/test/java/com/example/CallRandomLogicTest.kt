@@ -1,9 +1,16 @@
 package com.example
 
+import com.example.core.call.CallPushEvent
+import com.example.core.call.CallPushEventBus
 import com.example.data.repository.CallRepository
 import com.example.domain.model.CallMode
 import com.example.domain.model.CallParticipantSummary
 import com.example.domain.model.CallRoomSummary
+import com.example.feature.call.ActiveCallUiState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -74,5 +81,23 @@ class CallRandomLogicTest {
         assertTrue(byFlag.effectiveRandom)
         assertTrue(byTopic.effectiveRandom)
         assertFalse(regularDirect.effectiveRandom)
+    }
+
+    @Test
+    fun activeCallUiState_minimizedToggleAndPushBusDelivery() = runBlocking {
+        val initial = ActiveCallUiState(room = CallRoomSummary(id = "room-9", mode = CallMode.DIRECT))
+        assertFalse(initial.isMinimized)
+        val minimized = initial.copy(isMinimized = true)
+        assertTrue(minimized.isMinimized)
+        val restored = minimized.copy(isMinimized = false)
+        assertFalse(restored.isMinimized)
+
+        val deferred = async(start = CoroutineStart.UNDISPATCHED) {
+            CallPushEventBus.events.first()
+        }
+        CallPushEventBus.emit(CallPushEvent.CallEnded(roomId = "room-9", reason = "cancelled"))
+        val received = deferred.await() as CallPushEvent.CallEnded
+        assertEquals("room-9", received.roomId)
+        assertEquals("cancelled", received.reason)
     }
 }

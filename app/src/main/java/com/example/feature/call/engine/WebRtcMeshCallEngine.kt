@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,8 +24,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,6 +47,7 @@ import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RendererCommon
+import org.webrtc.RtpParameters
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
@@ -51,12 +56,14 @@ import org.webrtc.SurfaceTextureHelper
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Zero-cost ($0) Peer-to-Peer WebRTC Mesh Engine using free public STUN servers and
- * backend HTTP/MongoDB signaling. Supports 1-to-1 calls and small group calls seamlessly.
+ * Zero-cost ($0) Peer-to-Peer WebRTC Mesh Engine using free public STUN servers,
+ * DataChannel control fast-path ("bye" / mute sync), adaptive bitrate tuning,
+ * and backend HTTP/MongoDB signaling.
  */
 class WebRtcMeshCallEngine(
     private val appContext: Context
@@ -66,6 +73,9 @@ class WebRtcMeshCallEngine(
 
     private val _state = MutableStateFlow(CallEngineState())
     override val state: StateFlow<CallEngineState> = _state.asStateFlow()
+
+    private val _remoteByePeerIds = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    override val remoteByePeerIds: Flow<String> = _remoteByePeerIds.asSharedFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val audioRouter = CallAudioRouter(appContext)
@@ -79,6 +89,7 @@ class WebRtcMeshCallEngine(
     private var localVideoTrack: VideoTrack? = null
     private var audioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
+    private var isCapturingVideo: Boolean = false
 
     private var signalingBridge: CallSignalingBridge? = null
     private var rtcIceServers: List<PeerConnection.IceServer> = emptyList()
@@ -86,10 +97,12 @@ class WebRtcMeshCallEngine(
     private var currentMode: CallMode = CallMode.GROUP_PUBLIC
 
     private val peerConnections = ConcurrentHashMap<String, PeerConnection>()
+    private val controlChannels = ConcurrentHashMap<String, DataChannel>()
     private val remoteVideoTracks = ConcurrentHashMap<String, VideoTrack>()
     private val remoteDescReady = ConcurrentHashMap<String, Boolean>()
     private val pendingRemoteIce = ConcurrentHashMap<String, MutableList<IceCandidate>>()
     private val localOfferCreated = ConcurrentHashMap<String, Boolean>()
+    private val iceRestartInFlight = ConcurrentHashMap<String, Boolean>()
 
     override suspend fun startSession(
         room: CallRoomSummary,
@@ -114,7 +127,7 @@ class WebRtcMeshCallEngine(
                 providerLabel = transport.providerLabel,
                 localAudioMuted = audioMuted,
                 localVideoEnabled = videoEnabled,
-                isSpeakerphone = true,
+                isSpeakerphone = videoEnabled,
                 errorMessage = null
             )
         }
@@ -128,14 +141,18 @@ class WebRtcMeshCallEngine(
         }.ifEmpty {
             listOf(
                 PeerConnection.IceServer.builder(
-                    listOf("stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302")
+                    listOf(
+                        "stun:stun.l.google.com:19302",
+                        "stun:stun1.l.google.com:19302",
+                        "stun:stun2.l.google.com:19302"
+                    )
                 ).createIceServer(),
                 PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
             )
         }
 
         initializeMediaPipeline(audioMuted = audioMuted, videoEnabled = videoEnabled)
-        audioRouter.start(speakerOn = true)
+        audioRouter.start(speakerOn = videoEnabled)
         syncParticipants(room.participants, selfUserId)
     }
 
@@ -162,6 +179,7 @@ class WebRtcMeshCallEngine(
                 mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
                 mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
                 mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
+                mandatory.add(MediaConstraints.KeyValuePair("googHighpassFilter", "true"))
             }
             audioSource = pcFactory.createAudioSource(audioConstraints)
             localAudioTrack = pcFactory.createAudioTrack("ENGAI_AUDIO_${System.currentTimeMillis()}", audioSource)?.apply {
@@ -169,26 +187,71 @@ class WebRtcMeshCallEngine(
             }
         }
 
+        if (videoEnabled) {
+            ensureCameraTrackStarted()
+        }
+    }
+
+    private fun ensureCameraTrackStarted(): Boolean {
+        val pcFactory = factory ?: return false
+        val egl = eglBase ?: return false
         val hasCameraPerm = ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
-        if (hasCameraPerm) {
-            val capturer = createCameraCapturer(preferFront = true)
-            if (capturer != null) {
-                videoCapturer = capturer
-                val helper = SurfaceTextureHelper.create("EngAiCapture", egl.eglBaseContext)
-                surfaceTextureHelper = helper
-                val vSource = pcFactory.createVideoSource(capturer.isScreencast)
-                videoSource = vSource
-                capturer.initialize(helper, appContext, vSource.capturerObserver)
-                runCatching { capturer.startCapture(640, 480, 24) }
-                localVideoTrack = pcFactory.createVideoTrack("ENGAI_VIDEO_${System.currentTimeMillis()}", vSource)?.apply {
-                    setEnabled(videoEnabled)
-                }
-                _state.update { it.copy(hasCameraCapture = true, remoteStreamsVersion = it.remoteStreamsVersion + 1) }
+        if (!hasCameraPerm) return false
+
+        val existingTrack = localVideoTrack
+        val existingCapturer = videoCapturer
+        if (existingTrack != null && existingCapturer != null) {
+            if (!isCapturingVideo) {
+                runCatching { existingCapturer.startCapture(640, 480, 24) }
+                isCapturingVideo = true
+            }
+            existingTrack.setEnabled(true)
+            _state.update {
+                it.copy(
+                    hasCameraCapture = true,
+                    remoteStreamsVersion = it.remoteStreamsVersion + 1
+                )
+            }
+            return true
+        }
+
+        val capturer = createCameraCapturer(preferFront = _state.value.isFrontCamera) ?: return false
+        videoCapturer = capturer
+        val helper = SurfaceTextureHelper.create("EngAiCapture", egl.eglBaseContext)
+        surfaceTextureHelper = helper
+        val vSource = pcFactory.createVideoSource(capturer.isScreencast)
+        videoSource = vSource
+        capturer.initialize(helper, appContext, vSource.capturerObserver)
+        runCatching { capturer.startCapture(640, 480, 24) }
+        isCapturingVideo = true
+        val track = pcFactory.createVideoTrack("ENGAI_VIDEO_${System.currentTimeMillis()}", vSource)?.apply {
+            setEnabled(true)
+        } ?: return false
+        localVideoTrack = track
+
+        val streamIds = listOf("engai_stream")
+        peerConnections.forEach { (peerId, pc) ->
+            val existingVideoSender = pc.senders.firstOrNull { it.track()?.kind() == "video" }
+            if (existingVideoSender != null) {
+                runCatching { existingVideoSender.setTrack(track, false) }
+                tunePeerSenders(pc)
+            } else {
+                runCatching { pc.addTrack(track, streamIds) }
+                tunePeerSenders(pc)
+                createAndSendOffer(peerId, pc, signalType = "renegotiate", iceRestart = false)
             }
         }
+
+        _state.update {
+            it.copy(
+                hasCameraCapture = true,
+                remoteStreamsVersion = it.remoteStreamsVersion + 1
+            )
+        }
+        return true
     }
 
     private fun createCameraCapturer(preferFront: Boolean): CameraVideoCapturer? {
@@ -250,6 +313,7 @@ class WebRtcMeshCallEngine(
         val rtcConfig = PeerConnection.RTCConfiguration(rtcIceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+            iceCandidatePoolSize = 4
         }
 
         val observer = object : PeerConnection.Observer {
@@ -257,6 +321,20 @@ class WebRtcMeshCallEngine(
 
             override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
                 val label = newState?.name ?: return
+                if (newState == PeerConnection.IceConnectionState.CONNECTED ||
+                    newState == PeerConnection.IceConnectionState.COMPLETED
+                ) {
+                    iceRestartInFlight.remove(peerId)
+                    peerConnections[peerId]?.let { tunePeerSenders(it) }
+                } else if (newState == PeerConnection.IceConnectionState.FAILED &&
+                    selfUserId.isNotBlank() &&
+                    selfUserId < peerId &&
+                    iceRestartInFlight.putIfAbsent(peerId, true) == null
+                ) {
+                    peerConnections[peerId]?.let { pc ->
+                        createAndSendOffer(peerId, pc, signalType = "renegotiate", iceRestart = true)
+                    }
+                }
                 _state.update { cur ->
                     val nextMap = cur.peerConnectionStates + (peerId to label)
                     val anyConnected = nextMap.values.any { it == "CONNECTED" || it == "COMPLETED" }
@@ -302,7 +380,12 @@ class WebRtcMeshCallEngine(
                 }
             }
 
-            override fun onDataChannel(dc: DataChannel?) {}
+            override fun onDataChannel(dc: DataChannel?) {
+                if (dc != null) {
+                    wireControlDataChannel(peerId, dc)
+                }
+            }
+
             override fun onRenegotiationNeeded() {}
 
             override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) {
@@ -320,8 +403,90 @@ class WebRtcMeshCallEngine(
         val streamIds = listOf("engai_stream")
         localAudioTrack?.let { pc.addTrack(it, streamIds) }
         localVideoTrack?.let { pc.addTrack(it, streamIds) }
+        tunePeerSenders(pc)
+
+        if (selfUserId.isNotBlank() && selfUserId < peerId) {
+            runCatching {
+                val init = DataChannel.Init().apply { ordered = true }
+                pc.createDataChannel("control", init)?.let { dc ->
+                    wireControlDataChannel(peerId, dc)
+                }
+            }
+        }
+
         peerConnections[peerId] = pc
         return pc
+    }
+
+    private fun wireControlDataChannel(peerId: String, dc: DataChannel) {
+        controlChannels[peerId] = dc
+        dc.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previousAmount: Long) {}
+
+            override fun onStateChange() {
+                if (dc.state() == DataChannel.State.OPEN) {
+                    sendControlMessageToPeer(
+                        dc,
+                        JSONObject()
+                            .put("type", "media")
+                            .put("audioMuted", _state.value.localAudioMuted)
+                            .put("videoEnabled", _state.value.localVideoEnabled)
+                    )
+                } else if (dc.state() == DataChannel.State.CLOSED) {
+                    if (controlChannels[peerId] === dc) {
+                        controlChannels.remove(peerId)
+                    }
+                }
+            }
+
+            override fun onMessage(buffer: DataChannel.Buffer?) {
+                val buf = buffer?.data ?: return
+                val bytes = ByteArray(buf.remaining())
+                buf.get(bytes)
+                val msg = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull() ?: return
+                when (msg.optString("type").lowercase()) {
+                    "bye" -> {
+                        closePeer(peerId)
+                        _remoteByePeerIds.tryEmit(peerId)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun sendControlMessageToPeer(dc: DataChannel, json: JSONObject) {
+        if (dc.state() != DataChannel.State.OPEN) return
+        runCatching {
+            val bytes = json.toString().toByteArray(Charsets.UTF_8)
+            dc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
+        }
+    }
+
+    private fun broadcastControlMessage(json: JSONObject) {
+        controlChannels.values.forEach { dc ->
+            sendControlMessageToPeer(dc, json)
+        }
+    }
+
+    private fun tunePeerSenders(pc: PeerConnection) {
+        pc.senders.forEach { sender ->
+            val kind = sender.track()?.kind() ?: return@forEach
+            runCatching {
+                val params = sender.parameters
+                if (kind == "video") {
+                    params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE
+                    params.encodings.forEach { enc ->
+                        enc.maxBitrateBps = 750_000
+                        enc.maxFramerate = 30
+                    }
+                } else if (kind == "audio") {
+                    params.encodings.forEach { enc ->
+                        enc.maxBitrateBps = 64_000
+                    }
+                }
+                sender.parameters = params
+            }
+        }
     }
 
     private fun registerRemoteVideoTrack(peerId: String, track: VideoTrack) {
@@ -335,21 +500,30 @@ class WebRtcMeshCallEngine(
         }
     }
 
-    private fun createAndSendOffer(peerId: String, pc: PeerConnection) {
+    private fun createAndSendOffer(
+        peerId: String,
+        pc: PeerConnection,
+        signalType: String = "offer",
+        iceRestart: Boolean = false
+    ) {
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "true"))
+            if (iceRestart) {
+                mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+            }
         }
         pc.createOffer(object : SimpleSdpObserver("createOffer") {
             override fun onCreateSuccess(desc: SessionDescription?) {
                 val sdp = desc ?: return
                 pc.setLocalDescription(SimpleSdpObserver("setLocalOffer") {
+                    tunePeerSenders(pc)
                     val payload = JSONObject()
                         .put("type", sdp.type.canonicalForm())
                         .put("sdp", sdp.description)
                         .toString()
                     scope.launch {
-                        runCatching { signalingBridge?.sendSignal(peerId, "offer", payload) }
+                        runCatching { signalingBridge?.sendSignal(peerId, signalType, payload) }
                     }
                 }, sdp)
             }
@@ -364,12 +538,23 @@ class WebRtcMeshCallEngine(
         when (signal.type.lowercase()) {
             "bye" -> {
                 closePeer(peerId)
+                _remoteByePeerIds.tryEmit(peerId)
             }
 
             "offer", "renegotiate" -> {
                 val json = runCatching { JSONObject(signal.payload) }.getOrNull() ?: return
                 val sdpText = json.optString("sdp").takeIf { it.isNotBlank() } ?: return
                 val pc = getOrCreatePeerConnection(peerId) ?: return
+                if (pc.signalingState() != PeerConnection.SignalingState.STABLE) {
+                    val polite = selfUserId.isNotBlank() && selfUserId > peerId
+                    if (!polite) return
+                    runCatching {
+                        pc.setLocalDescription(
+                            SimpleSdpObserver("rollback"),
+                            SessionDescription(SessionDescription.Type.ROLLBACK, "")
+                        )
+                    }
+                }
                 val remoteDesc = SessionDescription(SessionDescription.Type.OFFER, sdpText)
                 pc.setRemoteDescription(SimpleSdpObserver("setRemoteOffer") {
                     remoteDescReady[peerId] = true
@@ -382,6 +567,7 @@ class WebRtcMeshCallEngine(
                         override fun onCreateSuccess(desc: SessionDescription?) {
                             val ans = desc ?: return
                             pc.setLocalDescription(SimpleSdpObserver("setLocalAnswer") {
+                                tunePeerSenders(pc)
                                 val payload = JSONObject()
                                     .put("type", ans.type.canonicalForm())
                                     .put("sdp", ans.description)
@@ -399,6 +585,7 @@ class WebRtcMeshCallEngine(
                 val json = runCatching { JSONObject(signal.payload) }.getOrNull() ?: return
                 val sdpText = json.optString("sdp").takeIf { it.isNotBlank() } ?: return
                 val pc = peerConnections[peerId] ?: return
+                if (pc.signalingState() == PeerConnection.SignalingState.STABLE) return
                 val remoteDesc = SessionDescription(SessionDescription.Type.ANSWER, sdpText)
                 pc.setRemoteDescription(SimpleSdpObserver("setRemoteAnswer") {
                     remoteDescReady[peerId] = true
@@ -434,10 +621,15 @@ class WebRtcMeshCallEngine(
     }
 
     private fun closePeer(peerId: String) {
+        controlChannels.remove(peerId)?.let { dc ->
+            runCatching { dc.unregisterObserver() }
+            runCatching { dc.close() }
+        }
         remoteVideoTracks.remove(peerId)
         remoteDescReady.remove(peerId)
         pendingRemoteIce.remove(peerId)
         localOfferCreated.remove(peerId)
+        iceRestartInFlight.remove(peerId)
         peerConnections.remove(peerId)?.let { pc ->
             runCatching { pc.close() }
             runCatching { pc.dispose() }
@@ -454,11 +646,46 @@ class WebRtcMeshCallEngine(
     override fun setMicMuted(muted: Boolean) {
         localAudioTrack?.setEnabled(!muted)
         _state.update { it.copy(localAudioMuted = muted) }
+        broadcastControlMessage(
+            JSONObject()
+                .put("type", "media")
+                .put("audioMuted", muted)
+                .put("videoEnabled", _state.value.localVideoEnabled)
+        )
     }
 
     override fun setVideoEnabled(enabled: Boolean) {
-        localVideoTrack?.setEnabled(enabled)
-        _state.update { it.copy(localVideoEnabled = enabled) }
+        if (enabled) {
+            val ok = ensureCameraTrackStarted()
+            if (!ok) {
+                _state.update {
+                    it.copy(
+                        localVideoEnabled = false,
+                        errorMessage = "Camera permission is required for video."
+                    )
+                }
+                return
+            }
+            localVideoTrack?.setEnabled(true)
+        } else {
+            localVideoTrack?.setEnabled(false)
+            if (isCapturingVideo) {
+                runCatching { videoCapturer?.stopCapture() }
+                isCapturingVideo = false
+            }
+        }
+        _state.update {
+            it.copy(
+                localVideoEnabled = enabled,
+                remoteStreamsVersion = it.remoteStreamsVersion + 1
+            )
+        }
+        broadcastControlMessage(
+            JSONObject()
+                .put("type", "media")
+                .put("audioMuted", _state.value.localAudioMuted)
+                .put("videoEnabled", enabled)
+        )
     }
 
     override fun switchCamera() {
@@ -479,38 +706,57 @@ class WebRtcMeshCallEngine(
         _state.update { it.copy(isSpeakerphone = enabled) }
     }
 
-    @Composable
-    override fun LocalVideoSurface(modifier: Modifier) {
-        val egl = eglBase ?: return
-        val track = localVideoTrack ?: return
-        val isFront = _state.value.isFrontCamera
-        WebRtcVideoView(
-            eglContext = egl.eglBaseContext,
-            videoTrack = track,
-            mirror = isFront,
-            isOverlay = true,
-            modifier = modifier
-        )
+    override fun notifyLocalEnding() {
+        broadcastControlMessage(JSONObject().put("type", "bye"))
     }
 
     @Composable
-    override fun RemoteVideoSurface(userId: String, modifier: Modifier) {
+    override fun LocalVideoSurface(modifier: Modifier, isFloatingOverlay: Boolean) {
+        val egl = eglBase ?: return
+        val track = localVideoTrack ?: return
+        val isFront = _state.value.isFrontCamera
+        key(track, isFloatingOverlay) {
+            WebRtcVideoView(
+                eglContext = egl.eglBaseContext,
+                videoTrack = track,
+                mirror = isFront,
+                isOverlay = true,
+                isFloatingOverlay = isFloatingOverlay,
+                modifier = modifier
+            )
+        }
+    }
+
+    @Composable
+    override fun RemoteVideoSurface(
+        userId: String,
+        modifier: Modifier,
+        isFloatingOverlay: Boolean
+    ) {
         val egl = eglBase ?: return
         val track = remoteVideoTracks[userId] ?: return
-        WebRtcVideoView(
-            eglContext = egl.eglBaseContext,
-            videoTrack = track,
-            mirror = false,
-            isOverlay = false,
-            modifier = modifier
-        )
+        key(userId, track, isFloatingOverlay) {
+            WebRtcVideoView(
+                eglContext = egl.eglBaseContext,
+                videoTrack = track,
+                mirror = false,
+                isOverlay = false,
+                isFloatingOverlay = isFloatingOverlay,
+                modifier = modifier
+            )
+        }
     }
 
     override fun release() {
         if (!released.compareAndSet(false, true)) return
+        notifyLocalEnding()
         _state.update { it.copy(phase = CallConnectionPhase.ENDED) }
         peerConnections.keys.toList().forEach { closePeer(it) }
-        runCatching { videoCapturer?.stopCapture() }
+        controlChannels.clear()
+        if (isCapturingVideo) {
+            runCatching { videoCapturer?.stopCapture() }
+            isCapturingVideo = false
+        }
         runCatching { videoCapturer?.dispose() }
         videoCapturer = null
         runCatching { localVideoTrack?.dispose() }
@@ -553,6 +799,7 @@ private fun WebRtcVideoView(
     videoTrack: VideoTrack,
     mirror: Boolean,
     isOverlay: Boolean,
+    isFloatingOverlay: Boolean,
     modifier: Modifier = Modifier
 ) {
     var rendererRef by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
@@ -572,6 +819,7 @@ private fun WebRtcVideoView(
     DisposableEffect(Unit) {
         onDispose {
             rendererRef?.let { view ->
+                runCatching { view.clearImage() }
                 runCatching { view.release() }
             }
             rendererRef = null
@@ -582,11 +830,18 @@ private fun WebRtcVideoView(
         modifier = modifier,
         factory = { ctx ->
             SurfaceViewRenderer(ctx).apply {
+                isClickable = false
+                isFocusable = false
                 init(eglContext, null)
                 setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
                 setEnableHardwareScaler(true)
                 setMirror(mirror)
-                setZOrderMediaOverlay(isOverlay)
+                if (isFloatingOverlay) {
+                    setZOrderOnTop(true)
+                } else {
+                    setZOrderOnTop(false)
+                    setZOrderMediaOverlay(isOverlay)
+                }
                 rendererRef = this
             }
         },

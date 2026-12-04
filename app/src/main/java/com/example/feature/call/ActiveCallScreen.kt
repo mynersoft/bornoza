@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,11 +16,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -55,17 +60,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.example.domain.model.CallMode
 import com.example.domain.model.CallParticipantSummary
 import com.example.domain.model.CallRoomSummary
@@ -82,6 +96,7 @@ fun ActiveCallScreen(
     onSwitchCamera: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onSkipNextRandom: () -> Unit = {},
+    onMinimizeCall: () -> Unit = {},
     onLeaveCall: (endRoomForAll: Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -91,7 +106,7 @@ fun ActiveCallScreen(
     val emerald = Color(0xFF10B981)
 
     BackHandler {
-        onLeaveCall(false)
+        onMinimizeCall()
     }
 
     val room = state.room
@@ -103,16 +118,33 @@ fun ActiveCallScreen(
                 .background(stageBg)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(20.dp),
-            contentAlignment = Alignment.Center
+                .padding(20.dp)
         ) {
-            RandomSearchingStageCard(
-                attemptCount = state.randomAttemptCount,
-                statusText = state.randomStatusText,
-                tileBg = tileBg,
-                emerald = emerald,
-                onCancel = { onLeaveCall(false) }
-            )
+            IconButton(
+                onClick = onMinimizeCall,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .minimumInteractiveComponentSize()
+                    .testTag("call_minimize_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Minimize call",
+                    tint = Color.White
+                )
+            }
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                RandomSearchingStageCard(
+                    attemptCount = state.randomAttemptCount,
+                    statusText = state.randomStatusText,
+                    tileBg = tileBg,
+                    emerald = emerald,
+                    onCancel = { onLeaveCall(false) }
+                )
+            }
         }
         return
     }
@@ -231,6 +263,7 @@ fun ActiveCallScreen(
             elapsedSeconds = state.elapsedSeconds,
             phase = engState.phase,
             providerLabel = state.transport?.providerLabel ?: engState.providerLabel,
+            onMinimizeCall = onMinimizeCall,
             onCopyCode = { code -> copyRoomCode(context, code) },
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -265,6 +298,7 @@ private fun ActiveCallTopHeader(
     elapsedSeconds: Int,
     phase: CallConnectionPhase,
     providerLabel: String,
+    onMinimizeCall: () -> Unit,
     onCopyCode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -276,10 +310,23 @@ private fun ActiveCallTopHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            IconButton(
+                onClick = onMinimizeCall,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("call_minimize_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Minimize call",
+                    tint = Color.White
+                )
+            }
+
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -778,6 +825,187 @@ private fun CallControlRoundButton(
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp
         )
+    }
+}
+
+@Composable
+fun MinimizedCallFloatingWindow(
+    state: ActiveCallUiState,
+    engine: CallEngine?,
+    onRestoreCall: () -> Unit,
+    onToggleMic: () -> Unit,
+    onEndCall: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val room = state.room
+    if (room == null && !state.isSearchingNextRandom) return
+
+    val density = LocalDensity.current
+    val windowWidthDp = 156.dp
+    val windowHeightDp = 216.dp
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        val marginPx = with(density) { 12.dp.toPx() }
+        val cardWidthPx = with(density) { windowWidthDp.toPx() }
+        val cardHeightPx = with(density) { windowHeightDp.toPx() }
+        val bottomSafetyPx = with(density) { 78.dp.toPx() }
+        val maxOffsetX = (constraints.maxWidth.toFloat() - cardWidthPx - marginPx).coerceAtLeast(marginPx)
+        val maxOffsetY = (constraints.maxHeight.toFloat() - cardHeightPx - bottomSafetyPx).coerceAtLeast(marginPx)
+
+        var offsetX by remember { mutableFloatStateOf(maxOffsetX) }
+        var offsetY by remember { mutableFloatStateOf(maxOffsetY) }
+
+        LaunchedEffect(maxOffsetX, maxOffsetY) {
+            offsetX = offsetX.coerceIn(marginPx, maxOffsetX)
+            offsetY = offsetY.coerceIn(marginPx, maxOffsetY)
+        }
+
+        val remoteParticipants = room?.participants?.filter { it.userId != room.selfUserId }.orEmpty()
+        val primaryPeer = remoteParticipants.firstOrNull()
+        val engState = state.engineState
+        val hasRemoteVideo = primaryPeer != null &&
+            engState.remoteVideoAvailable.contains(primaryPeer.userId) &&
+            primaryPeer.videoEnabled &&
+            engine != null
+
+        val displayTitle = primaryPeer?.name
+            ?: room?.targetName?.takeIf { it.isNotBlank() }
+            ?: room?.title
+            ?: "Finding Partner"
+
+        val statusLabel = when {
+            state.isSearchingNextRandom -> "Searching"
+            engState.phase == CallConnectionPhase.RINGING -> "Ringing"
+            engState.phase == CallConnectionPhase.CONNECTED || remoteParticipants.isNotEmpty() ->
+                formatElapsed(state.elapsedSeconds)
+            else -> "Connecting"
+        }
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF0B1220),
+            border = BorderStroke(1.5.dp, Color(0xFF10B981).copy(alpha = 0.65f)),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                .size(width = windowWidthDp, height = windowHeightDp)
+                .pointerInput(maxOffsetX, maxOffsetY) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        offsetX = (offsetX + dragAmount.x).coerceIn(marginPx, maxOffsetX)
+                        offsetY = (offsetY + dragAmount.y).coerceIn(marginPx, maxOffsetY)
+                    }
+                }
+                .clickable(onClick = onRestoreCall)
+                .testTag("minimized_call_window")
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(Color(0xFF111C2D)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (hasRemoteVideo && primaryPeer != null && engine != null) {
+                        engine.RemoteVideoSurface(
+                            userId = primaryPeer.userId,
+                            modifier = Modifier.fillMaxSize(),
+                            isFloatingOverlay = true
+                        )
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF10B981).copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = displayTitle.take(2).uppercase(),
+                                    color = Color(0xFF6EE7B7),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                )
+                            }
+                            Text(
+                                text = displayTitle,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            color = Color(0xFF34D399),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF111827))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onToggleMic,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("minimized_call_mute_button")
+                    ) {
+                        Icon(
+                            imageVector = if (engState.localAudioMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                            contentDescription = if (engState.localAudioMuted) "Unmute microphone" else "Mute microphone",
+                            tint = if (engState.localAudioMuted) Color(0xFFFCA5A5) else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onEndCall,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(Color(0xFFDC2626))
+                            .testTag("minimized_call_end_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CallEnd,
+                            contentDescription = "End call",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

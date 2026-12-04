@@ -105,7 +105,7 @@ fun VideoCallRoute(
         callViewModel.searchStudents("")
     }
 
-    if (activeState.room != null || activeState.isSearchingNextRandom) {
+    if ((activeState.room != null || activeState.isSearchingNextRandom) && !activeState.isMinimized) {
         ActiveCallScreen(
             state = activeState,
             engine = activeEngine,
@@ -114,11 +114,20 @@ fun VideoCallRoute(
             onSwitchCamera = { callViewModel.switchCamera() },
             onToggleSpeaker = { callViewModel.toggleSpeakerphone() },
             onSkipNextRandom = { callViewModel.skipToNextRandomPartner() },
+            onMinimizeCall = {
+                callViewModel.minimizeCall()
+                onBack()
+            },
             onLeaveCall = { endForAll -> callViewModel.leaveActiveCall(endRoomForAll = endForAll) }
         )
     } else {
+        val minimizedTitle = if (activeState.isMinimized) {
+            activeState.room?.title ?: if (activeState.isSearchingNextRandom) "Finding Speaking Partner" else null
+        } else null
         CallLobbyScreen(
             state = lobbyState,
+            minimizedCallTitle = minimizedTitle,
+            onRestoreMinimizedCall = { callViewModel.restoreCall() },
             endedNotice = activeState.endedNotice,
             onDismissNotice = { callViewModel.clearEndedNotice() },
             onBack = onBack,
@@ -175,6 +184,8 @@ fun VideoCallRoute(
 @Composable
 private fun CallLobbyScreen(
     state: CallLobbyUiState,
+    minimizedCallTitle: String?,
+    onRestoreMinimizedCall: () -> Unit,
     endedNotice: String?,
     onDismissNotice: () -> Unit,
     onBack: () -> Unit,
@@ -311,6 +322,48 @@ private fun CallLobbyScreen(
                     text = { Text("1-on-1") },
                     modifier = Modifier.testTag("call_tab_direct")
                 )
+            }
+
+            if (!minimizedCallTitle.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF0B1220),
+                    border = BorderStroke(1.dp, accentGreen.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onRestoreMinimizedCall)
+                        .testTag("lobby_restore_minimized_call_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Videocam,
+                            contentDescription = "Active call in progress",
+                            tint = Color(0xFF34D399)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Call in progress: $minimizedCallTitle",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Tap to return to full call screen",
+                                color = Color(0xFF6EE7B7),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
             }
 
             if (!endedNotice.isNullOrBlank()) {

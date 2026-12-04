@@ -61,6 +61,7 @@ interface RequestOptions {
   skipAuth?: boolean;
   directJson?: boolean;
   signal?: AbortSignal;
+  keepalive?: boolean;
 }
 
 async function rawFetch(
@@ -91,6 +92,7 @@ async function rawFetch(
           ? (options.body as FormData)
           : JSON.stringify(options.body),
     signal: options.signal,
+    keepalive: options.keepalive,
   });
 }
 

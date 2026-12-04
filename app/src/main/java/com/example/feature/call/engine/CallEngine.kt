@@ -12,9 +12,11 @@ import com.example.domain.model.CallProviderType
 import com.example.domain.model.CallRoomSummary
 import com.example.domain.model.CallSignalMessage
 import com.example.domain.model.CallTransportSession
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 enum class CallConnectionPhase {
     IDLE,
@@ -52,6 +54,8 @@ interface CallSignalingBridge {
 interface CallEngine {
     val providerType: CallProviderType
     val state: StateFlow<CallEngineState>
+    val remoteByePeerIds: Flow<String>
+        get() = emptyFlow()
 
     suspend fun startSession(
         room: CallRoomSummary,
@@ -73,11 +77,17 @@ interface CallEngine {
 
     fun setSpeakerphone(enabled: Boolean)
 
-    @Composable
-    fun LocalVideoSurface(modifier: Modifier)
+    fun notifyLocalEnding() {}
 
     @Composable
-    fun RemoteVideoSurface(userId: String, modifier: Modifier)
+    fun LocalVideoSurface(modifier: Modifier, isFloatingOverlay: Boolean = false)
+
+    @Composable
+    fun RemoteVideoSurface(
+        userId: String,
+        modifier: Modifier,
+        isFloatingOverlay: Boolean = false
+    )
 
     fun release()
 }
@@ -119,6 +129,7 @@ private class PaidSfuFallbackAdapter(
         )
     )
     override val state: StateFlow<CallEngineState> = fallbackP2p.state
+    override val remoteByePeerIds: Flow<String> get() = fallbackP2p.remoteByePeerIds
 
     override suspend fun startSession(
         room: CallRoomSummary,
@@ -148,19 +159,29 @@ private class PaidSfuFallbackAdapter(
 
     override fun setSpeakerphone(enabled: Boolean) = fallbackP2p.setSpeakerphone(enabled)
 
+    override fun notifyLocalEnding() = fallbackP2p.notifyLocalEnding()
+
     @Composable
-    override fun LocalVideoSurface(modifier: Modifier) {
-        fallbackP2p.LocalVideoSurface(modifier)
+    override fun LocalVideoSurface(modifier: Modifier, isFloatingOverlay: Boolean) {
+        fallbackP2p.LocalVideoSurface(modifier, isFloatingOverlay = isFloatingOverlay)
     }
 
     @Composable
-    override fun RemoteVideoSurface(userId: String, modifier: Modifier) {
+    override fun RemoteVideoSurface(
+        userId: String,
+        modifier: Modifier,
+        isFloatingOverlay: Boolean
+    ) {
         if (state.value.remoteVideoAvailable.isEmpty() && _state.value.phase == CallConnectionPhase.ERROR) {
             Box(modifier = modifier, contentAlignment = Alignment.Center) {
                 Text("SFU video", style = MaterialTheme.typography.labelSmall)
             }
         } else {
-            fallbackP2p.RemoteVideoSurface(userId = userId, modifier = modifier)
+            fallbackP2p.RemoteVideoSurface(
+                userId = userId,
+                modifier = modifier,
+                isFloatingOverlay = isFloatingOverlay
+            )
         }
     }
 

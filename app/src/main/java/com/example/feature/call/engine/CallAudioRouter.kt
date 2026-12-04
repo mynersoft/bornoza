@@ -53,12 +53,21 @@ class CallAudioRouter(context: Context) {
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val devices = am.availableCommunicationDevices
-                val targetType = if (enabled) {
-                    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                val match = if (enabled) {
+                    devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
                 } else {
-                    AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                    val preferredTypes = listOf(
+                        AudioDeviceInfo.TYPE_BLE_HEADSET,
+                        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                        AudioDeviceInfo.TYPE_USB_HEADSET,
+                        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                    )
+                    preferredTypes.firstNotNullOfOrNull { targetType ->
+                        devices.firstOrNull { it.type == targetType }
+                    }
                 }
-                val match = devices.firstOrNull { it.type == targetType }
                 if (match != null) {
                     am.setCommunicationDevice(match)
                 } else if (!enabled) {

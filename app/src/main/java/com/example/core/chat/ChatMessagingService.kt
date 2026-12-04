@@ -51,6 +51,18 @@ class ChatMessagingService : FirebaseMessagingService() {
                 )
             }
 
+            "call_ended" -> {
+                val callRoomId = data["callRoomId"].orEmpty()
+                if (callRoomId.isBlank()) return
+                com.example.core.call.CallInviteNotifier.clearCallNotification(applicationContext, callRoomId)
+                com.example.core.call.CallPushEventBus.emit(
+                    com.example.core.call.CallPushEvent.CallEnded(
+                        roomId = callRoomId,
+                        reason = data["reason"].orEmpty()
+                    )
+                )
+            }
+
             "chat_message" -> {
                 val roomId = data["roomId"].orEmpty()
                 val messageId = data["messageId"].orEmpty()

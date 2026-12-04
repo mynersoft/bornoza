@@ -44,9 +44,11 @@ test("buildSubscriptionBreakdown computes conversion rate and normalizes all buc
     expiringSoonCount: 3,
   });
   assert.equal(sub.paidActiveCount, 15);
+  assert.equal(sub.activeCount, 15);
   assert.equal(sub.trialCount, 5);
   assert.equal(sub.premiumOrTrialCount, 20);
   assert.equal(sub.paidConversionPercent, 15);
+  assert.equal(sub.paidRatioPercent, 15);
   assert.equal(sub.expiringSoonCount, 3);
   assert.equal(sub.byStatus.length, 5);
   assert.equal(sub.byPlan.length, 4);
@@ -66,6 +68,7 @@ test("evaluateSystemHealth reports healthy, degraded, or issue accurately withou
     fcmEnabledStudents: 42,
   });
   assert.equal(healthy.status, "healthy");
+  assert.equal(healthy.overallStatus, "healthy");
   assert.equal(healthy.checks.length, 4);
 
   const degraded = evaluateSystemHealth({
@@ -91,15 +94,19 @@ test("evaluateSystemHealth reports healthy, degraded, or issue accurately withou
   assert.equal(JSON.stringify(descriptor).includes("secret-key-xyz"), false);
 });
 
-test("admin dashboard route enforces withAdmin guard and never leaks raw secrets", () => {
+test("admin dashboard route and Overview UI enforce safe contract and guard", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const routePath = path.join(root, "src/routes/adminV1.routes.js");
   const servicePath = path.join(root, "src/modules/admin/adminDashboard.service.js");
+  const uiPath = path.join(root, "client/pages/admin/AdminOverviewSection.tsx");
   const routeSrc = fs.readFileSync(routePath, "utf8");
   const serviceSrc = fs.readFileSync(servicePath, "utf8");
+  const uiSrc = fs.readFileSync(uiPath, "utf8");
 
   assert.match(routeSrc, /"\/dashboard"/);
   assert.match(routeSrc, /withAdmin\(/);
   assert.equal(serviceSrc.includes("MONGODB_URI"), false);
   assert.equal(serviceSrc.includes("FIREBASE_PRIVATE_KEY"), false);
+  assert.equal(uiSrc.includes("systemHealth.overallStatus.toUpperCase()"), false);
+  assert.match(uiSrc, /systemHealth\?\.status/);
 });

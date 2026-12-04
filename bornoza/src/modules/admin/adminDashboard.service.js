@@ -23,6 +23,10 @@ import VocabularyQuizAttempt from "../../models/VocabularyQuizAttempt.js";
 import ReadingAttempt from "../../models/ReadingAttempt.js";
 import ChatMessage from "../../models/ChatMessage.js";
 import CoursePurchase from "../../models/CoursePurchase.js";
+import AiUsageLog from "../../models/AiUsageLog.js";
+import Course from "../../models/Course.js";
+import Lesson from "../../models/Lesson.js";
+import LessonProgress from "../../models/LessonProgress.js";
 import { getEffectiveAiConfig } from "../ai/aiConfig.service.js";
 import { getAdminPurchasesSummary } from "./adminPurchases.service.js";
 
@@ -80,6 +84,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
   const memoryRssMb = mem.rss / (1024 * 1024);
 
   if (!mongoConnected) {
+    const fallbackTodayStr = getLocalDateString(now, DEFAULT_TIMEZONE);
     return {
       generatedAt: now.toISOString(),
       students: {
@@ -92,10 +97,15 @@ export async function getAdminDashboardOverview(now = new Date()) {
         newLast7Days: 0,
         suspended: 0,
         deactivated: 0,
-        dailyActiveTrend: [],
+        dailyActiveTrend: buildLastNDays(fallbackTodayStr, 7).map((d) => ({
+          ...d,
+          activeUsers: 0,
+        })),
       },
       courseCompletion: {
         overallPercent: 0,
+        publishedCourses: 0,
+        publishedLessons: 0,
         publishedWords: 0,
         publishedPatterns: 0,
         publishedPassages: 0,
@@ -178,6 +188,12 @@ export async function getAdminDashboardOverview(now = new Date()) {
     aiSpeakingTurnsAgg,
     speakingSessionAgg,
     chatAiAgg,
+    aiLogAgg,
+    aiLog7dRows,
+    publishedCoursesCount,
+    publishedLessonsCount,
+    lessonProgressAgg,
+    lessonProgress7dRows,
   ] = await Promise.all([
     User.aggregate([
       { $match: { role: "student" } },
@@ -391,6 +407,64 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
+    AiUsageLog.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalRequests: { $sum: 1 },
+          todayRequests: {
+            $sum: { $cond: [{ $gte: ["$createdAt", effectiveTodayStart] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+    AiUsageLog.aggregate([
+      { $match: { createdAt: { $gte: sevenDaysAgoDate }, userId: { $nin: [null, "", "system"] } } },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$createdAt",
+              timezone: DEFAULT_TIMEZONE,
+            },
+          },
+          users: { $addToSet: "$userId" },
+        },
+      },
+    ]),
+    Course.countDocuments({ isPublished: true }),
+    Lesson.countDocuments({ isPublished: true }),
+    LessonProgress.aggregate([
+      {
+        $group: {
+          _id: "$userId",
+          completedCount: { $sum: { $cond: [{ $eq: ["$isCompleted", true] }, 1, 0] } },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          learnersCount: { $sum: 1 },
+          totalCompleted: { $sum: "$completedCount" },
+        },
+      },
+    ]),
+    LessonProgress.aggregate([
+      { $match: { updatedAt: { $gte: sevenDaysAgoDate } } },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$updatedAt",
+              timezone: DEFAULT_TIMEZONE,
+            },
+          },
+          users: { $addToSet: "$userId" },
+        },
+      },
+    ]),
   ]);
 
   const [subPlanRows, studentUsersForActivity, purchasesSummary, recentPurchaseDocs] = await Promise.all([
@@ -439,6 +513,8 @@ export async function getAdminDashboardOverview(now = new Date()) {
   for (const row of readingDaily7dRows) addDayUsers(row._id, row.users);
   for (const row of speaking7dRows) addDayUsers(row._id, row.users);
   for (const row of patternProgress7dRows) addDayUsers(row._id, row.users);
+  for (const row of aiLog7dRows) addDayUsers(row._id, row.users);
+  for (const row of lessonProgress7dRows) addDayUsers(row._id, row.users);
   for (const row of chatDaily7dRows) {
     const mappedUids = (row.senderIds || [])
       .map((id) => studentObjectIdToUid.get(String(id)))
@@ -483,7 +559,15 @@ export async function getAdminDashboardOverview(now = new Date()) {
   const readingTargetDenominator = Math.max(1, activeAccounts || totalRegistered) * Math.max(0, publishedPassages);
   const readingCompletionPercent = safePercent(readingTotalCompleted, readingTargetDenominator);
 
+  const lessonAgg = lessonProgressAgg[0] || {};
+  const lessonLearnersCount = Number(lessonAgg.learnersCount || 0);
+  const lessonsTotalCompleted = Number(lessonAgg.totalCompleted || 0);
+  const lessonTargetDenominator =
+    Math.max(1, activeAccounts || totalRegistered) * Math.max(0, publishedLessonsCount);
+  const lessonCompletionPercent = safePercent(lessonsTotalCompleted, lessonTargetDenominator);
+
   const activeModulePercents = [];
+  if (publishedLessonsCount > 0) activeModulePercents.push(lessonCompletionPercent);
   if (publishedWords > 0) activeModulePercents.push(vocabCompletionPercent);
   if (totalPatterns > 0) activeModulePercents.push(patternCompletionPercent);
   if (publishedPassages > 0) activeModulePercents.push(readingCompletionPercent);
@@ -499,6 +583,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
   const turnsDoc = aiSpeakingTurnsAgg[0] || {};
   const evalsDoc = speakingSessionAgg[0] || {};
   const chatDoc = chatAiAgg[0] || {};
+  const logDoc = aiLogAgg[0] || {};
 
   const speakingTurnsTotal = Number(turnsDoc.totalTurns || 0);
   const speakingTurnsToday = Number(turnsDoc.todayTurns || 0);
@@ -511,10 +596,13 @@ export async function getAdminDashboardOverview(now = new Date()) {
   const chatGrammarChecksToday = Number(chatDoc.todayChecked || 0);
   const chatMistakesFixedTotal = Number(chatDoc.mistakesFixed || 0);
 
-  const totalAiInteractions =
+  const legacyTotalInteractions =
     speakingTurnsTotal + speakingEvaluationsTotal + chatGrammarChecksTotal;
-  const todayAiInteractions =
+  const legacyTodayInteractions =
     speakingTurnsToday + speakingEvaluationsToday + chatGrammarChecksToday;
+
+  const totalAiInteractions = Math.max(Number(logDoc.totalRequests || 0), legacyTotalInteractions);
+  const todayAiInteractions = Math.max(Number(logDoc.todayRequests || 0), legacyTodayInteractions);
 
   const statusCountsMap = toCountMap(statusBreakdownRows);
   const subStatusMap = toCountMap(planBreakdownRows);
@@ -557,6 +645,8 @@ export async function getAdminDashboardOverview(now = new Date()) {
     },
     courseCompletion: {
       overallPercent: overallCoursePercent,
+      publishedCourses: publishedCoursesCount,
+      publishedLessons: publishedLessonsCount,
       publishedWords,
       publishedPatterns: totalPatterns,
       publishedPassages,
@@ -564,6 +654,16 @@ export async function getAdminDashboardOverview(now = new Date()) {
       readingQuizAttempts: totalReadingQuizzes,
       avgReadingQuizScore,
       modules: [
+        {
+          key: "courses",
+          title: "Structured Courses",
+          percent: lessonCompletionPercent,
+          completions: lessonsTotalCompleted,
+          mastered: lessonsTotalCompleted,
+          activeLearners: lessonLearnersCount,
+          catalogCount: publishedLessonsCount,
+          summary: `${publishedCoursesCount} courses · ${lessonsTotalCompleted}/${publishedLessonsCount} lesson completions · ${lessonLearnersCount} learners`,
+        },
         {
           key: "vocabulary",
           title: "Vocabulary Mastery",

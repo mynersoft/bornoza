@@ -105,15 +105,19 @@ export function buildSubscriptionBreakdown({
   const expiredCount = Math.max(0, Number(statusCounts.expired || 0));
   const cancelledCount = Math.max(0, Number(statusCounts.cancelled || 0));
 
+  const paidConversionPercent = safePercent(paidActiveCount, normalizedTotal);
+
   return {
     totalStudents: normalizedTotal,
     paidActiveCount,
+    activeCount: paidActiveCount,
     trialCount,
     freeCount,
     expiredCount,
     cancelledCount,
     premiumOrTrialCount: paidActiveCount + trialCount,
-    paidConversionPercent: safePercent(paidActiveCount, normalizedTotal),
+    paidConversionPercent,
+    paidRatioPercent: paidConversionPercent,
     expiringSoonCount: Math.max(0, Number(expiringSoonCount || 0)),
     byStatus,
     byPlan,
@@ -154,6 +158,7 @@ export function evaluateSystemHealth({
 
   return {
     status: overallStatus,
+    overallStatus,
     summaryLabel,
     uptimeSeconds: Math.max(0, Math.floor(Number(uptimeSeconds || 0))),
     uptimeLabel: formatUptimeLabel(uptimeSeconds),

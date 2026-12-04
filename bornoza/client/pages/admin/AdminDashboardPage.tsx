@@ -18,11 +18,43 @@ import {
   Sun,
   Users,
 } from "lucide-react";
-import { LoadingSkeleton } from "../../components/common/UiPrimitives";
+import { ErrorCard, LoadingSkeleton } from "../../components/common/UiPrimitives";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import type { AdminSectionId } from "../../types/admin";
 import { AdminOverviewSection } from "./AdminOverviewSection";
+
+class AdminSectionErrorBoundary extends React.Component<
+  { sectionKey: string; children: React.ReactNode },
+  { errorMessage: string | null }
+> {
+  constructor(props: { sectionKey: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { errorMessage: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { errorMessage: error?.message || "Failed to render admin section." };
+  }
+
+  componentDidUpdate(prevProps: { sectionKey: string }) {
+    if (prevProps.sectionKey !== this.props.sectionKey && this.state.errorMessage) {
+      this.setState({ errorMessage: null });
+    }
+  }
+
+  render() {
+    if (this.state.errorMessage) {
+      return (
+        <ErrorCard
+          message={this.state.errorMessage}
+          onRetry={() => this.setState({ errorMessage: null })}
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const AdminAiSettingsSection = lazy(() =>
   import("./AdminAiSettingsSection").then((m) => ({ default: m.AdminAiSettingsSection }))
@@ -192,21 +224,23 @@ export function AdminDashboardPage() {
 
         {/* Main Panel */}
         <main className="min-w-0 flex-1">
-          <Suspense fallback={<LoadingSkeleton rows={4} />}>
-            {section === "overview" && (
-              <AdminOverviewSection onNavigateSection={(target) => setSection(target)} />
-            )}
-            {section === "courses" && <AdminCoursesSection />}
-            {section === "vocabulary" && <AdminVocabularySection />}
-            {section === "reading" && <AdminReadingSection />}
-            {section === "patterns" && <AdminPatternsSection />}
-            {section === "users" && <AdminUsersSection />}
-            {section === "payments" && <AdminPaymentsSection />}
-            {section === "ai" && <AdminAiSettingsSection />}
-            {section === "analytics" && <AdminAnalyticsSection />}
-            {section === "apk" && <AdminApkSection />}
-            {section === "settings" && <AdminSettingsSection />}
-          </Suspense>
+          <AdminSectionErrorBoundary sectionKey={section}>
+            <Suspense fallback={<LoadingSkeleton rows={4} />}>
+              {section === "overview" && (
+                <AdminOverviewSection onNavigateSection={(target) => setSection(target)} />
+              )}
+              {section === "courses" && <AdminCoursesSection />}
+              {section === "vocabulary" && <AdminVocabularySection />}
+              {section === "reading" && <AdminReadingSection />}
+              {section === "patterns" && <AdminPatternsSection />}
+              {section === "users" && <AdminUsersSection />}
+              {section === "payments" && <AdminPaymentsSection />}
+              {section === "ai" && <AdminAiSettingsSection />}
+              {section === "analytics" && <AdminAnalyticsSection />}
+              {section === "apk" && <AdminApkSection />}
+              {section === "settings" && <AdminSettingsSection />}
+            </Suspense>
+          </AdminSectionErrorBoundary>
         </main>
       </div>
     </div>

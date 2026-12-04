@@ -32,6 +32,8 @@ export interface AdminDashboardOverview {
   };
   courseCompletion: {
     overallPercent: number;
+    publishedCourses?: number;
+    publishedLessons?: number;
     publishedWords: number;
     publishedPatterns: number;
     publishedPassages: number;
@@ -68,10 +70,13 @@ export interface AdminDashboardOverview {
     totalStudents: number;
     freeCount: number;
     trialCount: number;
-    activeCount: number;
+    paidActiveCount?: number;
+    activeCount?: number;
+    premiumOrTrialCount?: number;
     expiredCount: number;
     cancelledCount: number;
-    paidRatioPercent: number;
+    paidConversionPercent?: number;
+    paidRatioPercent?: number;
     expiringSoonCount: number;
     plans?: Record<string, number>;
   };
@@ -107,7 +112,9 @@ export interface AdminDashboardOverview {
     }>;
   };
   systemHealth: {
-    overallStatus: string;
+    status?: string;
+    overallStatus?: string;
+    summaryLabel?: string;
     checks: Array<{
       key: string;
       label: string;
@@ -115,6 +122,7 @@ export interface AdminDashboardOverview {
       detail: string;
     }>;
     uptimeSeconds: number;
+    uptimeLabel?: string;
     memoryUsedMb: number;
     memoryRssMb: number;
   };

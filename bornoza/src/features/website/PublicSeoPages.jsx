@@ -249,7 +249,7 @@ export function PublicHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-[#0B1120]/90">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5">
+        <Link href="/" prefetch={false} className="flex items-center gap-2.5">
           <img
             src="/icon-192.png"
             alt="Bornoza logo"
@@ -271,28 +271,28 @@ export function PublicHeader() {
           aria-label="Primary public navigation"
           className="hidden items-center gap-4 text-xs font-bold text-slate-600 dark:text-slate-300 lg:flex"
         >
-          <Link href="/courses" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+          <Link href="/courses" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Courses
           </Link>
-          <Link href="/vocabulary-builder" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+          <Link href="/vocabulary-builder" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Vocabulary
           </Link>
-          <Link href="/reading-practice" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+          <Link href="/reading-practice" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Reading
           </Link>
-          <Link href="/sentence-patterns" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+          <Link href="/sentence-patterns" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Patterns
           </Link>
-          <Link href="/ai-speaking-practice" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+          <Link href="/ai-speaking-practice" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             AI Speaking
           </Link>
-          <Link href="/pricing" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+          <Link href="/pricing" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Pricing
           </Link>
-          <Link href="/about" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+          <Link href="/about" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             About
           </Link>
-          <Link href="/contact" className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+          <Link href="/contact" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Contact
           </Link>
         </nav>
@@ -311,6 +311,7 @@ export function PublicHeader() {
               {isAdmin && (
                 <Link
                   href="/admin"
+                  prefetch={false}
                   className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-[#0E6B3B] transition hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300 sm:inline-flex"
                 >
                   Admin Console
@@ -318,6 +319,7 @@ export function PublicHeader() {
               )}
               <Link
                 href="/"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B552F]"
               >
                 Learning Hub
@@ -328,12 +330,14 @@ export function PublicHeader() {
             <>
               <Link
                 href="/login"
+                prefetch={false}
                 className="hidden rounded-full border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 sm:inline-flex"
               >
                 Sign In
               </Link>
               <Link
                 href="/register"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0B552F]"
               >
                 Start Free
@@ -375,32 +379,32 @@ export function PublicFooter() {
           </h3>
           <ul className="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-400">
             <li>
-              <Link href="/courses" className="hover:text-[#0E6B3B]">
+              <Link href="/courses" prefetch={false} className="hover:text-[#0E6B3B]">
                 All Courses Catalog
               </Link>
             </li>
             <li>
-              <Link href="/english-learning-bangladesh" className="hover:text-[#0E6B3B]">
+              <Link href="/english-learning-bangladesh" prefetch={false} className="hover:text-[#0E6B3B]">
                 English Learning in Bangladesh
               </Link>
             </li>
             <li>
-              <Link href="/ai-speaking-practice" className="hover:text-[#0E6B3B]">
+              <Link href="/ai-speaking-practice" prefetch={false} className="hover:text-[#0E6B3B]">
                 AI Speaking Partner
               </Link>
             </li>
             <li>
-              <Link href="/vocabulary-builder" className="hover:text-[#0E6B3B]">
+              <Link href="/vocabulary-builder" prefetch={false} className="hover:text-[#0E6B3B]">
                 SM-2 Vocabulary Builder
               </Link>
             </li>
             <li>
-              <Link href="/reading-practice" className="hover:text-[#0E6B3B]">
+              <Link href="/reading-practice" prefetch={false} className="hover:text-[#0E6B3B]">
                 CEFR Reading Practice
               </Link>
             </li>
             <li>
-              <Link href="/sentence-patterns" className="hover:text-[#0E6B3B]">
+              <Link href="/sentence-patterns" prefetch={false} className="hover:text-[#0E6B3B]">
                 Spoken Sentence Patterns
               </Link>
             </li>
@@ -413,37 +417,37 @@ export function PublicFooter() {
           </h3>
           <ul className="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-400">
             <li>
-              <Link href="/pricing" className="hover:text-[#0E6B3B]">
+              <Link href="/pricing" prefetch={false} className="hover:text-[#0E6B3B]">
                 Pricing &amp; Plans
               </Link>
             </li>
             <li>
-              <Link href="/download" className="hover:text-[#0E6B3B]">
+              <Link href="/download" prefetch={false} className="hover:text-[#0E6B3B]">
                 Android App (APK)
               </Link>
             </li>
             <li>
-              <Link href="/about" className="hover:text-[#0E6B3B]">
+              <Link href="/about" prefetch={false} className="hover:text-[#0E6B3B]">
                 About Bornoza
               </Link>
             </li>
             <li>
-              <Link href="/contact" className="hover:text-[#0E6B3B]">
+              <Link href="/contact" prefetch={false} className="hover:text-[#0E6B3B]">
                 Contact Support
               </Link>
             </li>
             <li>
-              <Link href="/privacy-policy" className="hover:text-[#0E6B3B]">
+              <Link href="/privacy-policy" prefetch={false} className="hover:text-[#0E6B3B]">
                 Privacy Policy
               </Link>
             </li>
             <li>
-              <Link href="/terms" className="hover:text-[#0E6B3B]">
+              <Link href="/terms" prefetch={false} className="hover:text-[#0E6B3B]">
                 Terms of Service
               </Link>
             </li>
             <li>
-              <Link href="/login" className="hover:text-[#0E6B3B]">
+              <Link href="/login" prefetch={false} className="hover:text-[#0E6B3B]">
                 Sign In (Web &amp; Android Sync)
               </Link>
             </li>
@@ -524,6 +528,7 @@ export function PublicHomePage({ initialAuthView = "login" }) {
               <div className="flex flex-wrap gap-3">
                 <Link
                   href="/courses"
+                  prefetch={false}
                   className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-5 py-3 text-xs font-bold text-white transition hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700"
                 >
                   <GraduationCap className="h-4 w-4 text-emerald-400" />
@@ -531,6 +536,7 @@ export function PublicHomePage({ initialAuthView = "login" }) {
                 </Link>
                 <Link
                   href="/english-learning-bangladesh"
+                  prefetch={false}
                   className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
                 >
                   <MapPin className="h-4 w-4 text-[#0E6B3B]" />
@@ -579,12 +585,14 @@ export function PublicHomePage({ initialAuthView = "login" }) {
             <div className="flex gap-2">
               <Link
                 href="/courses"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
               >
                 All Courses <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <Link
                 href="/pricing"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B552F]"
               >
                 View Pricing
@@ -597,6 +605,7 @@ export function PublicHomePage({ initialAuthView = "login" }) {
               <Link
                 key={course.id}
                 href={`/courses/${course.slug}`}
+                prefetch={false}
                 className="group overflow-hidden rounded-3xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31]"
               >
                 <div className="aspect-[16/9] overflow-hidden bg-emerald-50 dark:bg-slate-900">
@@ -647,6 +656,7 @@ export function PublicHomePage({ initialAuthView = "login" }) {
                 <Link
                   key={mod.title}
                   href={mod.to}
+                  prefetch={false}
                   className="group rounded-3xl border border-slate-200 bg-white p-6 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31]"
                 >
                   <div
@@ -862,7 +872,7 @@ export function PublicTopicPage({ path }) {
 
       <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
         <nav aria-label="Breadcrumb" className="mb-5 flex items-center gap-2 text-xs text-slate-500">
-          <Link href="/" className="font-semibold hover:text-[#0E6B3B]">
+          <Link href="/" prefetch={false} className="font-semibold hover:text-[#0E6B3B]">
             Home
           </Link>
           <span>/</span>

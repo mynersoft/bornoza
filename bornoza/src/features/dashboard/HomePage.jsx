@@ -47,14 +47,12 @@ export function HomePage() {
     queryKey: queryKeys.studentDashboard(uid),
     queryFn: ({ signal }) => apiRequest("/api/v1/student/dashboard", { signal }),
     enabled: Boolean(firebaseUser?.uid),
-    staleTime: 120_000,
-  });
-
-  const { data: vocabDash } = useQuery({
-    queryKey: queryKeys.vocabDashboard(uid),
-    queryFn: ({ signal }) => apiRequest("/api/vocabulary/dashboard", { signal }),
-    enabled: Boolean(firebaseUser?.uid),
-    staleTime: 90_000,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchInterval: false,
   });
 
   const displayName =
@@ -192,7 +190,9 @@ export function HomePage() {
             <div className="flex-1">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-100">
                 <BookOpen className="h-3.5 w-3.5" />
-                {vocabDash ? `${vocabDash.dueReviews} Due Reviews • ${vocabDash.totalLearned} Learned` : "Smart SRS Flashcards"}
+                {dashboard?.stats
+                  ? `${dashboard.stats.dueReviews ?? 0} Due Reviews • ${dashboard.stats.vocabularyLearned ?? 0} Learned`
+                  : "Smart SRS Flashcards"}
               </span>
               <h2 className="mt-3 font-display text-2xl font-extrabold">
                 Vocabulary Mastery

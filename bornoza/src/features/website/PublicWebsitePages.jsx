@@ -27,7 +27,7 @@ import { CefrBadge, InlineLoadingBar, StatusBanner } from "@/components/common/U
 import { useAuth } from "@/components/providers/AuthContext";
 import { PRICING_PLANS, STARTER_COURSES, STARTER_READING_PASSAGES } from "@/data/starterContent";
 import { apiRequest } from "@/lib/apiClient";
-import { queryKeys } from "@/lib/queryClient";
+import { queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import { speakText } from "@/lib/speech";
 import { PublicFooter, PublicHeader } from "./PublicSeoPages";
 
@@ -36,8 +36,7 @@ function usePublicCatalog() {
     queryKey: queryKeys.publicCatalog(),
     queryFn: ({ signal }) =>
       apiRequest("/api/v1/public/catalog", { skipAuth: true, signal }),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 }
 
@@ -105,6 +104,7 @@ export function PublicCoursesCatalogPage() {
             </button>
             <Link
               href={firebaseUser ? "/courses" : "/register"}
+              prefetch={false}
               className="inline-flex items-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0B552F]"
             >
               {firebaseUser ? "Open Student Courses" : "Enroll Free"}
@@ -184,6 +184,7 @@ export function PublicCoursesCatalogPage() {
                   </div>
                   <Link
                     href={`/courses/${c.slug}`}
+                    prefetch={false}
                     className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#E6F4EC] py-2.5 text-xs font-extrabold text-[#0E6B3B] transition hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
                   >
                     View Syllabus <ArrowRight className="h-3.5 w-3.5" />
@@ -228,6 +229,7 @@ export function PublicCourseDetailPage({ slug: propSlug }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/courses"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0E6B3B] hover:underline dark:text-emerald-400"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to All Courses
@@ -258,6 +260,7 @@ export function PublicCourseDetailPage({ slug: propSlug }) {
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link
                   href={firebaseUser ? "/courses" : "/register"}
+                  prefetch={false}
                   className="inline-flex items-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-3 text-xs font-extrabold text-white hover:bg-[#0B552F]"
                 >
                   {course.isPremium ? `Enroll Now · ৳${course.price}` : "Start Free Course"}
@@ -265,6 +268,7 @@ export function PublicCourseDetailPage({ slug: propSlug }) {
                 </Link>
                 <Link
                   href="/pricing"
+                  prefetch={false}
                   className="rounded-2xl border border-slate-200 px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
                 >
                   Compare Pro Plans
@@ -355,6 +359,7 @@ export function PublicReadingPage() {
           </div>
           <Link
             href={firebaseUser ? "/reading" : "/register"}
+            prefetch={false}
             className="rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0B552F]"
           >
             {firebaseUser ? "Open Full Reading Library" : "Unlock Full Reading Track"}
@@ -584,6 +589,7 @@ export function PublicPricingPage() {
 
               <Link
                 href={firebaseUser ? "/courses" : plan.ctaHref}
+                prefetch={false}
                 className={`mt-7 inline-flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-xs font-extrabold transition ${
                   plan.highlighted
                     ? "bg-[#0E6B3B] text-white hover:bg-[#0B552F]"

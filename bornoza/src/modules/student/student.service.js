@@ -163,6 +163,26 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
             $sum: { $cond: [{ $ne: [{ $ifNull: ["$learnedAt", null] }, null] }, 1, 0] },
           },
           mastered: { $sum: { $cond: [{ $eq: ["$status", "mastered"] }, 1, 0] } },
+          dueReviews: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $ne: [{ $ifNull: ["$learnedAt", null] }, null] },
+                    { $ne: ["$status", "mastered"] },
+                    {
+                      $or: [
+                        { $eq: [{ $ifNull: ["$nextReviewAt", null] }, null] },
+                        { $lte: ["$nextReviewAt", now] },
+                      ],
+                    },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
         },
       },
     ]),
@@ -249,6 +269,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const vocabStats = vocabStatsAgg[0] || {};
   const vocabLearnedCount = Number(vocabStats.learned || 0);
   const vocabMasteredCount = Number(vocabStats.mastered || 0);
+  const vocabDueReviewsCount = Number(vocabStats.dueReviews || 0);
 
   // Index daily activities by YYYY-MM-DD
   const activityByDate = new Map(dailyActivities.map((a) => [a.date, a]));
@@ -658,6 +679,8 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     stats: {
       streakDays: currentStreak,
       vocabularyLearned: vocabLearnedCount,
+      vocabularyMastered: vocabMasteredCount,
+      dueReviews: vocabDueReviewsCount,
       patternsPracticed: patternsPracticedCount,
       speakingSessions: totalSpeakingSessions,
       speakingMinutes: totalSpeakingMinutes,

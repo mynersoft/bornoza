@@ -1,14 +1,20 @@
 import { QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/apiClient";
 
+export const SESSION_CACHE_QUERY_OPTIONS = {
+  staleTime: Infinity,
+  gcTime: Infinity,
+  refetchOnMount: false,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+  refetchInterval: false,
+};
+
 export function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 60_000,
-        gcTime: 10 * 60_000,
-        refetchOnWindowFocus: false,
-        refetchOnReconnect: true,
+        ...SESSION_CACHE_QUERY_OPTIONS,
         retry: (failureCount, error) => {
           if (typeof DOMException !== "undefined" && error instanceof DOMException && error.name === "AbortError") {
             return false;

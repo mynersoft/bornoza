@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { APP_DOWNLOAD_CONFIG } from "@/config/appDownload";
 import { apiRequest, getBackendBaseUrl } from "@/lib/apiClient";
-import { queryKeys } from "@/lib/queryClient";
+import { queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 
 const FEATURES = [
   {
@@ -152,8 +152,7 @@ export function DownloadPage() {
         skipAuth: true,
         signal,
       }),
-    staleTime: 30_000,
-    gcTime: 10 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   useEffect(() => {
@@ -208,6 +207,7 @@ export function DownloadPage() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Link
             href="/"
+            prefetch={false}
             className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5D3B]"
           >
             <img
@@ -236,7 +236,7 @@ export function DownloadPage() {
             aria-label="Download page navigation"
             className="hidden items-center gap-6 text-sm font-semibold text-slate-700 md:flex"
           >
-            <Link href="/" className="transition-colors hover:text-[#1F5D3B]">
+            <Link href="/" prefetch={false} className="transition-colors hover:text-[#1F5D3B]">
               Web App
             </Link>
             <a href="#features" className="transition-colors hover:text-[#1F5D3B]">
@@ -284,6 +284,7 @@ export function DownloadPage() {
             <div className="flex flex-col gap-2 text-sm font-semibold text-slate-700">
               <Link
                 href="/"
+                prefetch={false}
                 onClick={() => setMobileMenuOpen(false)}
                 className="rounded-xl px-3 py-2 transition hover:bg-[#F6FAF6] hover:text-[#1F5D3B]"
               >
@@ -976,10 +977,10 @@ export function DownloadPage() {
             >
               All Releases
             </a>
-            <Link href="/privacy-policy" className="hover:text-[#1F5D3B] hover:underline">
+            <Link href="/privacy-policy" prefetch={false} className="hover:text-[#1F5D3B] hover:underline">
               Privacy Policy
             </Link>
-            <Link href="/terms" className="hover:text-[#1F5D3B] hover:underline">
+            <Link href="/terms" prefetch={false} className="hover:text-[#1F5D3B] hover:underline">
               Terms
             </Link>
           </nav>

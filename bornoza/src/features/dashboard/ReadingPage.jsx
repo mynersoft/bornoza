@@ -28,7 +28,7 @@ import {
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
-import { queryClient, queryKeys } from "@/lib/queryClient";
+import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import {
   compareSpokenToExpected,
   createSpeechRecognizer,
@@ -140,7 +140,7 @@ export function ReadingPage() {
     queryKey: queryKeys.readingDashboard(uid),
     queryFn: ({ signal }) => apiRequest("/api/v1/reading/dashboard", { signal }),
     enabled: Boolean(firebaseUser?.uid),
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const passagesQuery = useQuery({
@@ -152,7 +152,7 @@ export function ReadingPage() {
       return apiRequest(`/api/v1/reading/passages?${params.toString()}`, { signal });
     },
     enabled: Boolean(firebaseUser?.uid),
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const dash = dashQuery.data ?? null;
@@ -184,7 +184,7 @@ export function ReadingPage() {
       return alignPassageSentenceBangla(res.passage);
     },
     enabled: Boolean(firebaseUser?.uid && activePassageId),
-    staleTime: 5 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const activePassage = activePassageId ? passageQuery.data ?? null : null;

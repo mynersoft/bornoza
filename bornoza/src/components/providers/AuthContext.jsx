@@ -77,15 +77,7 @@ export function AuthProvider({ children }) {
         body: { name: preferredName || user.displayName || undefined },
       });
       setBackendUser(res.user);
-      const roleAdmin = res.user?.role === "admin";
-      setIsAdmin(roleAdmin);
-      apiRequest("/api/v1/admin/me", { directJson: true })
-        .then((adminRes) => {
-          setIsAdmin(Boolean(adminRes?.admin));
-        })
-        .catch(() => {
-          setIsAdmin(roleAdmin);
-        });
+      setIsAdmin(res.user?.role === "admin");
     } catch (err) {
       let msg = err instanceof Error ? err.message : "Could not sync with server";
       if (err instanceof ApiError && (err.status === 401 || err.status === 500)) {

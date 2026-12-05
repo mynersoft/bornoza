@@ -22,7 +22,7 @@ import {
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
-import { queryClient, queryKeys } from "@/lib/queryClient";
+import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import {
   compareSpokenToExpected,
   createSpeechRecognizer,
@@ -71,7 +71,7 @@ export function PatternsPage() {
       return Array.isArray(list) ? list : [];
     },
     enabled: Boolean(firebaseUser?.uid),
-    staleTime: 5 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const patterns = patternsQuery.data ?? [];
@@ -90,7 +90,7 @@ export function PatternsPage() {
         signal,
       }),
     enabled: Boolean(firebaseUser?.uid && selectedPatternId),
-    staleTime: 5 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const selectedPattern = selectedPatternId ? patternDetailQuery.data ?? null : null;

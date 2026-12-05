@@ -645,8 +645,13 @@ export function MinimizedCallFloatingWindow() {
 
         {!hasRemoteVideo && (
           <div className="flex flex-col items-center gap-1.5 px-2 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/20 text-sm font-extrabold text-emerald-300">
-              {getInitials(displayTitle)}
+            <div className="relative flex h-14 w-14 items-center justify-center">
+              {(isSearchingRandom || activeRoom?.status === "ringing") && (
+                <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/40" />
+              )}
+              <div className="relative flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/20 text-sm font-extrabold text-emerald-300 ring-2 ring-emerald-400/50">
+                {getInitials(displayTitle)}
+              </div>
             </div>
             <p className="max-w-full truncate text-[11px] font-bold text-white">
               {displayTitle}
@@ -666,7 +671,10 @@ export function MinimizedCallFloatingWindow() {
           </div>
         )}
 
-        <div className="absolute left-1.5 top-1.5 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-bold text-[#34D399]">
+        <div className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-bold text-[#34D399]">
+          {(isSearchingRandom || activeRoom?.status === "ringing") && (
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+          )}
           {statusText}
         </div>
       </div>
@@ -731,50 +739,62 @@ export function GlobalCallOverlay() {
   return (
     <>
       {incomingCall && !activeRoom && !isSearchingRandom && (
-        <div className="fixed left-1/2 top-3 z-[65] w-[calc(100vw-1.5rem)] max-w-2xl -translate-x-1/2 rounded-3xl border border-emerald-400/60 bg-gradient-to-r from-[#064E3B] via-[#0E6B3B] to-[#15803D] px-4 py-3.5 text-white shadow-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 animate-pulse items-center justify-center rounded-full bg-white/20">
-                <PhoneIncoming className="h-5 w-5" />
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">
-                  {incomingCall.isRandom ? "Random Speaking Match" : "Incoming Call"}
-                </span>
-                <p className="font-display text-sm font-extrabold sm:text-base">
-                  {incomingCall.hostName}
-                </p>
-                <p className="text-xs text-emerald-100">
-                  {incomingCall.topic || incomingCall.title || "English Speaking Practice"}
-                </p>
+        <div
+          role="region"
+          aria-label="Incoming call ring"
+          className="fixed bottom-20 right-4 z-[65] w-[288px] overflow-hidden rounded-3xl border border-emerald-400/60 bg-gradient-to-br from-[#064E3B] via-[#0E6B3B] to-[#0B1220] p-3.5 text-white shadow-2xl sm:w-[308px] lg:bottom-6"
+        >
+          <div className="flex items-center gap-3">
+            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+              <span className="absolute inset-0 animate-ping rounded-full bg-emerald-300/45" />
+              <div className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white/20 ring-2 ring-emerald-300/70">
+                <PhoneIncoming className="h-5 w-5 text-emerald-100" />
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void declineIncomingInvite(incomingCall.id)}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-rose-700"
-              >
-                <PhoneOff className="h-3.5 w-3.5" />
-                Decline
-              </button>
-              <button
-                type="button"
-                onClick={() => void acceptIncomingInvite(incomingCall.id, false)}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/25"
-              >
-                <Phone className="h-3.5 w-3.5" />
-                Audio
-              </button>
-              <button
-                type="button"
-                onClick={() => void acceptIncomingInvite(incomingCall.id, true)}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-2 text-xs font-extrabold text-[#0E6B3B] transition hover:bg-emerald-50"
-              >
-                <Video className="h-3.5 w-3.5" />
-                Accept Video
-              </button>
+            <div className="min-w-0 flex-1">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300" />
+                {incomingCall.isRandom || incomingCall.mode === "random"
+                  ? "Random Call Ringing"
+                  : "1-on-1 Call Ringing"}
+              </span>
+              <p className="mt-1 truncate font-display text-sm font-extrabold text-white">
+                {incomingCall.hostName}
+              </p>
+              <p className="truncate text-[11px] text-emerald-100/90">
+                {incomingCall.topic || incomingCall.title || "English Speaking Practice"}
+              </p>
             </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() => void declineIncomingInvite(incomingCall.id)}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-2xl bg-[#DC2626] px-2.5 py-2 text-xs font-bold text-white transition hover:bg-red-700"
+              aria-label="Decline incoming call"
+            >
+              <PhoneOff className="h-3.5 w-3.5" />
+              Decline
+            </button>
+            <button
+              type="button"
+              onClick={() => void acceptIncomingInvite(incomingCall.id, false)}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-2xl bg-white/15 px-2.5 py-2 text-xs font-bold text-white transition hover:bg-white/25"
+              aria-label="Answer with audio"
+            >
+              <Phone className="h-3.5 w-3.5" />
+              Audio
+            </button>
+            <button
+              type="button"
+              onClick={() => void acceptIncomingInvite(incomingCall.id, true)}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-2xl bg-white px-2.5 py-2 text-xs font-extrabold text-[#0E6B3B] transition hover:bg-emerald-50"
+              aria-label="Answer with video"
+            >
+              <Video className="h-3.5 w-3.5" />
+              Video
+            </button>
           </div>
         </div>
       )}

@@ -27,6 +27,8 @@ const DEFAULT_ICE_SERVERS = [
 ];
 
 const CallSessionContext = createContext(null);
+const LISTEN_CALLS_ANYWHERE_KEY = "bornoza_listen_calls_anywhere_v1";
+const CALL_SYNC_CHANNEL = "bornoza_call_sync";
 
 function getBrowserSearch() {
   if (typeof window === "undefined") return "";
@@ -109,6 +111,7 @@ export function CallSessionProvider({ children }) {
   const [localStream, setLocalStream] = useState(null);
   const [remoteStreams, setRemoteStreams] = useState({});
   const [incomingCall, setIncomingCall] = useState(null);
+  const [listenCallsAnywhere, setListenCallsAnywhere] = useState(false);
 
   const activeRoomRef = useRef(null);
   const isMinimizedRef = useRef(false);
@@ -152,6 +155,37 @@ export function CallSessionProvider({ children }) {
   }, [facingMode]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      setListenCallsAnywhere(window.localStorage.getItem(LISTEN_CALLS_ANYWHERE_KEY) === "1");
+    } catch {
+      // ignore storage restriction
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const ch = new BroadcastChannel(CALL_SYNC_CHANNEL);
+    ch.onmessage = (event) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== "object") return;
+      if (msg.uid && uid && msg.uid !== uid) return;
+      if (msg.type === "incoming_call") {
+        if (!activeRoomRef.current) {
+          setIncomingCall(msg.invite || null);
+        }
+      } else if (msg.type === "clear_incoming") {
+        setIncomingCall((prev) =>
+          !msg.roomId || prev?.id === msg.roomId ? null : prev
+        );
+      }
+    };
+    return () => {
+      ch.close();
+    };
+  }, [uid]);
+
+  useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) return;
     navigator.mediaDevices
       .enumerateDevices()
@@ -161,6 +195,53 @@ export function CallSessionProvider({ children }) {
       })
       .catch(() => {});
   }, []);
+
+  const broadcastIncomingSync = useCallback(
+    (payload) => {
+      if (typeof BroadcastChannel === "undefined") return;
+      try {
+        const ch = new BroadcastChannel(CALL_SYNC_CHANNEL);
+        ch.postMessage({ ...payload, uid });
+        ch.close();
+      } catch {
+        // ignore BroadcastChannel failures
+      }
+    },
+    [uid]
+  );
+
+  const toggleListenCallsAnywhere = useCallback((nextVal) => {
+    setListenCallsAnywhere((prev) => {
+      const resolved = typeof nextVal === "boolean" ? nextVal : !prev;
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(LISTEN_CALLS_ANYWHERE_KEY, resolved ? "1" : "0");
+        } catch {
+          // ignore
+        }
+      }
+      return resolved;
+    });
+  }, []);
+
+  const syncIncomingInvites = useCallback(
+    (invites) => {
+      if (activeRoomRef.current) return;
+      const first = Array.isArray(invites)
+        ? invites.find((r) => r.status === "ringing") || null
+        : null;
+      setIncomingCall((prev) => {
+        if (prev?.id === first?.id) return prev;
+        if (first) {
+          broadcastIncomingSync({ type: "incoming_call", invite: first });
+        } else if (prev?.id) {
+          broadcastIncomingSync({ type: "clear_incoming", roomId: prev.id });
+        }
+        return first;
+      });
+    },
+    [broadcastIncomingSync]
+  );
 
   const setIceServersConfig = useCallback((servers) => {
     if (servers && servers.length > 0) {
@@ -905,12 +986,15 @@ export function CallSessionProvider({ children }) {
     skipRandomPartner,
   ]);
 
+  const onCallsRoute = pathname.startsWith("/calls");
+  const onChatRoute = pathname.startsWith("/chat");
   const isIncomingPollEligible =
     Boolean(firebaseUser?.uid) &&
     !activeRoom &&
     !isSearchingRandom &&
     !pathname.startsWith("/admin") &&
-    isVisible;
+    isVisible &&
+    (onCallsRoute || onChatRoute || listenCallsAnywhere);
 
   useEffect(() => {
     if (!isIncomingPollEligible) {
@@ -928,7 +1012,7 @@ export function CallSessionProvider({ children }) {
     const pollInvites = async () => {
       if (cancelled || inFlight) return;
       inFlight = true;
-      let nextDelay = 4500;
+      let nextDelay = 10_000;
       try {
         const res = await apiRequest("/api/calls/invites", {
           signal: controller.signal,
@@ -936,7 +1020,12 @@ export function CallSessionProvider({ children }) {
         if (cancelled) return;
         const first = res.invites?.find((r) => r.status === "ringing") || null;
         setIncomingCall(first);
-        nextDelay = first ? 2000 : 5000;
+        broadcastIncomingSync(
+          first
+            ? { type: "incoming_call", invite: first }
+            : { type: "clear_incoming" }
+        );
+        nextDelay = first ? 2500 : 10_000;
       } catch {
         // ignore aborted / transient error
       } finally {
@@ -949,13 +1038,23 @@ export function CallSessionProvider({ children }) {
       }
     };
 
-    void pollInvites();
+    const initialDelay = onCallsRoute ? 10_000 : 3_500;
+    timerId = window.setTimeout(() => {
+      void pollInvites();
+    }, initialDelay);
+
     return () => {
       cancelled = true;
       controller.abort();
       if (timerId !== undefined) window.clearTimeout(timerId);
     };
-  }, [isIncomingPollEligible, firebaseUser?.uid, activeRoom?.id]);
+  }, [
+    isIncomingPollEligible,
+    onCallsRoute,
+    firebaseUser?.uid,
+    activeRoom?.id,
+    broadcastIncomingSync,
+  ]);
 
   useEffect(() => {
     if (!incomingCall || activeRoom) return;
@@ -1220,6 +1319,7 @@ export function CallSessionProvider({ children }) {
     async (roomId, withVideo) => {
       try {
         setIncomingCall(null);
+        broadcastIncomingSync({ type: "clear_incoming", roomId });
         const res = await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
           method: "POST",
           body: { action: "accept", videoEnabled: withVideo },
@@ -1235,19 +1335,20 @@ export function CallSessionProvider({ children }) {
         return false;
       }
     },
-    [enterCallRoom, uid]
+    [enterCallRoom, uid, broadcastIncomingSync]
   );
 
   const declineIncomingInvite = useCallback(
     async (roomId) => {
       setIncomingCall((prev) => (prev?.id === roomId ? null : prev));
+      broadcastIncomingSync({ type: "clear_incoming", roomId });
       await apiRequest(`/api/calls/rooms/${roomId}/respond`, {
         method: "POST",
         body: { action: "decline" },
       }).catch(() => {});
       void queryClient.invalidateQueries({ queryKey: queryKeys.callLobby(uid) });
     },
-    [uid]
+    [uid, broadcastIncomingSync]
   );
 
   useEffect(() => {
@@ -1275,6 +1376,9 @@ export function CallSessionProvider({ children }) {
       localStream,
       remoteStreams,
       incomingCall,
+      listenCallsAnywhere,
+      toggleListenCallsAnywhere,
+      syncIncomingInvites,
       setBanner,
       setIceServersConfig,
       startDirectCall,
@@ -1310,6 +1414,9 @@ export function CallSessionProvider({ children }) {
       localStream,
       remoteStreams,
       incomingCall,
+      listenCallsAnywhere,
+      toggleListenCallsAnywhere,
+      syncIncomingInvites,
       setIceServersConfig,
       startDirectCall,
       startRandomCall,

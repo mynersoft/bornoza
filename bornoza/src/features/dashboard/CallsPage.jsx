@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  BellRing,
   KeyRound,
   Lock,
   Maximize2,
@@ -26,7 +27,7 @@ import {
 import { useAuth } from "@/components/providers/AuthContext";
 import { useCallSession } from "@/components/providers/CallSessionContext";
 import { apiRequest } from "@/lib/apiClient";
-import { queryClient, queryKeys } from "@/lib/queryClient";
+import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 
 export function CallsPage() {
   const { firebaseUser } = useAuth();
@@ -36,6 +37,9 @@ export function CallsPage() {
     isSearchingRandom,
     banner,
     incomingCall,
+    listenCallsAnywhere,
+    toggleListenCallsAnywhere,
+    syncIncomingInvites,
     setBanner,
     setIceServersConfig,
     startDirectCall,
@@ -83,7 +87,7 @@ export function CallsPage() {
     queryKey: queryKeys.callLobby(uid),
     queryFn: ({ signal }) => apiRequest("/api/calls/rooms", { signal }),
     enabled: Boolean(firebaseUser?.uid && (!activeRoom || isMinimized)),
-    staleTime: 15_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const publicRooms = lobbyQuery.data?.publicRooms ?? [];
@@ -101,7 +105,10 @@ export function CallsPage() {
     if (lobbyQuery.data?.config?.iceServers?.length) {
       setIceServersConfig(lobbyQuery.data.config.iceServers);
     }
-  }, [lobbyQuery.data, setIceServersConfig]);
+    if (lobbyQuery.data?.incomingInvites) {
+      syncIncomingInvites(lobbyQuery.data.incomingInvites);
+    }
+  }, [lobbyQuery.data, setIceServersConfig, syncIncomingInvites]);
 
   const loadLobby = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.callLobby(uid) });
@@ -377,17 +384,34 @@ export function CallsPage() {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            loadLobby();
-            if (lobbyTab === "direct") void searchStudents(studentQuery);
-          }}
-          className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-300"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => toggleListenCallsAnywhere()}
+            aria-pressed={listenCallsAnywhere}
+            title="Keep checking for incoming call rings while browsing other sections"
+            className={`inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-bold transition ${
+              listenCallsAnywhere
+                ? "border-emerald-300 bg-emerald-50 text-[#0E6B3B] dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-300"
+            }`}
+          >
+            <BellRing className="h-3.5 w-3.5" />
+            {listenCallsAnywhere ? "Ring Alerts: All Pages" : "Ring Alerts: Calls Only"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              loadLobby();
+              if (lobbyTab === "direct") void searchStudents(studentQuery);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-300"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {loading ? (

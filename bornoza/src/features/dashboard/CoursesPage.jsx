@@ -32,7 +32,7 @@ import {
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest, fetchAuthorizedBlobUrl } from "@/lib/apiClient";
-import { queryClient, queryKeys } from "@/lib/queryClient";
+import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 
 function getSafeVideoEmbedUrl(rawUrl) {
   try {
@@ -120,7 +120,7 @@ export function CoursesPage() {
       return res.courses || res.items || [];
     },
     enabled: Boolean(firebaseUser?.uid),
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const courses = coursesQuery.data ?? [];
@@ -137,7 +137,7 @@ export function CoursesPage() {
     queryFn: ({ signal }) =>
       apiRequest(`/api/courses/${selectedCourseId}?includeContent=true`, { signal }),
     enabled: Boolean(firebaseUser?.uid && selectedCourseId),
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const selectedCourse =
@@ -172,7 +172,7 @@ export function CoursesPage() {
       return res.lesson;
     },
     enabled: Boolean(firebaseUser?.uid && activeLessonId),
-    staleTime: 5 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const activeLesson = lessonDetailQuery.data ?? null;

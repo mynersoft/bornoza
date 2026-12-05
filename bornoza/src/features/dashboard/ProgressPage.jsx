@@ -57,7 +57,12 @@ export function ProgressPage() {
     queryKey: queryKeys.studentDashboard(uid),
     queryFn: ({ signal }) => apiRequest("/api/v1/student/dashboard", { signal }),
     enabled: Boolean(firebaseUser?.uid),
-    staleTime: 120_000,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchInterval: false,
   });
 
   if (isLoading && !data) return <LoadingSkeleton rows={5} />;

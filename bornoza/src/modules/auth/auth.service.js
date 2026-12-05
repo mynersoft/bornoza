@@ -47,7 +47,9 @@ export async function upsertUserFromToken(decoded, { name } = {}) {
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  const isAdminEmail = Boolean(decoded.email_verified && allowedAdmins.includes(email));
+  const isAdminEmail = Boolean(
+    decoded.admin === true || (decoded.email_verified && allowedAdmins.includes(email))
+  );
 
   const rawName = (name || decoded.name || email.split("@")[0] || "Learner").trim();
   const safeName = (rawName.length >= 1 ? rawName : "Learner").slice(0, 80);

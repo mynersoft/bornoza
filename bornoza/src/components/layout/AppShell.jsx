@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -32,9 +32,8 @@ import {
 import { useAuth } from "@/components/providers/AuthContext";
 import { useTheme } from "@/components/providers/ThemeContext";
 import { apiRequest } from "@/lib/apiClient";
-import { queryClient, queryKeys } from "@/lib/queryClient";
+import { SESSION_CACHE_QUERY_OPTIONS, queryClient, queryKeys } from "@/lib/queryClient";
 import { speakText } from "@/lib/speech";
-import { useDocumentVisible } from "@/hooks/useDocumentVisible";
 import { useUiStore } from "@/stores/uiStore";
 import { ModalWrapper, StatusBanner, StudentAvatar } from "@/components/common/UiPrimitives";
 
@@ -116,6 +115,7 @@ const SidebarContent = memo(function SidebarContent({
                 <Link
                   key={to}
                   href={to}
+                  prefetch={false}
                   onClick={() => onStartNav?.(to)}
                   className={`flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition ${
                     active
@@ -167,6 +167,7 @@ const SidebarContent = memo(function SidebarContent({
                 <Link
                   key={to}
                   href={to}
+                  prefetch={false}
                   onClick={() => onStartNav?.(to)}
                   className={`flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition ${
                     active
@@ -188,6 +189,7 @@ const SidebarContent = memo(function SidebarContent({
             {isAdmin && (
               <Link
                 href="/admin"
+                prefetch={false}
                 onClick={() => onStartNav?.("/admin")}
                 className="flex items-center gap-3 rounded-2xl border border-indigo-200/70 bg-indigo-50/70 px-3.5 py-2.5 text-sm font-bold text-indigo-700 transition hover:bg-indigo-100/80 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-300 dark:hover:bg-indigo-950/50"
               >
@@ -249,7 +251,6 @@ export function AppShell({ children }) {
   const { mode, isDark, setMode, toggleLightDark } = useTheme();
   const router = useRouter();
   const pathname = usePathname() || "/";
-  const isVisible = useDocumentVisible();
   const uid = firebaseUser?.uid || "anon";
 
   const drawerOpen = useUiStore((s) => s.drawerOpen);
@@ -260,12 +261,7 @@ export function AppShell({ children }) {
   const setWotdOpen = useUiStore((s) => s.setWotdOpen);
 
   const [wotd, setWotd] = useState(null);
-  const [chatToast, setChatToast] = useState(null);
-  const [isUnseenToday, setIsUnseenToday] = useState(false);
   const [navigatingTo, setNavigatingTo] = useState(null);
-
-  const lastChatNotifIsoRef = useRef(new Date().toISOString());
-  const seenChatIdsRef = useRef(new Set());
 
   const displayName =
     backendUser?.name || profileDoc?.displayName || firebaseUser?.displayName || "Learner";
@@ -273,12 +269,12 @@ export function AppShell({ children }) {
   const levelLabel = backendUser?.learningLevel || profileDoc?.learningLevel || "Beginner";
   const currentDay = profileDoc?.currentDay || 1;
 
+  // Read cached studentDashboard without triggering extra fetches on non-dashboard routes
   const { data: dashboardData } = useQuery({
     queryKey: queryKeys.studentDashboard(uid),
     queryFn: ({ signal }) => apiRequest("/api/v1/student/dashboard", { signal }),
-    enabled: Boolean(firebaseUser?.uid),
-    staleTime: 120_000,
-    gcTime: 10 * 60_000,
+    enabled: false,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const streakDays = dashboardData?.stats?.streakDays ?? profileDoc?.streakDays ?? 1;
@@ -305,16 +301,6 @@ export function AppShell({ children }) {
   );
 
   const todayKey = new Date().toISOString().slice(0, 10);
-  const seenKey = `english_ai_wotd_seen_${uid}_${todayKey}`;
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !firebaseUser?.uid) return;
-    try {
-      setIsUnseenToday(!localStorage.getItem(seenKey));
-    } catch {
-      setIsUnseenToday(false);
-    }
-  }, [firebaseUser?.uid, seenKey]);
 
   const { data: wotdData } = useQuery({
     queryKey: queryKeys.wordOfTheDay(uid, todayKey),
@@ -322,79 +308,15 @@ export function AppShell({ children }) {
       const res = await apiRequest("/api/vocabulary/word-of-the-day", { signal });
       return res?.wordOfTheDay ?? (res?.word ? res : null);
     },
-    enabled: Boolean(firebaseUser?.uid) && (isUnseenToday || wotdOpen),
-    staleTime: 24 * 60 * 60 * 1000,
+    enabled: Boolean(firebaseUser?.uid && wotdOpen),
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   useEffect(() => {
-    if (!wotdData?.word) return;
-    setWotd(wotdData);
-    if (typeof window !== "undefined") {
-      try {
-        if (!localStorage.getItem(seenKey)) {
-          localStorage.setItem(seenKey, "1");
-          setIsUnseenToday(false);
-          setWotdOpen(true);
-        }
-      } catch {
-        // ignore
-      }
+    if (wotdData?.word) {
+      setWotd(wotdData);
     }
-  }, [wotdData, seenKey, setWotdOpen]);
-
-  const isChatNotificationRoute =
-    !pathname.startsWith("/calls") && !pathname.startsWith("/admin");
-
-  useEffect(() => {
-    if (!firebaseUser?.uid || !isChatNotificationRoute || !isVisible) return undefined;
-
-    let active = true;
-    let inFlight = false;
-    let controller = null;
-
-    const pollNotifs = async () => {
-      if (!active || inFlight) return;
-      inFlight = true;
-      controller = new AbortController();
-      try {
-        const qs = `?after=${encodeURIComponent(lastChatNotifIsoRef.current)}&limit=10`;
-        const res = await apiRequest(`/api/chat/notifications${qs}`, {
-          signal: controller.signal,
-        });
-        if (!active) return;
-        if (res.serverTime) lastChatNotifIsoRef.current = res.serverTime;
-        const activeRoomInUrl = new URLSearchParams(window.location.search).get("room");
-        const fresh = (res.notifications || []).filter((n) => {
-          if (seenChatIdsRef.current.has(n.messageId)) return false;
-          seenChatIdsRef.current.add(n.messageId);
-          if (window.location.pathname.startsWith("/chat") && activeRoomInUrl === n.roomId) {
-            return false;
-          }
-          return true;
-        });
-        if (fresh.length > 0) {
-          setChatToast(fresh[fresh.length - 1]);
-        }
-      } catch {
-        // ignore
-      } finally {
-        inFlight = false;
-      }
-    };
-
-    const timer = window.setInterval(pollNotifs, 45_000);
-    return () => {
-      active = false;
-      controller?.abort();
-      window.clearInterval(timer);
-    };
-  }, [firebaseUser?.uid, isChatNotificationRoute, isVisible]);
-
-  useEffect(() => {
-    if (!chatToast) return undefined;
-    const t = window.setTimeout(() => setChatToast(null), 6000);
-    return () => window.clearTimeout(t);
-  }, [chatToast?.messageId]);
+  }, [wotdData]);
 
   const handleOpenWordOfTheDay = useCallback(async () => {
     setWotdOpen(true);
@@ -407,7 +329,7 @@ export function AppShell({ children }) {
             const res = await apiRequest("/api/vocabulary/word-of-the-day", { signal });
             return res?.wordOfTheDay ?? (res?.word ? res : null);
           },
-          staleTime: 24 * 60 * 60 * 1000,
+          staleTime: Infinity,
         })
         .catch(() => null);
       if (wordData) setWotd(wordData);
@@ -570,45 +492,6 @@ export function AppShell({ children }) {
           {children}
         </main>
 
-        {chatToast && (
-          <div className="fixed bottom-20 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-3xl border border-emerald-200 bg-white p-4 shadow-2xl dark:border-emerald-800 dark:bg-[#131C31] lg:bottom-6">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-lg dark:bg-emerald-950/60">
-                {chatToast.roomEmoji || "💬"}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-xs font-extrabold text-[#0E6B3B] dark:text-emerald-300">
-                    {chatToast.senderName} • {chatToast.roomName}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setChatToast(null)}
-                    className="text-slate-400 hover:text-slate-700"
-                    aria-label="Dismiss notification"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-slate-300">
-                  {chatToast.textPreview}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetRoomId = chatToast.roomId;
-                    setChatToast(null);
-                    router.push(`/chat?room=${encodeURIComponent(targetRoomId)}`);
-                  }}
-                  className="mt-2 inline-flex items-center gap-1 text-xs font-extrabold text-[#0E6B3B] hover:underline dark:text-emerald-400"
-                >
-                  Open Chat →
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
         <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-[#111827]/95 lg:hidden">
           {[
             { to: "/", label: "Home", icon: Home, exact: true },
@@ -624,6 +507,7 @@ export function AppShell({ children }) {
               <Link
                 key={to}
                 href={to}
+                prefetch={false}
                 onClick={() => handleStartNav(to)}
                 className={`relative flex flex-col items-center justify-center rounded-xl py-1 text-[10px] font-bold transition ${
                   active

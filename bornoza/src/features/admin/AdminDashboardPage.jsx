@@ -119,6 +119,7 @@ export function AdminDashboardPage() {
           </p>
           <Link
             href="/"
+            prefetch={false}
             className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0B552F]"
           >
             <ArrowLeft className="h-4 w-4" /> Back to Student Hub
@@ -167,6 +168,7 @@ export function AdminDashboardPage() {
             </button>
             <Link
               href="/"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Student Hub

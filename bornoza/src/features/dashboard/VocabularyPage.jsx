@@ -23,7 +23,7 @@ import {
 import { VocabSpeakingPanel } from "@/components/vocabulary/VocabSpeakingPanel";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
-import { queryClient, queryKeys } from "@/lib/queryClient";
+import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import { speakText } from "@/lib/speech";
 
 export function VocabularyPage() {
@@ -113,17 +113,16 @@ export function VocabularyPage() {
     queryKey: queryKeys.vocabDashboard(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/dashboard", { signal }),
     enabled: Boolean(firebaseUser?.uid),
-    staleTime: 90_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const categoriesQuery = useQuery({
     queryKey: queryKeys.vocabCategories(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/categories", { signal }),
     enabled: Boolean(
-      firebaseUser?.uid &&
-        (screen === "dashboard" || screen === "categories" || screen === "settings")
+      firebaseUser?.uid && (screen === "categories" || screen === "settings")
     ),
-    staleTime: 10 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const settingsQuery = useQuery({
@@ -131,12 +130,9 @@ export function VocabularyPage() {
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/settings", { signal }),
     enabled: Boolean(
       firebaseUser?.uid &&
-        (screen === "dashboard" ||
-          screen === "word_detail" ||
-          screen === "flashcards" ||
-          screen === "settings")
+        (screen === "word_detail" || screen === "flashcards" || screen === "settings")
     ),
-    staleTime: 5 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   useEffect(() => {
@@ -156,7 +152,7 @@ export function VocabularyPage() {
     queryKey: queryKeys.vocabDaily(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/daily", { signal }),
     enabled: dailyEnabled,
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   useEffect(() => {
@@ -171,7 +167,7 @@ export function VocabularyPage() {
     queryFn: ({ signal }) =>
       apiRequest(`/api/vocabulary/review/due?tab=${reviewSubTab}&page=1&limit=30`, { signal }),
     enabled: Boolean(firebaseUser?.uid && screen === "review"),
-    staleTime: 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const browserQuery = useQuery({
@@ -192,7 +188,7 @@ export function VocabularyPage() {
       return apiRequest(`/api/vocabulary/words?${params.toString()}`, { signal });
     },
     enabled: Boolean(firebaseUser?.uid && screen === "browser"),
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   useEffect(() => {
@@ -205,7 +201,7 @@ export function VocabularyPage() {
     queryKey: queryKeys.vocabBookmarks(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/favorites?limit=50", { signal }),
     enabled: Boolean(firebaseUser?.uid && screen === "bookmarks"),
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   useEffect(() => {
@@ -218,14 +214,14 @@ export function VocabularyPage() {
     queryKey: queryKeys.vocabProgress(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/progress", { signal }),
     enabled: Boolean(firebaseUser?.uid && screen === "analytics"),
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const historyQuery = useQuery({
     queryKey: queryKeys.vocabHistory(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/history?page=1&limit=15", { signal }),
     enabled: Boolean(firebaseUser?.uid && screen === "analytics"),
-    staleTime: 2 * 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const dash = dashQuery.data ?? null;

@@ -81,6 +81,7 @@ test("Backend performance optimizations preserve required indexes and exclude he
   const authServiceSrc = fs.readFileSync(path.join(root, "src/modules/auth/auth.service.js"), "utf8");
   const chatServiceSrc = fs.readFileSync(path.join(root, "src/modules/chat/chat.service.js"), "utf8");
   const vercelCfg = JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8"));
+  const sampleApiRoute = fs.readFileSync(path.join(root, "src/app/api/v1/health/route.js"), "utf8");
 
   assert.match(vocabSrc, /\$group/);
   assert.match(readingSrc, /sentenceCount:\s*\{\s*\$size/);
@@ -89,5 +90,6 @@ test("Backend performance optimizations preserve required indexes and exclude he
   assert.match(dbSrc, /maxPoolSize:\s*5/);
   assert.match(authServiceSrc, /11000/);
   assert.match(chatServiceSrc, /11000/);
-  assert.ok((vercelCfg.functions?.["src/app/api/**/*.js"]?.maxDuration || 0) >= 30);
+  assert.equal(vercelCfg.functions, undefined);
+  assert.match(sampleApiRoute, /export const maxDuration = 30;/);
 });

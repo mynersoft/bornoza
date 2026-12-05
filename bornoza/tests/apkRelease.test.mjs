@@ -147,8 +147,8 @@ test("Admin APK routes enforce admin auth, fixed bornoza.apk pathname, and overw
   assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/apk/route.js")));
   assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/apk/upload/route.js")));
   assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/apk/finalize/route.js")));
-  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/bornoza.apk/route.js")));
-
-  const vercelJsonSrc = fs.readFileSync(path.join(__dirname, "../vercel.json"), "utf8");
-  assert.match(vercelJsonSrc, /\/bornoza\.apk\/route\.js/);
+  const apkRoutePath = path.join(__dirname, "../src/app/bornoza.apk/route.js");
+  assert.ok(fs.existsSync(apkRoutePath));
+  const apkRouteSrc = fs.readFileSync(apkRoutePath, "utf8");
+  assert.match(apkRouteSrc, /export const maxDuration = 30;/);
 });

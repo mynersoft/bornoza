@@ -16,6 +16,7 @@ import {
   Mic,
   Puzzle,
   ShieldCheck,
+  Shuffle,
   Sparkles,
   UserCircle2,
   Video,
@@ -299,40 +300,60 @@ export function HomePage() {
           </div>
         </button>
 
-        {/* 5. Live Video Practice Calls */}
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/calls", "Opening video practice lobby...")}
-          className="group flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#7C3AED] to-[#DB2777] p-5 text-left text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-85 sm:col-span-2 lg:col-span-1"
-        >
+        {/* 5. Live Video Practice Calls + Random Match */}
+        <div className="flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#075E54] via-[#0B552F] to-[#128C7E] p-5 text-left text-white shadow-md sm:col-span-2 lg:col-span-1">
           <div>
             <div className="flex items-center justify-between">
               <span className="rounded-xl bg-white/20 p-2.5">
                 <Video className="h-5 w-5" />
               </span>
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold">
-                WebRTC Live
+              <span className="rounded-full bg-[#25D366]/25 px-2.5 py-0.5 text-[11px] font-bold text-emerald-100">
+                WhatsApp-Style Live
               </span>
             </div>
             <h3 className="mt-4 font-display text-lg font-extrabold">Live Video Practice</h3>
-            <p className="mt-1 text-xs leading-relaxed text-pink-50/90">
-              Match randomly or join group practice rooms to speak real English face-to-face.
+            <p className="mt-1 text-xs leading-relaxed text-emerald-50/90">
+              Connect face-to-face with online free students or join speaking rooms.
             </p>
           </div>
-          <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-extrabold text-pink-50">
-            {isTarget("/calls") ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Opening Lobby...
-              </>
-            ) : (
-              <>
-                Open Video Lobby <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-              </>
-            )}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isNavPending}
+              onClick={() => navigateTo("/random-video-call", "Opening Random Video Call...")}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-3.5 py-2 text-xs font-extrabold text-[#0B141A] shadow-sm transition hover:bg-emerald-300 disabled:opacity-75"
+            >
+              {isTarget("/random-video-call") ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Opening...
+                </>
+              ) : (
+                <>
+                  <Shuffle className="h-3.5 w-3.5" />
+                  Random Call
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={isNavPending}
+              onClick={() => navigateTo("/calls", "Opening video practice lobby...")}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-white/25 disabled:opacity-75"
+            >
+              {isTarget("/calls") ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Loading...
+                </>
+              ) : (
+                <>
+                  All Rooms <ArrowRight className="h-3.5 w-3.5" />
+                </>
+              )}
+            </button>
           </div>
-        </button>
+        </div>
       </section>
 
       {/* 2-Column Quick Practice Strip: AI Speaking Partner + Student English Chat */}

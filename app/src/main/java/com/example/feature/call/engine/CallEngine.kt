@@ -80,13 +80,18 @@ interface CallEngine {
     fun notifyLocalEnding() {}
 
     @Composable
-    fun LocalVideoSurface(modifier: Modifier, isFloatingOverlay: Boolean = false)
+    fun LocalVideoSurface(
+        modifier: Modifier,
+        isFloatingOverlay: Boolean = false,
+        isMediaOverlay: Boolean = true
+    )
 
     @Composable
     fun RemoteVideoSurface(
         userId: String,
         modifier: Modifier,
-        isFloatingOverlay: Boolean = false
+        isFloatingOverlay: Boolean = false,
+        isMediaOverlay: Boolean = false
     )
 
     fun release()
@@ -162,15 +167,24 @@ private class PaidSfuFallbackAdapter(
     override fun notifyLocalEnding() = fallbackP2p.notifyLocalEnding()
 
     @Composable
-    override fun LocalVideoSurface(modifier: Modifier, isFloatingOverlay: Boolean) {
-        fallbackP2p.LocalVideoSurface(modifier, isFloatingOverlay = isFloatingOverlay)
+    override fun LocalVideoSurface(
+        modifier: Modifier,
+        isFloatingOverlay: Boolean,
+        isMediaOverlay: Boolean
+    ) {
+        fallbackP2p.LocalVideoSurface(
+            modifier = modifier,
+            isFloatingOverlay = isFloatingOverlay,
+            isMediaOverlay = isMediaOverlay
+        )
     }
 
     @Composable
     override fun RemoteVideoSurface(
         userId: String,
         modifier: Modifier,
-        isFloatingOverlay: Boolean
+        isFloatingOverlay: Boolean,
+        isMediaOverlay: Boolean
     ) {
         if (state.value.remoteVideoAvailable.isEmpty() && _state.value.phase == CallConnectionPhase.ERROR) {
             Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -180,7 +194,8 @@ private class PaidSfuFallbackAdapter(
             fallbackP2p.RemoteVideoSurface(
                 userId = userId,
                 modifier = modifier,
-                isFloatingOverlay = isFloatingOverlay
+                isFloatingOverlay = isFloatingOverlay,
+                isMediaOverlay = isMediaOverlay
             )
         }
     }

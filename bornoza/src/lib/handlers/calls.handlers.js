@@ -4,6 +4,7 @@ import {
   createCallRoom,
   getCallProviderConfigForUser,
   getIncomingInvites,
+  getRandomCallAvailability,
   joinCallRoom,
   joinPrivateRoomByCode,
   leaveCallRoom,
@@ -23,6 +24,16 @@ export const getCallsConfig = withAuth(async () => {
 export const getCallsInvites = withAuth(
   async (_request, { user }) => {
     const data = await getIncomingInvites(user);
+    return ok(data);
+  },
+  { limit: 120 }
+);
+
+export const getCallsRandomStatus = withAuth(
+  async (request, { user }) => {
+    const { searchParams } = new URL(request.url);
+    const searching = searchParams.get("searching") === "1" || searchParams.get("searching") === "true";
+    const data = await getRandomCallAvailability(user, { searching });
     return ok(data);
   },
   { limit: 120 }

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
@@ -135,6 +136,7 @@ fun DashboardScreen(
     onOpenCourses: () -> Unit = {},
     onOpenChat: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
+    onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
     onRetryBackendSync: () -> Unit = {},
     onSignOut: () -> Unit
@@ -222,6 +224,7 @@ fun DashboardScreen(
                                 onOpenSpeaking = onOpenSpeaking,
                                 onOpenChat = onOpenChat,
                                 onOpenVideoCalls = onOpenVideoCalls,
+                                onOpenRandomVideoCalls = onOpenRandomVideoCalls,
                                 onOpenProgress = onOpenProgress
                             )
                         }
@@ -298,6 +301,7 @@ fun DashboardScreen(
                                 onOpenSpeaking = onOpenSpeaking,
                                 onOpenChat = onOpenChat,
                                 onOpenVideoCalls = onOpenVideoCalls,
+                                onOpenRandomVideoCalls = onOpenRandomVideoCalls,
                                 onOpenProgress = onOpenProgress
                             )
                         }
@@ -545,6 +549,7 @@ private fun AllHomeFeaturesSection(
     onOpenSpeaking: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenVideoCalls: () -> Unit = {},
+    onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProgress: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1048,30 +1053,55 @@ private fun AllHomeFeaturesSection(
                             color = Color.White
                         )
                         Text(
-                            text = "Practice face-to-face English with 1-on-1 calls or join public & private group rooms",
+                            text = "Practice face-to-face English with WhatsApp-style video calls, online random match, or group rooms",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.9f)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Button(
-                            onClick = onOpenVideoCalls,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color(0xFF7C3AED)
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("quick_nav_video_calls_button")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Open Video Calls", fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Button(
+                                onClick = onOpenRandomVideoCalls,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF25D366),
+                                    contentColor = Color(0xFF0B141A)
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("quick_nav_random_video_button")
+                            ) {
+                                Icon(
+                                    Icons.Filled.Shuffle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text("Random Call", fontWeight = FontWeight.ExtraBold)
+                            }
+                            Button(
+                                onClick = onOpenVideoCalls,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White,
+                                    contentColor = Color(0xFF075E54)
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("quick_nav_video_calls_button")
+                            ) {
+                                Text("Rooms", fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
 

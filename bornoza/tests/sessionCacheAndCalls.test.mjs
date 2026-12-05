@@ -88,7 +88,14 @@ test("CallSessionContext stops idle invite polling on non-call pages and ActiveC
 
   const stageSrc = readSrc("src/components/calls/ActiveCallStage.jsx");
   assert.match(stageSrc, /aria-label="Incoming call ring"/);
-  assert.match(stageSrc, /Random Call Ringing/);
-  assert.match(stageSrc, /1-on-1 Call Ringing/);
+  assert.match(stageSrc, /Random Video Match/);
+  assert.match(stageSrc, /Incoming Call/);
   assert.match(stageSrc, /fixed bottom-20 right-4/);
+  assert.match(callCtxSrc, /\/random-video-call/);
+  assert.match(callCtxSrc, /randomQueueWaiting/);
+  assert.match(callCtxSrc, /\/api\/calls\/random\?searching=1/);
+
+  const randomPageSrc = readSrc("src/features/dashboard/RandomVideoCallPage.jsx");
+  assert.match(randomPageSrc, /\/api\/calls\/random\?searching=0/);
+  assert.match(randomPageSrc, /keepWaiting:\s*true/);
 });

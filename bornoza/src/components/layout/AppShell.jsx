@@ -22,6 +22,7 @@ import {
   Moon,
   Puzzle,
   ShieldCheck,
+  Shuffle,
   Sparkles,
   Sun,
   UserCircle2,
@@ -46,6 +47,7 @@ const NAV_LEARNING_ITEMS = [
   { to: "/speaking", label: "AI Speaking", icon: Mic },
   { to: "/chat", label: "Student Chat", icon: MessageSquare },
   { to: "/calls", label: "Video Calls", icon: Video },
+  { to: "/random-video-call", label: "Random Video Call", icon: Shuffle },
   { to: "/progress", label: "All Activity", icon: BarChart3 },
 ];
 

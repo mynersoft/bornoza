@@ -14,6 +14,7 @@ import com.example.domain.model.CallRoomSummary
 import com.example.domain.model.CallSfuSessionConfig
 import com.example.domain.model.CallSignalMessage
 import com.example.domain.model.CallTransportSession
+import com.example.domain.model.RandomCallAvailabilitySnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -55,17 +56,31 @@ class CallRepository {
         parseJoinResult(data)
     }
 
+    suspend fun fetchRandomAvailability(searching: Boolean = false): Result<RandomCallAvailabilitySnapshot> = safeCall {
+        val qs = if (searching) "searching=1" else "searching=0"
+        val data = requestJson("GET", "/api/calls/random?$qs")
+        val invitesArr = data.optJSONArray("incomingInvites") ?: JSONArray()
+        RandomCallAvailabilitySnapshot(
+            onlineFreeCount = data.optInt("onlineFreeCount", 0),
+            onlineWaitingCount = data.optInt("onlineWaitingCount", 0),
+            busyInCallCount = data.optInt("busyInCallCount", 0),
+            incomingInvites = List(invitesArr.length()) { i -> parseRoom(invitesArr.getJSONObject(i)) }
+        )
+    }
+
     suspend fun startRandomCall(
         excludeUserIds: List<String> = emptyList(),
         previousRoomId: String? = null,
         topic: String = "Random 1-on-1 English Practice",
         audioMuted: Boolean = false,
-        videoEnabled: Boolean = true
+        videoEnabled: Boolean = true,
+        keepWaiting: Boolean = false
     ): Result<CallJoinResult> = safeCall {
         val payload = JSONObject()
             .put("topic", topic.trim())
             .put("audioMuted", audioMuted)
             .put("videoEnabled", videoEnabled)
+            .put("keepWaiting", keepWaiting)
             .put("excludeUserIds", JSONArray(excludeUserIds.distinct()))
         if (!previousRoomId.isNullOrBlank()) {
             payload.put("previousRoomId", previousRoomId)

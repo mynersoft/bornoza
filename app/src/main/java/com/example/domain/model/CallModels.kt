@@ -134,3 +134,10 @@ data class CallRoomPollResult(
     val room: CallRoomSummary,
     val signals: List<CallSignalMessage>
 )
+
+data class RandomCallAvailabilitySnapshot(
+    val onlineFreeCount: Int = 0,
+    val onlineWaitingCount: Int = 0,
+    val busyInCallCount: Int = 0,
+    val incomingInvites: List<CallRoomSummary> = emptyList()
+)

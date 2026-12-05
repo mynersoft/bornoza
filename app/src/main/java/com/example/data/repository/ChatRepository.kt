@@ -75,7 +75,9 @@ class ChatRepository {
                 id = o.optString("id"),
                 name = o.optString("name", "Student"),
                 badge = o.optString("badge", "Student"),
-                learningLevel = o.optString("learningLevel", "beginner")
+                learningLevel = o.optString("learningLevel", "beginner"),
+                isOnline = o.optBoolean("isOnline", false),
+                inCall = o.optBoolean("inCall", false)
             )
         }
     }

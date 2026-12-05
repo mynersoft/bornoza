@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -117,6 +118,7 @@ fun StudentSidebarContainer(
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
+    onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
@@ -165,6 +167,7 @@ fun StudentSidebarContainer(
                 onOpenReading = { closeIfModal(onOpenReading) },
                 onOpenCourses = { closeIfModal(onOpenCourses) },
                 onOpenVideoCalls = { closeIfModal(onOpenVideoCalls) },
+                onOpenRandomVideoCalls = { closeIfModal(onOpenRandomVideoCalls) },
                 onOpenProfile = { closeIfModal(onOpenProfile) },
                 onOpenSessions = { closeIfModal(onOpenSessions) },
                 onOpenSecurity = { closeIfModal(onOpenSecurity) },
@@ -252,6 +255,7 @@ private fun StudentSidebarDrawerContent(
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
+    onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
@@ -451,6 +455,14 @@ private fun StudentSidebarDrawerContent(
                     badge = "1-on-1 · Group",
                     tag = "student_drawer_video_calls",
                     onClick = onOpenVideoCalls
+                ),
+                StudentSidebarEntry(
+                    label = "Random Video Call",
+                    icon = Icons.Filled.Shuffle,
+                    selected = false,
+                    badge = "Live Match",
+                    tag = "student_drawer_random_video_call",
+                    onClick = onOpenRandomVideoCalls
                 ),
                 StudentSidebarEntry(
                     label = "All Activity & Progress",

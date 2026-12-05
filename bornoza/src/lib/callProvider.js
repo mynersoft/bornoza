@@ -261,10 +261,25 @@ export function collectBusyUserIdsFromRooms(rooms = []) {
   return busy;
 }
 
-export function pickRandomFreeCandidate(candidates = [], onlineUserIds = new Set(), randomFn = Math.random) {
+export function pickRandomFreeCandidate(
+  candidates = [],
+  onlineUserIds = new Set(),
+  randomFn = Math.random,
+  options = {}
+) {
   if (!Array.isArray(candidates) || candidates.length === 0) return null;
+  const { requireOnline = false, preferredUserIds = null } = options || {};
   const onlinePool = candidates.filter((c) => onlineUserIds.has(String(c._id || c.id)));
-  const pool = onlinePool.length > 0 ? onlinePool : candidates;
+  if (requireOnline && onlinePool.length === 0) return null;
+
+  const basePool = onlinePool.length > 0 ? onlinePool : candidates;
+  let pool = basePool;
+  if (preferredUserIds && typeof preferredUserIds.has === "function" && onlinePool.length > 0) {
+    const preferredOnline = onlinePool.filter((c) => preferredUserIds.has(String(c._id || c.id)));
+    if (preferredOnline.length > 0) {
+      pool = preferredOnline;
+    }
+  }
   const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(randomFn() * pool.length)));
   return pool[idx];
 }

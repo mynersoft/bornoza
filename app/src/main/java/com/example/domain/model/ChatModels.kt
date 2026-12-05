@@ -24,7 +24,9 @@ data class ChatStudentSummary(
     val id: String,
     val name: String,
     val badge: String = "Student",
-    val learningLevel: String = "beginner"
+    val learningLevel: String = "beginner",
+    val isOnline: Boolean = false,
+    val inCall: Boolean = false
 )
 
 data class ChatReplyQuote(

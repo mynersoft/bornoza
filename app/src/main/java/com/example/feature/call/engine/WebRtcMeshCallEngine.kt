@@ -711,16 +711,20 @@ class WebRtcMeshCallEngine(
     }
 
     @Composable
-    override fun LocalVideoSurface(modifier: Modifier, isFloatingOverlay: Boolean) {
+    override fun LocalVideoSurface(
+        modifier: Modifier,
+        isFloatingOverlay: Boolean,
+        isMediaOverlay: Boolean
+    ) {
         val egl = eglBase ?: return
         val track = localVideoTrack ?: return
         val isFront = _state.value.isFrontCamera
-        key(track, isFloatingOverlay) {
+        key(track, isFloatingOverlay, isMediaOverlay) {
             WebRtcVideoView(
                 eglContext = egl.eglBaseContext,
                 videoTrack = track,
                 mirror = isFront,
-                isOverlay = true,
+                isOverlay = isMediaOverlay,
                 isFloatingOverlay = isFloatingOverlay,
                 modifier = modifier
             )
@@ -731,16 +735,17 @@ class WebRtcMeshCallEngine(
     override fun RemoteVideoSurface(
         userId: String,
         modifier: Modifier,
-        isFloatingOverlay: Boolean
+        isFloatingOverlay: Boolean,
+        isMediaOverlay: Boolean
     ) {
         val egl = eglBase ?: return
         val track = remoteVideoTracks[userId] ?: return
-        key(userId, track, isFloatingOverlay) {
+        key(userId, track, isFloatingOverlay, isMediaOverlay) {
             WebRtcVideoView(
                 eglContext = egl.eglBaseContext,
                 videoTrack = track,
                 mirror = false,
-                isOverlay = false,
+                isOverlay = isMediaOverlay,
                 isFloatingOverlay = isFloatingOverlay,
                 modifier = modifier
             )

@@ -171,14 +171,27 @@ test("collectBusyUserIdsFromRooms identifies users currently in active or ringin
   assert.equal(busy.has("u6"), false);
 });
 
-test("pickRandomFreeCandidate prioritizes online free students and falls back to all free candidates", () => {
+test("pickRandomFreeCandidate prioritizes online free students and enforces requireOnline when requested", () => {
   const candidates = [
     { _id: "u1", name: "OfflineOne" },
     { _id: "u2", name: "OnlineOne" },
-    { _id: "u3", name: "OfflineTwo" },
+    { _id: "u3", name: "OnlineWaiting" },
   ];
   const onlinePicked = pickRandomFreeCandidate(candidates, new Set(["u2"]), () => 0.9);
   assert.equal(onlinePicked._id, "u2");
+
+  const preferredPicked = pickRandomFreeCandidate(
+    candidates,
+    new Set(["u2", "u3"]),
+    () => 0.1,
+    { requireOnline: true, preferredUserIds: new Set(["u3"]) }
+  );
+  assert.equal(preferredPicked._id, "u3");
+
+  assert.equal(
+    pickRandomFreeCandidate(candidates, new Set(), () => 0.5, { requireOnline: true }),
+    null
+  );
 
   const fallbackPicked = pickRandomFreeCandidate(candidates, new Set(), () => 0.5);
   assert.equal(fallbackPicked._id, "u2");

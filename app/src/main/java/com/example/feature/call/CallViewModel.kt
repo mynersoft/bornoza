@@ -21,6 +21,7 @@ import com.example.domain.model.CallProviderType
 import com.example.domain.model.CallRoomSummary
 import com.example.domain.model.CallTransportSession
 import com.example.domain.model.ChatStudentSummary
+import com.example.domain.model.RandomCallAvailabilitySnapshot
 import com.example.feature.call.engine.CallConnectionPhase
 import com.example.feature.call.engine.CallEngine
 import com.example.feature.call.engine.CallEngineFactory
@@ -78,6 +79,9 @@ class CallViewModel(
 
     private val _activeEngine = MutableStateFlow<CallEngine?>(null)
     val activeEngine: StateFlow<CallEngine?> = _activeEngine.asStateFlow()
+
+    private val _randomAvailability = MutableStateFlow(RandomCallAvailabilitySnapshot())
+    val randomAvailability: StateFlow<RandomCallAvailabilitySnapshot> = _randomAvailability.asStateFlow()
 
     private var pollJob: Job? = null
     private var timerJob: Job? = null
@@ -146,6 +150,18 @@ class CallViewModel(
         }
     }
 
+    fun refreshRandomAvailability(searching: Boolean = false) {
+        viewModelScope.launch {
+            callRepo.fetchRandomAvailability(searching = searching)
+                .onSuccess { snap ->
+                    _randomAvailability.value = snap
+                    if (_activeCall.value.room == null && !_activeCall.value.isSearchingNextRandom && snap.incomingInvites.isNotEmpty()) {
+                        _lobby.update { it.copy(incomingInvites = snap.incomingInvites) }
+                    }
+                }
+        }
+    }
+
     fun searchStudents(query: String) {
         _lobby.update { it.copy(studentSearch = query, loadingStudents = true) }
         viewModelScope.launch {
@@ -201,7 +217,8 @@ class CallViewModel(
     fun startRandomCall(
         context: Context,
         audioMuted: Boolean = false,
-        videoEnabled: Boolean = true
+        videoEnabled: Boolean = true,
+        keepWaiting: Boolean = true
     ) {
         if (_lobby.value.busy || _activeCall.value.isSearchingNextRandom) return
         resetRandomSessionState()
@@ -211,7 +228,8 @@ class CallViewModel(
         randomVideoEnabled = videoEnabled
         connectNextRandomPartner(
             previousRoom = null,
-            statusMessage = "Finding a free student not in another call..."
+            statusMessage = "Searching online students not in another call...",
+            keepWaiting = keepWaiting
         )
     }
 
@@ -228,13 +246,15 @@ class CallViewModel(
         }
         connectNextRandomPartner(
             previousRoom = currentRoom,
-            statusMessage = "Connecting you to the next free student..."
+            statusMessage = "Connecting you to the next online student...",
+            keepWaiting = true
         )
     }
 
     private fun connectNextRandomPartner(
         previousRoom: CallRoomSummary?,
-        statusMessage: String
+        statusMessage: String,
+        keepWaiting: Boolean = true
     ) {
         val appContext = randomAppContext ?: return
         randomSearchJob?.cancel()
@@ -261,41 +281,110 @@ class CallViewModel(
             delay(280L)
             if (!isRandomSessionActive) return@launch
 
-            callRepo.startRandomCall(
+            val initialResult = callRepo.startRandomCall(
                 excludeUserIds = randomExcludeUserIds.toList(),
                 previousRoomId = previousRoom?.id,
                 audioMuted = randomAudioMuted,
-                videoEnabled = randomVideoEnabled
+                videoEnabled = randomVideoEnabled,
+                keepWaiting = keepWaiting
             )
-                .onSuccess { joined ->
-                    if (!isRandomSessionActive) {
-                        runCatching { callRepo.respondToCall(joined.room.id, "cancel") }
-                        _lobby.update { it.copy(busy = false) }
-                        return@launch
-                    }
-                    val randomRoom = joined.room.copy(isRandom = true)
-                    val matchedPeerId = resolvePartnerUserId(randomRoom)
-                    if (!matchedPeerId.isNullOrBlank()) {
-                        randomExcludeUserIds.add(matchedPeerId)
-                    }
+            initialResult.onSuccess { joined ->
+                if (!isRandomSessionActive) {
+                    runCatching { callRepo.respondToCall(joined.room.id, "cancel") }
                     _lobby.update { it.copy(busy = false) }
-                    beginEngineSession(
-                        appContext = appContext,
-                        room = randomRoom,
-                        transport = joined.transport,
-                        audioMuted = randomAudioMuted,
-                        videoEnabled = randomVideoEnabled,
-                        isRandomSession = true
-                    )
+                    return@launch
                 }
-                .onFailure { err ->
+                val randomRoom = joined.room.copy(isRandom = true)
+                val matchedPeerId = resolvePartnerUserId(randomRoom)
+                if (!matchedPeerId.isNullOrBlank()) {
+                    randomExcludeUserIds.add(matchedPeerId)
+                }
+                _lobby.update { it.copy(busy = false) }
+                beginEngineSession(
+                    appContext = appContext,
+                    room = randomRoom,
+                    transport = joined.transport,
+                    audioMuted = randomAudioMuted,
+                    videoEnabled = randomVideoEnabled,
+                    isRandomSession = true
+                )
+                return@launch
+            }.onFailure { err ->
+                val isNoFreePartner = (err as? BackendApiException)?.code == "NO_FREE_PARTNER"
+                if (!keepWaiting || !isNoFreePartner || !isRandomSessionActive) {
                     resetRandomSessionState()
                     _lobby.update { it.copy(busy = false) }
                     _activeCall.value = ActiveCallUiState(
-                        endedNotice = err.message ?: "No free students available right now. Please try again."
+                        endedNotice = err.message ?: "No online free students available right now. Please try again."
                     )
                     loadLobby(silent = true)
+                    return@launch
                 }
+            }
+
+            // Wait in online matchmaking queue until an online free student accepts or becomes free
+            _lobby.update { it.copy(busy = false) }
+            _activeCall.update {
+                it.copy(
+                    isSearchingNextRandom = true,
+                    randomStatusText = "Waiting for an online free student... We'll connect automatically as soon as someone joins!"
+                )
+            }
+            while (isActive && isRandomSessionActive && _activeCall.value.room == null) {
+                delay(3000L)
+                if (!isActive || !isRandomSessionActive || _activeCall.value.room != null) break
+
+                val snap = callRepo.fetchRandomAvailability(searching = true).getOrNull() ?: continue
+                _randomAvailability.value = snap
+
+                val ringingInvite = snap.incomingInvites.firstOrNull { it.status == "ringing" }
+                if (ringingInvite != null) {
+                    val accepted = callRepo.respondToCall(
+                        roomId = ringingInvite.id,
+                        action = "accept",
+                        audioMuted = randomAudioMuted,
+                        videoEnabled = randomVideoEnabled
+                    ).getOrNull()
+                    if (accepted != null && isRandomSessionActive) {
+                        val randomRoom = accepted.room.copy(isRandom = true)
+                        beginEngineSession(
+                            appContext = appContext,
+                            room = randomRoom,
+                            transport = accepted.transport,
+                            audioMuted = randomAudioMuted,
+                            videoEnabled = randomVideoEnabled,
+                            isRandomSession = true
+                        )
+                        return@launch
+                    }
+                }
+
+                if (snap.onlineFreeCount > 0) {
+                    val retryMatch = callRepo.startRandomCall(
+                        excludeUserIds = randomExcludeUserIds.toList(),
+                        previousRoomId = null,
+                        audioMuted = randomAudioMuted,
+                        videoEnabled = randomVideoEnabled,
+                        keepWaiting = true
+                    ).getOrNull()
+                    if (retryMatch != null && isRandomSessionActive) {
+                        val randomRoom = retryMatch.room.copy(isRandom = true)
+                        val matchedPeerId = resolvePartnerUserId(randomRoom)
+                        if (!matchedPeerId.isNullOrBlank()) {
+                            randomExcludeUserIds.add(matchedPeerId)
+                        }
+                        beginEngineSession(
+                            appContext = appContext,
+                            room = randomRoom,
+                            transport = retryMatch.transport,
+                            audioMuted = randomAudioMuted,
+                            videoEnabled = randomVideoEnabled,
+                            isRandomSession = true
+                        )
+                        return@launch
+                    }
+                }
+            }
         }
     }
 
@@ -794,7 +883,10 @@ class CallViewModel(
                 loadLobby(silent = true)
             }
         } else {
-            loadLobby(silent = true)
+            viewModelScope.launch {
+                runCatching { callRepo.fetchRandomAvailability(searching = false) }
+                loadLobby(silent = true)
+            }
         }
     }
 

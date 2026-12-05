@@ -5,8 +5,15 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,23 +23,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.ContentCopy
@@ -47,11 +55,8 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,11 +68,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,17 +85,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 import com.example.domain.model.CallMode
 import com.example.domain.model.CallParticipantSummary
 import com.example.domain.model.CallRoomSummary
 import com.example.feature.call.engine.CallConnectionPhase
 import com.example.feature.call.engine.CallEngine
-import com.example.ui.theme.LocalIsDarkTheme
+import kotlin.math.roundToInt
+
+private val WaStageBg = Color(0xFF0B141A)
+private val WaSurfaceBg = Color(0xFF111B21)
+private val WaDockBg = Color(0xFF1F2C34)
+private val WaEmerald = Color(0xFF00A884)
+private val WaBrightGreen = Color(0xFF25D366)
+private val WaHangupRed = Color(0xFFEA0038)
 
 @Composable
 fun ActiveCallScreen(
@@ -100,10 +117,6 @@ fun ActiveCallScreen(
     onLeaveCall: (endRoomForAll: Boolean) -> Unit
 ) {
     val context = LocalContext.current
-    val isDark = LocalIsDarkTheme.current
-    val stageBg = if (isDark) Color(0xFF070C14) else Color(0xFF101826)
-    val tileBg = if (isDark) Color(0xFF111C2D) else Color(0xFF1A2436)
-    val emerald = Color(0xFF10B981)
 
     BackHandler {
         onMinimizeCall()
@@ -115,35 +128,114 @@ fun ActiveCallScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(stageBg)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(20.dp)
-        ) {
-            IconButton(
-                onClick = onMinimizeCall,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .minimumInteractiveComponentSize()
-                    .testTag("call_minimize_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = "Minimize call",
-                    tint = Color.White
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF102A24), WaStageBg)
+                    )
                 )
+        ) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)
+                        )
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onMinimizeCall,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("call_minimize_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "Minimize call",
+                        tint = Color.White
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Random Video Match",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = WaBrightGreen,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "Online & Free Students Only",
+                            color = Color.White.copy(alpha = 0.74f),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.size(48.dp))
             }
+
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 96.dp),
                 contentAlignment = Alignment.Center
             ) {
-                RandomSearchingStageCard(
+                WhatsAppSearchingStage(
                     attemptCount = state.randomAttemptCount,
                     statusText = state.randomStatusText,
-                    tileBg = tileBg,
-                    emerald = emerald,
                     onCancel = { onLeaveCall(false) }
                 )
+            }
+
+            Surface(
+                color = WaDockBg.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(32.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = WaHangupRed,
+                        modifier = Modifier
+                            .size(54.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable { onLeaveCall(false) }
+                            .testTag("random_search_cancel_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.CallEnd,
+                                contentDescription = "End search",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
         return
@@ -154,47 +246,112 @@ fun ActiveCallScreen(
     val engState = state.engineState
     val isRandomCall = state.isRandomSession || room.effectiveRandom
     val isGroupMode = !room.mode.isOneOnOne
+    val singlePeer = if (remoteParticipants.size == 1) remoteParticipants.first() else null
+    val hasLocalVideo = engState.localVideoEnabled && engState.hasCameraCapture && engine != null
+
+    var isSwapped by rememberSaveable(room.id) { mutableStateOf(false) }
+    val effectiveSwapped = singlePeer != null && isSwapped && hasLocalVideo
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(stageBg)
+            .background(WaStageBg)
     ) {
-        // Video Stage
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 86.dp, bottom = 104.dp, start = 12.dp, end = 12.dp),
-            contentAlignment = Alignment.Center
+        // 1. Edge-to-Edge Video / Waiting Radar Stage
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize()
         ) {
+            val density = LocalDensity.current
+            val pipWidthDp = 114.dp
+            val pipHeightDp = 164.dp
+            val marginPx = with(density) { 14.dp.toPx() }
+            val topSafePx = with(density) { 96.dp.toPx() }
+            val bottomSafePx = with(density) { 126.dp.toPx() }
+            val pipW = with(density) { pipWidthDp.toPx() }
+            val pipH = with(density) { pipHeightDp.toPx() }
+            val maxPipX = (constraints.maxWidth.toFloat() - pipW - marginPx).coerceAtLeast(marginPx)
+            val maxPipY = (constraints.maxHeight.toFloat() - pipH - bottomSafePx).coerceAtLeast(topSafePx)
+
+            var pipOffsetX by remember(room.id) { mutableFloatStateOf(maxPipX) }
+            var pipOffsetY by remember(room.id) { mutableFloatStateOf(maxPipY) }
+
+            LaunchedEffect(maxPipX, maxPipY) {
+                pipOffsetX = pipOffsetX.coerceIn(marginPx, maxPipX)
+                pipOffsetY = pipOffsetY.coerceIn(topSafePx, maxPipY)
+            }
+
             when {
                 remoteParticipants.isEmpty() -> {
-                    WaitingStageCard(
-                        room = room,
-                        isRandomCall = isRandomCall,
-                        randomStatusText = state.randomStatusText,
-                        phase = engState.phase,
-                        tileBg = tileBg,
-                        emerald = emerald,
-                        onSkipNextRandom = onSkipNextRandom,
-                        onCopyCode = { code -> copyRoomCode(context, code) }
-                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (hasLocalVideo && engine != null) {
+                            engine.LocalVideoSurface(
+                                modifier = Modifier.fillMaxSize(),
+                                isMediaOverlay = false
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(WaStageBg.copy(alpha = 0.72f))
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(Color(0xFF102A24), WaStageBg)
+                                        )
+                                    )
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 24.dp, vertical = 96.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            WhatsAppWaitingStage(
+                                room = room,
+                                isRandomCall = isRandomCall,
+                                randomStatusText = state.randomStatusText,
+                                onSkipNextRandom = onSkipNextRandom,
+                                onCopyCode = { code -> copyRoomCode(context, code) }
+                            )
+                        }
+                    }
                 }
 
-                remoteParticipants.size == 1 -> {
-                    val peer = remoteParticipants.first()
-                    RemoteParticipantTile(
-                        participant = peer,
-                        hasVideoStream = engState.remoteVideoAvailable.contains(peer.userId) && peer.videoEnabled,
-                        streamVersion = engState.remoteStreamsVersion,
-                        engine = engine,
-                        tileBg = tileBg,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                singlePeer != null -> {
+                    if (effectiveSwapped && engine != null) {
+                        engine.LocalVideoSurface(
+                            modifier = Modifier.fillMaxSize(),
+                            isMediaOverlay = false
+                        )
+                    } else {
+                        RemoteParticipantTile(
+                            participant = singlePeer,
+                            hasVideoStream = engState.remoteVideoAvailable.contains(singlePeer.userId) &&
+                                singlePeer.videoEnabled,
+                            streamVersion = engState.remoteStreamsVersion,
+                            engine = engine,
+                            fullBleed = true,
+                            isMediaOverlay = false,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
 
                 else -> {
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 74.dp, bottom = 98.dp, start = 10.dp, end = 10.dp)
+                    ) {
                         val columns = if (maxWidth >= 640.dp || remoteParticipants.size >= 5) 3 else 2
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
@@ -206,10 +363,12 @@ fun ActiveCallScreen(
                             items(remoteParticipants, key = { it.userId }) { peer ->
                                 RemoteParticipantTile(
                                     participant = peer,
-                                    hasVideoStream = engState.remoteVideoAvailable.contains(peer.userId) && peer.videoEnabled,
+                                    hasVideoStream = engState.remoteVideoAvailable.contains(peer.userId) &&
+                                        peer.videoEnabled,
                                     streamVersion = engState.remoteStreamsVersion,
                                     engine = engine,
-                                    tileBg = tileBg,
+                                    fullBleed = false,
+                                    isMediaOverlay = false,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(if (columns == 3) 200.dp else 235.dp)
@@ -220,57 +379,90 @@ fun ActiveCallScreen(
                 }
             }
 
-            // Local Picture-in-Picture preview
-            if (engState.localVideoEnabled && engState.hasCameraCapture && engine != null) {
+            // Draggable & Tap-to-Swap WhatsApp Self/Peer PiP Tile
+            val showPip = (hasLocalVideo && remoteParticipants.isNotEmpty() && !effectiveSwapped) ||
+                (effectiveSwapped && singlePeer != null)
+            if (showPip && engine != null) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = tileBg,
-                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.3f)),
-                    shadowElevation = 8.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    color = WaSurfaceBg,
+                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.28f)),
+                    shadowElevation = 10.dp,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .size(width = 104.dp, height = 148.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSwitchCamera() }
+                        .offset { IntOffset(pipOffsetX.roundToInt(), pipOffsetY.roundToInt()) }
+                        .size(width = pipWidthDp, height = pipHeightDp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .pointerInput(maxPipX, maxPipY) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                pipOffsetX = (pipOffsetX + dragAmount.x).coerceIn(marginPx, maxPipX)
+                                pipOffsetY = (pipOffsetY + dragAmount.y).coerceIn(topSafePx, maxPipY)
+                            }
+                        }
+                        .clickable {
+                            if (singlePeer != null && hasLocalVideo) {
+                                isSwapped = !isSwapped
+                            } else {
+                                onSwitchCamera()
+                            }
+                        }
                         .testTag("active_call_local_pip")
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        engine.LocalVideoSurface(modifier = Modifier.fillMaxSize())
-                        Surface(
-                            color = Color.Black.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(6.dp)
-                        ) {
-                            Text(
-                                text = "You",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        if (effectiveSwapped && singlePeer != null) {
+                            RemoteParticipantTile(
+                                participant = singlePeer,
+                                hasVideoStream = engState.remoteVideoAvailable.contains(singlePeer.userId) &&
+                                    singlePeer.videoEnabled,
+                                streamVersion = engState.remoteStreamsVersion,
+                                engine = engine,
+                                fullBleed = true,
+                                isMediaOverlay = true,
+                                modifier = Modifier.fillMaxSize()
                             )
+                        } else {
+                            engine.LocalVideoSurface(
+                                modifier = Modifier.fillMaxSize(),
+                                isMediaOverlay = true
+                            )
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.58f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(6.dp)
+                            ) {
+                                Text(
+                                    text = "You",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Top Call Header
+        // 2. Top Translucent WhatsApp Gradient Header
         ActiveCallTopHeader(
             room = room,
+            displayTitle = singlePeer?.name?.takeIf { it.isNotBlank() } ?: room.title,
             isRandomCall = isRandomCall,
             elapsedSeconds = state.elapsedSeconds,
             phase = engState.phase,
-            providerLabel = state.transport?.providerLabel ?: engState.providerLabel,
+            canSwitchCamera = engState.hasCameraCapture && engState.localVideoEnabled,
             onMinimizeCall = onMinimizeCall,
+            onSwitchCamera = onSwitchCamera,
             onCopyCode = { code -> copyRoomCode(context, code) },
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
+                .fillMaxWidth()
         )
 
-        // Bottom Controls Bar
+        // 3. Bottom Floating WhatsApp Pill Controls Dock
         ActiveCallControlsBar(
             audioMuted = engState.localAudioMuted,
             videoEnabled = engState.localVideoEnabled,
@@ -287,6 +479,7 @@ fun ActiveCallScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 14.dp)
         )
     }
 }
@@ -294,40 +487,55 @@ fun ActiveCallScreen(
 @Composable
 private fun ActiveCallTopHeader(
     room: CallRoomSummary,
+    displayTitle: String,
     isRandomCall: Boolean,
     elapsedSeconds: Int,
     phase: CallConnectionPhase,
-    providerLabel: String,
+    canSwitchCamera: Boolean,
     onMinimizeCall: () -> Unit,
+    onSwitchCamera: () -> Unit,
     onCopyCode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = Color.Black.copy(alpha = 0.48f),
-        shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
-        modifier = modifier.fillMaxWidth()
+    Box(
+        modifier = modifier
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.78f),
+                        Color.Black.copy(alpha = 0.36f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 10.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(
-                onClick = onMinimizeCall,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("call_minimize_button")
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.35f),
+                modifier = Modifier.size(48.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = "Minimize call",
-                    tint = Color.White
-                )
+                IconButton(
+                    onClick = onMinimizeCall,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("call_minimize_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "Minimize call",
+                        tint = Color.White
+                    )
+                }
             }
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -340,11 +548,11 @@ private fun ActiveCallTopHeader(
                             else -> Icons.Filled.Lock
                         },
                         contentDescription = null,
-                        tint = Color(0xFF34D399),
+                        tint = WaBrightGreen,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = room.title,
+                        text = displayTitle,
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
@@ -354,15 +562,15 @@ private fun ActiveCallTopHeader(
                     )
                     if (isRandomCall) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.24f)
+                            shape = CircleShape,
+                            color = WaEmerald.copy(alpha = 0.28f)
                         ) {
                             Text(
                                 text = "RANDOM",
-                                color = Color(0xFF6EE7B7),
+                                color = WaBrightGreen,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -370,16 +578,22 @@ private fun ActiveCallTopHeader(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = WaBrightGreen,
+                        modifier = Modifier.size(12.dp)
+                    )
                     val statusLabel = when {
                         phase == CallConnectionPhase.RINGING -> "Ringing..."
-                        phase == CallConnectionPhase.CONNECTING -> "Connecting..."
+                        phase == CallConnectionPhase.CONNECTING && elapsedSeconds == 0 -> "Calling..."
                         else -> formatElapsed(elapsedSeconds)
                     }
                     Text(
                         text = statusLabel,
-                        color = Color(0xFF34D399),
+                        color = WaBrightGreen,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -389,44 +603,53 @@ private fun ActiveCallTopHeader(
                         color = Color.White.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.labelSmall
                     )
-                    Text("·", color = Color.White.copy(alpha = 0.55f))
-                    Text(
-                        text = providerLabel,
-                        color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
 
             if (room.mode == CallMode.GROUP_PRIVATE && room.roomCode.isNotBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF10B981).copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.6f)),
+                    shape = CircleShape,
+                    color = WaEmerald.copy(alpha = 0.24f),
+                    border = BorderStroke(1.dp, WaBrightGreen.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(CircleShape)
                         .clickable { onCopyCode(room.roomCode) }
                         .testTag("active_call_copy_code_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = room.roomCode,
-                            color = Color(0xFF6EE7B7),
+                            color = WaBrightGreen,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
                             contentDescription = "Copy private room code",
-                            tint = Color(0xFF6EE7B7),
+                            tint = WaBrightGreen,
                             modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            } else if (canSwitchCamera) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.35f),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    IconButton(
+                        onClick = onSwitchCamera,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Cameraswitch,
+                            contentDescription = "Switch camera",
+                            tint = Color.White
                         )
                     }
                 }
@@ -436,178 +659,234 @@ private fun ActiveCallTopHeader(
 }
 
 @Composable
-private fun RandomSearchingStageCard(
-    attemptCount: Int,
-    statusText: String?,
-    tileBg: Color,
-    emerald: Color,
-    onCancel: () -> Unit
+private fun WhatsAppRadarAvatar(
+    icon: ImageVector,
+    avatarInitials: String? = null
 ) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = tileBg,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .testTag("random_call_searching_card")
+    val transition = rememberInfiniteTransition(label = "whatsapp_radar")
+    val scale by transition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.32f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radar_scale"
+    )
+    val alpha by transition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radar_alpha"
+    )
+
+    Box(
+        modifier = Modifier.size(124.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        Box(
+            modifier = Modifier
+                .size(116.dp)
+                .scale(scale)
+                .alpha(alpha)
+                .clip(CircleShape)
+                .background(WaEmerald.copy(alpha = 0.45f))
+        )
+        Box(
+            modifier = Modifier
+                .size(92.dp)
+                .clip(CircleShape)
+                .background(WaDockBg)
+                .border(2.dp, WaEmerald.copy(alpha = 0.85f), CircleShape),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(CircleShape)
-                    .background(emerald.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    color = emerald,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(68.dp)
+            if (!avatarInitials.isNullOrBlank()) {
+                Text(
+                    text = avatarInitials,
+                    color = WaBrightGreen,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
+            } else {
                 Icon(
-                    imageVector = Icons.Filled.Shuffle,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = emerald,
-                    modifier = Modifier.size(32.dp)
+                    tint = WaBrightGreen,
+                    modifier = Modifier.size(38.dp)
                 )
-            }
-            Text(
-                text = if (attemptCount > 1) "Finding Next Free Student (#$attemptCount)" else "Finding Free Student...",
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = statusText?.takeIf { it.isNotBlank() }
-                    ?: "Matching you with an available student who is not in another call.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.78f)
-            )
-            OutlinedButton(
-                onClick = onCancel,
-                border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.65f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5)),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("random_search_cancel_button")
-            ) {
-                Icon(Icons.Filled.CallEnd, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Stop Searching", fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
 @Composable
-private fun WaitingStageCard(
+private fun WhatsAppSearchingStage(
+    attemptCount: Int,
+    statusText: String?,
+    onCancel: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .widthIn(max = 360.dp)
+            .testTag("random_call_searching_card")
+    ) {
+        WhatsAppRadarAvatar(icon = Icons.Filled.Shuffle)
+
+        Surface(
+            shape = CircleShape,
+            color = WaEmerald.copy(alpha = 0.18f),
+            border = BorderStroke(1.dp, WaEmerald.copy(alpha = 0.45f))
+        ) {
+            Text(
+                text = if (attemptCount > 1) "SEARCHING ONLINE #$attemptCount" else "SEARCHING ONLINE",
+                color = WaBrightGreen,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+
+        Text(
+            text = if (attemptCount > 1) "Finding Next Free Student..." else "Connecting Online Student...",
+            style = MaterialTheme.typography.headlineSmall,
+            color = Color.White,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center
+        )
+
+        Text(
+            text = statusText?.takeIf { it.isNotBlank() }
+                ?: "Searching online students who are not in another call right now.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.78f),
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        OutlinedButton(
+            onClick = onCancel,
+            border = BorderStroke(1.dp, WaHangupRed.copy(alpha = 0.75f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A9B)),
+            shape = CircleShape,
+            modifier = Modifier.minimumInteractiveComponentSize()
+        ) {
+            Icon(Icons.Filled.CallEnd, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Stop Searching", fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppWaitingStage(
     room: CallRoomSummary,
     isRandomCall: Boolean,
     randomStatusText: String?,
-    phase: CallConnectionPhase,
-    tileBg: Color,
-    emerald: Color,
     onSkipNextRandom: () -> Unit,
     onCopyCode: (String) -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = tileBg,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+    val targetInitials = room.targetName.takeIf { it.isNotBlank() }?.take(2)?.uppercase()
+    val icon = when {
+        isRandomCall || room.mode == CallMode.RANDOM -> Icons.Filled.Shuffle
+        room.mode == CallMode.DIRECT -> Icons.Filled.PhoneInTalk
+        else -> Icons.Filled.Groups
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.widthIn(max = 360.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        WhatsAppRadarAvatar(
+            icon = icon,
+            avatarInitials = targetInitials
+        )
+
+        Surface(
+            shape = CircleShape,
+            color = WaEmerald.copy(alpha = 0.18f),
+            border = BorderStroke(1.dp, WaEmerald.copy(alpha = 0.45f))
         ) {
-            Box(
+            Text(
+                text = when {
+                    isRandomCall || room.mode == CallMode.RANDOM -> "ONLINE RANDOM MATCH"
+                    room.mode == CallMode.DIRECT -> "RINGING STUDENT"
+                    room.mode == CallMode.GROUP_PRIVATE -> "PRIVATE ROOM"
+                    else -> "PUBLIC SPEAKING ROOM"
+                },
+                color = WaBrightGreen,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+
+        Text(
+            text = when {
+                isRandomCall || room.mode == CallMode.RANDOM ->
+                    room.targetName.ifBlank { "Calling Free Student..." }
+                room.mode == CallMode.DIRECT ->
+                    room.targetName.ifBlank { room.title }
+                room.mode == CallMode.GROUP_PRIVATE -> "Private Room Ready"
+                else -> room.title
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            color = Color.White,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center
+        )
+
+        Text(
+            text = when {
+                isRandomCall || room.mode == CallMode.RANDOM ->
+                    randomStatusText?.takeIf { it.isNotBlank() }
+                        ?: "Ringing online student... If declined or unanswered, you automatically connect to the next student."
+                room.mode == CallMode.DIRECT -> "Ringing... Waiting for classmate to answer."
+                room.mode == CallMode.GROUP_PRIVATE -> "Share your invite code below so friends can join your call."
+                else -> "Waiting for learners in the lobby to join."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.78f),
+            textAlign = TextAlign.Center
+        )
+
+        if (isRandomCall) {
+            OutlinedButton(
+                onClick = onSkipNextRandom,
+                border = BorderStroke(1.dp, WaEmerald.copy(alpha = 0.75f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = WaDockBg.copy(alpha = 0.85f),
+                    contentColor = WaBrightGreen
+                ),
+                shape = CircleShape,
                 modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(emerald.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
+                    .minimumInteractiveComponentSize()
+                    .testTag("active_call_skip_next_button")
             ) {
-                if (phase == CallConnectionPhase.RINGING || phase == CallConnectionPhase.CONNECTING) {
-                    CircularProgressIndicator(
-                        color = emerald,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(64.dp)
-                    )
-                }
-                Icon(
-                    imageVector = when {
-                        isRandomCall || room.mode == CallMode.RANDOM -> Icons.Filled.Shuffle
-                        room.mode == CallMode.DIRECT -> Icons.Filled.PhoneInTalk
-                        else -> Icons.Filled.Groups
-                    },
-                    contentDescription = null,
-                    tint = emerald,
-                    modifier = Modifier.size(32.dp)
-                )
+                Icon(Icons.Filled.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Next Online Student", fontWeight = FontWeight.Bold)
             }
-            Text(
-                text = when {
-                    isRandomCall || room.mode == CallMode.RANDOM ->
-                        "Calling ${room.targetName.ifBlank { "Free Student" }}..."
-                    room.mode == CallMode.DIRECT -> "Calling ${room.targetName.ifBlank { room.title }}..."
-                    room.mode == CallMode.GROUP_PRIVATE -> "Private Room Ready"
-                    else -> "Waiting for Learners to Join"
-                },
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = when {
-                    isRandomCall || room.mode == CallMode.RANDOM ->
-                        randomStatusText?.takeIf { it.isNotBlank() }
-                            ?: "Matched with a free student. If they decline or cancel, we'll automatically connect you to the next free student."
-                    room.mode == CallMode.DIRECT -> "Waiting for your classmate to accept the 1-on-1 call."
-                    room.mode == CallMode.GROUP_PRIVATE -> "Share the private room code below so friends can join your English video session."
-                    else -> "Your public room is visible in the lobby. Anyone practicing English can join."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.78f)
-            )
+        }
 
-            if (isRandomCall) {
-                OutlinedButton(
-                    onClick = onSkipNextRandom,
-                    border = BorderStroke(1.dp, emerald.copy(alpha = 0.7f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF6EE7B7)),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("active_call_skip_next_button")
-                ) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Next Student", fontWeight = FontWeight.Bold)
-                }
-            }
-
-            if (room.mode == CallMode.GROUP_PRIVATE && room.roomCode.isNotBlank()) {
-                Button(
-                    onClick = { onCopyCode(room.roomCode) },
-                    colors = ButtonDefaults.buttonColors(containerColor = emerald, contentColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("waiting_copy_private_code_button")
-                ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Copy Room Code: ${room.roomCode}", fontWeight = FontWeight.Bold)
-                }
+        if (room.mode == CallMode.GROUP_PRIVATE && room.roomCode.isNotBlank()) {
+            Button(
+                onClick = { onCopyCode(room.roomCode) },
+                colors = ButtonDefaults.buttonColors(containerColor = WaEmerald, contentColor = WaStageBg),
+                shape = CircleShape,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("waiting_copy_private_code_button")
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Copy Room Code: ${room.roomCode}", fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -619,75 +898,94 @@ private fun RemoteParticipantTile(
     hasVideoStream: Boolean,
     streamVersion: Int,
     engine: CallEngine?,
-    tileBg: Color,
+    fullBleed: Boolean = false,
+    isMediaOverlay: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val tileShape = if (fullBleed) RoundedCornerShape(0.dp) else RoundedCornerShape(20.dp)
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = tileBg,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-        modifier = modifier.clip(RoundedCornerShape(20.dp))
+        shape = tileShape,
+        color = WaStageBg,
+        border = if (fullBleed) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        modifier = modifier.clip(tileShape)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (hasVideoStream && engine != null && streamVersion >= 0) {
                 engine.RemoteVideoSurface(
                     userId = participant.userId,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    isMediaOverlay = isMediaOverlay
                 )
             } else {
                 Column(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
+                            .size(if (isMediaOverlay) 48.dp else 82.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF10B981).copy(alpha = 0.22f)),
+                            .background(WaEmerald.copy(alpha = 0.22f))
+                            .border(1.5.dp, WaEmerald.copy(alpha = 0.6f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = participant.name.take(2).uppercase(),
-                            color = Color(0xFF6EE7B7),
-                            fontSize = 22.sp,
+                            color = WaBrightGreen,
+                            fontSize = if (isMediaOverlay) 16.sp else 26.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
-                        text = if (participant.videoEnabled) "Connecting video..." else "Camera off",
-                        color = Color.White.copy(alpha = 0.65f),
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                    if (!isMediaOverlay) {
+                        Text(
+                            text = participant.name,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (participant.videoEnabled) "Connecting video..." else "Camera is off",
+                            color = Color.White.copy(alpha = 0.68f),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
 
-            Surface(
-                color = Color.Black.copy(alpha = 0.56f),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            if (!fullBleed || participant.audioMuted) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.6f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(
+                            start = 12.dp,
+                            bottom = if (fullBleed) 114.dp else 10.dp
+                        )
                 ) {
-                    Text(
-                        text = participant.name,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (participant.audioMuted) {
-                        Icon(
-                            imageVector = Icons.Filled.MicOff,
-                            contentDescription = "${participant.name} muted",
-                            tint = Color(0xFFFCA5A5),
-                            modifier = Modifier.size(14.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (participant.audioMuted) {
+                            Icon(
+                                imageVector = Icons.Filled.MicOff,
+                                contentDescription = "${participant.name} muted",
+                                tint = WaHangupRed,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = if (fullBleed) "${participant.name} muted" else participant.name,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -713,51 +1011,58 @@ private fun ActiveCallControlsBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = Color(0xFF111827).copy(alpha = 0.92f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        modifier = modifier.fillMaxWidth()
+        color = WaDockBg.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(32.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+        shadowElevation = 14.dp,
+        modifier = modifier.widthIn(max = 520.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CallControlRoundButton(
-                icon = if (audioMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                label = if (audioMuted) "Unmute" else "Mute",
-                active = !audioMuted,
-                testTag = "call_toggle_mic_button",
-                onClick = onToggleMic
-            )
-            CallControlRoundButton(
-                icon = if (videoEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                label = if (videoEnabled) "Video On" else "Video Off",
-                active = videoEnabled,
-                testTag = "call_toggle_video_button",
-                onClick = onToggleVideo
-            )
-            CallControlRoundButton(
+            WhatsAppDockRoundButton(
                 icon = Icons.Filled.Cameraswitch,
                 label = "Flip",
                 active = canSwitchCamera,
+                toggledOffHighlight = false,
                 enabled = canSwitchCamera,
                 testTag = "call_switch_camera_button",
                 onClick = onSwitchCamera
             )
-            CallControlRoundButton(
+            WhatsAppDockRoundButton(
+                icon = if (videoEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                label = "Video",
+                active = videoEnabled,
+                toggledOffHighlight = !videoEnabled,
+                testTag = "call_toggle_video_button",
+                onClick = onToggleVideo
+            )
+            WhatsAppDockRoundButton(
+                icon = if (audioMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                label = if (audioMuted) "Unmute" else "Mute",
+                active = !audioMuted,
+                toggledOffHighlight = audioMuted,
+                testTag = "call_toggle_mic_button",
+                onClick = onToggleMic
+            )
+            WhatsAppDockRoundButton(
                 icon = if (speakerOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                label = if (speakerOn) "Speaker" else "Earpiece",
+                label = if (speakerOn) "Speaker" else "Audio",
                 active = speakerOn,
+                toggledOffHighlight = false,
                 testTag = "call_toggle_speaker_button",
                 onClick = onToggleSpeaker
             )
             if (isRandomCall) {
-                CallControlRoundButton(
+                WhatsAppDockRoundButton(
                     icon = Icons.Filled.SkipNext,
                     label = "Next",
                     active = true,
+                    toggledOffHighlight = false,
                     testTag = "call_next_random_button",
                     onClick = onSkipNextRandom
                 )
@@ -765,9 +1070,10 @@ private fun ActiveCallControlsBar(
 
             Surface(
                 shape = CircleShape,
-                color = Color(0xFFDC2626),
+                color = WaHangupRed,
+                shadowElevation = 6.dp,
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(54.dp)
                     .minimumInteractiveComponentSize()
                     .clip(CircleShape)
                     .clickable(onClick = onEndCall)
@@ -778,7 +1084,7 @@ private fun ActiveCallControlsBar(
                         imageVector = Icons.Filled.CallEnd,
                         contentDescription = if (isHostGroup) "Leave or end call" else "End call",
                         tint = Color.White,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(25.dp)
                     )
                 }
             }
@@ -787,44 +1093,46 @@ private fun ActiveCallControlsBar(
 }
 
 @Composable
-private fun CallControlRoundButton(
+private fun WhatsAppDockRoundButton(
     icon: ImageVector,
     label: String,
     active: Boolean,
+    toggledOffHighlight: Boolean,
     enabled: Boolean = true,
     testTag: String,
     onClick: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+    val bgColor = when {
+        toggledOffHighlight -> Color.White
+        active -> Color.White.copy(alpha = 0.15f)
+        else -> Color(0xFF2A3942)
+    }
+    val tintColor = when {
+        !enabled -> Color.White.copy(alpha = 0.35f)
+        toggledOffHighlight -> WaStageBg
+        else -> Color.White
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = bgColor,
+        modifier = Modifier
+            .size(48.dp)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
     ) {
-        Surface(
-            shape = CircleShape,
-            color = if (active) Color.White.copy(alpha = 0.16f) else Color(0xFF334155),
-            modifier = Modifier
-                .size(48.dp)
-                .minimumInteractiveComponentSize()
-                .clip(CircleShape)
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.testTag(testTag)
         ) {
-            IconButton(
-                onClick = onClick,
-                enabled = enabled,
-                modifier = Modifier.testTag(testTag)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = if (enabled) Color.White else Color.White.copy(alpha = 0.4f)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tintColor,
+                modifier = Modifier.size(22.dp)
+            )
         }
-        Text(
-            text = label,
-            color = Color.White.copy(alpha = 0.78f),
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 10.sp
-        )
     }
 }
 
@@ -876,20 +1184,20 @@ fun MinimizedCallFloatingWindow(
         val displayTitle = primaryPeer?.name
             ?: room?.targetName?.takeIf { it.isNotBlank() }
             ?: room?.title
-            ?: "Finding Partner"
+            ?: "Finding Student"
 
         val statusLabel = when {
             state.isSearchingNextRandom -> "Searching"
             engState.phase == CallConnectionPhase.RINGING -> "Ringing"
             engState.phase == CallConnectionPhase.CONNECTED || remoteParticipants.isNotEmpty() ->
                 formatElapsed(state.elapsedSeconds)
-            else -> "Connecting"
+            else -> "Calling"
         }
 
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = Color(0xFF0B1220),
-            border = BorderStroke(1.5.dp, Color(0xFF10B981).copy(alpha = 0.65f)),
+            color = WaStageBg,
+            border = BorderStroke(1.5.dp, WaEmerald.copy(alpha = 0.65f)),
             shadowElevation = 12.dp,
             modifier = Modifier
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
@@ -909,7 +1217,7 @@ fun MinimizedCallFloatingWindow(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .background(Color(0xFF111C2D)),
+                        .background(WaSurfaceBg),
                     contentAlignment = Alignment.Center
                 ) {
                     if (hasRemoteVideo && primaryPeer != null && engine != null) {
@@ -928,12 +1236,12 @@ fun MinimizedCallFloatingWindow(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF10B981).copy(alpha = 0.22f)),
+                                    .background(WaEmerald.copy(alpha = 0.22f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = displayTitle.take(2).uppercase(),
-                                    color = Color(0xFF6EE7B7),
+                                    color = WaBrightGreen,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp
                                 )
@@ -951,17 +1259,17 @@ fun MinimizedCallFloatingWindow(
 
                     Surface(
                         color = Color.Black.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(6.dp)
                     ) {
                         Text(
                             text = statusLabel,
-                            color = Color(0xFF34D399),
+                            color = WaBrightGreen,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -969,7 +1277,7 @@ fun MinimizedCallFloatingWindow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF111827))
+                        .background(WaDockBg)
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
@@ -983,7 +1291,7 @@ fun MinimizedCallFloatingWindow(
                         Icon(
                             imageVector = if (engState.localAudioMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
                             contentDescription = if (engState.localAudioMuted) "Unmute microphone" else "Mute microphone",
-                            tint = if (engState.localAudioMuted) Color(0xFFFCA5A5) else Color.White,
+                            tint = if (engState.localAudioMuted) WaHangupRed else Color.White,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -993,7 +1301,7 @@ fun MinimizedCallFloatingWindow(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CircleShape)
-                            .background(Color(0xFFDC2626))
+                            .background(WaHangupRed)
                             .testTag("minimized_call_end_button")
                     ) {
                         Icon(

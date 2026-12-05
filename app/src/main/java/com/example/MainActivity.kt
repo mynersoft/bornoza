@@ -113,6 +113,7 @@ import com.example.feature.auth.RegisterScreen
 import com.example.feature.call.CallViewModel
 import com.example.feature.call.IncomingCallBanner
 import com.example.feature.call.MinimizedCallFloatingWindow
+import com.example.feature.call.RandomVideoCallRoute
 import com.example.feature.call.VideoCallRoute
 import com.example.feature.chat.ChatRoute
 import com.example.feature.chat.ChatViewModel
@@ -157,6 +158,7 @@ private object AppRoutes {
     const val COURSES = "courses"
     const val COURSE_DETAIL = "courses/{courseId}"
     const val VIDEO_CALLS = "video_calls"
+    const val RANDOM_VIDEO_CALL = "random_video_call"
 }
 
 data class ChatDeepLinkTarget(
@@ -709,10 +711,13 @@ private fun AuthenticatedNavGraph(
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > WindowInsets.navigationBars.getBottom(density)
 
+    val isOnFullCallScreen =
+        currentRoute == AppRoutes.VIDEO_CALLS || currentRoute == AppRoutes.RANDOM_VIDEO_CALL
     val (lightStatusBars, lightNavigationBars) = when {
-        currentRoute == AppRoutes.VIDEO_CALLS &&
+        isOnFullCallScreen &&
             (activeCallState.room != null || activeCallState.isSearchingNextRandom) &&
             !activeCallState.isMinimized -> false to false
+        currentRoute == AppRoutes.RANDOM_VIDEO_CALL -> false to false
         currentRoute == AppRoutes.MAIN_TABS && selectedTab == AppMainTab.SPEAKING ->
             (!appDark) to (if (isImeVisible) !appDark else !appDark)
         else ->
@@ -793,6 +798,10 @@ private fun AuthenticatedNavGraph(
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.VIDEO_CALLS)
                 },
+                onOpenRandomVideoCalls = {
+                    dashboardViewModel.clearBanner()
+                    navController.navigate(AppRoutes.RANDOM_VIDEO_CALL)
+                },
                 onOpenProfile = {
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.PROFILE)
@@ -862,6 +871,10 @@ private fun AuthenticatedNavGraph(
                                 onOpenVideoCalls = {
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.VIDEO_CALLS)
+                                },
+                                onOpenRandomVideoCalls = {
+                                    dashboardViewModel.clearBanner()
+                                    navController.navigate(AppRoutes.RANDOM_VIDEO_CALL)
                                 },
                                 onOpenProgress = {
                                     dashboardViewModel.clearBanner()
@@ -1050,6 +1063,11 @@ private fun AuthenticatedNavGraph(
             Box(modifier = Modifier.fillMaxSize()) {
                 VideoCallRoute(
                     callViewModel = callViewModel,
+                    onOpenRandomVideoCall = {
+                        navController.navigate(AppRoutes.RANDOM_VIDEO_CALL) {
+                            launchSingleTop = true
+                        }
+                    },
                     onBack = { navController.popBackStack() }
                 )
                 OfflineFloatingBanner(
@@ -1058,6 +1076,30 @@ private fun AuthenticatedNavGraph(
                     onRetry = {
                         if (NetworkMonitor.isDeviceOnline(context)) {
                             callViewModel.loadLobby(silent = false)
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
+        }
+
+        composable(AppRoutes.RANDOM_VIDEO_CALL) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                RandomVideoCallRoute(
+                    callViewModel = callViewModel,
+                    onOpenAllVideoRooms = {
+                        navController.navigate(AppRoutes.VIDEO_CALLS) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+                OfflineFloatingBanner(
+                    visible = !isOnline && activeCallState.room == null && !activeCallState.isSearchingNextRandom,
+                    isReconnecting = actionState.isSyncingBackend,
+                    onRetry = {
+                        if (NetworkMonitor.isDeviceOnline(context)) {
+                            callViewModel.refreshRandomAvailability(searching = false)
                         }
                     },
                     modifier = Modifier.align(Alignment.TopCenter)
@@ -1137,6 +1179,16 @@ private fun AuthenticatedNavGraph(
         }
     }
 
+        val targetCallRoute = if (
+            activeCallState.isRandomSession ||
+            activeCallState.isSearchingNextRandom ||
+            activeCallState.room?.effectiveRandom == true
+        ) {
+            AppRoutes.RANDOM_VIDEO_CALL
+        } else {
+            AppRoutes.VIDEO_CALLS
+        }
+
         val incomingInvite = callLobbyState.incomingInvites.firstOrNull()
         if (incomingInvite != null && activeCallState.room == null && !activeCallState.isSearchingNextRandom) {
             IncomingCallBanner(
@@ -1149,8 +1201,13 @@ private fun AuthenticatedNavGraph(
                             room = incomingInvite,
                             videoEnabled = videoEnabled
                         )
-                        if (currentRoute != AppRoutes.VIDEO_CALLS) {
-                            navController.navigate(AppRoutes.VIDEO_CALLS) {
+                        val destRoute = if (incomingInvite.effectiveRandom) {
+                            AppRoutes.RANDOM_VIDEO_CALL
+                        } else {
+                            AppRoutes.VIDEO_CALLS
+                        }
+                        if (currentRoute != destRoute) {
+                            navController.navigate(destRoute) {
                                 launchSingleTop = true
                             }
                         }
@@ -1164,15 +1221,15 @@ private fun AuthenticatedNavGraph(
         }
 
         val showMinimizedPiP = (activeCallState.room != null || activeCallState.isSearchingNextRandom) &&
-            (activeCallState.isMinimized || currentRoute != AppRoutes.VIDEO_CALLS)
+            (activeCallState.isMinimized || !isOnFullCallScreen)
         if (showMinimizedPiP) {
             MinimizedCallFloatingWindow(
                 state = activeCallState,
                 engine = activeCallEngine,
                 onRestoreCall = {
                     callViewModel.restoreCall()
-                    if (currentRoute != AppRoutes.VIDEO_CALLS) {
-                        navController.navigate(AppRoutes.VIDEO_CALLS) {
+                    if (!isOnFullCallScreen) {
+                        navController.navigate(targetCallRoute) {
                             launchSingleTop = true
                         }
                     }

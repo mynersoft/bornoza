@@ -111,7 +111,8 @@ export function CallSessionProvider({ children }) {
   const [localStream, setLocalStream] = useState(null);
   const [remoteStreams, setRemoteStreams] = useState({});
   const [incomingCall, setIncomingCall] = useState(null);
-  const [listenCallsAnywhere, setListenCallsAnywhere] = useState(false);
+  const [listenCallsAnywhere, setListenCallsAnywhere] = useState(true);
+  const [randomQueueWaiting, setRandomQueueWaiting] = useState(false);
 
   const activeRoomRef = useRef(null);
   const isMinimizedRef = useRef(false);
@@ -127,6 +128,7 @@ export function CallSessionProvider({ children }) {
   const videoEnabledRef = useRef(true);
   const facingModeRef = useRef("user");
   const isRandomSessionRef = useRef(false);
+  const randomQueueWaitingRef = useRef(false);
   const excludedRandomIdsRef = useRef(new Set());
   const randomAttemptCounterRef = useRef(0);
   const peerEverJoinedRef = useRef(false);
@@ -155,9 +157,14 @@ export function CallSessionProvider({ children }) {
   }, [facingMode]);
 
   useEffect(() => {
+    randomQueueWaitingRef.current = randomQueueWaiting;
+  }, [randomQueueWaiting]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      setListenCallsAnywhere(window.localStorage.getItem(LISTEN_CALLS_ANYWHERE_KEY) === "1");
+      const saved = window.localStorage.getItem(LISTEN_CALLS_ANYWHERE_KEY);
+      setListenCallsAnywhere(saved !== "0");
     } catch {
       // ignore storage restriction
     }
@@ -322,6 +329,8 @@ export function CallSessionProvider({ children }) {
   const finishCallLocally = useCallback(
     (notice) => {
       isRandomSessionRef.current = false;
+      randomQueueWaitingRef.current = false;
+      setRandomQueueWaiting(false);
       setIsRandomSession(false);
       setIsSearchingRandom(false);
       setRandomStatusText(null);
@@ -332,7 +341,9 @@ export function CallSessionProvider({ children }) {
       setElapsedSeconds(0);
       if (notice) setBanner(notice);
       void queryClient.invalidateQueries({ queryKey: queryKeys.callLobby(uid) });
-      if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
+      if (pathname.startsWith("/random-video-call") && getRoomParamFromBrowser()) {
+        router.replace("/random-video-call");
+      } else if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
         router.replace("/calls");
       }
     },
@@ -621,6 +632,8 @@ export function CallSessionProvider({ children }) {
       closePeersOnly();
       const randomFlag = Boolean(options.isRandom || joined.room.isRandom || joined.room.mode === "random");
       isRandomSessionRef.current = randomFlag;
+      randomQueueWaitingRef.current = false;
+      setRandomQueueWaiting(false);
       setIsRandomSession(randomFlag);
       setIsSearchingRandom(false);
       setRandomStatusText(
@@ -632,8 +645,8 @@ export function CallSessionProvider({ children }) {
         setRandomAttemptCount(options.attemptCount);
       }
 
-      setAudioMuted(false);
-      audioMutedRef.current = false;
+      setAudioMuted(Boolean(options.audioMuted));
+      audioMutedRef.current = Boolean(options.audioMuted);
       setVideoEnabled(withVideo);
       videoEnabledRef.current = withVideo;
       peerEverJoinedRef.current = joined.room.participantCount > 1;
@@ -645,7 +658,11 @@ export function CallSessionProvider({ children }) {
       activeRoomRef.current = joined.room;
       setActiveRoom(joined.room);
 
-      const targetUrl = `/calls?room=${encodeURIComponent(joined.room.id)}${withVideo ? "" : "&audioOnly=1"}`;
+      const baseRoute =
+        pathname.startsWith("/random-video-call") || randomFlag
+          ? "/random-video-call"
+          : "/calls";
+      const targetUrl = `${baseRoute}?room=${encodeURIComponent(joined.room.id)}${withVideo ? "" : "&audioOnly=1"}`;
       if (`${pathname}${getBrowserSearch()}` !== targetUrl) {
         router.push(targetUrl);
       } else {
@@ -660,7 +677,7 @@ export function CallSessionProvider({ children }) {
       pendingExpandRoomIdRef.current = null;
       return;
     }
-    const onCallsPath = pathname.startsWith("/calls");
+    const onCallsPath = pathname.startsWith("/calls") || pathname.startsWith("/random-video-call");
     const urlRoom = getRoomParamFromBrowser();
     if (activeRoom && pendingExpandRoomIdRef.current === activeRoom.id) {
       if (onCallsPath && urlRoom === activeRoom.id) {
@@ -668,7 +685,7 @@ export function CallSessionProvider({ children }) {
       }
       return;
     }
-    if (!onCallsPath || (activeRoom && !urlRoom)) {
+    if (!onCallsPath || (activeRoom && !urlRoom && !pathname.startsWith("/random-video-call"))) {
       setIsMinimized(true);
     }
   }, [pathname, activeRoom?.id, isSearchingRandom]);
@@ -677,7 +694,9 @@ export function CallSessionProvider({ children }) {
     if (!activeRoomRef.current && !isSearchingRandom) return;
     pendingExpandRoomIdRef.current = null;
     setIsMinimized(true);
-    if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
+    if (pathname.startsWith("/random-video-call") && getRoomParamFromBrowser()) {
+      router.replace("/random-video-call");
+    } else if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
       if (typeof window !== "undefined" && window.history.length > 1) {
         router.back();
       } else {
@@ -690,13 +709,15 @@ export function CallSessionProvider({ children }) {
     const room = activeRoomRef.current;
     if (!room && !isSearchingRandom) return;
     setIsMinimized(false);
+    const isRandom = isRandomSessionRef.current || room?.isRandom || room?.mode === "random";
+    const baseRoute = isRandom ? "/random-video-call" : "/calls";
     if (room) {
-      const targetUrl = `/calls?room=${encodeURIComponent(room.id)}${videoEnabledRef.current ? "" : "&audioOnly=1"}`;
+      const targetUrl = `${baseRoute}?room=${encodeURIComponent(room.id)}${videoEnabledRef.current ? "" : "&audioOnly=1"}`;
       if (`${pathname}${getBrowserSearch()}` !== targetUrl) {
         router.push(targetUrl);
       }
-    } else if (!pathname.startsWith("/calls")) {
-      router.push("/calls");
+    } else if (!pathname.startsWith("/calls") && !pathname.startsWith("/random-video-call")) {
+      router.push(baseRoute);
     }
   }, [isSearchingRandom, pathname, router]);
 
@@ -704,6 +725,8 @@ export function CallSessionProvider({ children }) {
     async (endForAll = false) => {
       const room = activeRoomRef.current;
       isRandomSessionRef.current = false;
+      randomQueueWaitingRef.current = false;
+      setRandomQueueWaiting(false);
       setIsRandomSession(false);
       setIsSearchingRandom(false);
       setRandomStatusText(null);
@@ -716,11 +739,16 @@ export function CallSessionProvider({ children }) {
       setIsMinimized(false);
       setElapsedSeconds(0);
 
-      if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
+      if (pathname.startsWith("/random-video-call") && getRoomParamFromBrowser()) {
+        router.replace("/random-video-call");
+      } else if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
         router.replace("/calls");
       }
 
-      if (!room) return;
+      if (!room) {
+        void apiRequest("/api/calls/random?searching=0").catch(() => {});
+        return;
+      }
       const isOneOnOne = room.mode === "direct" || room.mode === "random";
       if (isOneOnOne && room.status === "ringing") {
         const action = room.isHost ? "cancel" : "decline";
@@ -986,12 +1014,11 @@ export function CallSessionProvider({ children }) {
     skipRandomPartner,
   ]);
 
-  const onCallsRoute = pathname.startsWith("/calls");
+  const onCallsRoute = pathname.startsWith("/calls") || pathname.startsWith("/random-video-call");
   const onChatRoute = pathname.startsWith("/chat");
   const isIncomingPollEligible =
     Boolean(firebaseUser?.uid) &&
     !activeRoom &&
-    !isSearchingRandom &&
     !pathname.startsWith("/admin") &&
     isVisible &&
     (onCallsRoute || onChatRoute || listenCallsAnywhere);
@@ -1212,39 +1239,122 @@ export function CallSessionProvider({ children }) {
   );
 
   const startRandomCall = useCallback(
-    async (withVideo) => {
+    async (withVideo, options = {}) => {
+      const keepWaiting = Boolean(options.keepWaiting);
+      const initialMuted = Boolean(options.audioMuted);
       excludedRandomIdsRef.current.clear();
       randomAttemptCounterRef.current = 1;
       setRandomAttemptCount(1);
       setIsSearchingRandom(true);
-      setRandomStatusText("Finding a free student not in another call...");
+      setRandomQueueWaiting(keepWaiting);
+      randomQueueWaitingRef.current = keepWaiting;
+      setRandomStatusText("Searching online students not in another call...");
       try {
         const res = await apiRequest("/api/calls/random", {
           method: "POST",
           body: {
             topic: "Random 1-on-1 English Practice",
             videoEnabled: withVideo,
+            audioMuted: initialMuted,
+            keepWaiting,
           },
         });
         if (res.room) {
-          await enterCallRoom(res, withVideo, { isRandom: true, attemptCount: 1 });
+          await enterCallRoom(res, withVideo, {
+            isRandom: true,
+            attemptCount: 1,
+            audioMuted: initialMuted,
+          });
           return true;
         }
         setIsSearchingRandom(false);
         return false;
       } catch (err) {
+        if (keepWaiting && err instanceof ApiError && err.code === "NO_FREE_PARTNER") {
+          setRandomStatusText(
+            "Waiting for an online free student... We'll connect automatically as soon as someone joins!"
+          );
+          return false;
+        }
         setIsSearchingRandom(false);
+        setRandomQueueWaiting(false);
+        randomQueueWaitingRef.current = false;
         setRandomStatusText(null);
         setBanner(
           err instanceof Error
             ? err.message
-            : "No free students available right now. Try creating a public room!"
+            : "No online free students available right now. Try again shortly!"
         );
         return false;
       }
     },
     [enterCallRoom]
   );
+
+  // When user is actively waiting in random matchmaking queue (no room yet), poll & connect automatically
+  useEffect(() => {
+    if (!randomQueueWaiting || !isSearchingRandom || activeRoom || !firebaseUser?.uid) {
+      return undefined;
+    }
+    let cancelled = false;
+    let inFlight = false;
+    const tick = async () => {
+      if (cancelled || inFlight || activeRoomRef.current || !randomQueueWaitingRef.current) return;
+      inFlight = true;
+      try {
+        const statusRes = await apiRequest("/api/calls/random?searching=1");
+        if (cancelled || activeRoomRef.current) return;
+        const incomingInvite = statusRes?.incomingInvites?.find((r) => r.status === "ringing");
+        if (incomingInvite) {
+          const accepted = await apiRequest(`/api/calls/rooms/${incomingInvite.id}/respond`, {
+            method: "POST",
+            body: {
+              action: "accept",
+              videoEnabled: videoEnabledRef.current,
+              audioMuted: audioMutedRef.current,
+            },
+          });
+          if (accepted?.room) {
+            await enterCallRoom(accepted, videoEnabledRef.current, {
+              isRandom: true,
+              attemptCount: randomAttemptCounterRef.current,
+              audioMuted: audioMutedRef.current,
+            });
+            return;
+          }
+        }
+        if ((statusRes?.onlineFreeCount || 0) > 0) {
+          const matched = await apiRequest("/api/calls/random", {
+            method: "POST",
+            body: {
+              topic: "Random 1-on-1 English Practice",
+              videoEnabled: videoEnabledRef.current,
+              audioMuted: audioMutedRef.current,
+              keepWaiting: true,
+            },
+          }).catch(() => null);
+          if (matched?.room && !cancelled) {
+            await enterCallRoom(matched, videoEnabledRef.current, {
+              isRandom: true,
+              attemptCount: randomAttemptCounterRef.current,
+              audioMuted: audioMutedRef.current,
+            });
+          }
+        }
+      } catch {
+        // ignore transient poll errors while waiting in queue
+      } finally {
+        inFlight = false;
+      }
+    };
+    const interval = window.setInterval(() => {
+      void tick();
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [randomQueueWaiting, isSearchingRandom, activeRoom?.id, firebaseUser?.uid, enterCallRoom]);
 
   const createGroupRoom = useCallback(
     async (params) => {
@@ -1363,6 +1473,7 @@ export function CallSessionProvider({ children }) {
       isMinimized,
       isRandomSession,
       isSearchingRandom,
+      randomQueueWaiting,
       randomAttemptCount,
       randomStatusText,
       providerLabel,
@@ -1401,6 +1512,7 @@ export function CallSessionProvider({ children }) {
       isMinimized,
       isRandomSession,
       isSearchingRandom,
+      randomQueueWaiting,
       randomAttemptCount,
       randomStatusText,
       providerLabel,

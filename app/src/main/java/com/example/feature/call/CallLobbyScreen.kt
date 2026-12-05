@@ -93,6 +93,7 @@ import com.example.ui.theme.LocalIsDarkTheme
 @Composable
 fun VideoCallRoute(
     callViewModel: CallViewModel,
+    onOpenRandomVideoCall: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -146,9 +147,11 @@ fun VideoCallRoute(
             onStartRandomCall = { videoEnabled ->
                 callViewModel.startRandomCall(
                     context = context,
-                    videoEnabled = videoEnabled
+                    videoEnabled = videoEnabled,
+                    keepWaiting = true
                 )
             },
+            onOpenRandomVideoCall = onOpenRandomVideoCall,
             onCreateGroupRoom = { mode, title, topic, level, videoEnabled, done ->
                 callViewModel.createGroupRoom(
                     context = context,
@@ -193,6 +196,7 @@ private fun CallLobbyScreen(
     onSearchStudents: (String) -> Unit,
     onStartDirectCall: (studentId: String, videoEnabled: Boolean) -> Unit,
     onStartRandomCall: (videoEnabled: Boolean) -> Unit,
+    onOpenRandomVideoCall: () -> Unit,
     onCreateGroupRoom: (CallMode, String, String, String, Boolean, () -> Unit) -> Unit,
     onJoinRoom: (roomId: String, videoEnabled: Boolean) -> Unit,
     onJoinByCode: (code: String, videoEnabled: Boolean, () -> Unit) -> Unit,
@@ -534,7 +538,8 @@ private fun CallLobbyScreen(
                                     busy = state.busy,
                                     onStartRandom = {
                                         runWithCallPermissions { vid -> onStartRandomCall(vid) }
-                                    }
+                                    },
+                                    onOpenRandomScreen = onOpenRandomVideoCall
                                 )
                             }
                             item {
@@ -770,18 +775,29 @@ private fun DirectCallStudentCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(accentGreen.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = student.name.take(2).uppercase(),
-                    color = accentGreen,
-                    fontWeight = FontWeight.Bold
-                )
+            Box(modifier = Modifier.size(46.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(accentGreen.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = student.name.take(2).uppercase(),
+                        color = accentGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (student.isOnline) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF25D366))
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -789,27 +805,36 @@ private fun DirectCallStudentCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
+                val statusSub = when {
+                    student.inCall -> "${student.badge} · In another call"
+                    student.isOnline -> "${student.badge} · Online & Free"
+                    else -> "${student.badge} · Offline"
+                }
                 Text(
-                    text = student.badge,
+                    text = statusSub,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = when {
+                        student.inCall -> Color(0xFFD97706)
+                        student.isOnline -> accentGreen
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
             Button(
                 onClick = onCall,
                 enabled = !busy,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = accentGreen,
-                    contentColor = Color.White
+                    containerColor = Color(0xFF00A884),
+                    contentColor = Color(0xFF0B141A)
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("call_student_button_${student.id}")
             ) {
                 Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Call", fontWeight = FontWeight.Bold)
+                Text("Call", fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -822,7 +847,8 @@ private fun RandomCallHeroCard(
     accentGreen: Color,
     buttonGreen: Color,
     busy: Boolean,
-    onStartRandom: () -> Unit
+    onStartRandom: () -> Unit,
+    onOpenRandomScreen: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -860,29 +886,45 @@ private fun RandomCallHeroCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Auto-matches with a free student not in another call. If declined or cancelled, connects to the next student.",
+                        text = "Auto-matches online students not in another call. Open dedicated Random Video Match or start instantly.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Button(
-                onClick = onStartRandom,
-                enabled = !busy,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = buttonGreen,
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .minimumInteractiveComponentSize()
-                    .testTag("call_random_start_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Start Random Call", fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = onOpenRandomScreen,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("call_open_random_screen_button")
+                ) {
+                    Text("Match Hub", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Button(
+                    onClick = onStartRandom,
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF00A884),
+                        contentColor = Color(0xFF0B141A)
+                    ),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .height(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("call_random_start_button")
+                ) {
+                    Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Random Call", fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
             }
         }
     }

@@ -23,8 +23,32 @@ const RANDOM_RINGING_TIMEOUT_MS = 25_000;
 const PARTICIPANT_HEARTBEAT_TTL_MS = 35_000;
 const EMPTY_ROOM_GRACE_MS = 90_000;
 const ONLINE_PRESENCE_WINDOW_MS = 180_000;
+const RANDOM_SEARCH_QUEUE_TTL_MS = 25_000;
 const VALID_SIGNAL_TYPES = new Set(["offer", "answer", "ice", "renegotiate", "bye"]);
 const VALID_LEVELS = new Set(["all", "beginner", "intermediate", "advanced"]);
+
+async function collectOnlineUserIdSet(presenceCutoff) {
+  const [presenceDocs, activeUsers] = await Promise.all([
+    ChatPresence.find({ lastSeenAt: { $gte: presenceCutoff } })
+      .select("userId")
+      .lean(),
+    User.find({
+      status: "active",
+      lastActiveAt: { $gte: presenceCutoff },
+    })
+      .select("_id")
+      .limit(500)
+      .lean(),
+  ]);
+  const onlineIds = new Set();
+  for (const p of presenceDocs) {
+    if (p?.userId) onlineIds.add(String(p.userId));
+  }
+  for (const u of activeUsers) {
+    if (u?._id) onlineIds.add(String(u._id));
+  }
+  return onlineIds;
+}
 
 export function assertCallObjectId(id, label = "ID") {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
@@ -535,6 +559,10 @@ async function joinRoomDocument(userDoc, room, { audioMuted = false, videoEnable
   }
 
   await room.save();
+  void User.updateOne(
+    { _id: userDoc._id },
+    { $set: { randomSearchExpiresAt: null, lastActiveAt: now } }
+  ).catch(() => {});
   const plain = room.toObject();
   return {
     room: serializeCallRoom(plain, uid),
@@ -794,13 +822,91 @@ export async function leaveCallRoom(userDoc, roomIdRaw, body = {}) {
   };
 }
 
+export async function getRandomCallAvailability(userDoc, { searching = false } = {}) {
+  await cleanupStaleCalls();
+  const now = new Date();
+  const uid = String(userDoc._id);
+  const presenceCutoff = new Date(now.getTime() - ONLINE_PRESENCE_WINDOW_MS);
+
+  await User.updateOne(
+    { _id: userDoc._id },
+    {
+      $set: {
+        lastActiveAt: now,
+        randomSearchExpiresAt: searching ? new Date(now.getTime() + RANDOM_SEARCH_QUEUE_TTL_MS) : null,
+      },
+    }
+  ).catch(() => {});
+
+  const [activeRooms, onlineUserIds, waitingDocs, incomingRandomInvites] = await Promise.all([
+    CallRoom.find({ status: { $in: ["ringing", "active"] } })
+      .select("mode status hostUserId targetUserId participants.userId")
+      .lean(),
+    collectOnlineUserIdSet(presenceCutoff),
+    User.find({
+      _id: { $ne: userDoc._id },
+      status: "active",
+      randomSearchExpiresAt: { $gte: now },
+    })
+      .select("_id")
+      .lean(),
+    CallRoom.find({
+      mode: "random",
+      targetUserId: userDoc._id,
+      status: "ringing",
+    })
+      .sort({ createdAt: -1 })
+      .limit(3)
+      .lean(),
+  ]);
+
+  const busyUserIds = collectBusyUserIdsFromRooms(activeRooms);
+  busyUserIds.delete(uid);
+
+  let onlineFreeCount = 0;
+  for (const id of onlineUserIds) {
+    if (id !== uid && !busyUserIds.has(id)) {
+      onlineFreeCount += 1;
+    }
+  }
+
+  let onlineWaitingCount = 0;
+  for (const w of waitingDocs) {
+    const wid = String(w._id);
+    if (wid !== uid && !busyUserIds.has(wid) && onlineUserIds.has(wid)) {
+      onlineWaitingCount += 1;
+    }
+  }
+
+  return {
+    serverTime: now.toISOString(),
+    config: resolveCallProviderConfig(process.env),
+    onlineFreeCount,
+    onlineWaitingCount,
+    busyInCallCount: busyUserIds.size,
+    incomingInvites: incomingRandomInvites.map((r) => serializeCallRoom(r, uid)),
+  };
+}
+
 export async function startRandomCall(userDoc, body = {}) {
   await cleanupStaleCalls();
+  const now = new Date();
   const uid = String(userDoc._id);
   const providerConfig = resolveCallProviderConfig(process.env);
   const audioMuted = Boolean(body?.audioMuted);
   const videoEnabled = body?.videoEnabled !== false;
+  const keepWaiting = Boolean(body?.keepWaiting);
   const topic = String(body?.topic || "Random 1-on-1 English Practice").trim().slice(0, 160);
+
+  await User.updateOne(
+    { _id: userDoc._id },
+    {
+      $set: {
+        lastActiveAt: now,
+        randomSearchExpiresAt: new Date(now.getTime() + RANDOM_SEARCH_QUEUE_TTL_MS),
+      },
+    }
+  ).catch(() => {});
 
   if (body?.previousRoomId && mongoose.Types.ObjectId.isValid(String(body.previousRoomId))) {
     const prevRoom = await CallRoom.findById(body.previousRoomId);
@@ -838,7 +944,7 @@ export async function startRandomCall(userDoc, body = {}) {
     }
   }
 
-  // If another free student is currently ringing us in a random call, connect immediately
+  // If another free online student is already ringing us in a random call, connect immediately
   const incomingRandom = await CallRoom.findOne({
     mode: "random",
     targetUserId: userDoc._id,
@@ -865,36 +971,62 @@ export async function startRandomCall(userDoc, body = {}) {
     .filter((id) => mongoose.Types.ObjectId.isValid(id))
     .map((id) => new mongoose.Types.ObjectId(id));
 
-  const presenceCutoff = new Date(Date.now() - ONLINE_PRESENCE_WINDOW_MS);
-  const [candidates, onlinePresence] = await Promise.all([
-    User.find({
-      _id: { $nin: excludedObjectIds },
-      status: "active",
-    })
-      .sort({ lastLoginAt: -1, updatedAt: -1 })
-      .select("_id name learningLevel role lastLoginAt")
-      .limit(50)
-      .lean(),
-    ChatPresence.find({ lastSeenAt: { $gte: presenceCutoff } })
-      .select("userId")
-      .lean(),
-  ]);
+  const presenceCutoff = new Date(now.getTime() - ONLINE_PRESENCE_WINDOW_MS);
+  const onlineUserIds = await collectOnlineUserIdSet(presenceCutoff);
+  const onlineCandidateIds = Array.from(onlineUserIds)
+    .filter((id) => !excludedSet.has(id) && mongoose.Types.ObjectId.isValid(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
 
-  if (!candidates.length) {
+  if (!onlineCandidateIds.length) {
+    if (!keepWaiting) {
+      void User.updateOne({ _id: userDoc._id }, { $set: { randomSearchExpiresAt: null } }).catch(() => {});
+    }
     throw new AppError(
       404,
       "NO_FREE_PARTNER",
-      "No free students available right now. Everyone else is in another call or declined."
+      "No online free students available right now. Everyone online is in another call or offline."
     );
   }
 
-  const onlineUserIds = new Set(onlinePresence.map((p) => String(p.userId)));
-  const partner = pickRandomFreeCandidate(candidates, onlineUserIds);
-  if (!partner) {
+  const candidates = await User.find({
+    _id: { $in: onlineCandidateIds, $nin: excludedObjectIds },
+    status: "active",
+  })
+    .sort({ randomSearchExpiresAt: -1, lastActiveAt: -1, lastLoginAt: -1 })
+    .select("_id name learningLevel role lastActiveAt randomSearchExpiresAt")
+    .limit(60)
+    .lean();
+
+  if (!candidates.length) {
+    if (!keepWaiting) {
+      void User.updateOne({ _id: userDoc._id }, { $set: { randomSearchExpiresAt: null } }).catch(() => {});
+    }
     throw new AppError(
       404,
       "NO_FREE_PARTNER",
-      "No free students available right now. Please try again shortly."
+      "No online free students available right now. Everyone online is in another call or offline."
+    );
+  }
+
+  const waitingUserIds = new Set(
+    candidates
+      .filter((c) => c.randomSearchExpiresAt && new Date(c.randomSearchExpiresAt).getTime() >= now.getTime())
+      .map((c) => String(c._id))
+  );
+
+  const partner = pickRandomFreeCandidate(candidates, onlineUserIds, Math.random, {
+    requireOnline: true,
+    preferredUserIds: waitingUserIds,
+  });
+
+  if (!partner) {
+    if (!keepWaiting) {
+      void User.updateOne({ _id: userDoc._id }, { $set: { randomSearchExpiresAt: null } }).catch(() => {});
+    }
+    throw new AppError(
+      404,
+      "NO_FREE_PARTNER",
+      "No online free students available right now. Please try again shortly."
     );
   }
 
@@ -925,6 +1057,11 @@ export async function startRandomCall(userDoc, body = {}) {
     provider: providerConfig.provider,
     startedAt: new Date(),
   });
+
+  await User.updateMany(
+    { _id: { $in: [userDoc._id, partner._id] } },
+    { $set: { randomSearchExpiresAt: null } }
+  ).catch(() => {});
 
   const plain = created.toObject();
   await dispatchIncomingCallPush({

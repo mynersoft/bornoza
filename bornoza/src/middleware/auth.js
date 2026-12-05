@@ -70,6 +70,11 @@ export function withAuth(handler, { roles, limit, checkRevoked = false } = {}) {
     }
     if (user.status !== "active") throw new AppError(403, "ACCOUNT_DISABLED", "This account is deactivated.");
     if (roles && !roles.includes(user.role)) throw new AppError(403, "FORBIDDEN", "You do not have access.");
+    const nowMs = Date.now();
+    const lastActiveMs = user.lastActiveAt ? new Date(user.lastActiveAt).getTime() : 0;
+    if (!lastActiveMs || nowMs - lastActiveMs > 35_000) {
+      void User.updateOne({ _id: user._id }, { $set: { lastActiveAt: new Date(nowMs) } }).catch(() => {});
+    }
     const response = await handler(request, { ...context, decoded, user });
     if (response instanceof Response && !response.headers.has("Cache-Control")) {
       try {

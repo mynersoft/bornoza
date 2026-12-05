@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/app/layout.js",
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "next dev",

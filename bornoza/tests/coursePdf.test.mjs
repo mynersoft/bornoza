@@ -56,19 +56,19 @@ test("hasPdfMagicBytes and buildSafePdfFilename validate PDF headers and sanitiz
 });
 
 test("PDF streaming endpoints enforce authentication and course access guards", () => {
-  const lessonPdfRoute = fs.readFileSync(
-    path.join(__dirname, "../src/routes/courses.routes.js"),
+  const lessonPdfHandler = fs.readFileSync(
+    path.join(__dirname, "../src/lib/handlers/courses.handlers.js"),
     "utf8"
   );
-  const adminMediaRoute = fs.readFileSync(
-    path.join(__dirname, "../src/routes/admin.routes.js"),
+  const adminMediaHandler = fs.readFileSync(
+    path.join(__dirname, "../src/lib/handlers/admin.handlers.js"),
     "utf8"
   );
 
-  assert.ok(lessonPdfRoute.includes('"/lessons/:id/pdf"'));
-  assert.match(lessonPdfRoute, /withAuth\(/);
-  assert.match(lessonPdfRoute, /studentGetLessonDetail/);
-  assert.match(lessonPdfRoute, /resolveAdminCaller/);
-  assert.ok(adminMediaRoute.includes('"/courses/media"'));
-  assert.match(adminMediaRoute, /withAdmin\(/);
+  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/lessons/[id]/pdf/route.js")));
+  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/admin/courses/media/route.js")));
+  assert.match(lessonPdfHandler, /withAuth\(/);
+  assert.match(lessonPdfHandler, /studentGetLessonDetail/);
+  assert.match(lessonPdfHandler, /resolveAdminCaller/);
+  assert.match(adminMediaHandler, /postAdminCourseMedia = withAdmin\(/);
 });

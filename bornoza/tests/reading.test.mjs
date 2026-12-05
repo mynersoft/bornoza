@@ -134,35 +134,41 @@ test("parseReadingCsv & normalizeReadingCsvPayload handle quoted passages, vocab
 });
 
 test("All student & admin reading routes enforce withAuth / withAdmin and never trust client userId", () => {
-  const studentRouteSrc = fs.readFileSync(path.join(__dirname, "../src/routes/reading.routes.js"), "utf8");
-  const authMatches = studentRouteSrc.match(/withAuth\(/g) || [];
-  assert.ok(authMatches.length >= 9, "reading.routes.js must protect all 9 student reading endpoints with withAuth");
-  assert.ok(!/body\.userId|searchParams\.get\(["']userId/.test(studentRouteSrc), "reading.routes.js must not trust client userId");
+  const studentHandlerSrc = fs.readFileSync(
+    path.join(__dirname, "../src/lib/handlers/reading.handlers.js"),
+    "utf8"
+  );
+  const authMatches = studentHandlerSrc.match(/withAuth\(/g) || [];
+  assert.ok(authMatches.length >= 9, "reading.handlers.js must protect all 9 student reading handlers with withAuth");
+  assert.ok(!/body\.userId|searchParams\.get\(["']userId/.test(studentHandlerSrc), "reading.handlers.js must not trust client userId");
 
-  const expectedStudentPaths = [
-    "/dashboard",
-    "/passages",
-    "/passages/:id",
-    "/passages/:id/progress",
-    "/passages/:id/attempt",
-    "/word-lookup",
-    "/vocabulary/save",
-    "/settings",
+  const expectedStudentRoutes = [
+    "../src/app/api/v1/reading/dashboard/route.js",
+    "../src/app/api/v1/reading/passages/route.js",
+    "../src/app/api/v1/reading/passages/[id]/route.js",
+    "../src/app/api/v1/reading/passages/[id]/progress/route.js",
+    "../src/app/api/v1/reading/passages/[id]/attempt/route.js",
+    "../src/app/api/v1/reading/word-lookup/route.js",
+    "../src/app/api/v1/reading/vocabulary/save/route.js",
+    "../src/app/api/v1/reading/settings/route.js",
   ];
-  for (const endpoint of expectedStudentPaths) {
-    assert.ok(studentRouteSrc.includes(`"${endpoint}"`), `reading.routes.js must define ${endpoint}`);
+  for (const routeFile of expectedStudentRoutes) {
+    assert.ok(fs.existsSync(path.join(__dirname, routeFile)), `Missing student reading route ${routeFile}`);
   }
 
-  const adminRouteSrc = fs.readFileSync(path.join(__dirname, "../src/routes/adminV1.routes.js"), "utf8");
-  assert.match(adminRouteSrc, /withAdmin\(/, "adminV1.routes.js must use withAdmin");
-  for (const endpoint of [
-    "/reading/passages",
-    "/reading/passages/import",
-    "/reading/passages/:id",
-    "/reading/categories",
-    "/reading/categories/:id",
+  const adminHandlerSrc = fs.readFileSync(
+    path.join(__dirname, "../src/lib/handlers/adminV1.handlers.js"),
+    "utf8"
+  );
+  assert.match(adminHandlerSrc, /withAdmin\(/, "adminV1.handlers.js must use withAdmin");
+  for (const routeFile of [
+    "../src/app/api/v1/admin/reading/passages/route.js",
+    "../src/app/api/v1/admin/reading/passages/import/route.js",
+    "../src/app/api/v1/admin/reading/passages/[id]/route.js",
+    "../src/app/api/v1/admin/reading/categories/route.js",
+    "../src/app/api/v1/admin/reading/categories/[id]/route.js",
   ]) {
-    assert.ok(adminRouteSrc.includes(`"${endpoint}"`), `adminV1.routes.js must define ${endpoint}`);
+    assert.ok(fs.existsSync(path.join(__dirname, routeFile)), `Missing admin reading route ${routeFile}`);
   }
 });
 
@@ -190,8 +196,9 @@ test("splitBengaliText and alignSentenceTranslations map passage Bengali onto ea
   assert.equal(aligned[0].bn, "আমার জন্ম ময়মনসিংহ নামের একটি ছোট শহরে।");
   assert.equal(aligned[1].bn, "এটি ব্রহ্মপুত্র নদ এবং সুস্বাদু মিষ্টির জন্য বিখ্যাত।");
 
-  const routeSrc = fs.readFileSync(path.join(__dirname, "../src/routes/reading.routes.js"), "utf8");
-  assert.ok(routeSrc.includes('"/passages/:id/sentences/translate"'));
+  assert.ok(
+    fs.existsSync(path.join(__dirname, "../src/app/api/v1/reading/passages/[id]/sentences/translate/route.js"))
+  );
 });
 
 

@@ -1207,7 +1207,7 @@ private fun ProfileLoadingFallbackScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
-                title = { Text("English AI") },
+                title = { Text("Bornoza") },
                 actions = {
                     IconButton(
                         onClick = onSignOut,

@@ -45,12 +45,12 @@ test("buildMonthCalendar extracts active days for current month", () => {
   assert.deepEqual(cal.activeDaysOfMonth, [5, 25]);
 });
 
-test("Student dashboard, activity, avatar & pattern progress Express routes enforce withAuth", () => {
-  const routes = [
-    "../src/routes/student.routes.js",
-    "../src/routes/patterns.routes.js",
+test("Student dashboard, activity, avatar & pattern progress Next.js handlers enforce withAuth", () => {
+  const handlers = [
+    "../src/lib/handlers/student.handlers.js",
+    "../src/lib/handlers/patterns.handlers.js",
   ];
-  for (const rel of routes) {
+  for (const rel of handlers) {
     const src = fs.readFileSync(path.join(__dirname, rel), "utf8");
     assert.match(src, /withAuth/, `${rel} must use withAuth`);
     assert.ok(!/body\.userId|searchParams\.get\(["']userId/.test(src), `${rel} must not trust client userId`);

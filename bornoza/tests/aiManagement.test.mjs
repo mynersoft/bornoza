@@ -189,11 +189,13 @@ test("evaluateQuotaDecision enforces global pause, feature toggles, cost cap, an
 
 test("Admin AI route uses withAdmin guard and never reads client-sent secret keys", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const routePath = path.join(root, "src/routes/admin.routes.js");
-  const content = fs.readFileSync(routePath, "utf8");
-  assert.equal(content.includes('"/ai"'), true);
-  assert.equal(content.includes("withAdmin("), true);
-  assert.equal(content.includes("AI_API_KEY"), false);
+  const handlerPath = path.join(root, "src/lib/handlers/admin.handlers.js");
+  const routePath = path.join(root, "src/app/api/admin/ai/route.js");
+  const handlerSrc = fs.readFileSync(handlerPath, "utf8");
+  const routeSrc = fs.readFileSync(routePath, "utf8");
+  assert.equal(routeSrc.includes("getAdminAi"), true);
+  assert.equal(handlerSrc.includes("withAdmin("), true);
+  assert.equal(handlerSrc.includes("AI_API_KEY"), false);
 });
 
 test("normalizeSpeakingModelOutput recovers truncated JSON with escaped Bangla text", () => {

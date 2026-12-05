@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -68,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,7 +167,9 @@ fun SentenceLearningScreen(
                     onRetry = {
                         detailState.selectedPatternId?.let { viewModel.selectPattern(it) }
                     },
-                    onPractice = { page = LearningPage.PRACTICE }
+                    onPractice = { page = LearningPage.PRACTICE },
+                    onNextPattern = { viewModel.selectNextPattern() },
+                    onPreviousPattern = { viewModel.selectPreviousPattern() }
                 )
             }
 
@@ -624,11 +628,14 @@ private fun PatternExplanationScreen(
     state: PatternDetailUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    onPractice: () -> Unit
+    onPractice: () -> Unit,
+    onNextPattern: () -> Unit,
+    onPreviousPattern: () -> Unit
 ) {
     val context = LocalContext.current
     val audioPlayer = rememberPatternAudioPlayer(context)
     val pattern = state.pattern
+    val listState = rememberLazyListState()
     val isDark = LocalIsDarkTheme.current
     val appBackground = patternAppBg()
     val brandBg = patternBrandBg()
@@ -636,6 +643,10 @@ private fun PatternExplanationScreen(
     val cardBg = patternCardBg()
     val darkText = patternDarkText()
     val grayText = patternGrayText()
+
+    LaunchedEffect(state.selectedPatternId) {
+        listState.scrollToItem(0)
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -757,6 +768,7 @@ private fun PatternExplanationScreen(
 
             else -> {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding),
@@ -857,6 +869,29 @@ private fun PatternExplanationScreen(
                         }
                     }
 
+                    if (state.totalPatterns > 0) {
+                        item {
+                            PatternNavigationCard(
+                                currentPosition = state.currentPosition,
+                                totalPatterns = state.totalPatterns,
+                                previousPattern = state.previousPattern,
+                                nextPattern = state.nextPattern,
+                                onPreviousPattern = {
+                                    audioPlayer.stopAll()
+                                    onPreviousPattern()
+                                },
+                                onNextPattern = {
+                                    audioPlayer.stopAll()
+                                    onNextPattern()
+                                },
+                                onBackToList = {
+                                    audioPlayer.stopAll()
+                                    onBack()
+                                }
+                            )
+                        }
+                    }
+
                     item {
                         Text(
                             "মনে রাখুন: এই Pattern দিয়ে নিজের জীবনের বাক্য তৈরি করে অনুশীলন করুন।",
@@ -927,6 +962,148 @@ private fun ExampleSentenceCard(
                 fontSize = 15.sp,
                 color = grayText
             )
+        }
+    }
+}
+
+@Composable
+private fun PatternNavigationCard(
+    currentPosition: Int,
+    totalPatterns: Int,
+    previousPattern: PatternSummary?,
+    nextPattern: PatternSummary?,
+    onPreviousPattern: () -> Unit,
+    onNextPattern: () -> Unit,
+    onBackToList: () -> Unit
+) {
+    val accentGreen = patternAccent()
+    val brandBg = patternBrandBg()
+    val cardBg = patternCardBg()
+    val darkText = patternDarkText()
+    val grayText = patternGrayText()
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = when {
+                        nextPattern != null && currentPosition > 0 ->
+                            "UP NEXT · PATTERN ${currentPosition + 1} OF $totalPatterns"
+                        currentPosition > 0 ->
+                            "PATTERN $currentPosition OF $totalPatterns"
+                        else -> "PATTERN NAVIGATION"
+                    },
+                    color = accentGreen,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = nextPattern?.title ?: "You reached the last pattern in this list.",
+                    color = darkText,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (nextPattern != null && nextPattern.meaning.isNotBlank()) {
+                    Text(
+                        text = nextPattern.meaning,
+                        color = grayText,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (previousPattern != null) {
+                    OutlinedButton(
+                        onClick = onPreviousPattern,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("previous_pattern_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Previous",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                if (nextPattern != null) {
+                    Button(
+                        onClick = onNextPattern,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = brandBg,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("next_pattern_button")
+                    ) {
+                        Text(
+                            text = "Next Pattern",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onBackToList,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("all_patterns_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Layers,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "All Patterns",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
     }
 }

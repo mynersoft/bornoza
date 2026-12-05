@@ -82,7 +82,7 @@ fun DeactivatedAccountScreen(
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    text = "Hi $displayName, your English AI account is currently paused. Reactivate it anytime to restore your 60-day progress and profile.",
+                    text = "Hi $displayName, your Bornoza account is currently paused. Reactivate it anytime to restore your 60-day progress and profile.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -53,14 +53,21 @@ test("extractHandwritingTextFromImage validates inputs and handles missing AI_AP
 });
 
 test("All student chat API routes enforce withAuth and never trust client userId", () => {
-  const src = fs.readFileSync(path.join(backendRoot, "src/routes/chat.routes.js"), "utf8");
+  const src = fs.readFileSync(path.join(backendRoot, "src/lib/handlers/chat.handlers.js"), "utf8");
   const authMatches = src.match(/withAuth\(/g) || [];
   assert.ok(authMatches.length >= 10, "Expected all student chat route handlers including OCR wrapped in withAuth");
-  for (const endpoint of ["/notifications", "/ocr", "/push-token", "/rooms", "/rooms/:id/join", "/rooms/:id/messages"]) {
-    assert.ok(src.includes(`"${endpoint}"`), `chat.routes.js must define ${endpoint}`);
+  for (const routeFile of [
+    "src/app/api/chat/notifications/route.js",
+    "src/app/api/chat/ocr/route.js",
+    "src/app/api/chat/push-token/route.js",
+    "src/app/api/chat/rooms/route.js",
+    "src/app/api/chat/rooms/[id]/join/route.js",
+    "src/app/api/chat/rooms/[id]/messages/route.js",
+  ]) {
+    assert.ok(fs.existsSync(path.join(backendRoot, routeFile)), `Missing route ${routeFile}`);
   }
   assert.ok(
     !src.includes("searchParams.get(\"userId\")") && !src.includes("body.userId"),
-    "chat.routes.js must not trust client-supplied userId"
+    "chat.handlers.js must not trust client-supplied userId"
   );
 });

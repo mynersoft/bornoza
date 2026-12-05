@@ -129,11 +129,22 @@ fun CourseDetailScreen(
                     }
                 },
                 actions = {
+                    val isBusy = state.isLoading || state.isRefreshing
                     IconButton(
                         onClick = onRefresh,
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("student_course_detail_refresh")
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh course")
+                        if (isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh course")
+                        }
                     }
                 }
             )
@@ -149,7 +160,22 @@ fun CourseDetailScreen(
             when {
                 state.isLoading && course == null -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator()
+                            Text(
+                                text = "Loading course syllabus...",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Fetching modules and lessons from database",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
@@ -167,7 +193,7 @@ fun CourseDetailScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        if (state.isLoading || state.isDownloadingOffline) {
+                        if (state.isLoading || state.isRefreshing || state.isDownloadingOffline) {
                             item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
                         }
 
@@ -362,15 +388,22 @@ fun CourseDetailScreen(
                                                     .minimumInteractiveComponentSize()
                                                     .testTag("course_save_offline_button")
                                             ) {
-                                                Icon(
-                                                    imageVector = if (course.isOfflineAvailable) {
-                                                        Icons.Filled.OfflinePin
-                                                    } else {
-                                                        Icons.Filled.DownloadForOffline
-                                                    },
-                                                    contentDescription = "Save course offline",
-                                                    modifier = Modifier.size(18.dp)
-                                                )
+                                                if (state.isDownloadingOffline) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(18.dp),
+                                                        strokeWidth = 2.dp
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = if (course.isOfflineAvailable) {
+                                                            Icons.Filled.OfflinePin
+                                                        } else {
+                                                            Icons.Filled.DownloadForOffline
+                                                        },
+                                                        contentDescription = "Save course offline",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }

@@ -316,7 +316,7 @@ fun SpeakingScreen(
     if (showMicRationaleDialog) {
         PermissionPromptDialog(
             title = "Allow Microphone Access",
-            message = "English AI uses your microphone for voice-to-text so you can speak sentences aloud and practice English pronunciation with the AI Speaking Partner.",
+            message = "Bornoza uses your microphone for voice-to-text so you can speak sentences aloud and practice English pronunciation with the AI Speaking Partner.",
             icon = Icons.Filled.Mic,
             confirmText = "Allow Mic",
             onAllow = {

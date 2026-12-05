@@ -125,17 +125,29 @@ test("normalizeCoursePayload and normalizeLessonPayload validate syllabus day ra
 
 test("All admin course & lesson routes enforce withAdmin guard", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const src = fs.readFileSync(path.join(root, "src/routes/adminV1.routes.js"), "utf8");
-  assert.match(src, /withAdmin\(/, "adminV1.routes.js must enforce withAdmin");
-  for (const endpoint of [
-    "/courses",
-    "/courses/:id",
-    "/courses/:id/lessons",
-    "/courses/:id/lessons/import",
-    "/courses/:id/lessons/:lessonId",
-    "/courses/upload",
+  const src = fs.readFileSync(path.join(root, "src/lib/handlers/adminV1.handlers.js"), "utf8");
+  for (const handlerName of [
+    "getAdminV1Courses",
+    "postAdminV1Course",
+    "postAdminV1CourseUpload",
+    "getAdminV1CourseById",
+    "postAdminV1CourseLessons",
+    "postAdminV1CourseLessonsImport",
+    "getAdminV1LessonById",
   ]) {
-    assert.ok(src.includes(`"${endpoint}"`), `adminV1.routes.js must define ${endpoint}`);
+    const idx = src.indexOf(handlerName);
+    assert.notEqual(idx, -1, `adminV1.handlers.js must define ${handlerName}`);
+    assert.match(src.slice(idx, idx + 120), /withAdmin\(/, `${handlerName} must use withAdmin`);
+  }
+  for (const routeFile of [
+    "src/app/api/v1/admin/courses/route.js",
+    "src/app/api/v1/admin/courses/[id]/route.js",
+    "src/app/api/v1/admin/courses/[id]/lessons/route.js",
+    "src/app/api/v1/admin/courses/[id]/lessons/import/route.js",
+    "src/app/api/v1/admin/courses/[id]/lessons/[lessonId]/route.js",
+    "src/app/api/v1/admin/courses/upload/route.js",
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, routeFile)), `Missing route ${routeFile}`);
   }
 });
 

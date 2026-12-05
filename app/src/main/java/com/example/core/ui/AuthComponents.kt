@@ -122,14 +122,14 @@ fun BrandHeader(
             ) {
                 Icon(
                     imageVector = Icons.Filled.School,
-                    contentDescription = "English AI Emblem",
+                    contentDescription = "Bornoza Emblem",
                     tint = Color.White,
                     modifier = Modifier.size(28.dp)
                 )
             }
             Column {
                 Text(
-                    text = "English AI",
+                    text = "Bornoza",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold

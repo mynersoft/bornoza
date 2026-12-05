@@ -121,6 +121,7 @@ fun LessonContentRenderer(
     nextLesson: LessonNavLink? = null,
     isPreview: Boolean = false,
     isSavingProgress: Boolean = false,
+    isNavigatingLesson: Boolean = false,
     onToggleComplete: ((Boolean) -> Unit)? = null,
     onVideoProgress: ((blockId: String, positionSeconds: Int, durationSeconds: Int) -> Unit)? = null,
     onNavigateLesson: ((String) -> Unit)? = null,
@@ -261,6 +262,7 @@ fun LessonContentRenderer(
                     nextLesson = nextLesson,
                     isPreview = isPreview,
                     isSavingProgress = isSavingProgress,
+                    isNavigatingLesson = isNavigatingLesson,
                     onToggleComplete = onToggleComplete,
                     onNavigateLesson = onNavigateLesson
                 )
@@ -361,11 +363,15 @@ private fun LessonHeaderCard(
             }
 
             if (lesson.description.isNotBlank()) {
-                Text(
-                    text = lesson.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (RichTextParser.looksLikeHtml(lesson.description)) {
+                    RichTextContentView(rawText = lesson.description)
+                } else {
+                    Text(
+                        text = lesson.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (progress?.isCompleted == true) {
@@ -448,16 +454,24 @@ fun LessonBlockCard(
 
                 ContentBlockType.TEXT -> {
                     if (block.description.isNotBlank()) {
-                        Text(
-                            text = block.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (RichTextParser.looksLikeHtml(block.description)) {
+                            RichTextContentView(rawText = block.description)
+                        } else {
+                            Text(
+                                text = block.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     RichTextContentView(rawText = block.text)
                 }
 
                 ContentBlockType.IMAGE -> ImageBlockContent(block = block)
+            }
+
+            if (block.type != ContentBlockType.TEXT && block.text.isNotBlank()) {
+                RichTextContentView(rawText = block.text)
             }
         }
     }
@@ -967,6 +981,7 @@ private fun LessonFooterSection(
     nextLesson: LessonNavLink?,
     isPreview: Boolean,
     isSavingProgress: Boolean,
+    isNavigatingLesson: Boolean,
     onToggleComplete: ((Boolean) -> Unit)?,
     onNavigateLesson: ((String) -> Unit)?
 ) {
@@ -979,12 +994,13 @@ private fun LessonFooterSection(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         if (!isPreview && onToggleComplete != null) {
+            val btnContentColor = if (isCompleted) Color.White else MaterialTheme.colorScheme.onPrimary
             Button(
                 onClick = { onToggleComplete(!isCompleted) },
                 enabled = !isSavingProgress,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isCompleted) Color(0xFF0E6B3B) else MaterialTheme.colorScheme.primary,
-                    contentColor = if (isCompleted) Color.White else MaterialTheme.colorScheme.onPrimary
+                    contentColor = btnContentColor
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -992,11 +1008,19 @@ private fun LessonFooterSection(
                     .minimumInteractiveComponentSize()
                     .testTag("lesson_mark_complete_button")
             ) {
-                Icon(
-                    imageVector = Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (isSavingProgress) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = btnContentColor
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = when {
@@ -1017,7 +1041,7 @@ private fun LessonFooterSection(
                 if (previousLesson != null) {
                     OutlinedButton(
                         onClick = { onNavigateLesson?.invoke(previousLesson.id) },
-                        enabled = onNavigateLesson != null,
+                        enabled = onNavigateLesson != null && !isNavigatingLesson,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1039,7 +1063,7 @@ private fun LessonFooterSection(
                 if (nextLesson != null) {
                     Button(
                         onClick = { onNavigateLesson?.invoke(nextLesson.id) },
-                        enabled = onNavigateLesson != null,
+                        enabled = onNavigateLesson != null && !isNavigatingLesson,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)

@@ -106,31 +106,70 @@ fun CourseCatalogScreen(
                     }
                 },
                 actions = {
+                    val isBusy = state.isLoading || state.isRefreshing
                     IconButton(
                         onClick = onRefresh,
+                        enabled = !isBusy,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("courses_catalog_refresh")
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh courses")
+                        if (isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh courses")
+                        }
                     }
                 }
             )
         }
     ) { padding ->
+        val isFetching = state.isLoading || state.isRefreshing
         Box(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .widthIn(max = 600.dp)
-                    .fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            if (state.isLoading && state.courses.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            text = "Fetching courses from database...",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Loading modules, lessons, and your progress",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (isFetching) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                 if (!syncState.isOnline || syncState.pendingCount > 0 || syncState.isSyncing) {
                     item {
                         OfflineSyncBanner(
@@ -219,18 +258,28 @@ fun CourseCatalogScreen(
                     }
                 }
 
-                if (state.isLoading && state.courses.isEmpty()) {
+                if (state.isRefreshing) {
                     item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 36.dp),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         ) {
-                            CircularProgressIndicator()
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "Updating courses...",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
-                } else if (state.courses.isEmpty()) {
+                }
+
+                if (state.courses.isEmpty()) {
                     item {
                         Card(
                             shape = RoundedCornerShape(18.dp),
@@ -282,16 +331,18 @@ fun CourseCatalogScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = { onPageChange(state.pagination.page - 1) },
-                                    enabled = state.pagination.page > 1
+                                    enabled = state.pagination.page > 1 && !isFetching
                                 ) { Text("Previous") }
                                 Text("Page ${state.pagination.page} of ${state.pagination.totalPages}")
                                 OutlinedButton(
                                     onClick = { onPageChange(state.pagination.page + 1) },
-                                    enabled = state.pagination.page < state.pagination.totalPages
+                                    enabled = state.pagination.page < state.pagination.totalPages && !isFetching
                                 ) { Text("Next") }
                             }
                         }
                     }
+                }
+            }
                 }
             }
         }

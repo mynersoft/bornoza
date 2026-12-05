@@ -160,21 +160,25 @@ test("Due words filter selects only user-owned items with nextReviewAt <= now", 
 });
 
 test("All user vocabulary routes enforce withAuth and never trust client-sent userId", () => {
-  const src = fs.readFileSync(path.join(backendRoot, "src/routes/vocabulary.routes.js"), "utf8");
+  const src = fs.readFileSync(path.join(backendRoot, "src/lib/handlers/vocabulary.handlers.js"), "utf8");
   const authHandlers = src.match(/withAuth\(/g) || [];
   assert.ok(authHandlers.length >= 15, "Expected all vocabulary user route handlers wrapped in withAuth");
   assert.ok(
     !src.includes("searchParams.get(\"userId\")") && !src.includes("body.userId"),
-    "vocabulary.routes.js must not accept client-supplied userId"
+    "vocabulary.handlers.js must not accept client-supplied userId"
   );
 });
 
 test("All admin vocabulary routes enforce withAdmin and adminGuard blocks non-admin / unauthenticated callers", () => {
-  const src = fs.readFileSync(path.join(backendRoot, "src/routes/admin.routes.js"), "utf8");
+  const src = fs.readFileSync(path.join(backendRoot, "src/lib/handlers/admin.handlers.js"), "utf8");
   const adminHandlers = src.match(/withAdmin\(/g) || [];
   assert.ok(adminHandlers.length >= 10, "Expected admin handlers wrapped in withAdmin");
-  for (const endpoint of ["/vocabulary/words", "/vocabulary/categories", "/vocabulary/import"]) {
-    assert.ok(src.includes(`"${endpoint}"`), `admin.routes.js must define ${endpoint}`);
+  for (const routeFile of [
+    "src/app/api/admin/vocabulary/words/route.js",
+    "src/app/api/admin/vocabulary/categories/route.js",
+    "src/app/api/admin/vocabulary/import/route.js",
+  ]) {
+    assert.ok(fs.existsSync(path.join(backendRoot, routeFile)), `Missing route ${routeFile}`);
   }
 
   const guardSrc = fs.readFileSync(path.join(backendRoot, "src/lib/adminGuard.js"), "utf8");
@@ -235,30 +239,19 @@ test("Vocabulary CSV supports exampleEn/exampleBn aliases, boolean variants, and
   assert.deepEqual(second.examples, [{ en: "Stay calm.", bn: "শান্ত থাকো।" }]);
   assert.equal(second.isPublished, false);
 
-  const adminSrc = fs.readFileSync(path.join(backendRoot, "src/routes/admin.routes.js"), "utf8");
+  const adminSrc = fs.readFileSync(path.join(backendRoot, "src/lib/handlers/admin.handlers.js"), "utf8");
   assert.match(adminSrc, /multipart\/form-data/);
   assert.match(adminSrc, /VOCAB_CSV_MAX_BYTES/);
   assert.match(adminSrc, /VOCAB_CSV_MAX_ROWS/);
   assert.match(adminSrc, /INVALID_FILE_TYPE/);
 
-  const { buildWebRequest } = await import("../src/lib/expressAdapter.js");
   const form = new FormData();
   const csvBytes = new TextEncoder().encode(`\uFEFF${csv}`);
   form.append("file", new File([csvBytes], "words.csv", { type: "text/csv" }));
   form.append("defaultIsPublished", "false");
-  const reqRes = new Request("http://localhost/api/admin/vocabulary/import", {
+  const webReq = new Request("http://localhost/api/admin/vocabulary/import", {
     method: "POST",
     body: form,
-  });
-  const rawBody = Buffer.from(await reqRes.arrayBuffer());
-  const webReq = buildWebRequest({
-    method: "POST",
-    originalUrl: "/api/admin/vocabulary/import",
-    headers: {
-      host: "localhost",
-      "content-type": reqRes.headers.get("content-type"),
-    },
-    body: rawBody,
   });
   const parsedForm = await webReq.formData();
   const uploaded = parsedForm.get("file");

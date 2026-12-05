@@ -154,10 +154,12 @@ test("validateAdminPurchaseActionInput and validateManualGrantInput enforce allo
 
 test("Admin purchase API routes enforce withAdmin authentication", () => {
   const adminV1Src = fs.readFileSync(
-    path.join(__dirname, "../src/routes/adminV1.routes.js"),
+    path.join(__dirname, "../src/lib/handlers/adminV1.handlers.js"),
     "utf8"
   );
-  assert.match(adminV1Src, /withAdmin\(/);
-  assert.ok(adminV1Src.includes('"/purchases"'));
-  assert.ok(adminV1Src.includes('"/purchases/:id"'));
+  assert.match(adminV1Src, /export const getAdminV1Purchases = withAdmin\(/);
+  assert.match(adminV1Src, /export const postAdminV1Purchase = withAdmin\(/);
+  assert.match(adminV1Src, /export const patchAdminV1PurchaseById = withAdmin\(/);
+  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/purchases/route.js")));
+  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/purchases/[id]/route.js")));
 });

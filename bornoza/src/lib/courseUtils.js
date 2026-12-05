@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { AppError } from "./errors.js";
+import { plainTextFromHtml, sanitizeHtmlContent } from "./sanitizeHtml.js";
 
 export const COURSE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 export const CONTENT_BLOCK_TYPES = ["video", "pdf", "text", "image"];
@@ -34,15 +35,7 @@ export function isValidMediaUrl(url, { allowEmpty = true } = {}) {
 }
 
 export function sanitizeRichText(input) {
-  const raw = String(input || "");
-  if (!raw) return "";
-  // Strip executable tags & inline event handlers while keeping formatted prose/markdown/safe tags intact.
-  return raw
-    .replace(/<\s*(script|iframe|object|embed|style|form|input|button)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
-    .replace(/<\s*(script|iframe|object|embed|style|form|input|button)[^>]*\/?\s*>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/javascript\s*:/gi, "")
-    .trim();
+  return sanitizeHtmlContent(input);
 }
 
 export function generateBlockId() {
@@ -72,7 +65,8 @@ export function normalizeContentBlocks(rawBlocks = []) {
     const description = String(item.description || "").trim().slice(0, 1000);
     const url = String(item.url || "").trim();
     const publicId = String(item.publicId || "").trim().slice(0, 300);
-    const text = type === "text" ? sanitizeRichText(item.text || "") : String(item.text || "").trim();
+    const rawSanitizedText = type === "text" ? sanitizeRichText(item.text || "") : String(item.text || "").trim();
+    const text = type === "text" && !plainTextFromHtml(rawSanitizedText) ? "" : rawSanitizedText;
     const alt = String(item.alt || "").trim().slice(0, 300);
     const durationSeconds = Math.max(0, Math.round(Number(item.durationSeconds || 0) || 0));
     const order = Number.isFinite(Number(item.order)) ? Number(item.order) : idx + 1;

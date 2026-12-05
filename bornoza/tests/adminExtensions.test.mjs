@@ -106,12 +106,17 @@ test("buildAnalyticsBuckets builds 14 daily, 8 weekly, and 6 monthly buckets", (
 });
 
 test("Admin role, analytics, and settings routes are protected by withAdmin", () => {
-  const src = fs.readFileSync(path.join(__dirname, "../src/routes/adminV1.routes.js"), "utf8");
-  for (const endpoint of ['"/students/:id/role"', '"/analytics"', '"/settings"']) {
-    const idx = src.indexOf(endpoint);
-    assert.notEqual(idx, -1, `Expected route ${endpoint} in adminV1.routes.js`);
+  const src = fs.readFileSync(path.join(__dirname, "../src/lib/handlers/adminV1.handlers.js"), "utf8");
+  for (const handlerName of [
+    "patchAdminV1StudentRole",
+    "getAdminV1Analytics",
+    "getAdminV1Settings",
+    "patchAdminV1Settings",
+  ]) {
+    const idx = src.indexOf(handlerName);
+    assert.notEqual(idx, -1, `Expected handler ${handlerName} in adminV1.handlers.js`);
     const slice = src.slice(idx, idx + 220);
-    assert.match(slice, /withAdmin\(/, `Route ${endpoint} must enforce withAdmin`);
+    assert.match(slice, /withAdmin\(/, `Handler ${handlerName} must enforce withAdmin`);
   }
 });
 
@@ -121,6 +126,6 @@ test("Auth middleware classifies project mismatch, expired, and revoked tokens c
   assert.match(authSrc, /TOKEN_EXPIRED/);
   assert.match(authSrc, /TOKEN_REVOKED/);
 
-  const healthSrc = fs.readFileSync(path.join(__dirname, "../src/routes/health.routes.js"), "utf8");
+  const healthSrc = fs.readFileSync(path.join(__dirname, "../src/lib/handlers/health.handlers.js"), "utf8");
   assert.match(healthSrc, /firebaseProjectId/);
 });

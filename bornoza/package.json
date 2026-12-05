@@ -3,43 +3,44 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "main": "src/server.js",
+  "main": "src/app/layout.js",
   "engines": {
     "node": "22.x"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "dev:client": "vite",
-    "dev:server": "node --watch src/server.js",
-    "build": "node --check api/index.js src/app.js src/server.js && tsc -b && vite build",
-    "preview": "vite preview",
-    "start": "node src/server.js",
-    "typecheck": "tsc --noEmit",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
     "test": "node --test tests/*.test.mjs",
     "seed:vocab": "node scripts/seed-vocabulary.mjs"
   },
   "dependencies": {
     "@google-cloud/text-to-speech": "^7.2.0",
+    "@hookform/resolvers": "^5.1.1",
     "@tanstack/react-query": "^5.108.4",
+    "@tiptap/extension-highlight": "^3.35.1",
+    "@tiptap/extension-link": "^3.35.1",
+    "@tiptap/extension-placeholder": "^3.35.1",
+    "@tiptap/extension-text-align": "^3.35.1",
+    "@tiptap/extension-underline": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
     "@vercel/blob": "^2.9.0",
     "cloudinary": "^2.11.0",
-    "compression": "^1.8.0",
-    "cors": "^2.8.5",
-    "express": "^4.21.2",
     "firebase": "^11.6.1",
     "firebase-admin": "^12.7.0",
     "lucide-react": "^0.511.0",
     "mongoose": "^8.9.0",
+    "next": "^16.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router-dom": "^7.6.0"
+    "react-hook-form": "^7.56.4",
+    "zod": "^3.25.76",
+    "zustand": "^5.0.5"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.1.7",
-    "@types/react": "^19.1.4",
-    "@types/react-dom": "^19.1.5",
-    "@vitejs/plugin-react": "^4.4.1",
-    "tailwindcss": "^4.1.7",
-    "typescript": "^5.8.3"
+    "@tailwindcss/postcss": "^4.1.7",
+    "tailwindcss": "^4.1.7"
   }
 }

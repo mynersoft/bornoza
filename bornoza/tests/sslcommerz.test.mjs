@@ -95,14 +95,14 @@ test("escapeHtml prevents XSS injection in callback HTML", () => {
 
 test("SSLCOMMERZ payment routes enforce auth and server-side validation", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const paymentsSrc = fs.readFileSync(path.join(root, "src/routes/payments.routes.js"), "utf8");
+  const paymentsSrc = fs.readFileSync(path.join(root, "src/lib/handlers/payments.handlers.js"), "utf8");
   const serviceSrc = fs.readFileSync(path.join(root, "src/modules/payments/sslcommerz.service.js"), "utf8");
 
   const authMatches = paymentsSrc.match(/withAuth\(/g) || [];
-  assert.ok(authMatches.length >= 3, "Expected init, status, and courses payment routes wrapped in withAuth");
-  assert.ok(paymentsSrc.includes('"/sslcommerz/init"'));
-  assert.ok(paymentsSrc.includes('"/sslcommerz/status"'));
-  assert.ok(paymentsSrc.includes('"/courses"'));
+  assert.ok(authMatches.length >= 3, "Expected init, status, and courses payment handlers wrapped in withAuth");
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/payments/sslcommerz/init/route.js")));
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/payments/sslcommerz/status/route.js")));
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/payments/courses/route.js")));
   assert.match(serviceSrc, /validateSslCommerzOrder/);
   assert.equal(serviceSrc.includes("body.amount"), false);
 });

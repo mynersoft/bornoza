@@ -176,21 +176,18 @@ test("validateMediaUpload enforces file type and size limits, and signed upload 
   assert.equal(JSON.stringify(signed).includes("top-secret-xyz"), false);
 });
 
-test("all course/module/lesson admin and student Express routes enforce auth & never trust client userId", () => {
+test("all course/module/lesson admin and student Next.js routes enforce auth & never trust client userId", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const adminSrc = fs.readFileSync(path.join(root, "src/routes/admin.routes.js"), "utf8");
-  const coursesSrc = fs.readFileSync(path.join(root, "src/routes/courses.routes.js"), "utf8");
+  const adminSrc = fs.readFileSync(path.join(root, "src/lib/handlers/admin.handlers.js"), "utf8");
+  const coursesSrc = fs.readFileSync(path.join(root, "src/lib/handlers/courses.handlers.js"), "utf8");
   const serviceSrc = fs.readFileSync(path.join(root, "src/modules/courses/course.service.js"), "utf8");
 
   assert.ok((adminSrc.match(/withAdmin\(/g) || []).length >= 15);
-  assert.ok(adminSrc.includes('"/courses"'));
-  assert.ok(adminSrc.includes('"/courses/import"'));
-  assert.ok(
-    adminSrc.indexOf('"/courses/import"') < adminSrc.indexOf('"/courses/:id"'),
-    "/courses/import must be registered before /courses/:id"
-  );
-  assert.ok(adminSrc.includes('"/modules"'));
-  assert.ok(adminSrc.includes('"/lessons/:id/duplicate"'));
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/courses/route.js")));
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/courses/import/route.js")));
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/courses/[id]/route.js")));
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/modules/route.js")));
+  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/lessons/[id]/duplicate/route.js")));
   assert.ok((coursesSrc.match(/withAuth\(/g) || []).length >= 5);
   assert.match(coursesSrc, /resolveAdminCaller\(/);
   assert.equal(serviceSrc.includes("body.userId"), false);

@@ -96,10 +96,27 @@ fun StudentLessonViewerScreen(
                 Box(
                     modifier = Modifier
                         .padding(padding)
-                        .fillMaxSize(),
+                        .fillMaxSize()
+                        .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            text = "Loading lesson content...",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Fetching video, notes, and worksheets from database",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
 
@@ -212,6 +229,7 @@ fun StudentLessonViewerScreen(
                         nextLesson = state.nextLesson,
                         isPreview = false,
                         isSavingProgress = state.isSavingProgress,
+                        isNavigatingLesson = state.isNavigatingLesson,
                         onToggleComplete = onToggleComplete,
                         onVideoProgress = onVideoProgress,
                         onNavigateLesson = onNavigateLesson,

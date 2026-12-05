@@ -33,7 +33,11 @@ data class PatternDetailUiState(
     val selectedPatternId: String? = null,
     val isLoading: Boolean = false,
     val pattern: PatternDetail? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val previousPattern: PatternSummary? = null,
+    val nextPattern: PatternSummary? = null,
+    val currentPosition: Int = 0,
+    val totalPatterns: Int = 0
 )
 
 class PatternViewModel(
@@ -101,6 +105,30 @@ class PatternViewModel(
         )
     }
 
+    private data class PatternNavInfo(
+        val previous: PatternSummary? = null,
+        val next: PatternSummary? = null,
+        val position: Int = 0,
+        val total: Int = 0
+    )
+
+    private fun resolveNavigation(patternId: String): PatternNavInfo {
+        val sequence = activePatternSequence(
+            patterns = _listState.value.patterns,
+            selectedCategory = _listState.value.selectedCategory
+        )
+        val index = sequence.indexOfFirst { it.id == patternId }
+        if (index < 0) {
+            return PatternNavInfo(total = sequence.size)
+        }
+        return PatternNavInfo(
+            previous = if (index > 0) sequence[index - 1] else null,
+            next = if (index < sequence.lastIndex) sequence[index + 1] else null,
+            position = index + 1,
+            total = sequence.size
+        )
+    }
+
     fun loadPatterns(forceRefresh: Boolean = false) {
         viewModelScope.launch {
             _listState.update { it.copy(isLoading = it.patterns.isEmpty(), errorMessage = null) }
@@ -112,6 +140,18 @@ class PatternViewModel(
                             patterns = items,
                             errorMessage = null
                         )
+                    }
+                    val currentId = _detailState.value.selectedPatternId
+                    if (!currentId.isNullOrBlank()) {
+                        val nav = resolveNavigation(currentId)
+                        _detailState.update {
+                            it.copy(
+                                previousPattern = nav.previous,
+                                nextPattern = nav.next,
+                                currentPosition = nav.position,
+                                totalPatterns = nav.total
+                            )
+                        }
                     }
                 }
                 .onFailure { err ->
@@ -130,22 +170,32 @@ class PatternViewModel(
     }
 
     fun selectPattern(patternId: String) {
+        val nav = resolveNavigation(patternId)
         viewModelScope.launch {
             _detailState.update {
                 PatternDetailUiState(
                     selectedPatternId = patternId,
                     isLoading = true,
                     pattern = null,
-                    errorMessage = null
+                    errorMessage = null,
+                    previousPattern = nav.previous,
+                    nextPattern = nav.next,
+                    currentPosition = nav.position,
+                    totalPatterns = nav.total
                 )
             }
             repository.fetchPatternDetail(patternId)
                 .onSuccess { detail ->
+                    val refreshedNav = resolveNavigation(patternId)
                     _detailState.update {
                         it.copy(
                             isLoading = false,
                             pattern = detail,
-                            errorMessage = null
+                            errorMessage = null,
+                            previousPattern = refreshedNav.previous,
+                            nextPattern = refreshedNav.next,
+                            currentPosition = refreshedNav.position,
+                            totalPatterns = refreshedNav.total
                         )
                     }
                 }
@@ -160,11 +210,39 @@ class PatternViewModel(
         }
     }
 
+    fun selectNextPattern(): Boolean {
+        val next = _detailState.value.nextPattern ?: return false
+        selectPattern(next.id)
+        return true
+    }
+
+    fun selectPreviousPattern(): Boolean {
+        val previous = _detailState.value.previousPattern ?: return false
+        selectPattern(previous.id)
+        return true
+    }
+
     fun selectCategory(category: String) {
         _listState.update { it.copy(selectedCategory = category.trim().ifBlank { "All" }) }
     }
 
     fun clearSelectedPattern() {
         _detailState.value = PatternDetailUiState()
+    }
+
+    companion object {
+        internal fun activePatternSequence(
+            patterns: List<PatternSummary>,
+            selectedCategory: String
+        ): List<PatternSummary> {
+            val filtered = if (selectedCategory.equals("All", ignoreCase = true)) {
+                patterns
+            } else {
+                patterns.filter {
+                    it.categoryName.trim().equals(selectedCategory, ignoreCase = true)
+                }
+            }
+            return filtered.ifEmpty { patterns }
+        }
     }
 }

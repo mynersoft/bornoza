@@ -122,28 +122,33 @@ test("collectObsoleteApkTargets marks previous and stale .apk blobs for deletion
 });
 
 test("Admin APK routes enforce admin auth, fixed bornoza.apk pathname, and overwrite behavior", () => {
-  const adminRoutesSrc = fs.readFileSync(
-    path.join(__dirname, "../src/routes/adminV1.routes.js"),
+  const adminHandlersSrc = fs.readFileSync(
+    path.join(__dirname, "../src/lib/handlers/adminV1.handlers.js"),
     "utf8"
   );
 
-  for (const endpoint of ['"/apk"', '"/apk/finalize"']) {
-    const idx = adminRoutesSrc.indexOf(endpoint);
-    assert.notEqual(idx, -1, `Expected route ${endpoint} in adminV1.routes.js`);
-    const slice = adminRoutesSrc.slice(idx, idx + 220);
-    assert.match(slice, /withAdmin\(/, `Route ${endpoint} must enforce withAdmin`);
+  for (const handlerName of ["getAdminV1Apk", "postAdminV1ApkFinalize", "deleteAdminV1Apk"]) {
+    const idx = adminHandlersSrc.indexOf(handlerName);
+    assert.notEqual(idx, -1, `Expected handler ${handlerName} in adminV1.handlers.js`);
+    const slice = adminHandlersSrc.slice(idx, idx + 120);
+    assert.match(slice, /withAdmin\(/, `Handler ${handlerName} must enforce withAdmin`);
   }
 
-  const uploadIdx = adminRoutesSrc.indexOf('"/apk/upload"');
-  const finalizeIdx = adminRoutesSrc.indexOf('"/apk/finalize"');
-  assert.notEqual(uploadIdx, -1, 'Expected route "/apk/upload" in adminV1.routes.js');
-  assert.notEqual(finalizeIdx, -1, 'Expected route "/apk/finalize" in adminV1.routes.js');
-  const uploadSlice = adminRoutesSrc.slice(uploadIdx, finalizeIdx);
+  const uploadIdx = adminHandlersSrc.indexOf("postAdminV1ApkUpload");
+  const finalizeIdx = adminHandlersSrc.indexOf("postAdminV1ApkFinalize");
+  assert.notEqual(uploadIdx, -1, "Expected postAdminV1ApkUpload in adminV1.handlers.js");
+  assert.notEqual(finalizeIdx, -1, "Expected postAdminV1ApkFinalize in adminV1.handlers.js");
+  const uploadSlice = adminHandlersSrc.slice(uploadIdx, finalizeIdx);
   assert.match(uploadSlice, /resolveAdminCaller\(/);
   assert.match(uploadSlice, /pathname !== APK_FIXED_FILENAME/);
   assert.match(uploadSlice, /addRandomSuffix:\s*false/);
   assert.match(uploadSlice, /allowOverwrite:\s*true/);
 
+  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/apk/route.js")));
+  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/apk/upload/route.js")));
+  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/apk/finalize/route.js")));
+  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/bornoza.apk/route.js")));
+
   const vercelJsonSrc = fs.readFileSync(path.join(__dirname, "../vercel.json"), "utf8");
-  assert.match(vercelJsonSrc, /\/bornoza\.apk/);
+  assert.match(vercelJsonSrc, /\/bornoza\.apk\/route\.js/);
 });

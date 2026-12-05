@@ -1,8 +1,11 @@
 package com.example
 
 import com.example.data.repository.PatternSummary
+import com.example.feature.pattern.PatternDetailUiState
 import com.example.feature.pattern.PatternListUiState
+import com.example.feature.pattern.PatternViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PatternLogicTest {
@@ -61,5 +64,31 @@ class PatternLogicTest {
             it.categoryName.equals(dailyLife.selectedCategory, ignoreCase = true)
         }
         assertEquals(listOf("p1", "p3"), filtered.map { it.id })
+    }
+
+    @Test
+    fun `activePatternSequence filters by category and falls back to all patterns`() {
+        val items = samplePatterns()
+        assertEquals(
+            listOf("p1", "p2", "p3"),
+            PatternViewModel.activePatternSequence(items, "All").map { it.id }
+        )
+        assertEquals(
+            listOf("p1", "p3"),
+            PatternViewModel.activePatternSequence(items, "Daily Life").map { it.id }
+        )
+        assertEquals(
+            listOf("p1", "p2", "p3"),
+            PatternViewModel.activePatternSequence(items, "Unknown").map { it.id }
+        )
+    }
+
+    @Test
+    fun `pattern detail ui state defaults navigation fields safely`() {
+        val state = PatternDetailUiState()
+        assertNull(state.previousPattern)
+        assertNull(state.nextPattern)
+        assertEquals(0, state.currentPosition)
+        assertEquals(0, state.totalPatterns)
     }
 }

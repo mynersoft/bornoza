@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "English AI"
+rootProject.name = "Bornoza"
 
 include(":app")

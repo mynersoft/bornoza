@@ -96,15 +96,17 @@ test("evaluateSystemHealth reports healthy, degraded, or issue accurately withou
 
 test("admin dashboard route and Overview UI enforce safe contract and guard", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const routePath = path.join(root, "src/routes/adminV1.routes.js");
+  const routePath = path.join(root, "src/app/api/v1/admin/dashboard/route.js");
+  const handlerPath = path.join(root, "src/lib/handlers/adminV1.handlers.js");
   const servicePath = path.join(root, "src/modules/admin/adminDashboard.service.js");
-  const uiPath = path.join(root, "client/pages/admin/AdminOverviewSection.tsx");
+  const uiPath = path.join(root, "src/features/admin/AdminOverviewSection.jsx");
   const routeSrc = fs.readFileSync(routePath, "utf8");
+  const handlerSrc = fs.readFileSync(handlerPath, "utf8");
   const serviceSrc = fs.readFileSync(servicePath, "utf8");
   const uiSrc = fs.readFileSync(uiPath, "utf8");
 
-  assert.match(routeSrc, /"\/dashboard"/);
-  assert.match(routeSrc, /withAdmin\(/);
+  assert.match(routeSrc, /getAdminV1Dashboard/);
+  assert.match(handlerSrc, /export const getAdminV1Dashboard = withAdmin\(/);
   assert.equal(serviceSrc.includes("MONGODB_URI"), false);
   assert.equal(serviceSrc.includes("FIREBASE_PRIVATE_KEY"), false);
   assert.equal(uiSrc.includes("systemHealth.overallStatus.toUpperCase()"), false);

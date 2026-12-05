@@ -3,29 +3,29 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import robots from "../src/app/robots.js";
+import sitemap from "../src/app/sitemap.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 
-test("index.html includes Bornoza BD & global SEO meta tags, hreflang, OG, and JSON-LD", () => {
-  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  assert.match(html, /<title>Bornoza/i);
-  assert.match(html, /meta\s+name="description"/i);
-  assert.match(html, /rel="canonical"/i);
-  assert.match(html, /hreflang="en-BD"/i);
-  assert.match(html, /hreflang="bn-BD"/i);
-  assert.match(html, /hreflang="x-default"/i);
-  assert.match(html, /property="og:image"/i);
-  assert.match(html, /name="twitter:card"/i);
-  assert.match(html, /"@type":\s*"EducationalOrganization"/);
-  assert.match(html, /"@type":\s*"FAQPage"/);
+test("Next.js root layout includes Bornoza BD & global SEO meta tags, hreflang, OG, and JSON-LD", () => {
+  const layoutSrc = fs.readFileSync(path.join(rootDir, "src/app/layout.js"), "utf8");
+  assert.match(layoutSrc, /Plus_Jakarta_Sans/);
+  assert.match(layoutSrc, /Hind_Siliguri/);
+  assert.match(layoutSrc, /metadataBase/);
+  assert.match(layoutSrc, /"en-BD"/);
+  assert.match(layoutSrc, /"bn-BD"/);
+  assert.match(layoutSrc, /"x-default"/);
+  assert.match(layoutSrc, /openGraph/);
+  assert.match(layoutSrc, /twitter/);
+  assert.match(layoutSrc, /"EducationalOrganization"/);
+  assert.match(layoutSrc, /"FAQPage"/);
 });
 
-test("public SEO assets, robots.txt, sitemap.xml, and manifest exist and are valid", () => {
+test("public SEO assets, dynamic robots.js, sitemap.js, and manifest exist and are valid", async () => {
   const publicDir = path.join(rootDir, "public");
   for (const file of [
-    "robots.txt",
-    "sitemap.xml",
     "site.webmanifest",
     "favicon.svg",
     "icon-192.png",
@@ -38,15 +38,22 @@ test("public SEO assets, robots.txt, sitemap.xml, and manifest exist and are val
     assert.ok(fs.statSync(fullPath).size > 0, `Empty public SEO asset: ${file}`);
   }
 
-  const robots = fs.readFileSync(path.join(publicDir, "robots.txt"), "utf8");
-  assert.match(robots, /Sitemap:\s*https?:\/\/.+\/sitemap\.xml/i);
-  assert.match(robots, /Disallow:\s*\/api\//i);
+  const robotsRes = robots();
+  assert.match(robotsRes.sitemap, /https?:\/\/.+\/sitemap\.xml/i);
+  assert.ok(robotsRes.rules[0].disallow.includes("/api/"));
 
-  const sitemap = fs.readFileSync(path.join(publicDir, "sitemap.xml"), "utf8");
-  assert.match(sitemap, /\/english-learning-bangladesh/);
-  assert.match(sitemap, /\/ai-speaking-practice/);
-  assert.match(sitemap, /\/vocabulary-builder/);
-  assert.match(sitemap, /\/sentence-patterns/);
+  const prevMongoUri = process.env.MONGODB_URI;
+  delete process.env.MONGODB_URI;
+  try {
+    const sitemapEntries = await sitemap();
+    const urls = sitemapEntries.map((item) => item.url);
+    assert.ok(urls.some((u) => u.endsWith("/english-learning-bangladesh")));
+    assert.ok(urls.some((u) => u.endsWith("/ai-speaking-practice")));
+    assert.ok(urls.some((u) => u.endsWith("/vocabulary-builder")));
+    assert.ok(urls.some((u) => u.endsWith("/sentence-patterns")));
+  } finally {
+    if (prevMongoUri !== undefined) process.env.MONGODB_URI = prevMongoUri;
+  }
 
   const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, "site.webmanifest"), "utf8"));
   assert.equal(manifest.short_name, "Bornoza");

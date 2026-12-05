@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 
 data class StudentCourseCatalogUiState(
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val courses: List<CourseSummary> = emptyList(),
     val categories: List<String> = emptyList(),
     val hasPremiumAccess: Boolean = false,
@@ -46,6 +47,7 @@ data class StudentCourseCatalogUiState(
 
 data class StudentCourseDetailUiState(
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val isDownloadingOffline: Boolean = false,
     val course: CourseSummary? = null,
     val modules: List<ModuleWithLessons> = emptyList(),
@@ -56,6 +58,7 @@ data class StudentCourseDetailUiState(
 
 data class StudentLessonViewerUiState(
     val isLoading: Boolean = false,
+    val isNavigatingLesson: Boolean = false,
     val isSavingProgress: Boolean = false,
     val lesson: LessonSummary? = null,
     val course: CourseSummary? = null,
@@ -140,7 +143,13 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
     fun loadCatalog(page: Int = 1) {
         val s = _catalogState.value
         viewModelScope.launch {
-            _catalogState.update { it.copy(isLoading = it.courses.isEmpty(), error = null) }
+            _catalogState.update {
+                it.copy(
+                    isLoading = it.courses.isEmpty(),
+                    isRefreshing = it.courses.isNotEmpty(),
+                    error = null
+                )
+            }
             runCatching {
                 repo.getStudentCourses(
                     page = page,
@@ -153,6 +162,7 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
                 _catalogState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         courses = res.courses,
                         categories = res.categories,
                         hasPremiumAccess = res.hasPremiumAccess,
@@ -163,6 +173,7 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
                 _catalogState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         error = if (it.courses.isEmpty()) err.message ?: "Unable to load courses." else null
                     )
                 }
@@ -184,13 +195,21 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
     fun loadCourseDetail(courseId: String) {
         activeCourseIdFlow.value = courseId
         viewModelScope.launch {
-            _detailState.update { it.copy(isLoading = it.course?.id != courseId, error = null, message = null) }
+            _detailState.update {
+                it.copy(
+                    isLoading = it.course?.id != courseId,
+                    isRefreshing = it.course?.id == courseId,
+                    error = null,
+                    message = null
+                )
+            }
             runCatching {
                 repo.getStudentCourseDetail(courseId)
             }.onSuccess { payload ->
                 _detailState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         course = payload.course,
                         modules = payload.modules,
                         hasPremiumAccess = payload.hasPremiumAccess
@@ -198,7 +217,11 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
                 }
             }.onFailure { err ->
                 _detailState.update {
-                    it.copy(isLoading = false, error = err.message ?: "Unable to load course details.")
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = err.message ?: "Unable to load course details."
+                    )
                 }
             }
         }
@@ -310,7 +333,12 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
         activeLessonIdFlow.value = lessonId
         viewModelScope.launch {
             _lessonState.update {
-                it.copy(isLoading = true, isLockedError = false, error = null)
+                it.copy(
+                    isLoading = true,
+                    isNavigatingLesson = true,
+                    isLockedError = false,
+                    error = null
+                )
             }
             runCatching {
                 repo.getLessonDetail(lessonId = lessonId, isPreview = false)
@@ -318,6 +346,7 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
                 _lessonState.update {
                     it.copy(
                         isLoading = false,
+                        isNavigatingLesson = false,
                         lesson = payload.lesson,
                         course = payload.course,
                         module = payload.module,
@@ -333,6 +362,7 @@ class StudentCourseViewModel(application: Application) : AndroidViewModel(applic
                 _lessonState.update {
                     it.copy(
                         isLoading = false,
+                        isNavigatingLesson = false,
                         isLockedError = locked,
                         error = err.message ?: "Unable to open lesson."
                     )

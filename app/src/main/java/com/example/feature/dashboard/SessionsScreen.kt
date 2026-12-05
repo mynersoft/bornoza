@@ -119,7 +119,7 @@ fun SessionsScreen(
 
                         item {
                             Text(
-                                text = "Devices linked to your English AI account. Remove unrecognized or old devices at any time.",
+                                text = "Devices linked to your Bornoza account. Remove unrecognized or old devices at any time.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

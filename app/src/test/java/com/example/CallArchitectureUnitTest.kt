@@ -186,7 +186,7 @@ class CallArchitectureUnitTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("incoming_call_banner").assertIsDisplayed()
-        composeRule.onNodeWithText("Incoming Random Practice Call").assertIsDisplayed()
+        composeRule.onNodeWithText("RANDOM VIDEO MATCH").assertIsDisplayed()
         composeRule.onNodeWithTag("incoming_call_accept_button").performClick()
         composeRule.onNodeWithTag("incoming_call_decline_button").performClick()
         composeRule.waitForIdle()

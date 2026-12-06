@@ -10,7 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,26 +30,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,8 +66,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -74,11 +83,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.ui.PermissionPromptDialog
@@ -203,7 +215,9 @@ private fun CallLobbyScreen(
     onClearError: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Public, 1=Private, 2=1-on-1
+    // Filter chips: 0 = All, 1 = Random Call, 2 = Groups (no Unread, no Favorites)
+    var selectedChip by rememberSaveable { mutableIntStateOf(0) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var createDefaultPrivate by rememberSaveable { mutableStateOf(false) }
     var showJoinCodeDialog by rememberSaveable { mutableStateOf(false) }
@@ -247,19 +261,39 @@ private fun CallLobbyScreen(
     }
 
     val isDark = LocalIsDarkTheme.current
-    val bg = if (isDark) Color(0xFF0B120F) else Color(0xFFF6F9F7)
-    val topBarBg = if (isDark) Color(0xFF101915) else Color.White
-    val cardBg = if (isDark) Color(0xFF141E1A) else Color.White
-    val borderColor = if (isDark) Color(0xFF24352E) else Color(0xFFE5ECE5)
-    val accentGreen = if (isDark) Color(0xFF34D399) else Color(0xFF0E6B3B)
-    val buttonGreen = if (isDark) Color(0xFF0E7A4D) else Color(0xFF0E6B3B)
+    val bg = if (isDark) Color(0xFF0B141A) else Color.White
+    val searchPillBg = if (isDark) Color(0xFF202C33) else Color(0xFFF1F5F9)
+    val chipActiveBg = if (isDark) Color(0xFF103529) else Color(0xFFD1FAE5)
+    val chipActiveFg = if (isDark) Color(0xFF25D366) else Color(0xFF0E6B3B)
+    val chipInactiveBg = if (isDark) Color(0xFF202C33) else Color(0xFFF1F5F9)
+    val chipInactiveFg = if (isDark) Color(0xFF8696A0) else Color(0xFF475569)
+    val primaryText = if (isDark) Color.White else Color(0xFF0F172A)
+    val mutedText = if (isDark) Color(0xFF8696A0) else Color(0xFF64748B)
+    val dividerColor = if (isDark) Color(0xFF1F2C34) else Color(0xFFF1F5F9)
+    val waGreen = Color(0xFF25D366)
+    val waEmerald = Color(0xFF00A884)
+
+    val allGroupRooms = remember(state.publicRooms, state.privateRooms, state.studentSearch) {
+        val q = state.studentSearch.trim().lowercase()
+        val combined = state.publicRooms + state.privateRooms
+        if (q.isEmpty()) combined
+        else combined.filter {
+            it.title.lowercase().contains(q) ||
+                it.hostName.lowercase().contains(q) ||
+                it.topic.lowercase().contains(q)
+        }
+    }
+
+    val freeOnlineStudents = remember(state.students) {
+        state.students.filter { it.isOnline && !it.inCall }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = bg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = topBarBg),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = bg),
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -267,22 +301,20 @@ private fun CallLobbyScreen(
                             .minimumInteractiveComponentSize()
                             .testTag("call_lobby_back_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = primaryText
+                        )
                     }
                 },
                 title = {
-                    Column {
-                        Text(
-                            text = "Video Practice Calls",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${state.config.providerLabel} · Max ${state.config.maxGroupParticipants} in group",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentGreen
-                        )
-                    }
+                    Text(
+                        text = "Calls",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = primaryText
+                    )
                 },
                 actions = {
                     IconButton(
@@ -291,10 +323,70 @@ private fun CallLobbyScreen(
                             .minimumInteractiveComponentSize()
                             .testTag("call_lobby_refresh_button")
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh video rooms")
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = "Refresh calls",
+                            tint = mutedText
+                        )
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("call_lobby_more_button")
+                        ) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = "More options",
+                                tint = primaryText
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Join with Room Code") },
+                                leadingIcon = { Icon(Icons.Filled.Key, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showJoinCodeDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("New Group Call") },
+                                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    createDefaultPrivate = false
+                                    showCreateDialog = true
+                                }
+                            )
+                        }
                     }
                 }
             )
+        },
+        floatingActionButton = {
+            // Single WhatsApp-style green FAB only (no floating AI icon above it)
+            FloatingActionButton(
+                onClick = {
+                    createDefaultPrivate = false
+                    showCreateDialog = true
+                },
+                containerColor = waGreen,
+                contentColor = Color(0xFF0B141A),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("call_create_group_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = "New Group Call"
+                )
+            }
         }
     ) { padding ->
         Column(
@@ -303,40 +395,143 @@ private fun CallLobbyScreen(
                 .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = topBarBg,
-                modifier = Modifier.widthIn(max = 600.dp)
+            // WhatsApp-style rounded Search pill ("Search students...")
+            Surface(
+                shape = CircleShape,
+                color = searchPillBg,
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .height(48.dp)
             ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Public (${state.publicRooms.size})") },
-                    modifier = Modifier.testTag("call_tab_public")
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = mutedText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (state.studentSearch.isEmpty()) {
+                            Text(
+                                text = "Search students...",
+                                color = mutedText,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        BasicTextField(
+                            value = state.studentSearch,
+                            onValueChange = onSearchStudents,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = primaryText,
+                                fontSize = 15.sp
+                            ),
+                            cursorBrush = SolidColor(waGreen),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("call_student_search_input")
+                        )
+                    }
+                    if (state.studentSearch.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onSearchStudents("") },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Clear search",
+                                tint = mutedText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Filter Chips: All -> Random Call -> Groups -> + (no Unread, no Favorites)
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WhatsAppFilterChip(
+                    label = "All",
+                    selected = selectedChip == 0,
+                    activeBg = chipActiveBg,
+                    activeFg = chipActiveFg,
+                    inactiveBg = chipInactiveBg,
+                    inactiveFg = chipInactiveFg,
+                    onClick = { selectedChip = 0 },
+                    modifier = Modifier.testTag("call_tab_all")
                 )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Private (${state.privateRooms.size})") },
-                    modifier = Modifier.testTag("call_tab_private")
+                WhatsAppFilterChip(
+                    label = "Random Call",
+                    selected = selectedChip == 1,
+                    activeBg = chipActiveBg,
+                    activeFg = chipActiveFg,
+                    inactiveBg = chipInactiveBg,
+                    inactiveFg = chipInactiveFg,
+                    icon = Icons.Filled.Shuffle,
+                    onClick = { selectedChip = 1 },
+                    modifier = Modifier.testTag("call_tab_random")
                 )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = { Text("1-on-1") },
-                    modifier = Modifier.testTag("call_tab_direct")
+                WhatsAppFilterChip(
+                    label = "Groups ${allGroupRooms.size}",
+                    selected = selectedChip == 2,
+                    activeBg = chipActiveBg,
+                    activeFg = chipActiveFg,
+                    inactiveBg = chipInactiveBg,
+                    inactiveFg = chipInactiveFg,
+                    onClick = { selectedChip = 2 },
+                    modifier = Modifier.testTag("call_tab_groups")
                 )
+                Surface(
+                    shape = CircleShape,
+                    color = chipInactiveBg,
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            createDefaultPrivate = false
+                            showCreateDialog = true
+                        }
+                        .testTag("call_chip_add_group")
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Create Group Call",
+                            tint = chipInactiveFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
 
             if (!minimizedCallTitle.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF0B1220),
-                    border = BorderStroke(1.dp, accentGreen.copy(alpha = 0.65f)),
+                    color = Color(0xFF111B21),
+                    border = BorderStroke(1.dp, waEmerald.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                         .minimumInteractiveComponentSize()
                         .clickable(onClick = onRestoreMinimizedCall)
                         .testTag("lobby_restore_minimized_call_banner")
@@ -349,7 +544,7 @@ private fun CallLobbyScreen(
                         Icon(
                             imageVector = Icons.Filled.Videocam,
                             contentDescription = "Active call in progress",
-                            tint = Color(0xFF34D399)
+                            tint = waGreen
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -362,7 +557,7 @@ private fun CallLobbyScreen(
                             )
                             Text(
                                 text = "Tap to return to full call screen",
-                                color = Color(0xFF6EE7B7),
+                                color = waGreen,
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
@@ -377,7 +572,7 @@ private fun CallLobbyScreen(
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -400,7 +595,7 @@ private fun CallLobbyScreen(
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -417,178 +612,141 @@ private fun CallLobbyScreen(
                 }
             }
 
-            if (state.loading && state.publicRooms.isEmpty() && state.privateRooms.isEmpty()) {
+            if (state.loading && state.students.isEmpty() && allGroupRooms.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = accentGreen)
+                    CircularProgressIndicator(color = waGreen)
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
-                    // Action Strip
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    createDefaultPrivate = selectedTab == 1
-                                    showCreateDialog = true
+                    if (selectedChip == 1) {
+                        item {
+                            RandomCallQuickCard(
+                                isDark = isDark,
+                                waGreen = waGreen,
+                                waEmerald = waEmerald,
+                                primaryText = primaryText,
+                                mutedText = mutedText,
+                                busy = state.busy,
+                                onStartRandom = {
+                                    runWithCallPermissions { vid -> onStartRandomCall(vid) }
                                 },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = buttonGreen,
-                                    contentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("call_create_group_button")
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("New Group Call", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                onOpenRandomScreen = onOpenRandomVideoCall
+                            )
+                            HorizontalDivider(color = dividerColor)
+                        }
+                    }
+
+                    if (selectedChip == 0 || selectedChip == 1) {
+                        val visibleStudents = if (selectedChip == 1) freeOnlineStudents else state.students
+                        if (state.loadingStudents && visibleStudents.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(32.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(color = waGreen)
+                                }
                             }
-                            OutlinedButton(
-                                onClick = { showJoinCodeDialog = true },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("call_join_by_code_button")
-                            ) {
-                                Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Join by Code", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else if (visibleStudents.isEmpty()) {
+                            item {
+                                EmptyListMessage(
+                                    text = if (selectedChip == 1) {
+                                        "No free online students right now. Tap Start Match above to enter the waiting queue."
+                                    } else {
+                                        "No students matched your search."
+                                    },
+                                    mutedText = mutedText
+                                )
+                            }
+                        } else {
+                            items(visibleStudents, key = { "student_${it.id}" }) { student ->
+                                WhatsAppStudentRow(
+                                    student = student,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    waGreen = waGreen,
+                                    busy = state.busy,
+                                    onCall = {
+                                        runWithCallPermissions { vid -> onStartDirectCall(student.id, vid) }
+                                    }
+                                )
+                                HorizontalDivider(color = dividerColor, modifier = Modifier.padding(start = 76.dp))
                             }
                         }
                     }
 
-                    when (selectedTab) {
-                        0 -> {
-                            if (state.publicRooms.isEmpty()) {
+                    if (selectedChip == 0 || selectedChip == 2) {
+                        if (allGroupRooms.isEmpty()) {
+                            if (selectedChip == 2) {
                                 item {
-                                    EmptyCallCard(
-                                        title = "No live public video rooms",
-                                        subtitle = "Start a public English speaking room so any learner can join and practice live.",
-                                        cardBg = cardBg,
-                                        borderColor = borderColor,
-                                        accentGreen = accentGreen
-                                    )
-                                }
-                            } else {
-                                items(state.publicRooms, key = { it.id }) { room ->
-                                    CallRoomLobbyCard(
-                                        room = room,
-                                        cardBg = cardBg,
-                                        borderColor = borderColor,
-                                        accentGreen = accentGreen,
-                                        busy = state.busy,
-                                        onJoin = {
-                                            runWithCallPermissions { vid -> onJoinRoom(room.id, vid) }
-                                        },
-                                        onCopyCode = { copyCode(context, it) }
-                                    )
-                                }
-                            }
-                        }
-
-                        1 -> {
-                            if (state.privateRooms.isEmpty()) {
-                                item {
-                                    EmptyCallCard(
-                                        title = "No active private rooms",
-                                        subtitle = "Create a private room to get an invite code, or tap 'Join by Code' to enter a friend's room.",
-                                        cardBg = cardBg,
-                                        borderColor = borderColor,
-                                        accentGreen = accentGreen
-                                    )
-                                }
-                            } else {
-                                items(state.privateRooms, key = { it.id }) { room ->
-                                    CallRoomLobbyCard(
-                                        room = room,
-                                        cardBg = cardBg,
-                                        borderColor = borderColor,
-                                        accentGreen = accentGreen,
-                                        busy = state.busy,
-                                        onJoin = {
-                                            runWithCallPermissions { vid -> onJoinRoom(room.id, vid) }
-                                        },
-                                        onCopyCode = { copyCode(context, it) }
-                                    )
-                                }
-                            }
-                        }
-
-                        else -> {
-                            item {
-                                RandomCallHeroCard(
-                                    cardBg = cardBg,
-                                    borderColor = borderColor,
-                                    accentGreen = accentGreen,
-                                    buttonGreen = buttonGreen,
-                                    busy = state.busy,
-                                    onStartRandom = {
-                                        runWithCallPermissions { vid -> onStartRandomCall(vid) }
-                                    },
-                                    onOpenRandomScreen = onOpenRandomVideoCall
-                                )
-                            }
-                            item {
-                                OutlinedTextField(
-                                    value = state.studentSearch,
-                                    onValueChange = onSearchStudents,
-                                    leadingIcon = { Icon(Icons.Filled.PersonSearch, contentDescription = null) },
-                                    label = { Text("Search classmates for 1-on-1 call") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("call_student_search_input")
-                                )
-                            }
-                            if (state.loadingStudents && state.students.isEmpty()) {
-                                item {
-                                    Box(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(24.dp),
-                                        contentAlignment = Alignment.Center
+                                            .padding(32.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        CircularProgressIndicator(color = accentGreen)
+                                        Icon(
+                                            imageVector = Icons.Filled.Groups,
+                                            contentDescription = null,
+                                            tint = waGreen,
+                                            modifier = Modifier.size(38.dp)
+                                        )
+                                        Text(
+                                            text = "No active group video rooms right now",
+                                            color = primaryText,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = {
+                                                    createDefaultPrivate = false
+                                                    showCreateDialog = true
+                                                },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = waGreen,
+                                                    contentColor = Color(0xFF0B141A)
+                                                ),
+                                                shape = CircleShape,
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
+                                                Text("New Group", fontWeight = FontWeight.Bold)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { showJoinCodeDialog = true },
+                                                shape = CircleShape,
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("call_join_by_code_button")
+                                            ) {
+                                                Text("Join by Code")
+                                            }
+                                        }
                                     }
                                 }
-                            } else if (state.students.isEmpty()) {
-                                item {
-                                    EmptyCallCard(
-                                        title = "No active classmates found",
-                                        subtitle = "Try clearing the search box or invite a study buddy to join the app.",
-                                        cardBg = cardBg,
-                                        borderColor = borderColor,
-                                        accentGreen = accentGreen
-                                    )
-                                }
-                            } else {
-                                items(state.students, key = { it.id }) { student ->
-                                    DirectCallStudentCard(
-                                        student = student,
-                                        cardBg = cardBg,
-                                        borderColor = borderColor,
-                                        accentGreen = accentGreen,
-                                        busy = state.busy,
-                                        onCall = {
-                                            runWithCallPermissions { vid -> onStartDirectCall(student.id, vid) }
-                                        }
-                                    )
-                                }
+                            }
+                        } else {
+                            items(allGroupRooms, key = { "room_${it.id}" }) { room ->
+                                WhatsAppGroupRoomRow(
+                                    room = room,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    waGreen = waGreen,
+                                    waEmerald = waEmerald,
+                                    busy = state.busy,
+                                    onJoin = {
+                                        runWithCallPermissions { vid -> onJoinRoom(room.id, vid) }
+                                    },
+                                    onCopyCode = { copyCode(context, it) }
+                                )
+                                HorizontalDivider(color = dividerColor, modifier = Modifier.padding(start = 76.dp))
                             }
                         }
                     }
@@ -602,6 +760,10 @@ private fun CallLobbyScreen(
             initialPrivate = createDefaultPrivate,
             busy = state.busy,
             onDismiss = { showCreateDialog = false },
+            onOpenJoinByCode = {
+                showCreateDialog = false
+                showJoinCodeDialog = true
+            },
             onCreate = { mode, title, topic, level ->
                 runWithCallPermissions { videoEnabled ->
                     onCreateGroupRoom(mode, title, topic, level, videoEnabled) {
@@ -641,110 +803,268 @@ private fun CallLobbyScreen(
 }
 
 @Composable
-private fun CallRoomLobbyCard(
+private fun WhatsAppFilterChip(
+    label: String,
+    selected: Boolean,
+    activeBg: Color,
+    activeFg: Color,
+    inactiveBg: Color,
+    inactiveFg: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) activeBg else inactiveBg,
+        modifier = modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) activeFg else inactiveFg,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) activeFg else inactiveFg
+            )
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppStudentRow(
+    student: ChatStudentSummary,
+    primaryText: Color,
+    mutedText: Color,
+    waGreen: Color,
+    busy: Boolean,
+    onCall: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !busy, onClick = onCall)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("call_student_card_${student.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(modifier = Modifier.size(48.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF103529)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = student.name.take(2).uppercase(),
+                    color = waGreen,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
+            if (student.isOnline) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(13.dp)
+                        .clip(CircleShape)
+                        .background(waGreen)
+                        .border(2.dp, Color(0xFF0B141A), CircleShape)
+                )
+            }
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = student.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        student.inCall -> "Busy"
+                        student.isOnline -> "Online"
+                        else -> "Offline"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when {
+                        student.inCall -> Color(0xFFF59E0B)
+                        student.isOnline -> waGreen
+                        else -> mutedText
+                    }
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DoneAll,
+                    contentDescription = null,
+                    tint = if (student.isOnline) Color(0xFF53BDEB) else mutedText,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "${student.badge} · ${
+                        when {
+                            student.inCall -> "In another call"
+                            student.isOnline -> "Free for speaking call"
+                            else -> "Tap to ring"
+                        }
+                    }",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        IconButton(
+            onClick = onCall,
+            enabled = !busy,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("call_student_button_${student.id}")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Videocam,
+                contentDescription = "Video call ${student.name}",
+                tint = waGreen
+            )
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppGroupRoomRow(
     room: CallRoomSummary,
-    cardBg: Color,
-    borderColor: Color,
-    accentGreen: Color,
+    primaryText: Color,
+    mutedText: Color,
+    waGreen: Color,
+    waEmerald: Color,
     busy: Boolean,
     onJoin: () -> Unit,
     onCopyCode: (String) -> Unit
 ) {
     val isPrivate = room.mode == CallMode.GROUP_PRIVATE
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = cardBg,
-        border = BorderStroke(1.dp, borderColor),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("call_room_card_${room.id}")
+            .clickable(enabled = !busy && room.participantCount < room.maxParticipants, onClick = onJoin)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("call_room_card_${room.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF103529)),
+            contentAlignment = Alignment.Center
         ) {
+            Icon(
+                imageVector = if (isPrivate) Icons.Filled.Lock else Icons.Filled.Groups,
+                contentDescription = null,
+                tint = waGreen,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = room.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accentGreen.copy(alpha = 0.14f)),
+                        .clip(CircleShape)
+                        .background(waGreen)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (isPrivate) Icons.Filled.Lock else Icons.Filled.Public,
-                        contentDescription = null,
-                        tint = accentGreen
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = room.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Host: ${room.hostName} · ${room.participantCount}/${room.maxParticipants} in call",
+                        text = "${room.participantCount}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Button(
-                    onClick = onJoin,
-                    enabled = !busy && room.participantCount < room.maxParticipants,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentGreen,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text(
-                        text = if (room.participantCount >= room.maxParticipants) "Full" else "Join",
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF0B141A)
                     )
                 }
             }
 
-            if (room.topic.isNotBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
-                    text = room.topic,
+                    text = "Host: ${room.hostName}${if (room.topic.isNotBlank()) " · ${room.topic}" else ""}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-            }
-
-            if (isPrivate && room.roomCode.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = accentGreen.copy(alpha = 0.12f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onCopyCode(room.roomCode) }
-                ) {
+                if (isPrivate && room.roomCode.isNotBlank()) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(waEmerald.copy(alpha = 0.16f))
+                            .clickable { onCopyCode(room.roomCode) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Text(
-                            text = "Invite Code: ${room.roomCode}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accentGreen,
+                            text = room.roomCode,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = waGreen,
                             fontWeight = FontWeight.Bold
                         )
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
                             contentDescription = "Copy invite code",
-                            tint = accentGreen,
-                            modifier = Modifier.size(14.dp)
+                            tint = waGreen,
+                            modifier = Modifier.size(11.dp)
                         )
                     }
                 }
@@ -754,112 +1074,24 @@ private fun CallRoomLobbyCard(
 }
 
 @Composable
-private fun DirectCallStudentCard(
-    student: ChatStudentSummary,
-    cardBg: Color,
-    borderColor: Color,
-    accentGreen: Color,
-    busy: Boolean,
-    onCall: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = cardBg,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("call_student_card_${student.id}")
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(modifier = Modifier.size(46.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(accentGreen.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = student.name.take(2).uppercase(),
-                        color = accentGreen,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                if (student.isOnline) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF25D366))
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = student.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                val statusSub = when {
-                    student.inCall -> "${student.badge} · In another call"
-                    student.isOnline -> "${student.badge} · Online & Free"
-                    else -> "${student.badge} · Offline"
-                }
-                Text(
-                    text = statusSub,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = when {
-                        student.inCall -> Color(0xFFD97706)
-                        student.isOnline -> accentGreen
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-            }
-            Button(
-                onClick = onCall,
-                enabled = !busy,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF00A884),
-                    contentColor = Color(0xFF0B141A)
-                ),
-                shape = CircleShape,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("call_student_button_${student.id}")
-            ) {
-                Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Call", fontWeight = FontWeight.ExtraBold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RandomCallHeroCard(
-    cardBg: Color,
-    borderColor: Color,
-    accentGreen: Color,
-    buttonGreen: Color,
+private fun RandomCallQuickCard(
+    isDark: Boolean,
+    waGreen: Color,
+    waEmerald: Color,
+    primaryText: Color,
+    mutedText: Color,
     busy: Boolean,
     onStartRandom: () -> Unit,
     onOpenRandomScreen: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = cardBg,
-        border = BorderStroke(1.2.dp, accentGreen.copy(alpha = 0.45f)),
+        color = if (isDark) Color(0xFF111B21) else Color(0xFFECFDF5),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("call_random_hero_card")
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -868,27 +1100,28 @@ private fun RandomCallHeroCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accentGreen.copy(alpha = 0.16f)),
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(waEmerald.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = null,
-                        tint = accentGreen
+                        tint = waGreen
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Random 1-on-1 Call",
+                        text = "Random Video Match",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = primaryText
                     )
                     Text(
-                        text = "Auto-matches online students not in another call. Open dedicated Random Video Match or start instantly.",
+                        text = "Matches you with an online student not in another call.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = mutedText
                     )
                 }
             }
@@ -911,7 +1144,7 @@ private fun RandomCallHeroCard(
                     onClick = onStartRandom,
                     enabled = !busy,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF00A884),
+                        containerColor = waGreen,
                         contentColor = Color(0xFF0B141A)
                     ),
                     shape = CircleShape,
@@ -923,7 +1156,7 @@ private fun RandomCallHeroCard(
                 ) {
                     Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Random Call", fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Text("Start Match", fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 }
             }
         }
@@ -931,41 +1164,21 @@ private fun RandomCallHeroCard(
 }
 
 @Composable
-private fun EmptyCallCard(
-    title: String,
-    subtitle: String,
-    cardBg: Color,
-    borderColor: Color,
-    accentGreen: Color
+private fun EmptyListMessage(
+    text: String,
+    mutedText: Color
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = cardBg,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Groups,
-                contentDescription = null,
-                tint = accentGreen,
-                modifier = Modifier.size(36.dp)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = mutedText
+        )
     }
 }
 
@@ -974,17 +1187,23 @@ private fun CreateVideoRoomDialog(
     initialPrivate: Boolean,
     busy: Boolean,
     onDismiss: () -> Unit,
+    onOpenJoinByCode: () -> Unit,
     onCreate: (mode: CallMode, title: String, topic: String, level: String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var topic by remember { mutableStateOf("") }
     var isPrivate by remember { mutableStateOf(initialPrivate) }
     var level by remember { mutableStateOf("all") }
-    val levels = listOf("all" to "All Levels", "beginner" to "Beginner", "intermediate" to "Intermediate", "advanced" to "Advanced")
+    val levels = listOf(
+        "all" to "All Levels",
+        "beginner" to "Beginner",
+        "intermediate" to "Intermediate",
+        "advanced" to "Advanced"
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Start Group Video Call") },
+        title = { Text("New Group Video Call") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1037,6 +1256,12 @@ private fun CreateVideoRoomDialog(
                             label = { Text(label) }
                         )
                     }
+                }
+                TextButton(
+                    onClick = onOpenJoinByCode,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("Or join a private room with a code")
                 }
             }
         },

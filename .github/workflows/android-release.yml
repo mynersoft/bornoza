@@ -28,11 +28,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Exclude Web/Backend Folders and Stale Audio Files From APK Build
-        run: |
-          rm -rf backend bornoza bornoza-website
-          rm -f app/src/main/java/com/example/feature/reading/audio/AndroidAudioProviders.kt \
-                app/src/main/java/com/example/feature/reading/audio/AudioEngineInterfaces.kt
+      - name: Exclude Web/Backend Folders From APK Build
+        run: rm -rf backend bornoza bornoza-website
 
       # 2. Java
       - name: Setup JDK 21

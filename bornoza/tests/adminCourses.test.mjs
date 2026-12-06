@@ -193,6 +193,12 @@ test("Admin course thumbnail and vocabulary image uploads provide loading indica
   assert.match(coursesSrc, /Publish All Modules & Lessons/);
   assert.match(coursesSrc, /handleToggleModulePublish/);
   assert.match(coursesSrc, /handleToggleLessonPublish/);
+  assert.match(coursesSrc, /Export Course CSV/);
+  assert.match(coursesSrc, /courseCsvUpdateExisting/);
+  assert.match(coursesSrc, /courseCsvPruneMissing/);
+
+  const exportRoutePath = path.join(root, "src/app/api/admin/courses/[id]/export/route.js");
+  assert.ok(fs.existsSync(exportRoutePath), "Missing /api/admin/courses/[id]/export route");
 
   const vocabSrc = fs.readFileSync(
     path.join(root, "src/features/admin/AdminVocabularySection.jsx"),

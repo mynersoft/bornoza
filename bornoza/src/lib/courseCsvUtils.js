@@ -33,6 +33,7 @@ const COURSE_CSV_HEADER_ALIASES = {
   premium: "isPremium",
 
   // Explicit Course headers (Course.js)
+  courseid: "courseId",
   coursetitle: "courseTitle",
   coursename: "courseTitle",
   course: "courseTitle",
@@ -62,6 +63,7 @@ const COURSE_CSV_HEADER_ALIASES = {
   coursepublished: "courseIsPublished",
 
   // Module headers (Module.js)
+  moduleid: "moduleId",
   moduletitle: "moduleTitle",
   modulename: "moduleTitle",
   module: "moduleTitle",
@@ -72,6 +74,7 @@ const COURSE_CSV_HEADER_ALIASES = {
   modulepublished: "moduleIsPublished",
 
   // Lesson headers (Lesson.js)
+  lessonid: "lessonId",
   lessontitle: "lessonTitle",
   lessonname: "lessonTitle",
   lesson: "lessonTitle",
@@ -322,6 +325,9 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
   const defaultIsPremium =
     typeof options.defaultIsPremium === "boolean" ? options.defaultIsPremium : false;
 
+  const explicitCourseId = String(rec.courseId || "").trim();
+  const explicitModuleId = String(rec.moduleId || "").trim();
+  const explicitLessonId = String(rec.lessonId || "").trim();
   const explicitCourseTitle = String(rec.courseTitle || "").trim();
   const explicitLessonTitle = String(rec.lessonTitle || "").trim();
   const explicitModuleTitle = String(rec.moduleTitle || "").trim();
@@ -360,7 +366,9 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
     ? Math.min(365, Math.max(1, Math.round(durationRaw)))
     : 30;
 
-  const rawCourseIsPremium = rec.courseIsPremium ?? (!hasTargetCourse ? rec.isPremium : undefined);
+  const hasExplicitCourseColumns = Boolean(explicitCourseTitle || explicitCourseId);
+  const rawCourseIsPremium =
+    rec.courseIsPremium ?? (!hasTargetCourse || hasExplicitCourseColumns ? rec.isPremium : undefined);
   const rawPrice = Number(rec.price ?? 0);
   const courseIsPremium = parseCsvBoolean(
     rawCourseIsPremium,
@@ -374,19 +382,27 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
 
   const thumbnailUrl = validateOptionalUrl(rec.thumbnailUrl, "thumbnailUrl");
 
+  const useSharedSubtitleForCourse = Boolean(
+    rec.courseSubtitle === undefined && (!lessonTitle || hasExplicitCourseColumns)
+  );
+  const useSharedDescForCourse = Boolean(
+    rec.courseDescription === undefined && (!lessonTitle || hasExplicitCourseColumns)
+  );
+
   const courseSubtitle = String(
-    rec.courseSubtitle ?? (!lessonTitle ? rec.subtitle : "") ?? ""
+    rec.courseSubtitle ?? (useSharedSubtitleForCourse ? rec.subtitle : "") ?? ""
   )
     .trim()
     .slice(0, 240);
   const courseDescription = String(
-    rec.courseDescription ?? (!lessonTitle ? rec.description : "") ?? ""
+    rec.courseDescription ?? (useSharedDescForCourse ? rec.description : "") ?? ""
   )
     .trim()
     .slice(0, 4000);
 
   const hasLessonOrBlock = Boolean(
     lessonTitle ||
+      explicitLessonId ||
       String(rec.blockType || "").trim() ||
       String(rec.blockUrl || "").trim() ||
       String(rec.blockText || "").trim() ||
@@ -419,12 +435,12 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
         ? Math.max(1, parseCsvInteger(rec.order, 1))
         : null;
   const lessonSubtitle = String(
-    rec.lessonSubtitle ?? (lessonTitle ? rec.subtitle : "") ?? ""
+    rec.lessonSubtitle ?? (lessonTitle && !hasExplicitCourseColumns ? rec.subtitle : "") ?? ""
   )
     .trim()
     .slice(0, 240);
   const lessonDescription = String(
-    rec.lessonDescription ?? (lessonTitle ? rec.description : "") ?? ""
+    rec.lessonDescription ?? (lessonTitle && !hasExplicitCourseColumns ? rec.description : "") ?? ""
   )
     .trim()
     .slice(0, 3000);
@@ -438,7 +454,7 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
     lessonIsPremium = parseCsvBoolean(rec.lessonIsPremium, false);
   } else if (rec.isFreePreview !== undefined && String(rec.isFreePreview).trim() !== "") {
     lessonIsPremium = !parseCsvBoolean(rec.isFreePreview, true);
-  } else if (hasTargetCourse && rec.isPremium !== undefined && String(rec.isPremium).trim() !== "") {
+  } else if (hasTargetCourse && !hasExplicitCourseColumns && rec.isPremium !== undefined && String(rec.isPremium).trim() !== "") {
     lessonIsPremium = parseCsvBoolean(rec.isPremium, false);
   }
 
@@ -446,9 +462,72 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
     ? true
     : parseCsvBoolean(rec.lessonIsPublished ?? rec.isPublished, courseIsPublished);
 
+  const provided = {
+    courseId: Boolean(explicitCourseId),
+    courseTitle: Boolean(courseTitle),
+    courseSlug: Boolean(String(rec.courseSlug || rec.slug || "").trim()),
+    courseSubtitle:
+      rec.courseSubtitle !== undefined ||
+      (useSharedSubtitleForCourse && rec.subtitle !== undefined),
+    courseDescription:
+      rec.courseDescription !== undefined ||
+      (useSharedDescForCourse && rec.description !== undefined),
+    thumbnailUrl: Boolean(thumbnailUrl),
+    level: Boolean(String(rec.level || "").trim()),
+    category: Boolean(String(rec.category || "").trim()),
+    durationDays: rec.durationDays !== undefined && String(rec.durationDays).trim() !== "",
+    courseIsPremium:
+      (rec.courseIsPremium !== undefined && String(rec.courseIsPremium).trim() !== "") ||
+      ((!hasTargetCourse || hasExplicitCourseColumns) &&
+        rec.isPremium !== undefined &&
+        String(rec.isPremium).trim() !== "") ||
+      (rec.price !== undefined && String(rec.price).trim() !== ""),
+    price: rec.price !== undefined && String(rec.price).trim() !== "",
+    courseIsPublished:
+      forcePublishAll ||
+      (rec.courseIsPublished !== undefined && String(rec.courseIsPublished).trim() !== "") ||
+      (rec.isPublished !== undefined && String(rec.isPublished).trim() !== ""),
+    moduleId: Boolean(explicitModuleId),
+    moduleTitle: Boolean(moduleTitle),
+    moduleDescription: rec.moduleDescription !== undefined,
+    moduleOrder: rec.moduleOrder !== undefined && String(rec.moduleOrder).trim() !== "",
+    moduleIsPublished:
+      forcePublishAll ||
+      (rec.moduleIsPublished !== undefined && String(rec.moduleIsPublished).trim() !== "") ||
+      (rec.isPublished !== undefined && String(rec.isPublished).trim() !== ""),
+    lessonId: Boolean(explicitLessonId),
+    lessonSubtitle:
+      rec.lessonSubtitle !== undefined ||
+      (Boolean(lessonTitle) && !hasExplicitCourseColumns && rec.subtitle !== undefined),
+    lessonDescription:
+      rec.lessonDescription !== undefined ||
+      (Boolean(lessonTitle) && !hasExplicitCourseColumns && rec.description !== undefined),
+    lessonOrder: lessonOrder !== null,
+    estimatedDurationMinutes:
+      rec.estimatedDurationMinutes !== undefined &&
+      String(rec.estimatedDurationMinutes).trim() !== "",
+    lessonIsPremium:
+      (rec.lessonIsPremium !== undefined && String(rec.lessonIsPremium).trim() !== "") ||
+      (rec.isFreePreview !== undefined && String(rec.isFreePreview).trim() !== "") ||
+      (hasTargetCourse &&
+        !hasExplicitCourseColumns &&
+        rec.isPremium !== undefined &&
+        String(rec.isPremium).trim() !== ""),
+    lessonIsPublished:
+      forcePublishAll ||
+      (rec.lessonIsPublished !== undefined && String(rec.lessonIsPublished).trim() !== "") ||
+      (rec.isPublished !== undefined && String(rec.isPublished).trim() !== ""),
+    hasContentBlocks: contentBlocks.length > 0,
+  };
+
   return {
     rowNumber: rec._rowNumber || 0,
+    courseId: explicitCourseId,
+    moduleId: explicitModuleId,
+    lessonId: explicitLessonId,
+    provided,
     course: {
+      id: explicitCourseId,
       title: courseTitle,
       slug: courseSlug,
       subtitle: courseSubtitle,
@@ -463,6 +542,7 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
     },
     hasModule: Boolean(resolvedModuleTitle),
     module: {
+      id: explicitModuleId,
       title: resolvedModuleTitle,
       description: moduleDescription,
       order: moduleOrder,
@@ -470,6 +550,7 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
     },
     hasLesson: hasLessonOrBlock,
     lesson: {
+      id: explicitLessonId,
       title: resolvedLessonTitle,
       subtitle: lessonSubtitle,
       description: lessonDescription,
@@ -480,6 +561,161 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
       content: contentBlocks,
     },
   };
+}
+
+function escapeCsvCell(value) {
+  const str = value === null || value === undefined ? "" : String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+const COURSE_EXPORT_HEADERS = [
+  "courseId",
+  "courseTitle",
+  "courseSlug",
+  "subtitle",
+  "courseDescription",
+  "level",
+  "category",
+  "durationDays",
+  "isPremium",
+  "price",
+  "isPublished",
+  "thumbnailUrl",
+  "moduleId",
+  "moduleOrder",
+  "moduleTitle",
+  "moduleDescription",
+  "moduleIsPublished",
+  "lessonId",
+  "lessonOrder",
+  "lessonTitle",
+  "lessonSubtitle",
+  "lessonDescription",
+  "estimatedDurationMinutes",
+  "lessonIsPremium",
+  "lessonIsPublished",
+  "videoUrl",
+  "videoTitle",
+  "pdfUrl",
+  "pdfTitle",
+  "imageUrl",
+  "imageAlt",
+  "textContent",
+  "blockType",
+  "blockTitle",
+  "blockUrl",
+  "blockText",
+];
+
+export function serializeCourseToCsv({ course, modules = [], lessons = [] } = {}) {
+  if (!course) return "";
+  const courseId = String(course.id || course._id || "");
+  const sortedModules = [...modules].sort(
+    (a, b) => Number(a.order || 0) - Number(b.order || 0)
+  );
+  const lessonsByModule = new Map();
+  for (const lesson of lessons) {
+    const mid = String(lesson.moduleId || "");
+    if (!lessonsByModule.has(mid)) lessonsByModule.set(mid, []);
+    lessonsByModule.get(mid).push(lesson);
+  }
+  for (const list of lessonsByModule.values()) {
+    list.sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
+  }
+
+  const baseCourseFields = {
+    courseId,
+    courseTitle: course.title || "",
+    courseSlug: course.slug || "",
+    subtitle: course.subtitle || "",
+    courseDescription: course.description || "",
+    level: course.level || "Beginner",
+    category: course.category || "General",
+    durationDays: Number(course.durationDays || 60),
+    isPremium: Boolean(course.isPremium),
+    price: Number(course.price || 0),
+    isPublished: Boolean(course.isPublished),
+    thumbnailUrl: course.thumbnailUrl || "",
+  };
+
+  const rows = [];
+  const pushRow = (rowObj) => {
+    rows.push(COURSE_EXPORT_HEADERS.map((key) => escapeCsvCell(rowObj[key] ?? "")).join(","));
+  };
+
+  if (sortedModules.length === 0) {
+    pushRow(baseCourseFields);
+  } else {
+    for (const mod of sortedModules) {
+      const modId = String(mod.id || mod._id || "");
+      const modFields = {
+        ...baseCourseFields,
+        moduleId: modId,
+        moduleOrder: Number(mod.order || 1),
+        moduleTitle: mod.title || "",
+        moduleDescription: mod.description || "",
+        moduleIsPublished: Boolean(mod.isPublished),
+      };
+      const modLessons = lessonsByModule.get(modId) || [];
+      if (modLessons.length === 0) {
+        pushRow(modFields);
+        continue;
+      }
+
+      for (const lesson of modLessons) {
+        const blocks = Array.isArray(lesson.content)
+          ? [...lesson.content].sort((a, b) => Number(a.order || 0) - Number(b.order || 0))
+          : [];
+        const baseLessonFields = {
+          ...modFields,
+          lessonId: String(lesson.id || lesson._id || ""),
+          lessonOrder: Number(lesson.order || 1),
+          lessonTitle: lesson.title || "",
+          lessonSubtitle: lesson.subtitle || "",
+          lessonDescription: lesson.description || "",
+          estimatedDurationMinutes: Number(lesson.estimatedDurationMinutes || 15),
+          lessonIsPremium: Boolean(lesson.isPremium),
+          lessonIsPublished: Boolean(lesson.isPublished),
+        };
+
+        const primaryRow = { ...baseLessonFields };
+        const overflowBlocks = [];
+        for (const blk of blocks) {
+          if (!blk || typeof blk !== "object") continue;
+          if (blk.type === "video" && !primaryRow.videoUrl) {
+            primaryRow.videoUrl = blk.url || "";
+            primaryRow.videoTitle = blk.title || "";
+          } else if (blk.type === "pdf" && !primaryRow.pdfUrl) {
+            primaryRow.pdfUrl = blk.url || "";
+            primaryRow.pdfTitle = blk.title || "";
+          } else if (blk.type === "image" && !primaryRow.imageUrl) {
+            primaryRow.imageUrl = blk.url || "";
+            primaryRow.imageAlt = blk.alt || blk.title || "";
+          } else if (blk.type === "text" && !primaryRow.textContent) {
+            primaryRow.textContent = blk.text || "";
+          } else {
+            overflowBlocks.push(blk);
+          }
+        }
+        pushRow(primaryRow);
+
+        for (const extra of overflowBlocks) {
+          pushRow({
+            ...baseLessonFields,
+            blockType: extra.type || "text",
+            blockTitle: extra.title || "",
+            blockUrl: extra.type === "text" ? "" : extra.url || "",
+            blockText: extra.type === "text" ? extra.text || "" : "",
+          });
+        }
+      }
+    }
+  }
+
+  return [COURSE_EXPORT_HEADERS.join(","), ...rows].join("\n");
 }
 
 /* ============================================================================

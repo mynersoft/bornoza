@@ -22,6 +22,7 @@ import {
   buildLessonBlocksFromCsvRecord,
   normalizeCourseCsvRecord,
   parseCourseCsv,
+  serializeCourseToCsv,
 } from "../src/lib/courseCsvUtils.js";
 
 test("normalizeCourseLevel handles case-insensitive input and fallback", () => {
@@ -283,4 +284,88 @@ test("course service, admin UI, and student courses UI handle publishChildren an
   assert.match(adminCoursesSrc, /courseCsvForcePublishAll/);
   assert.match(studentCoursesSrc, /No published modules or lessons yet/);
 });
+
+test("serializeCourseToCsv round-trips courseId, moduleId, lessonId, metadata, and overflow content blocks", () => {
+  const csv = serializeCourseToCsv({
+    course: {
+      id: "67521abc0000000000000001",
+      title: "Spoken English Foundation",
+      slug: "spoken-english-foundation",
+      subtitle: "Speak fluently in 60 days",
+      description: "Full course description",
+      level: "Beginner",
+      category: "Spoken English",
+      durationDays: 60,
+      isPremium: true,
+      price: 1200,
+      isPublished: true,
+      thumbnailUrl: "https://cdn.example.com/cover.jpg",
+    },
+    modules: [
+      {
+        id: "67521abc0000000000000011",
+        order: 1,
+        title: "Phase 1: Foundation",
+        description: "Core patterns",
+        isPublished: true,
+      },
+    ],
+    lessons: [
+      {
+        id: "67521abc0000000000000101",
+        moduleId: "67521abc0000000000000011",
+        order: 1,
+        title: "Day 01: I am + noun",
+        subtitle: "First lesson",
+        description: "Intro description",
+        estimatedDurationMinutes: 30,
+        isPremium: false,
+        isPublished: true,
+        content: [
+          { type: "video", title: "Part 1", url: "https://cdn.example.com/v1.mp4", order: 1 },
+          { type: "text", title: "Notes", text: "<p><strong>I am</strong> + noun</p>", order: 2 },
+          { type: "video", title: "Part 2", url: "https://cdn.example.com/v2.mp4", order: 3 },
+        ],
+      },
+    ],
+  });
+
+  const { records } = parseCourseCsv(csv);
+  assert.equal(records.length, 2);
+
+  const r1 = normalizeCourseCsvRecord(records[0]);
+  assert.equal(r1.courseId, "67521abc0000000000000001");
+  assert.equal(r1.moduleId, "67521abc0000000000000011");
+  assert.equal(r1.lessonId, "67521abc0000000000000101");
+  assert.equal(r1.course.subtitle, "Speak fluently in 60 days");
+  assert.equal(r1.course.price, 1200);
+  assert.equal(r1.lesson.subtitle, "First lesson");
+  assert.equal(r1.lesson.content.length, 2);
+
+  const r2 = normalizeCourseCsvRecord(records[1]);
+  assert.equal(r2.lessonId, "67521abc0000000000000101");
+  assert.equal(r2.lesson.content.length, 1);
+  assert.equal(r2.lesson.content[0].type, "video");
+  assert.equal(r2.lesson.content[0].url, "https://cdn.example.com/v2.mp4");
+});
+
+test("course import/export backend and UI wire updateExisting, pruneMissing, and id preservation", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const serviceSrc = fs.readFileSync(path.join(root, "src/modules/courses/course.service.js"), "utf8");
+  const handlerSrc = fs.readFileSync(path.join(root, "src/lib/handlers/admin.handlers.js"), "utf8");
+  const modalSrc = fs.readFileSync(path.join(root, "src/components/admin/CsvImportModal.jsx"), "utf8");
+
+  assert.match(serviceSrc, /export async function adminExportCourseCsv/);
+  assert.match(serviceSrc, /syncCourseGroupContent/);
+  assert.match(serviceSrc, /updateExisting\s*=\s*false/);
+  assert.match(serviceSrc, /pruneMissing\s*=\s*false/);
+  assert.match(serviceSrc, /updatedCourses/);
+  assert.match(serviceSrc, /updatedLessons/);
+  assert.match(handlerSrc, /getAdminCourseExportCsv/);
+  assert.match(handlerSrc, /updateExisting/);
+  assert.match(modalSrc, /updatedCourses/);
+  assert.match(modalSrc, /updatedLessons/);
+});
+
+
 

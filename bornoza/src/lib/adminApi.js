@@ -37,6 +37,8 @@ export const adminApi = {
       method: "DELETE",
     }),
 
+  exportCourseCsv: (courseId) => apiRequest(`/api/admin/courses/${courseId}/export`),
+
   importCoursesCsv: (body) => {
     if (body.file) {
       const formData = new FormData();
@@ -53,6 +55,12 @@ export const adminApi = {
       if (typeof body.defaultIsPremium === "boolean") {
         formData.append("defaultIsPremium", String(body.defaultIsPremium));
       }
+      if (typeof body.updateExisting === "boolean") {
+        formData.append("updateExisting", String(body.updateExisting));
+      }
+      if (typeof body.pruneMissing === "boolean") {
+        formData.append("pruneMissing", String(body.pruneMissing));
+      }
       return apiRequest("/api/admin/courses/import", {
         method: "POST",
         body: formData,
@@ -68,6 +76,8 @@ export const adminApi = {
         defaultIsPublished: body.defaultIsPublished,
         forcePublishAll: body.forcePublishAll,
         defaultIsPremium: body.defaultIsPremium,
+        updateExisting: body.updateExisting,
+        pruneMissing: body.pruneMissing,
       },
     });
   },

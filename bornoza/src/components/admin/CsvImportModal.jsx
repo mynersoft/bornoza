@@ -412,12 +412,17 @@ export function CsvImportModal({
             <div className="flex items-center gap-2 font-bold">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
-                Imported {result.inserted} of {result.totalRows} {entityLabel} ({result.duplicates} duplicate
+                Processed {result.inserted} of {result.totalRows} {entityLabel} ({result.duplicates} duplicate
                 {result.duplicates === 1 ? "" : "s"} skipped
                 {result.createdCategories ? `, ${result.createdCategories} new categories created` : ""}
-                {result.createdCourses ? `, ${result.createdCourses} course${result.createdCourses === 1 ? "" : "s"}` : ""}
-                {result.createdModules ? `, ${result.createdModules} module${result.createdModules === 1 ? "" : "s"}` : ""}
-                {result.createdLessons ? `, ${result.createdLessons} lesson${result.createdLessons === 1 ? "" : "s"}` : ""}).
+                {result.createdCourses ? `, ${result.createdCourses} new course${result.createdCourses === 1 ? "" : "s"}` : ""}
+                {result.updatedCourses ? `, ${result.updatedCourses} course${result.updatedCourses === 1 ? "" : "s"} updated (same ID)` : ""}
+                {result.createdModules ? `, ${result.createdModules} new module${result.createdModules === 1 ? "" : "s"}` : ""}
+                {result.updatedModules ? `, ${result.updatedModules} module${result.updatedModules === 1 ? "" : "s"} updated` : ""}
+                {result.deletedModules ? `, ${result.deletedModules} module${result.deletedModules === 1 ? "" : "s"} removed` : ""}
+                {result.createdLessons ? `, ${result.createdLessons} new lesson${result.createdLessons === 1 ? "" : "s"}` : ""}
+                {result.updatedLessons ? `, ${result.updatedLessons} lesson${result.updatedLessons === 1 ? "" : "s"} updated` : ""}
+                {result.deletedLessons ? `, ${result.deletedLessons} lesson${result.deletedLessons === 1 ? "" : "s"} removed` : ""}).
               </span>
             </div>
             {result.errors.length > 0 && (

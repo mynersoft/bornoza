@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   Copy,
+  Download,
   Edit3,
   FileSpreadsheet,
   FolderPlus,
@@ -165,7 +166,10 @@ export function AdminCoursesSection() {
   const [courseCsvDefaultCategory, setCourseCsvDefaultCategory] = useState("Spoken English");
   const [courseCsvDefaultPublished, setCourseCsvDefaultPublished] = useState(true);
   const [courseCsvForcePublishAll, setCourseCsvForcePublishAll] = useState(false);
+  const [courseCsvUpdateExisting, setCourseCsvUpdateExisting] = useState(true);
+  const [courseCsvPruneMissing, setCourseCsvPruneMissing] = useState(false);
   const [courseCsvDefaultPremium, setCourseCsvDefaultPremium] = useState(false);
+  const [exportingCsvCourseId, setExportingCsvCourseId] = useState(null);
 
   // Daily Syllabus CSV Import modal (CourseLesson.js)
   const [dailyCsvOpen, setDailyCsvOpen] = useState(false);
@@ -317,6 +321,36 @@ export function AdminCoursesSection() {
       });
     } finally {
       setTogglingPublishId(null);
+    }
+  };
+
+  const handleExportCourseCsv = async (course) => {
+    if (!course || exportingCsvCourseId) return;
+    setExportingCsvCourseId(course.id);
+    try {
+      const res = await adminApi.exportCourseCsv(course.id);
+      const blob = new Blob([`\uFEFF${res.csv || ""}`], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = res.filename || "bornoza-course.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setBanner({
+        tone: "success",
+        message: `Exported "${course.title}" CSV (includes Course ID ${course.id} for safe re-import updates).`,
+      });
+    } catch (err) {
+      setBanner({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Failed to export course CSV.",
+      });
+    } finally {
+      setExportingCsvCourseId(null);
     }
   };
 
@@ -637,11 +671,13 @@ export function AdminCoursesSection() {
             type="button"
             onClick={() => {
               setCourseCsvTargetId("");
+              setCourseCsvUpdateExisting(true);
+              setCourseCsvPruneMissing(false);
               setCourseCsvOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" /> CSV Import
+            <FileSpreadsheet className="h-3.5 w-3.5" /> CSV Import / Update
           </button>
           <button
             type="button"
@@ -801,7 +837,8 @@ export function AdminCoursesSection() {
                       {selectedCourse.title}
                     </h3>
                     <p className="text-[11px] text-slate-500">
-                      {modules.length} module(s) · {dailyLessons.length} daily syllabus lesson(s)
+                      {modules.length} module(s) · {dailyLessons.length} daily syllabus lesson(s) ·{" "}
+                      <span className="font-mono text-[10px]">ID: {selectedCourse.id}</span>
                     </p>
                   </div>
                   <div className="inline-flex rounded-2xl bg-slate-100 p-1 dark:bg-slate-800">
@@ -845,13 +882,28 @@ export function AdminCoursesSection() {
                     <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
+                        disabled={exportingCsvCourseId === selectedCourse.id}
+                        onClick={() => handleExportCourseCsv(selectedCourse)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        {exportingCsvCourseId === selectedCourse.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        {exportingCsvCourseId === selectedCourse.id ? "Exporting..." : "Export Course CSV"}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => {
                           setCourseCsvTargetId(selectedCourse.id);
+                          setCourseCsvUpdateExisting(true);
+                          setCourseCsvPruneMissing(false);
                           setCourseCsvOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                       >
-                        <Upload className="h-3.5 w-3.5" /> Import Modules CSV
+                        <Upload className="h-3.5 w-3.5" /> Import / Update CSV
                       </button>
                       <button
                         type="button"
@@ -1784,15 +1836,16 @@ export function AdminCoursesSection() {
         </form>
       </ModalWrapper>
 
-      {/* Course + Module + Lesson CSV Import Modal */}
+      {/* Course + Module + Lesson CSV Import / Update Modal */}
       <CsvImportModal
         open={courseCsvOpen}
         onClose={() => setCourseCsvOpen(false)}
-        title="Bulk Import Courses & Lessons CSV"
+        title={courseCsvTargetId ? "Update or Append Course via CSV" : "Bulk Import or Update Courses CSV"}
         entityLabel="rows"
         maxRows={500}
-        requiredHeaders={courseCsvTargetId ? ["moduleTitle", "lessonTitle"] : ["courseTitle"]}
+        requiredHeaders={courseCsvTargetId ? ["moduleTitle"] : ["courseTitle"]}
         optionalHeaders={[
+          "courseId",
           "subtitle",
           "level",
           "category",
@@ -1801,8 +1854,10 @@ export function AdminCoursesSection() {
           "price",
           "thumbnailUrl",
           "isPublished",
+          "moduleId",
           "moduleOrder",
           "moduleTitle",
+          "lessonId",
           "lessonOrder",
           "lessonTitle",
           "estimatedDurationMinutes",
@@ -1814,7 +1869,7 @@ export function AdminCoursesSection() {
           "blockUrl",
           "content",
         ]}
-        headerHint="Rows with the same courseTitle, moduleTitle, and lessonTitle automatically group into Course -> Module -> Lesson with ordered video, PDF, text, and image blocks."
+        headerHint="Uploading a CSV for an existing course (matched by Target Course, courseId, courseSlug, or courseTitle) updates its details, modules, and lessons in-place while keeping the exact same Course ID and all enrolled students intact."
         sampleFileName="bornoza-courses-sample.csv"
         sampleCsv={COURSE_SAMPLE_CSV}
         onImport={async ({ file, csvText }) => {
@@ -1826,11 +1881,15 @@ export function AdminCoursesSection() {
             defaultCategory: courseCsvDefaultCategory,
             defaultIsPublished: courseCsvDefaultPublished,
             forcePublishAll: courseCsvForcePublishAll,
+            updateExisting: courseCsvUpdateExisting,
+            pruneMissing: courseCsvUpdateExisting && courseCsvPruneMissing,
             defaultIsPremium: courseCsvDefaultPremium,
           });
           await loadCourses();
-          if (selectedCourseId) {
-            await loadCourseDetail(selectedCourseId);
+          const refreshId = courseCsvTargetId || selectedCourseId || res?.matchedCourseIds?.[0];
+          if (refreshId) {
+            setSelectedCourseId(refreshId);
+            await loadCourseDetail(refreshId);
           }
           return res;
         }}
@@ -1846,10 +1905,10 @@ export function AdminCoursesSection() {
                   onChange={(e) => setCourseCsvTargetId(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
                 >
-                  <option value="">Create New Course(s) from CSV</option>
+                  <option value="">Auto-Match Existing Course (by Title/Slug/ID) or Create New</option>
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      Append to: {c.title}
+                      {courseCsvUpdateExisting ? `Update / Sync: ${c.title}` : `Append to: ${c.title}`}
                     </option>
                   ))}
                 </select>
@@ -1881,6 +1940,30 @@ export function AdminCoursesSection() {
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
                 />
               </div>
+            </div>
+            <div className="space-y-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+              <label className="flex items-center gap-2 font-bold text-emerald-800 dark:text-emerald-300">
+                <input
+                  type="checkbox"
+                  checked={courseCsvUpdateExisting}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setCourseCsvUpdateExisting(next);
+                    if (!next) setCourseCsvPruneMissing(false);
+                  }}
+                />
+                Update existing course, modules &amp; lessons in-place (keeps Course ID &amp; enrolled students intact)
+              </label>
+              {courseCsvUpdateExisting && (
+                <label className="flex items-center gap-2 pl-5 font-semibold text-amber-800 dark:text-amber-300">
+                  <input
+                    type="checkbox"
+                    checked={courseCsvPruneMissing}
+                    onChange={(e) => setCourseCsvPruneMissing(e.target.checked)}
+                  />
+                  Remove modules &amp; lessons not included in this CSV (full syllabus replace, Course ID still stays same)
+                </label>
+              )}
             </div>
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">

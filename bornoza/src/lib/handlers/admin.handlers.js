@@ -33,6 +33,7 @@ import {
   adminDeleteLesson,
   adminDeleteModule,
   adminDuplicateLesson,
+  adminExportCourseCsv,
   adminGetCourseDetail,
   adminGetLesson,
   adminImportCoursesCsv,
@@ -112,6 +113,8 @@ export const postAdminCoursesImport = withAdmin(async (req, { adminUid }) => {
   let defaultIsPublished = false;
   let forcePublishAll = false;
   let defaultIsPremium = false;
+  let updateExisting = false;
+  let pruneMissing = false;
 
   if (contentType.includes("multipart/form-data")) {
     const formData = await req.formData();
@@ -123,6 +126,8 @@ export const postAdminCoursesImport = withAdmin(async (req, { adminUid }) => {
     defaultIsPublished = parseOptionalBooleanFlag(formData.get("defaultIsPublished"), false);
     forcePublishAll = parseOptionalBooleanFlag(formData.get("forcePublishAll"), false);
     defaultIsPremium = parseOptionalBooleanFlag(formData.get("defaultIsPremium"), false);
+    updateExisting = parseOptionalBooleanFlag(formData.get("updateExisting"), false);
+    pruneMissing = parseOptionalBooleanFlag(formData.get("pruneMissing"), false);
 
     if (file && typeof file === "object" && typeof file.text === "function") {
       const fileName = String(file.name || "").toLowerCase();
@@ -145,6 +150,8 @@ export const postAdminCoursesImport = withAdmin(async (req, { adminUid }) => {
     defaultIsPublished = parseOptionalBooleanFlag(body?.defaultIsPublished, false);
     forcePublishAll = parseOptionalBooleanFlag(body?.forcePublishAll, false);
     defaultIsPremium = parseOptionalBooleanFlag(body?.defaultIsPremium, false);
+    updateExisting = parseOptionalBooleanFlag(body?.updateExisting, false);
+    pruneMissing = parseOptionalBooleanFlag(body?.pruneMissing, false);
   }
 
   const summary = await adminImportCoursesCsv({
@@ -155,10 +162,18 @@ export const postAdminCoursesImport = withAdmin(async (req, { adminUid }) => {
     defaultIsPublished,
     forcePublishAll,
     defaultIsPremium,
+    updateExisting,
+    pruneMissing,
     adminUid,
   });
   return ok(summary);
 }, { limit: 15 });
+
+export const getAdminCourseExportCsv = withAdmin(async (_req, { params }) => {
+  const { id } = await params;
+  const data = await adminExportCourseCsv(id);
+  return ok(data);
+}, { limit: 30 });
 
 export const getAdminCourseMedia = withAdmin(async (req) => {
   const { searchParams } = new URL(req.url);

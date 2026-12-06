@@ -72,7 +72,7 @@ object HomeAdMobManager {
 }
 
 /**
- * Google AdMob Adaptive Banner exclusively for the Home Screen.
+ * Google AdMob Adaptive Banner for Home and Learn Word screens.
  */
 @Composable
 fun HomeAdMobBanner(

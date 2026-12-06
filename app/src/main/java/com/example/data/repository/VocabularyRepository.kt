@@ -11,6 +11,7 @@ import com.example.R
 import com.example.core.common.OperationType
 import com.example.core.common.handleFirestoreError
 import com.example.core.network.NetworkClient
+import com.example.core.network.NetworkMonitor
 import com.example.core.network.api.QuizAnswerDto
 import com.example.core.network.api.VocabSettingsDto
 import com.example.core.network.sanitizeForBackendFailure
@@ -40,7 +41,10 @@ import com.example.domain.model.QuizSessionData
 import com.example.domain.model.QuizSubmissionAnswer
 import com.example.domain.model.ReviewCounts
 import com.example.domain.model.ReviewTabData
+import com.example.domain.model.SentenceCheckIssue
 import com.example.domain.model.SentenceCheckResult
+import com.example.domain.model.SentenceDictionaryInfo
+import com.example.domain.model.SentenceToolsStatus
 import com.example.domain.model.VocabCategorySummary
 import com.example.domain.model.VocabDashboardData
 import com.example.domain.model.VocabExample
@@ -52,6 +56,7 @@ import com.example.domain.model.VocabSpeakingSession
 import com.example.domain.model.VocabWord
 import com.example.domain.model.VocabWordProgress
 import com.example.domain.model.WeeklyActivityPoint
+import com.example.feature.vocabulary.SentenceRuleChecker
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
@@ -774,21 +779,88 @@ class VocabularyRepository(
         }
     }
 
-    suspend fun checkSentence(vocabularyId: String, sentence: String): Result<SentenceCheckResult> =
-        safeCall(client = NetworkClient.speaking) {
-            val payload = JSONObject()
-                .put("vocabularyId", vocabularyId)
-                .put("sentence", sentence)
-            val data = requestJson("POST", "/api/vocabulary/sentence-check", payload, NetworkClient.speaking)
-            SentenceCheckResult(
-                aiConfigured = data.optBoolean("aiConfigured", false),
-                isValidBasic = data.optBoolean("isValidBasic", false),
-                containsWord = data.optBoolean("containsWord", false),
-                isCorrect = data.optBoolean("isCorrect", false),
-                correctedSentence = data.optString("correctedSentence"),
-                feedbackBn = data.optString("feedbackBn")
-            )
+    suspend fun checkSentence(
+        vocabularyId: String,
+        sentence: String,
+        targetWord: String = "",
+        targetMeaning: String = ""
+    ): Result<SentenceCheckResult> = runCatching {
+        val isOnline = appContext?.let { NetworkMonitor.isDeviceOnline(it) } ?: true
+        if (isOnline) {
+            val remote = runCatching {
+                val payload = JSONObject()
+                    .put("vocabularyId", vocabularyId)
+                    .put("sentence", sentence)
+                requestJson("POST", "/api/vocabulary/sentence-check", payload, NetworkClient.speaking)
+            }.getOrNull()
+
+            if (remote != null && remote.optString("checkerMode") == "rule_and_tool") {
+                val issuesArr = remote.optJSONArray("issues") ?: JSONArray()
+                val issues = List(issuesArr.length()) { idx ->
+                    val o = issuesArr.getJSONObject(idx)
+                    SentenceCheckIssue(
+                        source = o.optString("source", "rule_validator"),
+                        ruleId = o.optString("ruleId"),
+                        category = o.optString("category", "Grammar"),
+                        title = o.optString("title"),
+                        message = o.optString("message"),
+                        messageBn = o.optString("messageBn"),
+                        original = o.optString("original"),
+                        suggestion = o.optString("suggestion"),
+                        severity = o.optString("severity", "warning")
+                    )
+                }
+                val toolsObj = remote.optJSONObject("toolsUsed")
+                val toolsUsed = SentenceToolsStatus(
+                    ruleValidator = toolsObj?.optString("ruleValidator", "active") ?: "active",
+                    customGrammar = toolsObj?.optString("customGrammar", "active") ?: "active",
+                    languageTool = toolsObj?.optString("languageTool", "unavailable") ?: "unavailable",
+                    dictionaryApi = toolsObj?.optString("dictionaryApi", "unavailable") ?: "unavailable"
+                )
+                val dictObj = remote.optJSONObject("dictionaryInfo")
+                val dictInfo = dictObj?.let { d ->
+                    val posArr = d.optJSONArray("partsOfSpeech") ?: JSONArray()
+                    SentenceDictionaryInfo(
+                        word = d.optString("word"),
+                        phonetic = d.optString("phonetic"),
+                        partsOfSpeech = List(posArr.length()) { i -> posArr.optString(i) }.filter { it.isNotBlank() },
+                        definition = d.optString("definition")
+                    )
+                }
+                return@runCatching SentenceCheckResult(
+                    aiConfigured = true,
+                    usesAi = false,
+                    checkerMode = "rule_and_tool",
+                    score = remote.optInt("score", if (remote.optBoolean("isCorrect")) 100 else 65),
+                    isValidBasic = remote.optBoolean("isValidBasic", false),
+                    containsWord = remote.optBoolean("containsWord", false),
+                    isCorrect = remote.optBoolean("isCorrect", false),
+                    correctedSentence = remote.optString("correctedSentence"),
+                    feedbackBn = remote.optString("feedbackBn"),
+                    issues = issues,
+                    toolsUsed = toolsUsed,
+                    dictionaryInfo = dictInfo
+                )
+            }
         }
+
+        val resolvedWord: Pair<String, String> = if (targetWord.isNotBlank()) {
+            targetWord to targetMeaning
+        } else {
+            val cachedEntity = runCatching {
+                vocabDao()?.getWordById(currentUidOrDefault(), vocabularyId)
+            }.getOrNull()
+            (cachedEntity?.word.orEmpty()) to (cachedEntity?.meaning.orEmpty())
+        }
+
+        SentenceRuleChecker.evaluate(
+            targetWord = resolvedWord.first,
+            targetMeaning = resolvedWord.second,
+            sentence = sentence,
+            isOnline = isOnline,
+            httpClient = if (isOnline) NetworkClient.standard else null
+        )
+    }
 
     suspend fun fetchSpeakingOverview(): Result<VocabSpeakingOverview> = safeCall {
         val data = requestJson("GET", "/api/vocabulary/speaking")

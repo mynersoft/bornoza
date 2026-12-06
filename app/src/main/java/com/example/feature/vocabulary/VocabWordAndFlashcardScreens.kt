@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,11 +68,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.audio.VocabAudioPlayer
 import com.example.core.common.UiState
 import com.example.core.network.NetworkClient
+import com.example.core.network.NetworkMonitor
 import com.example.domain.model.DailyWordsData
 import com.example.domain.model.VocabWord
+import com.example.feature.dashboard.HomeAdMobBanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -86,12 +92,18 @@ fun WordDetailDeckScreen(
     onRetry: () -> Unit,
     onMove: (Int) -> Unit,
     onToggleBookmark: (String) -> Unit,
-    onKnowWord: (String, Boolean) -> Unit
+    onKnowWord: (String, Boolean) -> Unit,
+    isOnlineOverride: Boolean? = null
 ) {
     val pal = vocabPalette()
     val context = LocalContext.current
     val player = remember { VocabAudioPlayer(context) }
     DisposableEffect(Unit) { onDispose { player.release() } }
+
+    val observedOnline by remember(context) {
+        NetworkMonitor.observeIsOnline(context)
+    }.collectAsStateWithLifecycle(initialValue = NetworkMonitor.isDeviceOnline(context))
+    val isOnline = isOnlineOverride ?: observedOnline
 
     val currentWord = deck.getOrNull(currentIndex)
 
@@ -126,6 +138,28 @@ fun WordDetailDeckScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                        )
+                    )
+                    .testTag("vocab_learn_word_admob_container"),
+                contentAlignment = Alignment.Center
+            ) {
+                if (currentWord != null) {
+                    HomeAdMobBanner(
+                        isOnline = isOnline,
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+            }
         }
     ) { innerPadding ->
         Box(

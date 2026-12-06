@@ -1,15 +1,37 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.repository.VocabularyRepository
+import com.example.domain.model.SentenceCheckIssue
+import com.example.domain.model.SentenceCheckResult
+import com.example.domain.model.SentenceToolsStatus
 import com.example.domain.model.VocabDashboardData
 import com.example.domain.model.VocabSettings
+import com.example.domain.model.VocabWord
+import com.example.feature.vocabulary.LocalVocabDarkTheme
 import com.example.feature.vocabulary.QuizUiState
+import com.example.feature.vocabulary.SentenceRuleChecker
+import com.example.feature.vocabulary.SentenceUiState
+import com.example.feature.vocabulary.VocabSentenceBuildingScreen
+import com.example.ui.theme.EnglishAITheme
+import com.example.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,6 +40,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class VocabularyLogicTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     @Test
     fun `offline dashboard cache returns null initially and parses valid cached payload`() {
@@ -69,5 +94,92 @@ class VocabularyLogicTest {
         val quiz = QuizUiState()
         assertEquals(0, quiz.currentIndex)
         assertNull(quiz.result)
+    }
+
+    @Test
+    fun `non-AI SentenceRuleChecker validates inflections, custom grammar, and scores accurately`() = runBlocking {
+        val grammarRes = SentenceRuleChecker.evaluate(
+            targetWord = "close",
+            targetMeaning = "বন্ধ করা",
+            sentence = "he close the door",
+            isOnline = false
+        )
+        assertFalse(grammarRes.usesAi)
+        assertEquals("rule_and_tool", grammarRes.checkerMode)
+        assertTrue(grammarRes.containsWord)
+        assertFalse(grammarRes.isCorrect)
+        assertEquals("He closes the door.", grammarRes.correctedSentence)
+        assertTrue(grammarRes.issues.any { it.ruleId == "THIRD_PERSON_SINGULAR_VERB" })
+
+        val cleanRes = SentenceRuleChecker.evaluate(
+            targetWord = "close",
+            targetMeaning = "বন্ধ করা",
+            sentence = "Please close the door before leaving.",
+            isOnline = false
+        )
+        assertFalse(cleanRes.usesAi)
+        assertTrue(cleanRes.isCorrect)
+        assertEquals(100, cleanRes.score)
+        assertTrue(cleanRes.issues.isEmpty())
+    }
+
+    @Test
+    fun `VocabSentenceBuildingScreen displays non-AI result card and tools badges cleanly`() {
+        val word = VocabWord(
+            id = "w1",
+            word = "close",
+            meaning = "বন্ধ করা",
+            partOfSpeech = "verb",
+            level = "A1"
+        )
+        val result = SentenceCheckResult(
+            usesAi = false,
+            checkerMode = "rule_and_tool",
+            score = 88,
+            isValidBasic = true,
+            containsWord = true,
+            isCorrect = false,
+            correctedSentence = "Please close the door.",
+            feedbackBn = "সংশোধনের পরামর্শ: ১. বাক্যের শেষে ফুলস্টপ বসান।",
+            issues = listOf(
+                SentenceCheckIssue(
+                    source = "custom_grammar",
+                    ruleId = "THIRD_PERSON_SINGULAR_VERB",
+                    title = "3rd-person singular verb",
+                    messageBn = "বর্তমান কালে He এর পরে closes বসে।",
+                    suggestion = "He closes"
+                )
+            ),
+            toolsUsed = SentenceToolsStatus(
+                ruleValidator = "active",
+                customGrammar = "active",
+                languageTool = "active",
+                dictionaryApi = "active"
+            )
+        )
+        composeRule.setContent {
+            EnglishAITheme(darkTheme = true) {
+                CompositionLocalProvider(
+                    LocalIsDarkTheme provides true,
+                    LocalVocabDarkTheme provides true
+                ) {
+                    VocabSentenceBuildingScreen(
+                        state = SentenceUiState(words = listOf(word), currentIndex = 0, result = result),
+                        onBack = {},
+                        onRetryLoad = {},
+                        onMoveWord = {},
+                        onCheckSentence = { _, _ -> }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vocab_sentence_check_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("vocab_sentence_lazy_list")
+            .performScrollToNode(hasTestTag("vocab_sentence_result_card"))
+        composeRule.onNodeWithTag("vocab_sentence_result_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Score: 88/100").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("vocab_sentence_apply_fix_button").performScrollTo().performClick()
+        composeRule.onNodeWithText("LanguageTool: ON").performScrollTo().assertIsDisplayed()
     }
 }

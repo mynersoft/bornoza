@@ -25,13 +25,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Spellcheck
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -612,6 +614,7 @@ private fun questionBadgeLabel(type: String): String = when (type) {
     else -> "Vocabulary Check"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VocabSentenceBuildingScreen(
     state: SentenceUiState,
@@ -659,7 +662,8 @@ fun VocabSentenceBuildingScreen(
                     LazyColumn(
                         modifier = Modifier
                             .widthIn(max = 600.dp)
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .testTag("vocab_sentence_lazy_list"),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -732,8 +736,10 @@ fun VocabSentenceBuildingScreen(
                             ) {
                                 if (state.checking) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = pal.onPrimary)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Checking Grammar...", fontWeight = FontWeight.Bold)
                                 } else {
-                                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Filled.Spellcheck, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text("Check Sentence", fontWeight = FontWeight.Bold)
                                 }
@@ -744,46 +750,235 @@ fun VocabSentenceBuildingScreen(
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
-                                    color = if (!res.aiConfigured) pal.goldContainer else if (res.isCorrect) pal.primaryContainer else pal.dangerContainer,
+                                    color = if (res.isCorrect) pal.primaryContainer else pal.goldContainer,
                                     border = BorderStroke(1.dp, pal.border),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("vocab_sentence_result_card")
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Row(
+                                            modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Icon(
-                                                imageVector = if (!res.aiConfigured) Icons.Filled.Info else if (res.isCorrect) Icons.Filled.CheckCircle else Icons.Filled.Close,
-                                                contentDescription = null,
-                                                tint = if (!res.aiConfigured) pal.gold else if (res.isCorrect) pal.primary else pal.danger
-                                            )
-                                            Text(
-                                                text = when {
-                                                    !res.aiConfigured -> "Basic Check (AI evaluation not configured)"
-                                                    res.isCorrect -> "দারুণ হয়েছে! বাক্যটি সঠিক"
-                                                    else -> "সংশোধন প্রয়োজন"
-                                                },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = pal.textPrimary
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (res.isCorrect) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
+                                                    contentDescription = null,
+                                                    tint = if (res.isCorrect) pal.primary else pal.gold
+                                                )
+                                                Text(
+                                                    text = if (res.isCorrect) {
+                                                        "দারুণ হয়েছে! বাক্যটি সঠিক"
+                                                    } else {
+                                                        "সংশোধন প্রয়োজন"
+                                                    },
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = pal.textPrimary
+                                                )
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = pal.card,
+                                                border = BorderStroke(1.dp, pal.border)
+                                            ) {
+                                                Text(
+                                                    text = "Score: ${res.score}/100",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = pal.textPrimary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
                                         }
+
                                         Text(
                                             text = res.feedbackBn,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = pal.textPrimary
                                         )
-                                        if (res.correctedSentence.isNotBlank()) {
-                                            Text(
-                                                text = "Suggested: ${res.correctedSentence}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = pal.primary
-                                            )
+
+                                        if (res.correctedSentence.isNotBlank() &&
+                                            res.correctedSentence.trim() != sentenceInput.trim()
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = pal.card,
+                                                border = BorderStroke(1.dp, pal.primary.copy(alpha = 0.35f)),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = "SUGGESTED SENTENCE",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = pal.primary
+                                                        )
+                                                        Text(
+                                                            text = res.correctedSentence,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = pal.textPrimary
+                                                        )
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = { sentenceInput = res.correctedSentence },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("vocab_sentence_apply_fix_button")
+                                                    ) {
+                                                        Text("Apply Fix", fontWeight = FontWeight.SemiBold)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (res.issues.isNotEmpty()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                res.issues.forEach { issue ->
+                                                    val sourceLabel = when (issue.source) {
+                                                        "languagetool" -> "LanguageTool"
+                                                        "dictionary_api" -> "Dictionary API"
+                                                        "custom_grammar" -> "Grammar Rule"
+                                                        else -> "Rule Check"
+                                                    }
+                                                    Surface(
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = pal.card,
+                                                        border = BorderStroke(1.dp, pal.border),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.padding(12.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(6.dp),
+                                                                    color = pal.primaryContainer
+                                                                ) {
+                                                                    Text(
+                                                                        text = sourceLabel,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = pal.primary,
+                                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                    )
+                                                                }
+                                                                Text(
+                                                                    text = issue.title.ifBlank { issue.category },
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = pal.textPrimary
+                                                                )
+                                                            }
+                                                            Text(
+                                                                text = issue.messageBn.ifBlank { issue.message },
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = pal.textSecondary
+                                                            )
+                                                            if (issue.suggestion.isNotBlank()) {
+                                                                Text(
+                                                                    text = "Suggestion: ${issue.suggestion}",
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = pal.primary
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        res.dictionaryInfo?.let { dict ->
+                                            if (dict.word.isNotBlank()) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = pal.card,
+                                                    border = BorderStroke(1.dp, pal.border),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.Top
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.MenuBook,
+                                                            contentDescription = null,
+                                                            tint = pal.primary,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(
+                                                                text = buildString {
+                                                                    append(dict.word)
+                                                                    if (dict.phonetic.isNotBlank()) append(" ${dict.phonetic}")
+                                                                    if (dict.partsOfSpeech.isNotEmpty()) {
+                                                                        append(" · ${dict.partsOfSpeech.joinToString(", ")}")
+                                                                    }
+                                                                },
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = pal.textPrimary
+                                                            )
+                                                            if (dict.definition.isNotBlank()) {
+                                                                Text(
+                                                                    text = dict.definition,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = pal.textSecondary
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            listOf(
+                                                "Rules" to res.toolsUsed.ruleValidator,
+                                                "Grammar" to res.toolsUsed.customGrammar,
+                                                "LanguageTool" to res.toolsUsed.languageTool,
+                                                "Dictionary API" to res.toolsUsed.dictionaryApi
+                                            ).forEach { (label, status) ->
+                                                val isActive = status == "active"
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = if (isActive) pal.primaryContainer else pal.card,
+                                                    border = BorderStroke(1.dp, pal.border)
+                                                ) {
+                                                    Text(
+                                                        text = "$label: ${if (isActive) "ON" else "Offline"}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isActive) pal.primary else pal.textSecondary,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

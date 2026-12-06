@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { AppError } from "../../lib/errors.js";
 import { generateText } from "../../lib/aiProvider.js";
+import { evaluateSentenceWithTools } from "../../lib/sentenceChecker.js";
 import {
   CEFR_LEVELS,
   DEFAULT_DAILY_NEW_WORDS,
@@ -1098,92 +1099,18 @@ export async function submitQuizAttempt({ userId, body, settings, now = new Date
 }
 
 /**
- * Evaluates a user's sentence using the target word with server AI if configured.
- * If AI_API_KEY is not configured, clearly returns `aiConfigured: false` with a
- * deterministic basic check (no faked AI output).
+ * Evaluates a user's sentence using non-AI rule-based validation, custom grammar rules,
+ * LanguageTool API, and Dictionary API (no LLM / AI calls).
  */
-export async function evaluateSentenceWithAi({
+export async function evaluateSentenceWithRulesAndTools({
   wordObj,
   sentence,
-  userId = "system",
-  isPremium = false,
 }) {
-  const trimmed = String(sentence || "").trim();
-  const containsWord = trimmed.toLowerCase().includes(wordObj.word.toLowerCase());
-
-  const { isAiProviderConfigured } = await import("../../lib/aiConfigUtils.js");
-  const { getEffectiveAiConfig } = await import("../ai/aiConfig.service.js");
-  const config = await getEffectiveAiConfig();
-
-  if (config?.isEnabled === false || !isAiProviderConfigured(config?.provider || "gemini", process.env)) {
-    return {
-      aiConfigured: false,
-      isValidBasic: trimmed.length >= 3 && containsWord,
-      containsWord,
-      correctedSentence: "",
-      feedbackBn: containsWord
-        ? "AI মূল্যায়ন কনফিগার করা নেই। বেসিক চেক: আপনার বাক্যে লক্ষ্য শব্দটি সঠিকভাবে ব্যবহৃত হয়েছে।"
-        : `AI মূল্যায়ন কনফিগার করা নেই। বেসিক চেক: বাক্যে "${wordObj.word}" শব্দটি ব্যবহার করুন।`,
-    };
-  }
-  const baseInstr = String(
-    config?.instructions?.vocabSentencePrompt ||
-      'You are a friendly English teacher for Bengali-speaking beginners.\nEvaluate the student\'s English sentence using the target word "{{word}}" (Bengali meaning: "{{meaning}}").'
-  )
-    .replace(/\{\{word\}\}/g, wordObj.word)
-    .replace(/\{\{meaning\}\}/g, wordObj.meaning);
-
-  const system = `${baseInstr}
-Return ONLY valid JSON:
-{
-  "isCorrect": true or false,
-  "containsWord": true or false,
-  "correctedSentence": "natural corrected English sentence",
-  "feedbackBn": "short, encouraging explanation in simple Bangla (2-3 sentences)"
-}`;
-
-  const raw = await generateText({
-    system,
-    messages: [{ role: "user", content: trimmed }],
-    json: true,
-    maxTokens: Math.min(400, Number(config?.maxOutputTokens || 300)),
-    temperature: 0.3,
-    feature: "vocab_sentence",
-    userId,
-    isPremium,
+  return evaluateSentenceWithTools({
+    wordObj,
+    sentence,
+    enableExternalApis: true,
   });
-
-  const cleaned = String(raw || "").replace(/```json|```/gi, "").trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  let parsed = null;
-  if (start !== -1 && end !== -1) {
-    try {
-      parsed = JSON.parse(cleaned.slice(start, end + 1));
-    } catch {
-      parsed = null;
-    }
-  }
-
-  if (!parsed) {
-    return {
-      aiConfigured: true,
-      isValidBasic: containsWord,
-      containsWord,
-      isCorrect: containsWord,
-      correctedSentence: trimmed,
-      feedbackBn: String(raw || "").trim() || "আপনার বাক্যটি মূল্যায়ন করা হয়েছে।",
-    };
-  }
-
-  return {
-    aiConfigured: true,
-    isValidBasic: containsWord,
-    containsWord: parsed.containsWord !== undefined ? Boolean(parsed.containsWord) : containsWord,
-    isCorrect: Boolean(parsed.isCorrect),
-    correctedSentence: String(parsed.correctedSentence || trimmed).trim(),
-    feedbackBn: String(parsed.feedbackBn || "").trim(),
-  };
 }
 
 /**

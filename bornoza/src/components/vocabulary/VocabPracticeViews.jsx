@@ -2,11 +2,13 @@
 
 import React from "react";
 import {
+  AlertTriangle,
+  BookOpen,
+  CheckCheck,
   CheckCircle2,
   Info,
   RefreshCw,
   RotateCcw,
-  Sparkles,
   Trophy,
   Volume2,
   X,
@@ -612,41 +614,143 @@ export function VocabSentenceBuildView({
             onClick={() => onCheckSentence(currentWord.id, sentenceInput)}
             className="inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#0E6B3B] text-sm font-bold text-white transition hover:bg-[#0B552F] disabled:opacity-50 dark:bg-[#52B788] dark:text-[#072214]"
           >
-            <Sparkles className="h-[18px] w-[18px]" />
-            <span>{checking ? "Checking Sentence..." : "Check Sentence"}</span>
+            <CheckCheck className="h-[18px] w-[18px]" />
+            <span>{checking ? "Checking Grammar & Spelling..." : "Check Sentence"}</span>
           </button>
 
           {result && (
             <div
-              className={`space-y-2 rounded-[18px] border border-[#E5E7EB] p-4 dark:border-[#263B2E] ${
-                !result.aiConfigured
-                  ? "bg-[#FEF3C7] dark:bg-[#3E2B0D]"
-                  : result.isCorrect
-                    ? "bg-[#D1FAE5] dark:bg-[#163D28]"
-                    : "bg-[#FEE2E2] dark:bg-[#4C1D1D]"
+              className={`space-y-3 rounded-[18px] border border-[#E5E7EB] p-4 dark:border-[#263B2E] ${
+                result.isCorrect
+                  ? "bg-[#D1FAE5] dark:bg-[#163D28]"
+                  : "bg-[#FEF3C7] dark:bg-[#2F2410]"
               }`}
             >
-              <div className="flex items-center gap-2">
-                {!result.aiConfigured ? (
-                  <Info className="h-5 w-5 shrink-0 text-[#D97706] dark:text-[#F3B44B]" />
-                ) : result.isCorrect ? (
-                  <CheckCircle2 className="h-5 w-5 shrink-0 text-[#0E6B3B] dark:text-[#52B788]" />
-                ) : (
-                  <X className="h-5 w-5 shrink-0 text-[#DC2626] dark:text-[#FCA5A5]" />
-                )}
-                <span className="font-display text-sm font-bold text-[#111827] dark:text-[#F0F7F2]">
-                  {!result.aiConfigured
-                    ? "Basic Check (AI evaluation not configured)"
-                    : result.isCorrect
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {result.isCorrect ? (
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-[#0E6B3B] dark:text-[#52B788]" />
+                  ) : (
+                    <AlertTriangle className="h-5 w-5 shrink-0 text-[#D97706] dark:text-[#F3B44B]" />
+                  )}
+                  <span className="font-display text-sm font-bold text-[#111827] dark:text-[#F0F7F2]">
+                    {result.isCorrect
                       ? "দারুণ হয়েছে! বাক্যটি সঠিক"
                       : "সংশোধন প্রয়োজন"}
-                </span>
+                  </span>
+                </div>
+                {typeof result.score === "number" && (
+                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold text-[#111827] dark:bg-[#0B1610] dark:text-[#F0F7F2]">
+                    Score: {result.score}/100
+                  </span>
+                )}
               </div>
-              <p className="text-sm text-[#111827] dark:text-[#F0F7F2]">{result.feedbackBn}</p>
-              {result.correctedSentence && (
-                <p className="text-sm font-semibold text-[#0E6B3B] dark:text-[#52B788]">
-                  Suggested: {result.correctedSentence}
-                </p>
+
+              <p className="text-sm text-[#111827] dark:text-[#F0F7F2]">
+                {result.feedbackBn}
+              </p>
+
+              {result.correctedSentence &&
+                result.correctedSentence.trim() !== sentenceInput.trim() && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#0E6B3B]/25 bg-white/85 px-3 py-2.5 dark:border-[#52B788]/30 dark:bg-[#0B1610]">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-[#0E6B3B] dark:text-[#52B788]">
+                        Suggested Sentence
+                      </p>
+                      <p className="text-sm font-semibold text-[#111827] dark:text-[#F0F7F2]">
+                        {result.correctedSentence}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onChangeSentence(result.correctedSentence)}
+                      className="min-h-[36px] shrink-0 rounded-[10px] bg-[#0E6B3B] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#0B552F] dark:bg-[#52B788] dark:text-[#072214]"
+                    >
+                      Apply Fix
+                    </button>
+                  </div>
+                )}
+
+              {Array.isArray(result.issues) && result.issues.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  {result.issues.map((issue, idx) => {
+                    const sourceLabel =
+                      issue.source === "languagetool"
+                        ? "LanguageTool"
+                        : issue.source === "dictionary_api"
+                          ? "Dictionary API"
+                          : issue.source === "custom_grammar"
+                            ? "Grammar Rule"
+                            : "Rule Check";
+                    return (
+                      <div
+                        key={`${issue.ruleId || "issue"}-${idx}`}
+                        className="rounded-[12px] border border-black/10 bg-white/80 p-2.5 text-xs dark:border-white/10 dark:bg-[#0E1913]"
+                      >
+                        <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md bg-[#0E6B3B]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#0E6B3B] dark:bg-[#52B788]/15 dark:text-[#52B788]">
+                            {sourceLabel}
+                          </span>
+                          <span className="font-bold text-[#111827] dark:text-[#F0F7F2]">
+                            {issue.title || issue.category}
+                          </span>
+                        </div>
+                        <p className="text-[#374151] dark:text-[#C8D8CE]">
+                          {issue.messageBn || issue.message}
+                        </p>
+                        {issue.suggestion && (
+                          <p className="mt-1 font-semibold text-[#0E6B3B] dark:text-[#52B788]">
+                            Suggestion: {issue.suggestion}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {result.dictionaryInfo && (
+                <div className="flex items-start gap-2 rounded-[12px] border border-black/10 bg-white/75 p-2.5 text-xs dark:border-white/10 dark:bg-[#0E1913]">
+                  <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-[#0E6B3B] dark:text-[#52B788]" />
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#111827] dark:text-[#F0F7F2]">
+                      {result.dictionaryInfo.word}
+                      {result.dictionaryInfo.phonetic
+                        ? ` ${result.dictionaryInfo.phonetic}`
+                        : ""}
+                      {result.dictionaryInfo.partsOfSpeech?.length
+                        ? ` · ${result.dictionaryInfo.partsOfSpeech.join(", ")}`
+                        : ""}
+                    </p>
+                    {result.dictionaryInfo.definition && (
+                      <p className="mt-0.5 text-[#4B5563] dark:text-[#A7BDB0]">
+                        {result.dictionaryInfo.definition}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {result.toolsUsed && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] font-semibold">
+                  {[
+                    ["JS Rules", result.toolsUsed.ruleValidator],
+                    ["Custom Grammar", result.toolsUsed.customGrammar],
+                    ["LanguageTool", result.toolsUsed.languageTool],
+                    ["Dictionary API", result.toolsUsed.dictionaryApi],
+                  ].map(([label, status]) => (
+                    <span
+                      key={label}
+                      className={`rounded-full px-2 py-0.5 ${
+                        status === "active"
+                          ? "bg-[#0E6B3B]/15 text-[#0E6B3B] dark:bg-[#52B788]/20 dark:text-[#52B788]"
+                          : "bg-black/10 text-[#6B7280] dark:bg-white/10 dark:text-[#A7BDB0]"
+                      }`}
+                    >
+                      {label}: {status === "active" ? "ON" : "Offline"}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
           )}

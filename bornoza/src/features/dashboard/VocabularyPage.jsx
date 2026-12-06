@@ -24,6 +24,7 @@ import { VocabSpeakingPanel } from "@/components/vocabulary/VocabSpeakingPanel";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
+import { evaluateSentenceWithTools } from "@/lib/sentenceChecker";
 import { speakText } from "@/lib/speech";
 
 export function VocabularyPage() {
@@ -450,18 +451,44 @@ export function VocabularyPage() {
   };
 
   const handleCheckSentence = async (vocabularyId, sentence) => {
-    if (!sentence.trim() || sentenceChecking) return;
+    const cleanSentence = sentence.trim();
+    if (!cleanSentence || sentenceChecking) return;
     setSentenceChecking(true);
     setSentenceError(null);
     setSentenceResult(null);
+
+    const activeWords = dailySession?.words || deck || [];
+    const targetWordObj =
+      activeWords.find((w) => String(w.id) === String(vocabularyId)) ||
+      activeWords[sentenceIndex] ||
+      { word: "", meaning: "" };
+
     try {
       const res = await apiRequest("/api/vocabulary/sentence-check", {
         method: "POST",
-        body: { vocabularyId, sentence: sentence.trim() },
+        body: { vocabularyId, sentence: cleanSentence },
       });
-      setSentenceResult(res);
-    } catch (err) {
-      setSentenceError(err instanceof Error ? err.message : "Could not check sentence.");
+      if (res && res.checkerMode === "rule_and_tool") {
+        setSentenceResult(res);
+      } else {
+        const localEval = await evaluateSentenceWithTools({
+          wordObj: targetWordObj,
+          sentence: cleanSentence,
+          enableExternalApis: typeof navigator === "undefined" ? true : navigator.onLine,
+        });
+        setSentenceResult(localEval);
+      }
+    } catch {
+      try {
+        const fallbackEval = await evaluateSentenceWithTools({
+          wordObj: targetWordObj,
+          sentence: cleanSentence,
+          enableExternalApis: typeof navigator === "undefined" ? true : navigator.onLine,
+        });
+        setSentenceResult(fallbackEval);
+      } catch (err) {
+        setSentenceError(err instanceof Error ? err.message : "Could not check sentence.");
+      }
     } finally {
       setSentenceChecking(false);
     }

@@ -161,13 +161,45 @@ data class QuizResultData(
     val results: List<QuizResultRow>
 )
 
+data class SentenceCheckIssue(
+    val source: String = "rule_validator",
+    val ruleId: String = "",
+    val category: String = "Grammar",
+    val title: String = "",
+    val message: String = "",
+    val messageBn: String = "",
+    val original: String = "",
+    val suggestion: String = "",
+    val severity: String = "warning"
+)
+
+data class SentenceToolsStatus(
+    val ruleValidator: String = "active",
+    val customGrammar: String = "active",
+    val languageTool: String = "unavailable",
+    val dictionaryApi: String = "unavailable"
+)
+
+data class SentenceDictionaryInfo(
+    val word: String = "",
+    val phonetic: String = "",
+    val partsOfSpeech: List<String> = emptyList(),
+    val definition: String = ""
+)
+
 data class SentenceCheckResult(
-    val aiConfigured: Boolean,
-    val isValidBasic: Boolean,
-    val containsWord: Boolean,
+    val aiConfigured: Boolean = true,
+    val usesAi: Boolean = false,
+    val checkerMode: String = "rule_and_tool",
+    val score: Int = 0,
+    val isValidBasic: Boolean = false,
+    val containsWord: Boolean = false,
     val isCorrect: Boolean = false,
     val correctedSentence: String = "",
-    val feedbackBn: String = ""
+    val feedbackBn: String = "",
+    val issues: List<SentenceCheckIssue> = emptyList(),
+    val toolsUsed: SentenceToolsStatus = SentenceToolsStatus(),
+    val dictionaryInfo: SentenceDictionaryInfo? = null
 )
 
 data class VocabSpeakingSession(

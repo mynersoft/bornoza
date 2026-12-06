@@ -567,9 +567,16 @@ class VocabularyViewModel(
             _sentenceState.update { it.copy(error = "Please type an English sentence first.") }
             return
         }
+        val activeWord = _sentenceState.value.words.firstOrNull { it.id == vocabularyId }
+            ?: _sentenceState.value.words.getOrNull(_sentenceState.value.currentIndex)
         viewModelScope.launch {
             _sentenceState.update { it.copy(checking = true, error = null) }
-            repo.checkSentence(vocabularyId, sentence)
+            repo.checkSentence(
+                vocabularyId = vocabularyId,
+                sentence = sentence,
+                targetWord = activeWord?.word.orEmpty(),
+                targetMeaning = activeWord?.meaning.orEmpty()
+            )
                 .onSuccess { res -> _sentenceState.update { it.copy(checking = false, result = res) } }
                 .onFailure { err -> _sentenceState.update { it.copy(checking = false, error = err.message ?: "Check failed.") } }
         }

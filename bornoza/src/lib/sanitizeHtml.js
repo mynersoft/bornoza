@@ -115,6 +115,16 @@ function sanitizeInlineStyle(styleValue) {
       safeParts.push(`text-align: ${val.toLowerCase()}`);
     } else if ((prop === "color" || prop === "background-color") && SAFE_COLOR_RE.test(val)) {
       safeParts.push(`${prop}: ${val}`);
+    } else if (prop === "font-size") {
+      const pxMatch = val.match(/^(\d{1,2}(?:\.\d+)?)px$/i);
+      if (pxMatch) {
+        const px = Number(pxMatch[1]);
+        if (px >= 10 && px <= 48) {
+          safeParts.push(`font-size: ${px}px`);
+        }
+      }
+    } else if (prop === "font-weight" && /^(normal|bold|600|700|800)$/i.test(val)) {
+      safeParts.push(`font-weight: ${val.toLowerCase()}`);
     }
   }
   return safeParts.join("; ");

@@ -318,6 +318,7 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
   const defaultCategory = String(options.defaultCategory || "General").trim() || "General";
   const defaultIsPublished =
     typeof options.defaultIsPublished === "boolean" ? options.defaultIsPublished : false;
+  const forcePublishAll = Boolean(options.forcePublishAll);
   const defaultIsPremium =
     typeof options.defaultIsPremium === "boolean" ? options.defaultIsPremium : false;
 
@@ -367,10 +368,9 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
   );
   const price = courseIsPremium ? Math.max(0, Number.isFinite(rawPrice) ? Math.round(rawPrice) : 0) : 0;
 
-  const courseIsPublished = parseCsvBoolean(
-    rec.courseIsPublished ?? rec.isPublished,
-    defaultIsPublished
-  );
+  const courseIsPublished = forcePublishAll
+    ? true
+    : parseCsvBoolean(rec.courseIsPublished ?? rec.isPublished, defaultIsPublished);
 
   const thumbnailUrl = validateOptionalUrl(rec.thumbnailUrl, "thumbnailUrl");
 
@@ -406,10 +406,9 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
       ? Math.max(1, parseCsvInteger(rec.moduleOrder, 1))
       : 1;
   const moduleDescription = String(rec.moduleDescription || "").trim().slice(0, 1500);
-  const moduleIsPublished = parseCsvBoolean(
-    rec.moduleIsPublished ?? rec.isPublished,
-    courseIsPublished
-  );
+  const moduleIsPublished = forcePublishAll
+    ? true
+    : parseCsvBoolean(rec.moduleIsPublished ?? rec.isPublished, courseIsPublished);
 
   const resolvedLessonTitle =
     lessonTitle || (hasLessonOrBlock ? "Lesson 1" : "");
@@ -443,10 +442,9 @@ export function normalizeCourseCsvRecord(rec = {}, options = {}) {
     lessonIsPremium = parseCsvBoolean(rec.isPremium, false);
   }
 
-  const lessonIsPublished = parseCsvBoolean(
-    rec.lessonIsPublished ?? rec.isPublished,
-    courseIsPublished
-  );
+  const lessonIsPublished = forcePublishAll
+    ? true
+    : parseCsvBoolean(rec.lessonIsPublished ?? rec.isPublished, courseIsPublished);
 
   return {
     rowNumber: rec._rowNumber || 0,

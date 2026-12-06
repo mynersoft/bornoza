@@ -236,3 +236,51 @@ test("parseCourseCsv and normalizeCourseCsvRecord map Course, Module, Lesson, an
     /Unsupported blockType/i
   );
 });
+
+test("normalizeCourseCsvRecord respects forcePublishAll over CSV isPublished=False", () => {
+  const csv = [
+    "courseTitle,subtitle,level,category,durationDays,isPremium,price,isPublished,moduleOrder,moduleTitle,lessonOrder,lessonTitle,estimatedDurationMinutes,videoUrl,videoTitle,pdfUrl,pdfTitle,textContent,imageUrl,imageAlt",
+    '"Spoken English Foundation","Learn patterns",Beginner,"Spoken English",60,False,0,False,1,"Phase 1: Foundation",1,"Day 01: I am + noun",30,,,,,"<div class=""bornoza-lesson-content""><h1><span style=""font-size:30px""><strong>Day 01</strong></span></h1></div>",,',
+  ].join("\n");
+
+  const { records } = parseCourseCsv(csv);
+  assert.equal(records.length, 1);
+
+  const defaultRes = normalizeCourseCsvRecord(records[0], {
+    defaultIsPublished: true,
+    forcePublishAll: false,
+  });
+  assert.equal(defaultRes.course.isPublished, false);
+  assert.equal(defaultRes.module.isPublished, false);
+  assert.equal(defaultRes.lesson.isPublished, false);
+  assert.equal(defaultRes.lesson.content.length, 1);
+  assert.match(defaultRes.lesson.content[0].text, /font-size:\s*30px/);
+
+  const forcedRes = normalizeCourseCsvRecord(records[0], {
+    defaultIsPublished: true,
+    forcePublishAll: true,
+  });
+  assert.equal(forcedRes.course.isPublished, true);
+  assert.equal(forcedRes.module.isPublished, true);
+  assert.equal(forcedRes.lesson.isPublished, true);
+});
+
+test("course service, admin UI, and student courses UI handle publishChildren and empty modules", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const serviceSrc = fs.readFileSync(path.join(root, "src/modules/courses/course.service.js"), "utf8");
+  const adminCoursesSrc = fs.readFileSync(
+    path.join(root, "src/features/admin/AdminCoursesSection.jsx"),
+    "utf8"
+  );
+  const studentCoursesSrc = fs.readFileSync(
+    path.join(root, "src/features/dashboard/CoursesPage.jsx"),
+    "utf8"
+  );
+
+  assert.match(serviceSrc, /publishChildren/);
+  assert.match(serviceSrc, /publishedModulesCount/);
+  assert.match(adminCoursesSrc, /Publish All Modules & Lessons/);
+  assert.match(adminCoursesSrc, /courseCsvForcePublishAll/);
+  assert.match(studentCoursesSrc, /No published modules or lessons yet/);
+});
+

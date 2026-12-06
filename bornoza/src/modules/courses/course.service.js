@@ -408,8 +408,24 @@ export async function adminUpdateCourse({ courseId, body = {} }) {
   if (body.isPublished !== undefined) {
     existing.isPublished = Boolean(body.isPublished);
   }
+  const publishChildren = Boolean(body.publishChildren || body.publishAll);
+  if (publishChildren) {
+    existing.isPublished = true;
+  }
 
   await existing.save();
+
+  let publishedModulesCount = 0;
+  let publishedLessonsCount = 0;
+  if (publishChildren) {
+    const [modRes, lesRes] = await Promise.all([
+      Module.updateMany({ courseId: oid }, { $set: { isPublished: true } }),
+      Lesson.updateMany({ courseId: oid }, { $set: { isPublished: true } }),
+    ]);
+    publishedModulesCount = Number(modRes?.modifiedCount || 0);
+    publishedLessonsCount = Number(lesRes?.modifiedCount || 0);
+    await recalculateCourseCounts(oid);
+  }
 
   if (
     previousThumbnailPublicId &&
@@ -418,7 +434,11 @@ export async function adminUpdateCourse({ courseId, body = {} }) {
     await cleanupUnreferencedThumbnail(previousThumbnailPublicId, existing._id);
   }
 
-  return { course: formatCourseDoc(existing) };
+  const latestCourse = publishChildren ? await Course.findById(oid).lean() : existing;
+  return {
+    course: formatCourseDoc(latestCourse || existing),
+    ...(publishChildren ? { publishedModulesCount, publishedLessonsCount } : {}),
+  };
 }
 
 export async function adminDeleteCourse(courseId) {
@@ -1417,6 +1437,7 @@ export async function adminImportCoursesCsv({
   defaultLevel = "Beginner",
   defaultCategory = "General",
   defaultIsPublished = false,
+  forcePublishAll = false,
   defaultIsPremium = false,
   adminUid = null,
 } = {}) {
@@ -1490,6 +1511,7 @@ export async function adminImportCoursesCsv({
           defaultLevel,
           defaultCategory,
           defaultIsPublished,
+          forcePublishAll,
           defaultIsPremium,
         });
       } catch (err) {
@@ -1626,6 +1648,7 @@ export async function adminImportCoursesCsv({
         defaultLevel,
         defaultCategory,
         defaultIsPublished,
+        forcePublishAll,
         defaultIsPremium,
       });
     } catch (err) {

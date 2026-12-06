@@ -110,6 +110,7 @@ export const postAdminCoursesImport = withAdmin(async (req, { adminUid }) => {
   let defaultLevel = "Beginner";
   let defaultCategory = "General";
   let defaultIsPublished = false;
+  let forcePublishAll = false;
   let defaultIsPremium = false;
 
   if (contentType.includes("multipart/form-data")) {
@@ -120,6 +121,7 @@ export const postAdminCoursesImport = withAdmin(async (req, { adminUid }) => {
     defaultLevel = String(formData.get("defaultLevel") || "Beginner").trim() || "Beginner";
     defaultCategory = String(formData.get("defaultCategory") || "General").trim() || "General";
     defaultIsPublished = parseOptionalBooleanFlag(formData.get("defaultIsPublished"), false);
+    forcePublishAll = parseOptionalBooleanFlag(formData.get("forcePublishAll"), false);
     defaultIsPremium = parseOptionalBooleanFlag(formData.get("defaultIsPremium"), false);
 
     if (file && typeof file === "object" && typeof file.text === "function") {
@@ -141,6 +143,7 @@ export const postAdminCoursesImport = withAdmin(async (req, { adminUid }) => {
     defaultLevel = String(body?.defaultLevel || "Beginner").trim() || "Beginner";
     defaultCategory = String(body?.defaultCategory || "General").trim() || "General";
     defaultIsPublished = parseOptionalBooleanFlag(body?.defaultIsPublished, false);
+    forcePublishAll = parseOptionalBooleanFlag(body?.forcePublishAll, false);
     defaultIsPremium = parseOptionalBooleanFlag(body?.defaultIsPremium, false);
   }
 
@@ -150,6 +153,7 @@ export const postAdminCoursesImport = withAdmin(async (req, { adminUid }) => {
     defaultLevel,
     defaultCategory,
     defaultIsPublished,
+    forcePublishAll,
     defaultIsPremium,
     adminUid,
   });

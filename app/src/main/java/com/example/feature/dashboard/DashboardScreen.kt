@@ -58,7 +58,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,7 +87,6 @@ import com.example.domain.model.UserProfile
 import com.example.domain.model.UserSession
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.LocalIsDarkTheme
-import java.util.Calendar
 
 private val HomeEmerald = Color(0xFF0E6B3B)
 private val HomeEmeraldBright = Color(0xFF15803D)
@@ -111,9 +109,6 @@ private fun homeTextMuted(): Color = if (LocalIsDarkTheme.current) Color(0xFF94A
 
 @Composable
 private fun homeAccentEmerald(): Color = if (LocalIsDarkTheme.current) Color(0xFF34D399) else HomeEmerald
-
-@Composable
-private fun homeEmeraldBadgeBg(): Color = if (LocalIsDarkTheme.current) Color(0xFF133A29) else Color(0xFFE6F4EC)
 
 @Composable
 fun DashboardScreen(
@@ -144,10 +139,8 @@ fun DashboardScreen(
     val profile = (profileState as? UiState.Success)?.data
     val streakDays = (profile?.streakDays ?: 1L).toInt().coerceAtLeast(1)
     val displayName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "Learner"
-    val firstName = displayName.trim().substringBefore(" ").ifBlank { displayName }
     val level = profile?.safeLevel?.displayName ?: "Beginner"
     val currentDay = (profile?.currentDay ?: 1L).toInt().coerceIn(1, 60)
-    val dailyGoalMin = (profile?.dailyGoalMinutes ?: 20L).toInt()
     val activeSessionsCount = (sessionsState as? UiState.Success)?.data
         ?.count { it.activeSession } ?: 1
 
@@ -276,17 +269,6 @@ fun DashboardScreen(
                                     onRetry = onRetryBackendSync
                                 )
                             }
-                        }
-
-                        // Greeting Headline matching reference image 3
-                        item {
-                            HomeGreetingSection(
-                                firstName = firstName,
-                                currentDay = currentDay,
-                                level = level,
-                                dailyGoalMin = dailyGoalMin,
-                                onOpenProgress = onOpenProgress
-                            )
                         }
 
                         // All Learning Features displayed prominently on Home Page
@@ -468,72 +450,6 @@ private fun HomeTopHeader(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HomeGreetingSection(
-    firstName: String,
-    currentDay: Int,
-    level: String,
-    dailyGoalMin: Int,
-    onOpenProgress: () -> Unit
-) {
-    val greetingPrefix = remember {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when {
-            hour < 12 -> "Good morning"
-            hour < 17 -> "Good afternoon"
-            else -> "Good evening"
-        }
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = "$greetingPrefix, $firstName 👋",
-                style = MaterialTheme.typography.bodyMedium,
-                color = homeTextMuted(),
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = homeTextPrimary(), fontWeight = FontWeight.Bold)) {
-                        append("What will you ")
-                    }
-                    withStyle(SpanStyle(color = homeAccentEmerald(), fontWeight = FontWeight.ExtraBold)) {
-                        append("learn today?")
-                    }
-                },
-                style = MaterialTheme.typography.headlineSmall
-            )
-        }
-
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = homeEmeraldBadgeBg(),
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onOpenProgress)
-        ) {
-            Text(
-                text = "$level · Day $currentDay/60\n${dailyGoalMin}m goal",
-                style = MaterialTheme.typography.labelSmall,
-                color = homeAccentEmerald(),
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 14.sp,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-            )
         }
     }
 }

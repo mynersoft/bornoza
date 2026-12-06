@@ -5,10 +5,8 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
-  BarChart3,
   BookOpen,
   FileText,
-  Flame,
   GraduationCap,
   Laptop,
   Loader2,
@@ -17,7 +15,6 @@ import {
   Puzzle,
   ShieldCheck,
   Shuffle,
-  Sparkles,
   UserCircle2,
   Video,
 } from "lucide-react";
@@ -27,7 +24,7 @@ import { apiRequest } from "@/lib/apiClient";
 import { queryKeys } from "@/lib/queryClient";
 
 export function HomePage() {
-  const { backendUser, profileDoc, firebaseUser } = useAuth();
+  const { firebaseUser } = useAuth();
   const router = useRouter();
   const uid = firebaseUser?.uid || "anon";
   const [navigatingTo, setNavigatingTo] = useState(null);
@@ -56,21 +53,6 @@ export function HomePage() {
     refetchInterval: false,
   });
 
-  const displayName =
-    dashboard?.user?.name ||
-    backendUser?.name ||
-    profileDoc?.displayName ||
-    firebaseUser?.displayName ||
-    "Learner";
-  const firstName = displayName.split(/\s+/)[0] || "Learner";
-  const currentDay = profileDoc?.currentDay || 1;
-  const dailyGoal = dashboard?.user?.dailyGoalMinutes || profileDoc?.dailyGoalMinutes || 20;
-  const todayMinutes = dashboard?.stats?.todayActiveMinutes ?? 0;
-  const goalPct = Math.min(
-    100,
-    dashboard?.stats?.todayGoalProgressPercent ?? Math.round((todayMinutes / Math.max(1, dailyGoal)) * 100)
-  );
-
   const isNavPending = Boolean(navigatingTo);
   const isTarget = (path) => navigatingTo?.path === path;
 
@@ -81,55 +63,6 @@ export function HomePage() {
       ) : dashboardLoading ? (
         <InlineLoadingBar label="Loading your daily progress..." />
       ) : null}
-
-      {/* Greeting Header matching DashboardScreen.kt */}
-      <section className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-[#131C31] sm:flex-row sm:items-center">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0E6B3B] dark:bg-[#133A29] dark:text-[#34D399]">
-            <Sparkles className="h-3.5 w-3.5" />
-            Day {currentDay} of 60 • {dashboard?.user?.learningLevel || profileDoc?.learningLevel || "Beginner"}
-          </div>
-          <h1 className="mt-2.5 font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            Welcome back, {firstName}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Daily Goal: {todayMinutes}/{dailyGoal} mins ({goalPct}% complete)
-          </p>
-          <div className="mt-3 h-2 w-full max-w-xs overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#0E6B3B] to-[#10B981] transition-all duration-500"
-              style={{ width: `${Math.max(4, goalPct)}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 rounded-2xl bg-orange-50 px-4 py-2.5 dark:bg-orange-950/40">
-            <Flame className="h-5 w-5 text-orange-500" />
-            <div>
-              <p className="text-[11px] font-bold uppercase text-orange-600/80 dark:text-orange-300">
-                Streak
-              </p>
-              <p className="font-display text-lg font-extrabold leading-none text-orange-600 dark:text-orange-300">
-                {dashboard?.stats?.streakDays ?? profileDoc?.streakDays ?? 1} Days
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={isNavPending}
-            onClick={() => navigateTo("/progress", "Loading activity & progress...")}
-            className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-70 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-          >
-            {isTarget("/progress") ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <BarChart3 className="h-4 w-4" />
-            )}
-            {isTarget("/progress") ? "Opening..." : "All Activity"}
-          </button>
-        </div>
-      </section>
 
       {/* Primary Hero Cards Grid (Spoken English & Vocabulary Mastery) */}
       <section className="grid gap-5 lg:grid-cols-2">

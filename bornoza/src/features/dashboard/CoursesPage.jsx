@@ -684,6 +684,25 @@ export function CoursesPage() {
 
           {detailLoading ? (
             <LoadingSkeleton rows={3} />
+          ) : modules.length === 0 ? (
+            <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-[#131C31]">
+              <BookOpen className="mx-auto h-9 w-9 text-blue-600/70 dark:text-blue-400/70" />
+              <h3 className="mt-3 font-display text-base font-extrabold text-slate-900 dark:text-white">
+                No published modules or lessons yet
+              </h3>
+              <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
+                Modules and lessons appear here as soon as they are published by the instructor.
+              </p>
+              <button
+                type="button"
+                disabled={detailFetching}
+                onClick={() => void courseDetailQuery.refetch()}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-800 disabled:opacity-70"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${detailFetching ? "animate-spin" : ""}`} />
+                {detailFetching ? "Refreshing..." : "Refresh Syllabus"}
+              </button>
+            </div>
           ) : (
             <div className="space-y-3">
               {modules.map((mod) => {

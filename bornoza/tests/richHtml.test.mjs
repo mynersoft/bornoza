@@ -66,3 +66,17 @@ test("sanitizeRichText and normalizeContentBlocks handle empty Tiptap HTML safel
     /cannot be empty/i
   );
 });
+
+test("sanitizeHtmlContent preserves bounded font-size, font-weight, and safe color styles while blocking oversized values", () => {
+  const html =
+    '<div class="bornoza-lesson-content"><h2><span style="font-size:28px;color:#16a34a;font-weight:700">I am + noun</span></h2>' +
+    '<p><span style="font-size:999px;position:fixed">Oversized</span></p></div>';
+  const clean = sanitizeHtmlContent(html);
+
+  assert.match(clean, /font-size:\s*28px/);
+  assert.match(clean, /color:\s*#16a34a/);
+  assert.match(clean, /font-weight:\s*700/);
+  assert.doesNotMatch(clean, /999px/);
+  assert.doesNotMatch(clean, /position:\s*fixed/i);
+});
+

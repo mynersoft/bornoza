@@ -47,6 +47,9 @@ export const adminApi = {
       if (typeof body.defaultIsPublished === "boolean") {
         formData.append("defaultIsPublished", String(body.defaultIsPublished));
       }
+      if (typeof body.forcePublishAll === "boolean") {
+        formData.append("forcePublishAll", String(body.forcePublishAll));
+      }
       if (typeof body.defaultIsPremium === "boolean") {
         formData.append("defaultIsPremium", String(body.defaultIsPremium));
       }
@@ -63,6 +66,7 @@ export const adminApi = {
         defaultLevel: body.defaultLevel,
         defaultCategory: body.defaultCategory,
         defaultIsPublished: body.defaultIsPublished,
+        forcePublishAll: body.forcePublishAll,
         defaultIsPremium: body.defaultIsPremium,
       },
     });

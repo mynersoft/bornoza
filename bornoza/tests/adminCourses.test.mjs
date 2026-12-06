@@ -178,3 +178,29 @@ test("parseDailyLessonCsv and normalizeDailyLessonCsvRecord validate CourseLesso
   );
   assert.ok(outOfRange.errors.length > 0);
 });
+
+test("Admin course thumbnail and vocabulary image uploads provide loading indicator and live preview", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const coursesSrc = fs.readFileSync(
+    path.join(root, "src/features/admin/AdminCoursesSection.jsx"),
+    "utf8"
+  );
+  assert.match(coursesSrc, /uploadingThumbnail/);
+  assert.match(coursesSrc, /URL\.createObjectURL/);
+  assert.match(coursesSrc, /Thumbnail Preview/);
+  assert.match(coursesSrc, /Uploading thumbnail\.\.\./);
+  assert.match(coursesSrc, /disabled=\{savingCourse \|\| uploadingThumbnail\}/);
+  assert.match(coursesSrc, /Publish All Modules & Lessons/);
+  assert.match(coursesSrc, /handleToggleModulePublish/);
+  assert.match(coursesSrc, /handleToggleLessonPublish/);
+
+  const vocabSrc = fs.readFileSync(
+    path.join(root, "src/features/admin/AdminVocabularySection.jsx"),
+    "utf8"
+  );
+  assert.match(vocabSrc, /uploadingWordImage/);
+  assert.match(vocabSrc, /URL\.createObjectURL/);
+  assert.match(vocabSrc, /Image Preview/);
+  assert.match(vocabSrc, /Uploading image\.\.\./);
+});
+

@@ -510,29 +510,70 @@ fun CourseDetailScreen(
                         }
 
                         // Modules & Lessons Hierarchy
-                        items(state.modules, key = { it.id }) { mod ->
-                            val moduleDownloads = remember(courseDownloads, mod.id) {
-                                courseDownloads.filter { it.moduleId == mod.id }
-                            }
-                            StudentModuleCard(
-                                module = mod,
-                                courseDownloads = moduleDownloads,
-                                onDownloadModule = { onDownloadModuleOffline(mod) },
-                                onDownloadLesson = onDownloadLessonOffline,
-                                onPauseDownload = onPauseDownload,
-                                onResumeDownload = onResumeDownload,
-                                onDeleteModuleDownloads = {
-                                    mod.lessons.forEach { onDeleteLessonDownloads(it.id) }
-                                },
-                                onDeleteLessonDownloads = onDeleteLessonDownloads,
-                                onLessonClick = { lesson ->
-                                    if (lesson.isLocked) {
-                                        lockedLessonDialog = lesson
-                                    } else {
-                                        onOpenLesson(lesson.id)
+                        if (!state.isLoading && !state.isRefreshing && state.modules.isEmpty()) {
+                            item(key = "empty_modules_notice") {
+                                Card(
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("course_empty_modules_card")
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "No published modules or lessons yet",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Modules and lessons appear here once published in the admin console.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        OutlinedButton(
+                                            onClick = onRefresh,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Refresh Syllabus", fontWeight = FontWeight.SemiBold)
+                                        }
                                     }
                                 }
-                            )
+                            }
+                        } else {
+                            items(state.modules, key = { it.id }) { mod ->
+                                val moduleDownloads = remember(courseDownloads, mod.id) {
+                                    courseDownloads.filter { it.moduleId == mod.id }
+                                }
+                                StudentModuleCard(
+                                    module = mod,
+                                    courseDownloads = moduleDownloads,
+                                    onDownloadModule = { onDownloadModuleOffline(mod) },
+                                    onDownloadLesson = onDownloadLessonOffline,
+                                    onPauseDownload = onPauseDownload,
+                                    onResumeDownload = onResumeDownload,
+                                    onDeleteModuleDownloads = {
+                                        mod.lessons.forEach { onDeleteLessonDownloads(it.id) }
+                                    },
+                                    onDeleteLessonDownloads = onDeleteLessonDownloads,
+                                    onLessonClick = { lesson ->
+                                        if (lesson.isLocked) {
+                                            lockedLessonDialog = lesson
+                                        } else {
+                                            onOpenLesson(lesson.id)
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }

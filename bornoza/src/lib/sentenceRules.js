@@ -337,6 +337,129 @@ const COMMON_ENGLISH_WORDS = new Set([
   ...Object.values(IRREGULAR_WORD_FORMS).flat(),
 ]);
 
+const PREDICATIVE_ADJECTIVES = new Set([
+  "happy", "sad", "angry", "tired", "hungry", "thirsty", "busy", "ready", "late",
+  "sorry", "fine", "good", "afraid", "sure", "well", "right", "wrong", "early",
+  "free", "big", "small", "tall", "short", "old", "young", "hot", "cold", "warm",
+  "cool", "clean", "dirty", "easy", "hard", "difficult", "fast", "slow", "important",
+  "special", "safe", "kind", "nice", "smart", "helpful", "friendly", "strict",
+  "clever", "polite", "funny", "brave", "rich", "poor", "sick", "healthy", "strong",
+  "weak", "sweet", "bright", "dark", "quiet", "loud", "honest",
+]);
+
+PREDICATIVE_ADJECTIVES.forEach((adj) => COMMON_ENGLISH_WORDS.add(adj));
+
+const STRICT_HAVE_PARTICIPLE_FIXES = {
+  go: "gone",
+  went: "gone",
+  do: "done",
+  did: "done",
+  see: "seen",
+  saw: "seen",
+  eat: "eaten",
+  ate: "eaten",
+  write: "written",
+  wrote: "written",
+  speak: "spoken",
+  spoke: "spoken",
+  take: "taken",
+  took: "taken",
+  give: "given",
+  gave: "given",
+  know: "known",
+  knew: "known",
+  break: "broken",
+  broke: "broken",
+  choose: "chosen",
+  chose: "chosen",
+  drive: "driven",
+  drove: "driven",
+  fall: "fallen",
+  fell: "fallen",
+  fly: "flown",
+  flew: "flown",
+  forget: "forgotten",
+  forgot: "forgotten",
+  grow: "grown",
+  grew: "grown",
+  begin: "begun",
+  began: "begun",
+  sing: "sung",
+  sang: "sung",
+  swim: "swum",
+  swam: "swum",
+  wear: "worn",
+  wore: "worn",
+  wake: "woken",
+  woke: "woken",
+  be: "been",
+  am: "been",
+  is: "been",
+  are: "been",
+  was: "been",
+  were: "been",
+};
+
+const STRICT_BE_BARE_VERBS = new Set([
+  "go", "come", "eat", "write", "speak", "teach", "learn", "buy", "take", "give",
+  "know", "want", "need", "have", "do", "see", "hear", "wake", "sit", "stand",
+  "sing", "swim", "send", "find", "bring", "make", "lose", "meet", "pay", "spend",
+  "forget", "understand", "remember", "live", "try", "ask", "tell", "say", "keep",
+  "leave", "begin", "break", "build", "choose", "fall", "wear", "win",
+]);
+
+const BARE_TO_DESTINATIONS = new Set([
+  "school", "class", "college", "university", "bed",
+]);
+
+const ARTICLE_TO_DESTINATIONS = new Set([
+  "teacher", "doctor", "dentist", "market", "office", "hospital", "bank",
+  "station", "airport", "library", "park", "store", "shop", "mosque",
+  "church", "temple", "village", "city", "room", "kitchen",
+]);
+
+const SINGULAR_COUNTABLE_AFTER_VERB = new Set([
+  "teacher", "student", "doctor", "nurse", "engineer", "driver", "farmer", "writer", "player",
+  "book", "pen", "pencil", "apple", "orange", "umbrella", "house", "car", "bus", "dog", "cat",
+  "friend", "boy", "girl", "man", "woman", "child", "problem", "question", "answer", "lesson",
+  "phone", "computer", "table", "chair",
+]);
+
+const DETERMINERS_BEFORE_NOUN = new Set([
+  "a", "an", "the", "my", "your", "his", "her", "its", "our", "their",
+  "this", "that", "these", "those", "one", "no", "some", "any", "each", "every", "another",
+]);
+
+const ALL_KNOWN_VERB_OR_AUX_WORDS = new Set([
+  "be", "am", "is", "are", "was", "were", "been", "being",
+  "have", "has", "had", "having", "do", "does", "did", "done", "doing",
+  "can", "could", "will", "would", "shall", "should", "may", "might", "must", "cannot",
+  "i'm", "i've", "i'll", "i'd", "you're", "you've", "you'll", "he's", "she's", "it's",
+  "we're", "we've", "we'll", "they're", "they've", "they'll", "that's", "there's", "here's",
+  "what's", "don't", "doesn't", "didn't", "can't", "won't", "isn't", "aren't", "wasn't",
+  "weren't", "haven't", "hasn't", "hadn't", "shouldn't", "couldn't", "wouldn't", "let's",
+  ...Object.keys(COMMON_BASE_VERBS_3SG),
+  ...Object.values(COMMON_BASE_VERBS_3SG),
+  ...Object.keys(VERB_TO_BASE),
+  ...Object.values(VERB_TO_BASE),
+  ...Object.keys(STRICT_HAVE_PARTICIPLE_FIXES),
+  ...Object.values(STRICT_HAVE_PARTICIPLE_FIXES),
+  ...Array.from(STRICT_BE_BARE_VERBS),
+]);
+
+function toPresentParticiple(base) {
+  const b = String(base || "").toLowerCase();
+  if (!b) return b;
+  const irregularIng = {
+    be: "being", see: "seeing", lie: "lying", die: "dying", tie: "tying",
+    sit: "sitting", run: "running", swim: "swimming", begin: "beginning",
+    win: "winning", forget: "forgetting",
+  };
+  if (irregularIng[b]) return irregularIng[b];
+  if (b.endsWith("e") && !b.endsWith("ee") && b.length > 2) return `${b.slice(0, -1)}ing`;
+  return `${b}ing`;
+}
+
 function escapeRegex(str) {
   return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1028,26 +1151,27 @@ export function validateSentenceWithRules({ targetWord = "", targetMeaning = "",
     edits.push({ start: negWordStart, end: negWordStart + dnMatch[3].length, replacement: alt });
   }
 
-  // Grammar L: Missing "be" verb before predicative adjective ("I happy." / "She busy.")
-  const missingBeRx = /\b(I|He|She|It|They|We|You)\s+(happy|sad|angry|tired|hungry|thirsty|busy|ready|late|sorry|fine|good|afraid)\b/gi;
+  // Grammar L: Missing "be" verb before predicative adjective ("I happy." / "I very happy." / "My teacher very kind.")
+  const missingBeRx = /\b(I|He|She|It|They|We|You)\s+(?:(very|so|too|really|quite)\s+)?(happy|sad|angry|tired|hungry|thirsty|busy|ready|late|sorry|fine|good|afraid|kind|nice|smart|helpful|friendly|strict|clever|polite)\b/gi;
   let mbMatch;
   while ((mbMatch = missingBeRx.exec(normalized)) !== null) {
     const prefix = normalized.slice(0, mbMatch.index).trim().toLowerCase();
     // Skip if preceded by linking/modal/be verb ("Are you ready", "He feels happy", "She is busy", "You look tired")
-    if (/\b(am|is|are|was|were|be|feel|feels|felt|look|looks|looked|seem|seems|get|gets|got|become|stay)$/.test(prefix)) {
+    if (/\b(am|is|are|was|were|be|feel|feels|felt|look|looks|looked|seem|seems|get|gets|got|become|stay|been|being)$/.test(prefix)) {
       continue;
     }
     const subjLower = mbMatch[1].toLowerCase();
     const beForm = subjLower === "i" ? "am" : ["he", "she", "it"].includes(subjLower) ? "is" : "are";
     const subjFixed = subjLower === "i" ? "I" : mbMatch[1];
-    const replacement = `${subjFixed} ${beForm} ${mbMatch[2]}`;
+    const advPart = mbMatch[2] ? `${mbMatch[2]} ` : "";
+    const replacement = `${subjFixed} ${beForm} ${advPart}${mbMatch[3]}`;
     issues.push({
       source: "custom_grammar",
       ruleId: "MISSING_COPULA_BE",
       category: "Grammar",
       title: `Missing "${beForm}" verb`,
-      message: `Add "${beForm}" between "${subjFixed}" and "${mbMatch[2]}": "${replacement}".`,
-      messageBn: `"${subjFixed}" এবং "${mbMatch[2]}" এর মাঝে "${beForm}" ব্যবহার করুন: "${replacement}"।`,
+      message: `Add "${beForm}" after "${subjFixed}": "${replacement}".`,
+      messageBn: `"${subjFixed}" এর পরে "${beForm}" ব্যবহার করুন: "${replacement}"।`,
       original: mbMatch[0],
       suggestion: replacement,
       start: mbMatch.index,
@@ -1055,6 +1179,425 @@ export function validateSentenceWithRules({ targetWord = "", targetMeaning = "",
       severity: "error",
     });
     edits.push({ start: mbMatch.index, end: mbMatch.index + mbMatch[0].length, replacement });
+  }
+
+  const missingBeNounIntensifierRx =
+    /\b(my|our|your|his|her|their|the|this|that|these|those)\s+([a-z]+)\s+(very|so|too|really|quite)\s+([a-z]+)\b/gi;
+  let mbnMatch;
+  while ((mbnMatch = missingBeNounIntensifierRx.exec(normalized)) !== null) {
+    const prefix = normalized.slice(0, mbnMatch.index).trim().toLowerCase();
+    if (/\b(am|is|are|was|were|feel|feels|felt|look|looks|looked|seem|seems|found|find|made|make|consider|called|kept)\b/.test(prefix)) {
+      continue;
+    }
+    const det = mbnMatch[1];
+    const noun = mbnMatch[2];
+    if (ALL_KNOWN_VERB_OR_AUX_WORDS.has(noun.toLowerCase())) continue;
+    const isPlural = ["these", "those"].includes(det.toLowerCase()) || (noun.toLowerCase().endsWith("s") && noun.length > 3);
+    const beForm = isPlural ? "are" : "is";
+    const replacement = `${det} ${noun} ${beForm} ${mbnMatch[3]} ${mbnMatch[4]}`;
+    issues.push({
+      source: "custom_grammar",
+      ruleId: "MISSING_COPULA_BE",
+      category: "Grammar",
+      title: `Missing "${beForm}" verb`,
+      message: `Add "${beForm}" in "${mbnMatch[0]}": "${replacement}".`,
+      messageBn: `"${det} ${noun}" এর পরে "${beForm}" যোগ করুন: "${replacement}"।`,
+      original: mbnMatch[0],
+      suggestion: replacement,
+      start: mbnMatch.index,
+      end: mbnMatch.index + mbnMatch[0].length,
+      severity: "error",
+    });
+    edits.push({ start: mbnMatch.index, end: mbnMatch.index + mbnMatch[0].length, replacement });
+  }
+
+  // Grammar M: Missing auxiliary before "not" ("I not have" -> "I do not have", "He not go" -> "He does not go")
+  const notMissingAuxRx = /\b(i|you|we|they|he|she|it)\s+(not)\s+([a-z]+)\b/gi;
+  let nmMatch;
+  while ((nmMatch = notMissingAuxRx.exec(normalized)) !== null) {
+    const subj = nmMatch[1];
+    const subjLower = subj.toLowerCase();
+    const fixedSubj = subjLower === "i" ? "I" : subj;
+    const nextRaw = nmMatch[3];
+    const nextLower = nextRaw.toLowerCase();
+
+    if (["only", "just", "even", "really", "always", "often", "at", "all", "yet"].includes(nextLower)) {
+      continue;
+    }
+    const prefix = normalized.slice(0, nmMatch.index).trim().toLowerCase();
+    if (/\b(?:am|is|are|was|were|do|does|did|can|could|will|would|shall|should|may|might|must|have|has|had|if|why)$/.test(prefix)) {
+      continue;
+    }
+
+    const notEnd = nmMatch.index + subj.length + 1 + nmMatch[2].length;
+    if (["am", "is", "are", "was", "were"].includes(nextLower)) {
+      const beWord = nextRaw.toLowerCase();
+      const replacement = `${fixedSubj} ${beWord} not`;
+      issues.push({
+        source: "custom_grammar",
+        ruleId: "NOT_ORDER_AFTER_BE",
+        category: "Grammar",
+        title: `"not" comes after "${beWord}"`,
+        message: `Place "not" after "${beWord}": "${replacement}".`,
+        messageBn: `"not" শব্দটি "${beWord}" এর আগে নয়, পরে বসবে: "${replacement}"।`,
+        original: nmMatch[0],
+        suggestion: replacement,
+        start: nmMatch.index,
+        end: nmMatch.index + nmMatch[0].length,
+        severity: "error",
+      });
+      edits.push({ start: nmMatch.index, end: nmMatch.index + nmMatch[0].length, replacement });
+    } else if (["can", "could", "will", "would", "shall", "should", "may", "might", "must"].includes(nextLower)) {
+      const modalRep = nextLower === "can" ? "cannot" : `${nextLower} not`;
+      const replacement = `${fixedSubj} ${modalRep}`;
+      issues.push({
+        source: "custom_grammar",
+        ruleId: "NOT_ORDER_AFTER_MODAL",
+        category: "Grammar",
+        title: `"not" comes after "${nextLower}"`,
+        message: `Place "not" after "${nextLower}": "${replacement}".`,
+        messageBn: `modal verb "${nextLower}" এর আগে নয়, পরে "not" বসে: "${replacement}"।`,
+        original: nmMatch[0],
+        suggestion: replacement,
+        start: nmMatch.index,
+        end: nmMatch.index + nmMatch[0].length,
+        severity: "error",
+      });
+      edits.push({ start: nmMatch.index, end: nmMatch.index + nmMatch[0].length, replacement });
+    } else if (PREDICATIVE_ADJECTIVES.has(nextLower)) {
+      const beForm = subjLower === "i" ? "am" : ["he", "she", "it"].includes(subjLower) ? "is" : "are";
+      const replacement = `${fixedSubj} ${beForm} not ${nextRaw}`;
+      issues.push({
+        source: "custom_grammar",
+        ruleId: "MISSING_BE_WITH_NOT",
+        category: "Grammar",
+        title: `Missing "${beForm}" before "not"`,
+        message: `Use "${replacement}" instead of "${nmMatch[0]}".`,
+        messageBn: `"${fixedSubj}" এবং "not ${nextRaw}" এর মাঝে "${beForm}" যোগ করুন: "${replacement}"।`,
+        original: nmMatch[0],
+        suggestion: replacement,
+        start: nmMatch.index,
+        end: notEnd,
+        severity: "error",
+      });
+      edits.push({ start: nmMatch.index, end: notEnd, replacement: `${fixedSubj} ${beForm} not` });
+    } else {
+      const aux = ["he", "she", "it"].includes(subjLower) ? "does" : "do";
+      const baseVerb = VERB_TO_BASE[nextLower] || nextRaw;
+      const phraseRep = `${fixedSubj} ${aux} not ${baseVerb}`;
+      issues.push({
+        source: "custom_grammar",
+        ruleId: "MISSING_AUX_WITH_NOT",
+        category: "Grammar",
+        title: `Missing "${aux}" before "not"`,
+        message: `English negatives need "${aux} not": use "${phraseRep}" instead of "${nmMatch[0]}".`,
+        messageBn: `না-বোধক বাক্যে "${fixedSubj}" এর পরে সরাসরি "not" না বসিয়ে "${aux} not" ব্যবহার করুন: "${phraseRep}"।`,
+        original: nmMatch[0],
+        suggestion: phraseRep,
+        start: nmMatch.index,
+        end: notEnd,
+        severity: "error",
+      });
+      edits.push({ start: nmMatch.index, end: notEnd, replacement: `${fixedSubj} ${aux} not` });
+    }
+  }
+
+  // Grammar N: "Subject + no + verb" ("I no go", "I no have")
+  const noVerbRx =
+    /\b(i|you|we|they|he|she|it)\s+(no)\s+(am|is|are|have|has|go|goes|come|comes|like|likes|want|wants|need|needs|know|knows|see|saw|eat|drink|sleep|work|play|study|speak|write|read|do|does|did|close|teach)\b/gi;
+  let nvMatch;
+  while ((nvMatch = noVerbRx.exec(normalized)) !== null) {
+    const subj = nvMatch[1];
+    const subjLower = subj.toLowerCase();
+    const fixedSubj = subjLower === "i" ? "I" : subj;
+    const aux = ["he", "she", "it"].includes(subjLower) ? "does" : "do";
+    const baseVerb = VERB_TO_BASE[nvMatch[3].toLowerCase()] || nvMatch[3];
+    const noEnd = nvMatch.index + subj.length + 1 + nvMatch[2].length;
+    const suggestion = `${fixedSubj} ${aux} not ${baseVerb}`;
+    issues.push({
+      source: "custom_grammar",
+      ruleId: "NO_INSTEAD_OF_NOT_VERB",
+      category: "Grammar",
+      title: `Use "${aux} not" instead of "no"`,
+      message: `Use "${suggestion}" instead of "${nvMatch[0]}".`,
+      messageBn: `verb-এর আগে "no" নয়, "${aux} not" ব্যবহার করুন: "${suggestion}"।`,
+      original: nvMatch[0],
+      suggestion,
+      start: nvMatch.index,
+      end: noEnd,
+      severity: "error",
+    });
+    edits.push({ start: nvMatch.index, end: noEnd, replacement: `${fixedSubj} ${aux} not` });
+  }
+
+  // Grammar O: "have/has/had" + bare or past-simple verb ("have go" -> "have to go" / "have gone", "has saw" -> "has seen")
+  const haveVerbRx = /\b(have|has|had)\s+([a-z]+)\b/gi;
+  let hvMatch;
+  while ((hvMatch = haveVerbRx.exec(normalized)) !== null) {
+    const auxHave = hvMatch[1];
+    const vRaw = hvMatch[2];
+    const vLower = vRaw.toLowerCase();
+    const pp = STRICT_HAVE_PARTICIPLE_FIXES[vLower];
+    const baseFrom3Sg = VERB_TO_BASE[vLower];
+    const is3SgAfterHave = Boolean(baseFrom3Sg && vLower.endsWith("s") && vLower !== "is" && vLower !== "was");
+
+    if (pp || is3SgAfterHave) {
+      const prefix = normalized.slice(0, hvMatch.index).trim().toLowerCase();
+      const isObligationNegOrModal = /\b(?:not|do|does|did|don't|doesn't|didn't|will|would|can|could|should|must|may|might)$/.test(
+        prefix
+      );
+      const base = VERB_TO_BASE[vLower] || vLower;
+
+      if (isObligationNegOrModal && vLower === base) {
+        const haveEnd = hvMatch.index + auxHave.length;
+        const suggestion = `${auxHave} to ${vRaw}`;
+        issues.push({
+          source: "custom_grammar",
+          ruleId: "HAVE_VERB_FORM_ERROR",
+          category: "Grammar",
+          title: `Missing "to" or wrong verb form after "${auxHave}"`,
+          message: `"${hvMatch[0]}" is ungrammatical. Use "${suggestion}" (or past participle).`,
+          messageBn: `"${auxHave}" এর পরে সরাসরি "${vRaw}" বসে না; "${suggestion}" ব্যবহার করুন।`,
+          original: hvMatch[0],
+          suggestion,
+          start: hvMatch.index,
+          end: haveEnd,
+          severity: "error",
+        });
+        edits.push({ start: hvMatch.index, end: haveEnd, replacement: `${auxHave} to` });
+      } else {
+        const targetForm = pp || STRICT_HAVE_PARTICIPLE_FIXES[baseFrom3Sg] || `${baseFrom3Sg}ed`;
+        const suggestion = `${auxHave} ${targetForm}`;
+        issues.push({
+          source: "custom_grammar",
+          ruleId: "HAVE_VERB_FORM_ERROR",
+          category: "Grammar",
+          title: `Use past participle after "${auxHave}"`,
+          message: `After "${auxHave}", use the past participle "${targetForm}" (or "${auxHave} to ${base}") instead of "${vRaw}".`,
+          messageBn: `"${auxHave}" এর পরে "${vRaw}" নয়, past participle "${targetForm}" (অথবা "${auxHave} to ${base}") ব্যবহার করুন।`,
+          original: hvMatch[0],
+          suggestion,
+          start: hvMatch.index,
+          end: hvMatch.index + hvMatch[0].length,
+          severity: "error",
+        });
+        edits.push({ start: hvMatch.index, end: hvMatch.index + hvMatch[0].length, replacement: suggestion });
+      }
+    }
+  }
+
+  // Grammar P: Personal pronoun + be-verb + bare action / -s verb ("I am go" -> "I am going", "He is goes" -> "He is going")
+  const beBareVerbRx = /\b(i|you|we|they|he|she|it)\s+(am|is|are|was|were)\s+(?:(not)\s+)?([a-z]+)\b/gi;
+  let bbMatch;
+  while ((bbMatch = beBareVerbRx.exec(normalized)) !== null) {
+    const subj = bbMatch[1];
+    const beVerb = bbMatch[2];
+    const neg = bbMatch[3] ? `${bbMatch[3]} ` : "";
+    const rawVerb = bbMatch[4];
+    const vLower = rawVerb.toLowerCase();
+    const baseFrom3Sg = VERB_TO_BASE[vLower];
+    const isBareAction = STRICT_BE_BARE_VERBS.has(vLower);
+    const is3SgAction = Boolean(
+      baseFrom3Sg && vLower.endsWith("s") && STRICT_BE_BARE_VERBS.has(baseFrom3Sg)
+    );
+    if (isBareAction || is3SgAction) {
+      const base = is3SgAction ? baseFrom3Sg : vLower;
+      const ingForm = toPresentParticiple(base);
+      const fixedSubj = subj.toLowerCase() === "i" ? "I" : subj;
+      const suggestion = `${fixedSubj} ${beVerb} ${neg}${ingForm}`;
+      issues.push({
+        source: "custom_grammar",
+        ruleId: "BE_PLUS_BARE_VERB",
+        category: "Grammar",
+        title: `Wrong verb form after "${beVerb}"`,
+        message: `After "${beVerb}", use "${ingForm}" (e.g. "${suggestion}") instead of "${rawVerb}".`,
+        messageBn: `"${beVerb}" এর পরে সরাসরি "${rawVerb}" বসে না; "${ingForm}" ব্যবহার করুন বা "${beVerb}" বাদ দিন।`,
+        original: bbMatch[0],
+        suggestion,
+        start: bbMatch.index,
+        end: bbMatch.index + bbMatch[0].length,
+        severity: "error",
+      });
+      edits.push({ start: bbMatch.index, end: bbMatch.index + bbMatch[0].length, replacement: suggestion });
+    }
+  }
+
+  // Grammar Q: "go/goes/went" + destination/person noun missing "to" ("go school" -> "go to school", "go teacher" -> "go to the teacher")
+  const goDestRx =
+    /\b(go|goes|went|going|gone)\s+([a-z]+)(?:\s+([a-z]+))?/gi;
+  let gdMatch;
+  while ((gdMatch = goDestRx.exec(normalized)) !== null) {
+    const goWord = gdMatch[1];
+    const nounRaw = gdMatch[2];
+    const nounLower = nounRaw.toLowerCase();
+    const afterNoun = (gdMatch[3] || "").toLowerCase();
+    if (
+      ["bus", "teacher", "mate", "bag", "trip", "uniform", "day", "work", "time", "house", "room"].includes(
+        afterNoun
+      )
+    ) {
+      continue;
+    }
+    const isBareTo = BARE_TO_DESTINATIONS.has(nounLower);
+    const isArticleTo = ARTICLE_TO_DESTINATIONS.has(nounLower);
+    if (isBareTo || isArticleTo) {
+      const prepPrefix = isArticleTo ? "to the" : "to";
+      const nounStart = gdMatch.index + goWord.length + 1;
+      const nounEnd = nounStart + nounRaw.length;
+      const suggestion = `${goWord} ${prepPrefix} ${nounRaw}`;
+      issues.push({
+        source: "custom_grammar",
+        ruleId: "MISSING_PREPOSITION_TO",
+        category: "Grammar",
+        title: `Missing "${prepPrefix}" after "${goWord}"`,
+        message: `Use "${suggestion}" instead of "${goWord} ${nounRaw}".`,
+        messageBn: `"${goWord}" এর পরে "${nounRaw}" বসাতে মাঝে "${prepPrefix}" ব্যবহার করুন: "${suggestion}"।`,
+        original: `${goWord} ${nounRaw}`,
+        suggestion,
+        start: nounStart,
+        end: nounEnd,
+        severity: "error",
+      });
+      edits.push({ start: nounStart, end: nounEnd, replacement: `${prepPrefix} ${nounRaw}` });
+    }
+  }
+
+  // Grammar R: Missing article "a"/"an" before singular countable noun after linking/transitive verb
+  // e.g. "I am teacher." -> "I am a teacher.", "I have teacher." -> "I have a teacher."
+  const missingArtRx =
+    /\b(am|is|are|was|were|become|became|have|has|had|want|need|buy|bought|find|found|see|saw|meet|met)\s+(?:(not)\s+)?([a-z]+)(?:\s+([a-z]+))?/gi;
+  let maMatch;
+  while ((maMatch = missingArtRx.exec(normalized)) !== null) {
+    const verb = maMatch[1];
+    const neg = maMatch[2] ? `${maMatch[2]} ` : "";
+    const nounRaw = maMatch[3];
+    const nounLower = nounRaw.toLowerCase();
+    const followingWord = (maMatch[4] || "").toLowerCase();
+
+    if (!SINGULAR_COUNTABLE_AFTER_VERB.has(nounLower)) continue;
+    // If followed by another noun/adjective compound word (e.g., "teacher training"), skip; allow clause boundary / prepositions
+    if (
+      followingWord &&
+      ![
+        "in", "on", "at", "to", "for", "with", "from", "of", "by", "near",
+        "today", "yesterday", "tomorrow", "here", "there", "now", "who",
+        "that", "which", "and", "or", "but", "because", "too", "also",
+      ].includes(followingWord)
+    ) {
+      continue;
+    }
+
+    const prefix = normalized.slice(0, maMatch.index).trim().toLowerCase();
+    // Skip if preceded by go/goes/went (handled cleanly by MISSING_PREPOSITION_TO)
+    if (/\b(?:go|goes|went|going|gone)$/.test(prefix)) continue;
+
+    const isPluralAre =
+      (verb.toLowerCase() === "are" || verb.toLowerCase() === "were") &&
+      /\b(?:we|they|you)$/.test(prefix);
+    const article = expectsAn(nounLower) ? "an" : "a";
+    const nounStart = maMatch.index + verb.length + 1 + neg.length;
+    const nounEnd = nounStart + nounRaw.length;
+    const originalPhrase = `${verb} ${neg}${nounRaw}`;
+    const replacementPhrase = isPluralAre
+      ? `${verb} ${neg}${SINGULAR_TO_PLURAL_NOUNS[nounLower] || `${nounRaw}s`}`
+      : `${verb} ${neg}${article} ${nounRaw}`;
+    const spanReplacement = isPluralAre
+      ? SINGULAR_TO_PLURAL_NOUNS[nounLower] || `${nounRaw}s`
+      : `${article} ${nounRaw}`;
+
+    issues.push({
+      source: "custom_grammar",
+      ruleId: "MISSING_ARTICLE_A_AN",
+      category: "Grammar",
+      title: isPluralAre ? "Use plural noun" : `Missing "${article}" before "${nounRaw}"`,
+      message: `Use "${replacementPhrase}" instead of "${originalPhrase}".`,
+      messageBn: isPluralAre
+        ? `বহুবচনের সাথে "${nounRaw}" এর বদলে "${spanReplacement}" ব্যবহার করুন।`
+        : `একবচন noun "${nounRaw}" এর আগে "${article}" ব্যবহার করুন: "${replacementPhrase}"।`,
+      original: originalPhrase,
+      suggestion: replacementPhrase,
+      start: nounStart,
+      end: nounEnd,
+      severity: "error",
+    });
+    edits.push({ start: nounStart, end: nounEnd, replacement: spanReplacement });
+  }
+
+  // Grammar S: Modal + "to" + verb ("can to go" -> "can go", "must to study" -> "must study")
+  const modalToRx =
+    /\b(can|could|will|would|shall|should|may|might|must|cannot|can't|won't|wouldn't|shouldn't|couldn't)\s+to\s+([a-z]+)\b/gi;
+  let mtMatch;
+  while ((mtMatch = modalToRx.exec(normalized)) !== null) {
+    const suggestion = `${mtMatch[1]} ${mtMatch[2]}`;
+    issues.push({
+      source: "custom_grammar",
+      ruleId: "MODAL_WITH_TO",
+      category: "Grammar",
+      title: `Remove "to" after "${mtMatch[1]}"`,
+      message: `Do not use "to" after "${mtMatch[1]}"; write "${suggestion}".`,
+      messageBn: `"${mtMatch[1]}" এর পরে "to" বসে না; সরাসরি "${suggestion}" লিখুন।`,
+      original: mtMatch[0],
+      suggestion,
+      start: mtMatch.index,
+      end: mtMatch.index + mtMatch[0].length,
+      severity: "error",
+    });
+    edits.push({ start: mtMatch.index, end: mtMatch.index + mtMatch[0].length, replacement: suggestion });
+  }
+
+  // Grammar T: Two main verbs without "to" ("want go" -> "want to go", "need buy" -> "need to buy")
+  const twoVerbRx =
+    /\b(want|wants|wanted|need|needs|needed|try|tries|tried|decide|decides|decided|hope|hopes|hoped|plan|plans|planned|prefer|prefers|forget|forgets|forgot|promise|promises|promised)\s+(go|come|eat|write|speak|teach|learn|buy|take|give|see|meet|close|open|live|fly|sing|swim)\b/gi;
+  let tvMatch;
+  while ((tvMatch = twoVerbRx.exec(normalized)) !== null) {
+    const v1 = tvMatch[1];
+    const v2 = tvMatch[2];
+    const v2Start = tvMatch.index + v1.length + 1;
+    const v2End = v2Start + v2.length;
+    const suggestion = `${v1} to ${v2}`;
+    issues.push({
+      source: "custom_grammar",
+      ruleId: "MISSING_TO_BETWEEN_VERBS",
+      category: "Grammar",
+      title: `Missing "to" before "${v2}"`,
+      message: `Use "${suggestion}" instead of "${tvMatch[0]}".`,
+      messageBn: `"${v1}" এবং "${v2}" দুটি verb-এর মাঝে "to" বসান: "${suggestion}"।`,
+      original: tvMatch[0],
+      suggestion,
+      start: v2Start,
+      end: v2End,
+      severity: "error",
+    });
+    edits.push({ start: v2Start, end: v2End, replacement: `to ${v2}` });
+  }
+
+  // Grammar U: Verbless / word-salad detection ("I very good teacher.", "My teacher very kind.")
+  const hasAddedVerbFix = issues.some((i) =>
+    ["MISSING_AUX_WITH_NOT", "MISSING_BE_WITH_NOT", "MISSING_COPULA_BE", "NO_INSTEAD_OF_NOT_VERB"].includes(
+      i.ruleId
+    )
+  );
+  if (words.length >= 3 && !hasAddedVerbFix) {
+    const lowerWords = words.map((w) => w.toLowerCase());
+    const allWordsKnown = lowerWords.every((w) => COMMON_ENGLISH_WORDS.has(w));
+    const hasAnyVerb = lowerWords.some(
+      (w) =>
+        ALL_KNOWN_VERB_OR_AUX_WORDS.has(w) ||
+        (w.length > 4 && (w.endsWith("ed") || w.endsWith("ing")))
+    );
+    if (allWordsKnown && !hasAnyVerb) {
+      issues.push({
+        source: "rule_validator",
+        ruleId: "NO_VERB_DETECTED",
+        category: "Structure",
+        title: "Missing verb in sentence",
+        message: "A complete English sentence needs a verb (such as am/is/are, have, or an action verb).",
+        messageBn: "বাক্যে কোনো verb নেই। ইংরেজি পূর্ণ বাক্যে একটি verb (যেমন am/is/are বা action verb) থাকতে হবে।",
+        original: normalized,
+        suggestion: "",
+        severity: "error",
+      });
+    }
   }
 
   const correctedSentence = applyPostSentenceFormatting(

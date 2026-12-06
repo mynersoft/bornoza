@@ -61,6 +61,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ads.BannerAdMode
+import com.example.core.ads.ReusableBannerAd
 import com.example.core.common.UiState
 import com.example.core.ui.CelebrationOverlay
 import com.example.core.ui.OfflineSyncBanner
@@ -383,6 +385,15 @@ internal fun ReadingDashboardBody(
                     }
                 }
             }
+        }
+
+        item {
+            ReusableBannerAd(
+                isOnline = syncState.isOnline,
+                mode = BannerAdMode.InlineAdaptive(maxHeightDp = 180),
+                cardTestTag = "reading_inline_admob_banner_card",
+                adViewTestTag = "reading_inline_admob_adview"
+            )
         }
     }
 }

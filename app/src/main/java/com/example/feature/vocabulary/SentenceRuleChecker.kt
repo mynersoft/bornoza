@@ -260,7 +260,10 @@ object SentenceRuleChecker {
                 "street", "village", "world", "shop", "market", "office", "hospital", "bank", "phone",
                 "computer", "internet", "music", "movie", "game", "sport", "job", "money", "name",
                 "english", "bangla", "language", "morning", "evening", "night", "home", "family",
-                "mother", "father", "brother", "sister", "table", "chair", "paper", "class"
+                "mother", "father", "brother", "sister", "table", "chair", "paper", "class",
+                "kind", "nice", "smart", "helpful", "friendly", "strict", "clever", "polite",
+                "funny", "brave", "rich", "poor", "sick", "healthy", "strong", "weak", "sweet",
+                "bright", "dark", "quiet", "loud", "honest"
             )
         )
         addAll(commonBaseVerbs3Sg.keys)
@@ -271,6 +274,85 @@ object SentenceRuleChecker {
         addAll(singularToPluralNouns.values)
         addAll(irregularWordForms.keys)
         irregularWordForms.values.forEach(::addAll)
+    }
+
+    private val predicativeAdjectives = setOf(
+        "happy", "sad", "angry", "tired", "hungry", "thirsty", "busy", "ready", "late",
+        "sorry", "fine", "good", "afraid", "sure", "well", "right", "wrong", "early",
+        "free", "big", "small", "tall", "short", "old", "young", "hot", "cold", "warm",
+        "cool", "clean", "dirty", "easy", "hard", "difficult", "fast", "slow", "important",
+        "special", "safe", "kind", "nice", "smart", "helpful", "friendly", "strict",
+        "clever", "polite", "funny", "brave", "rich", "poor", "sick", "healthy", "strong",
+        "weak", "sweet", "bright", "dark", "quiet", "loud", "honest"
+    )
+
+    private val strictHaveParticipleFixes = mapOf(
+        "go" to "gone", "went" to "gone", "do" to "done", "did" to "done",
+        "see" to "seen", "saw" to "seen", "eat" to "eaten", "ate" to "eaten",
+        "write" to "written", "wrote" to "written", "speak" to "spoken", "spoke" to "spoken",
+        "take" to "taken", "took" to "taken", "give" to "given", "gave" to "given",
+        "know" to "known", "knew" to "known", "break" to "broken", "broke" to "broken",
+        "choose" to "chosen", "chose" to "chosen", "drive" to "driven", "drove" to "driven",
+        "fall" to "fallen", "fell" to "fallen", "fly" to "flown", "flew" to "flown",
+        "forget" to "forgotten", "forgot" to "forgotten", "grow" to "grown", "grew" to "grown",
+        "begin" to "begun", "began" to "begun", "sing" to "sung", "sang" to "sung",
+        "swim" to "swum", "swam" to "swum", "wear" to "worn", "wore" to "worn",
+        "wake" to "woken", "woke" to "woken", "be" to "been", "am" to "been",
+        "is" to "been", "are" to "been", "was" to "been", "were" to "been"
+    )
+
+    private val strictBeBareVerbs = setOf(
+        "go", "come", "eat", "write", "speak", "teach", "learn", "buy", "take", "give",
+        "know", "want", "need", "have", "do", "see", "hear", "wake", "sit", "stand",
+        "sing", "swim", "send", "find", "bring", "make", "lose", "meet", "pay", "spend",
+        "forget", "understand", "remember", "live", "try", "ask", "tell", "say", "keep",
+        "leave", "begin", "break", "build", "choose", "fall", "wear", "win"
+    )
+
+    private val bareToDestinations = setOf("school", "class", "college", "university", "bed")
+    private val articleToDestinations = setOf(
+        "teacher", "doctor", "dentist", "market", "office", "hospital", "bank",
+        "station", "airport", "library", "park", "store", "shop", "mosque",
+        "church", "temple", "village", "city", "room", "kitchen"
+    )
+    private val singularCountableAfterVerb = setOf(
+        "teacher", "student", "doctor", "nurse", "engineer", "driver", "farmer", "writer", "player",
+        "book", "pen", "pencil", "apple", "orange", "umbrella", "house", "car", "bus", "dog", "cat",
+        "friend", "boy", "girl", "man", "woman", "child", "problem", "question", "answer", "lesson",
+        "phone", "computer", "table", "chair"
+    )
+
+    private val allKnownVerbOrAuxWords: Set<String> = buildSet {
+        addAll(
+            listOf(
+                "be", "am", "is", "are", "was", "were", "been", "being",
+                "have", "has", "had", "having", "do", "does", "did", "done", "doing",
+                "can", "could", "will", "would", "shall", "should", "may", "might", "must", "cannot",
+                "i'm", "i've", "i'll", "i'd", "you're", "you've", "you'll", "he's", "she's", "it's",
+                "we're", "we've", "we'll", "they're", "they've", "they'll", "that's", "there's", "here's",
+                "what's", "don't", "doesn't", "didn't", "can't", "won't", "isn't", "aren't", "wasn't",
+                "weren't", "haven't", "hasn't", "hadn't", "shouldn't", "couldn't", "wouldn't", "let's"
+            )
+        )
+        addAll(commonBaseVerbs3Sg.keys)
+        addAll(commonBaseVerbs3Sg.values)
+        addAll(verbToBase.keys)
+        addAll(verbToBase.values)
+        addAll(strictHaveParticipleFixes.keys)
+        addAll(strictHaveParticipleFixes.values)
+        addAll(strictBeBareVerbs)
+    }
+
+    private fun toPresentParticiple(base: String): String {
+        val b = base.lowercase()
+        val irregularIng = mapOf(
+            "be" to "being", "see" to "seeing", "lie" to "lying", "die" to "dying", "tie" to "tying",
+            "sit" to "sitting", "run" to "running", "swim" to "swimming", "begin" to "beginning",
+            "win" to "winning", "forget" to "forgetting"
+        )
+        irregularIng[b]?.let { return it }
+        if (b.endsWith("e") && !b.endsWith("ee") && b.length > 2) return "${b.dropLast(1)}ing"
+        return "${b}ing"
     }
 
     fun buildTargetWordForms(targetWord: String): List<String> {
@@ -796,13 +878,13 @@ object SentenceRuleChecker {
             }
         }
 
-        // Custom Grammar: Missing "be" verb before predicative adjective
+        // Custom Grammar: Missing "be" verb before predicative adjective ("I happy." / "I very happy." / "My teacher very kind.")
         Regex(
-            "\\b(I|He|She|It|They|We|You)\\s+(happy|sad|angry|tired|hungry|thirsty|busy|ready|late|sorry|fine|good|afraid)\\b",
+            "\\b(I|He|She|It|They|We|You)\\s+(?:(very|so|too|really|quite)\\s+)?(happy|sad|angry|tired|hungry|thirsty|busy|ready|late|sorry|fine|good|afraid|kind|nice|smart|helpful|friendly|strict|clever|polite)\\b",
             RegexOption.IGNORE_CASE
         ).findAll(normalized).forEach { m ->
             val prefix = normalized.substring(0, m.range.first).trim().lowercase()
-            val hasLinkingVerb = Regex("\\b(am|is|are|was|were|be|feel|feels|felt|look|looks|looked|seem|seems|get|gets|got|become|stay)$").containsMatchIn(prefix)
+            val hasLinkingVerb = Regex("\\b(am|is|are|was|were|be|feel|feels|felt|look|looks|looked|seem|seems|get|gets|got|become|stay|been|being)$").containsMatchIn(prefix)
             if (!hasLinkingVerb) {
                 val subjLower = m.groupValues[1].lowercase()
                 val beForm = when (subjLower) {
@@ -811,19 +893,381 @@ object SentenceRuleChecker {
                     else -> "are"
                 }
                 val subjFixed = if (subjLower == "i") "I" else m.groupValues[1]
-                val rep = "$subjFixed $beForm ${m.groupValues[2]}"
+                val advPart = if (m.groupValues[2].isNotEmpty()) "${m.groupValues[2]} " else ""
+                val rep = "$subjFixed $beForm $advPart${m.groupValues[3]}"
                 issues += SentenceCheckIssue(
                     source = "custom_grammar",
                     ruleId = "MISSING_COPULA_BE",
                     category = "Grammar",
                     title = "Missing \"$beForm\" verb",
-                    message = "Add \"$beForm\" between \"$subjFixed\" and \"${m.groupValues[2]}\".",
-                    messageBn = "\"$subjFixed\" এবং \"${m.groupValues[2]}\" এর মাঝে \"$beForm\" ব্যবহার করুন: \"$rep\"।",
+                    message = "Add \"$beForm\" after \"$subjFixed\": \"$rep\".",
+                    messageBn = "\"$subjFixed\" এর পরে \"$beForm\" ব্যবহার করুন: \"$rep\"।",
                     original = m.value,
                     suggestion = rep,
                     severity = "error"
                 )
                 edits += SpanEdit(m.range.first, m.range.last + 1, rep)
+            }
+        }
+
+        Regex(
+            "\\b(my|our|your|his|her|their|the|this|that|these|those)\\s+([a-z]+)\\s+(very|so|too|really|quite)\\s+([a-z]+)\\b",
+            RegexOption.IGNORE_CASE
+        ).findAll(normalized).forEach { m ->
+            val prefix = normalized.substring(0, m.range.first).trim().lowercase()
+            val hasVerbBefore = Regex("\\b(am|is|are|was|were|feel|feels|felt|look|looks|looked|seem|seems|found|find|made|make|consider|called|kept)\\b").containsMatchIn(prefix)
+            val noun = m.groupValues[2]
+            if (!hasVerbBefore && noun.lowercase() !in allKnownVerbOrAuxWords) {
+                val det = m.groupValues[1]
+                val isPlural = det.lowercase() in setOf("these", "those") || (noun.lowercase().endsWith("s") && noun.length > 3)
+                val beForm = if (isPlural) "are" else "is"
+                val rep = "$det $noun $beForm ${m.groupValues[3]} ${m.groupValues[4]}"
+                issues += SentenceCheckIssue(
+                    source = "custom_grammar",
+                    ruleId = "MISSING_COPULA_BE",
+                    category = "Grammar",
+                    title = "Missing \"$beForm\" verb",
+                    message = "Add \"$beForm\" in \"${m.value}\": \"$rep\".",
+                    messageBn = "\"$det $noun\" এর পরে \"$beForm\" যোগ করুন: \"$rep\"।",
+                    original = m.value,
+                    suggestion = rep,
+                    severity = "error"
+                )
+                edits += SpanEdit(m.range.first, m.range.last + 1, rep)
+            }
+        }
+
+        // Custom Grammar: Missing auxiliary before "not" ("I not have" -> "I do not have")
+        Regex("\\b(i|you|we|they|he|she|it)\\s+(not)\\s+([a-z]+)\\b", RegexOption.IGNORE_CASE).findAll(normalized).forEach { m ->
+            val subj = m.groupValues[1]
+            val subjLower = subj.lowercase()
+            val fixedSubj = if (subjLower == "i") "I" else subj
+            val nextRaw = m.groupValues[3]
+            val nextLower = nextRaw.lowercase()
+            val prefix = normalized.substring(0, m.range.first).trim().lowercase()
+            val hasPrefixAux = Regex("\\b(?:am|is|are|was|were|do|does|did|can|could|will|would|shall|should|may|might|must|have|has|had|if|why)$").containsMatchIn(prefix)
+            if (!hasPrefixAux && nextLower !in setOf("only", "just", "even", "really", "always", "often", "at", "all", "yet")) {
+                val notEnd = m.range.first + subj.length + 1 + m.groupValues[2].length
+                when (nextLower) {
+                    "am", "is", "are", "was", "were" -> {
+                        val rep = "$fixedSubj $nextLower not"
+                        issues += SentenceCheckIssue(
+                            source = "custom_grammar",
+                            ruleId = "NOT_ORDER_AFTER_BE",
+                            category = "Grammar",
+                            title = "\"not\" comes after \"$nextLower\"",
+                            message = "Place \"not\" after \"$nextLower\": \"$rep\".",
+                            messageBn = "\"not\" শব্দটি \"$nextLower\" এর আগে নয়, পরে বসবে: \"$rep\"।",
+                            original = m.value,
+                            suggestion = rep,
+                            severity = "error"
+                        )
+                        edits += SpanEdit(m.range.first, m.range.last + 1, rep)
+                    }
+                    "can", "could", "will", "would", "shall", "should", "may", "might", "must" -> {
+                        val modalRep = if (nextLower == "can") "cannot" else "$nextLower not"
+                        val rep = "$fixedSubj $modalRep"
+                        issues += SentenceCheckIssue(
+                            source = "custom_grammar",
+                            ruleId = "NOT_ORDER_AFTER_MODAL",
+                            category = "Grammar",
+                            title = "\"not\" comes after \"$nextLower\"",
+                            message = "Place \"not\" after \"$nextLower\": \"$rep\".",
+                            messageBn = "modal verb \"$nextLower\" এর আগে নয়, পরে \"not\" বসে: \"$rep\"।",
+                            original = m.value,
+                            suggestion = rep,
+                            severity = "error"
+                        )
+                        edits += SpanEdit(m.range.first, m.range.last + 1, rep)
+                    }
+                    in predicativeAdjectives -> {
+                        val beForm = when (subjLower) {
+                            "i" -> "am"
+                            "he", "she", "it" -> "is"
+                            else -> "are"
+                        }
+                        val rep = "$fixedSubj $beForm not $nextRaw"
+                        issues += SentenceCheckIssue(
+                            source = "custom_grammar",
+                            ruleId = "MISSING_BE_WITH_NOT",
+                            category = "Grammar",
+                            title = "Missing \"$beForm\" before \"not\"",
+                            message = "Use \"$rep\" instead of \"${m.value}\".",
+                            messageBn = "\"$fixedSubj\" এবং \"not $nextRaw\" এর মাঝে \"$beForm\" যোগ করুন: \"$rep\"।",
+                            original = m.value,
+                            suggestion = rep,
+                            severity = "error"
+                        )
+                        edits += SpanEdit(m.range.first, notEnd, "$fixedSubj $beForm not")
+                    }
+                    else -> {
+                        val aux = if (subjLower in setOf("he", "she", "it")) "does" else "do"
+                        val baseVerb = verbToBase[nextLower] ?: nextRaw
+                        val phraseRep = "$fixedSubj $aux not $baseVerb"
+                        issues += SentenceCheckIssue(
+                            source = "custom_grammar",
+                            ruleId = "MISSING_AUX_WITH_NOT",
+                            category = "Grammar",
+                            title = "Missing \"$aux\" before \"not\"",
+                            message = "English negatives need \"$aux not\": use \"$phraseRep\" instead of \"${m.value}\".",
+                            messageBn = "না-বোধক বাক্যে \"$fixedSubj\" এর পরে সরাসরি \"not\" না বসিয়ে \"$aux not\" ব্যবহার করুন: \"$phraseRep\"।",
+                            original = m.value,
+                            suggestion = phraseRep,
+                            severity = "error"
+                        )
+                        edits += SpanEdit(m.range.first, notEnd, "$fixedSubj $aux not")
+                    }
+                }
+            }
+        }
+
+        // Custom Grammar: "Subject + no + verb"
+        Regex(
+            "\\b(i|you|we|they|he|she|it)\\s+(no)\\s+(am|is|are|have|has|go|goes|come|comes|like|likes|want|wants|need|needs|know|knows|see|saw|eat|drink|sleep|work|play|study|speak|write|read|do|does|did|close|teach)\\b",
+            RegexOption.IGNORE_CASE
+        ).findAll(normalized).forEach { m ->
+            val subj = m.groupValues[1]
+            val subjLower = subj.lowercase()
+            val fixedSubj = if (subjLower == "i") "I" else subj
+            val aux = if (subjLower in setOf("he", "she", "it")) "does" else "do"
+            val baseVerb = verbToBase[m.groupValues[3].lowercase()] ?: m.groupValues[3]
+            val noEnd = m.range.first + subj.length + 1 + m.groupValues[2].length
+            val suggestion = "$fixedSubj $aux not $baseVerb"
+            issues += SentenceCheckIssue(
+                source = "custom_grammar",
+                ruleId = "NO_INSTEAD_OF_NOT_VERB",
+                category = "Grammar",
+                title = "Use \"$aux not\" instead of \"no\"",
+                message = "Use \"$suggestion\" instead of \"${m.value}\".",
+                messageBn = "verb-এর আগে \"no\" নয়, \"$aux not\" ব্যবহার করুন: \"$suggestion\"।",
+                original = m.value,
+                suggestion = suggestion,
+                severity = "error"
+            )
+            edits += SpanEdit(m.range.first, noEnd, "$fixedSubj $aux not")
+        }
+
+        // Custom Grammar: "have/has/had" + bare or past-simple verb
+        Regex("\\b(have|has|had)\\s+([a-z]+)\\b", RegexOption.IGNORE_CASE).findAll(normalized).forEach { m ->
+            val auxHave = m.groupValues[1]
+            val vRaw = m.groupValues[2]
+            val vLower = vRaw.lowercase()
+            val pp = strictHaveParticipleFixes[vLower]
+            val baseFrom3Sg = verbToBase[vLower]
+            val is3SgAfterHave = baseFrom3Sg != null && vLower.endsWith("s") && vLower != "is" && vLower != "was"
+            if (pp != null || is3SgAfterHave) {
+                val prefix = normalized.substring(0, m.range.first).trim().lowercase()
+                val isObligationNegOrModal = Regex("\\b(?:not|do|does|did|don't|doesn't|didn't|will|would|can|could|should|must|may|might)$").containsMatchIn(prefix)
+                val base = verbToBase[vLower] ?: vLower
+                if (isObligationNegOrModal && vLower == base) {
+                    val haveEnd = m.range.first + auxHave.length
+                    val suggestion = "$auxHave to $vRaw"
+                    issues += SentenceCheckIssue(
+                        source = "custom_grammar",
+                        ruleId = "HAVE_VERB_FORM_ERROR",
+                        category = "Grammar",
+                        title = "Missing \"to\" or wrong verb form after \"$auxHave\"",
+                        message = "\"${m.value}\" is ungrammatical. Use \"$suggestion\" (or past participle).",
+                        messageBn = "\"$auxHave\" এর পরে সরাসরি \"$vRaw\" বসে না; \"$suggestion\" ব্যবহার করুন।",
+                        original = m.value,
+                        suggestion = suggestion,
+                        severity = "error"
+                    )
+                    edits += SpanEdit(m.range.first, haveEnd, "$auxHave to")
+                } else {
+                    val targetForm = pp ?: strictHaveParticipleFixes[baseFrom3Sg] ?: "${baseFrom3Sg}ed"
+                    val suggestion = "$auxHave $targetForm"
+                    issues += SentenceCheckIssue(
+                        source = "custom_grammar",
+                        ruleId = "HAVE_VERB_FORM_ERROR",
+                        category = "Grammar",
+                        title = "Use past participle after \"$auxHave\"",
+                        message = "After \"$auxHave\", use \"$targetForm\" (or \"$auxHave to $base\") instead of \"$vRaw\".",
+                        messageBn = "\"$auxHave\" এর পরে \"$vRaw\" নয়, past participle \"$targetForm\" (অথবা \"$auxHave to $base\") ব্যবহার করুন।",
+                        original = m.value,
+                        suggestion = suggestion,
+                        severity = "error"
+                    )
+                    edits += SpanEdit(m.range.first, m.range.last + 1, suggestion)
+                }
+            }
+        }
+
+        // Custom Grammar: Personal pronoun + be-verb + bare action / -s verb
+        Regex("\\b(i|you|we|they|he|she|it)\\s+(am|is|are|was|were)\\s+(?:(not)\\s+)?([a-z]+)\\b", RegexOption.IGNORE_CASE).findAll(normalized).forEach { m ->
+            val subj = m.groupValues[1]
+            val beVerb = m.groupValues[2]
+            val neg = if (m.groupValues[3].isNotEmpty()) "${m.groupValues[3]} " else ""
+            val rawVerb = m.groupValues[4]
+            val vLower = rawVerb.lowercase()
+            val baseFrom3Sg = verbToBase[vLower]
+            val isBareAction = vLower in strictBeBareVerbs
+            val is3SgAction = baseFrom3Sg != null && vLower.endsWith("s") && baseFrom3Sg in strictBeBareVerbs
+            if (isBareAction || is3SgAction) {
+                val base = if (is3SgAction) baseFrom3Sg!! else vLower
+                val ingForm = toPresentParticiple(base)
+                val fixedSubj = if (subj.equals("i", ignoreCase = true)) "I" else subj
+                val suggestion = "$fixedSubj $beVerb $neg$ingForm"
+                issues += SentenceCheckIssue(
+                    source = "custom_grammar",
+                    ruleId = "BE_PLUS_BARE_VERB",
+                    category = "Grammar",
+                    title = "Wrong verb form after \"$beVerb\"",
+                    message = "After \"$beVerb\", use \"$ingForm\" (e.g. \"$suggestion\") instead of \"$rawVerb\".",
+                    messageBn = "\"$beVerb\" এর পরে সরাসরি \"$rawVerb\" বসে না; \"$ingForm\" ব্যবহার করুন বা \"$beVerb\" বাদ দিন।",
+                    original = m.value,
+                    suggestion = suggestion,
+                    severity = "error"
+                )
+                edits += SpanEdit(m.range.first, m.range.last + 1, suggestion)
+            }
+        }
+
+        // Custom Grammar: "go/goes/went" + destination/person noun missing "to"
+        Regex("\\b(go|goes|went|going|gone)\\s+([a-z]+)(?:\\s+([a-z]+))?", RegexOption.IGNORE_CASE).findAll(normalized).forEach { m ->
+            val goWord = m.groupValues[1]
+            val nounRaw = m.groupValues[2]
+            val nounLower = nounRaw.lowercase()
+            val afterNoun = m.groupValues[3].lowercase()
+            if (afterNoun !in setOf("bus", "teacher", "mate", "bag", "trip", "uniform", "day", "work", "time", "house", "room")) {
+                val isBareTo = nounLower in bareToDestinations
+                val isArticleTo = nounLower in articleToDestinations
+                if (isBareTo || isArticleTo) {
+                    val prepPrefix = if (isArticleTo) "to the" else "to"
+                    val nounStart = m.range.first + goWord.length + 1
+                    val nounEnd = nounStart + nounRaw.length
+                    val suggestion = "$goWord $prepPrefix $nounRaw"
+                    issues += SentenceCheckIssue(
+                        source = "custom_grammar",
+                        ruleId = "MISSING_PREPOSITION_TO",
+                        category = "Grammar",
+                        title = "Missing \"$prepPrefix\" after \"$goWord\"",
+                        message = "Use \"$suggestion\" instead of \"$goWord $nounRaw\".",
+                        messageBn = "\"$goWord\" এর পরে \"$nounRaw\" বসাতে মাঝে \"$prepPrefix\" ব্যবহার করুন: \"$suggestion\"।",
+                        original = "$goWord $nounRaw",
+                        suggestion = suggestion,
+                        severity = "error"
+                    )
+                    edits += SpanEdit(nounStart, nounEnd, "$prepPrefix $nounRaw")
+                }
+            }
+        }
+
+        // Custom Grammar: Missing article "a"/"an" before singular countable noun
+        Regex(
+            "\\b(am|is|are|was|were|become|became|have|has|had|want|need|buy|bought|find|found|see|saw|meet|met)\\s+(?:(not)\\s+)?([a-z]+)(?:\\s+([a-z]+))?",
+            RegexOption.IGNORE_CASE
+        ).findAll(normalized).forEach { m ->
+            val verb = m.groupValues[1]
+            val neg = if (m.groupValues[2].isNotEmpty()) "${m.groupValues[2]} " else ""
+            val nounRaw = m.groupValues[3]
+            val nounLower = nounRaw.lowercase()
+            val followingWord = m.groupValues[4].lowercase()
+            val allowedFollowing = setOf(
+                "", "in", "on", "at", "to", "for", "with", "from", "of", "by", "near",
+                "today", "yesterday", "tomorrow", "here", "there", "now", "who",
+                "that", "which", "and", "or", "but", "because", "too", "also"
+            )
+            if (nounLower in singularCountableAfterVerb && followingWord in allowedFollowing) {
+                val prefix = normalized.substring(0, m.range.first).trim().lowercase()
+                if (!Regex("\\b(?:go|goes|went|going|gone)$").containsMatchIn(prefix)) {
+                    val isPluralAre = (verb.equals("are", ignoreCase = true) || verb.equals("were", ignoreCase = true)) &&
+                        Regex("\\b(?:we|they|you)$").containsMatchIn(prefix)
+                    val article = if (expectsAn(nounLower)) "an" else "a"
+                    val nounStart = m.range.first + verb.length + 1 + neg.length
+                    val nounEnd = nounStart + nounRaw.length
+                    val originalPhrase = "$verb $neg$nounRaw"
+                    val spanReplacement = if (isPluralAre) {
+                        singularToPluralNouns[nounLower] ?: "${nounRaw}s"
+                    } else {
+                        "$article $nounRaw"
+                    }
+                    val replacementPhrase = "$verb $neg$spanReplacement"
+                    issues += SentenceCheckIssue(
+                        source = "custom_grammar",
+                        ruleId = "MISSING_ARTICLE_A_AN",
+                        category = "Grammar",
+                        title = if (isPluralAre) "Use plural noun" else "Missing \"$article\" before \"$nounRaw\"",
+                        message = "Use \"$replacementPhrase\" instead of \"$originalPhrase\".",
+                        messageBn = if (isPluralAre) {
+                            "বহুবচনের সাথে \"$nounRaw\" এর বদলে \"$spanReplacement\" ব্যবহার করুন।"
+                        } else {
+                            "একবচন noun \"$nounRaw\" এর আগে \"$article\" ব্যবহার করুন: \"$replacementPhrase\"।"
+                        },
+                        original = originalPhrase,
+                        suggestion = replacementPhrase,
+                        severity = "error"
+                    )
+                    edits += SpanEdit(nounStart, nounEnd, spanReplacement)
+                }
+            }
+        }
+
+        // Custom Grammar: Modal + "to" + verb
+        Regex(
+            "\\b(can|could|will|would|shall|should|may|might|must|cannot|can't|won't|wouldn't|shouldn't|couldn't)\\s+to\\s+([a-z]+)\\b",
+            RegexOption.IGNORE_CASE
+        ).findAll(normalized).forEach { m ->
+            val suggestion = "${m.groupValues[1]} ${m.groupValues[2]}"
+            issues += SentenceCheckIssue(
+                source = "custom_grammar",
+                ruleId = "MODAL_WITH_TO",
+                category = "Grammar",
+                title = "Remove \"to\" after \"${m.groupValues[1]}\"",
+                message = "Do not use \"to\" after \"${m.groupValues[1]}\"; write \"$suggestion\".",
+                messageBn = "\"${m.groupValues[1]}\" এর পরে \"to\" বসে না; সরাসরি \"$suggestion\" লিখুন।",
+                original = m.value,
+                suggestion = suggestion,
+                severity = "error"
+            )
+            edits += SpanEdit(m.range.first, m.range.last + 1, suggestion)
+        }
+
+        // Custom Grammar: Two main verbs without "to"
+        Regex(
+            "\\b(want|wants|wanted|need|needs|needed|try|tries|tried|decide|decides|decided|hope|hopes|hoped|plan|plans|planned|prefer|prefers|forget|forgets|forgot|promise|promises|promised)\\s+(go|come|eat|write|speak|teach|learn|buy|take|give|see|meet|close|open|live|fly|sing|swim)\\b",
+            RegexOption.IGNORE_CASE
+        ).findAll(normalized).forEach { m ->
+            val v1 = m.groupValues[1]
+            val v2 = m.groupValues[2]
+            val v2Start = m.range.first + v1.length + 1
+            val v2End = v2Start + v2.length
+            val suggestion = "$v1 to $v2"
+            issues += SentenceCheckIssue(
+                source = "custom_grammar",
+                ruleId = "MISSING_TO_BETWEEN_VERBS",
+                category = "Grammar",
+                title = "Missing \"to\" before \"$v2\"",
+                message = "Use \"$suggestion\" instead of \"${m.value}\".",
+                messageBn = "\"$v1\" এবং \"$v2\" দুটি verb-এর মাঝে \"to\" বসান: \"$suggestion\"।",
+                original = m.value,
+                suggestion = suggestion,
+                severity = "error"
+            )
+            edits += SpanEdit(v2Start, v2End, "to $v2")
+        }
+
+        // Custom Grammar: Verbless / incomplete sentence detection
+        val hasAddedVerbFix = issues.any {
+            it.ruleId in setOf("MISSING_AUX_WITH_NOT", "MISSING_BE_WITH_NOT", "MISSING_COPULA_BE", "NO_INSTEAD_OF_NOT_VERB")
+        }
+        if (words.size >= 3 && !hasAddedVerbFix) {
+            val lowerWords = words.map { it.lowercase() }
+            val allWordsKnown = lowerWords.all { it in commonEnglishWords }
+            val hasAnyVerb = lowerWords.any { w ->
+                w in allKnownVerbOrAuxWords || (w.length > 4 && (w.endsWith("ed") || w.endsWith("ing")))
+            }
+            if (allWordsKnown && !hasAnyVerb) {
+                issues += SentenceCheckIssue(
+                    source = "rule_validator",
+                    ruleId = "NO_VERB_DETECTED",
+                    category = "Structure",
+                    title = "Missing verb in sentence",
+                    message = "A complete English sentence needs a verb (such as am/is/are, have, or an action verb).",
+                    messageBn = "বাক্যে কোনো verb নেই। ইংরেজি পূর্ণ বাক্যে একটি verb (যেমন am/is/are বা action verb) থাকতে হবে।",
+                    original = normalized,
+                    severity = "error"
+                )
             }
         }
 
@@ -863,12 +1307,49 @@ object SentenceRuleChecker {
         }.getOrDefault("unavailable" to emptyList())
     }
 
+    private fun lookupDatamuseFallbackSync(clean: String, client: OkHttpClient): DictLookup? {
+        return runCatching {
+            val encoded = URLEncoder.encode(clean, "UTF-8")
+            val req = Request.Builder()
+                .url("https://api.datamuse.com/words?sp=$encoded&md=dp&max=1")
+                .get()
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@runCatching null
+                val arr = JSONArray(res.body?.string().orEmpty())
+                val first = arr.optJSONObject(0) ?: return@runCatching null
+                if (!first.optString("word").equals(clean, ignoreCase = true)) return@runCatching null
+                val tags = first.optJSONArray("tags") ?: JSONArray()
+                val posMap = mapOf("n" to "noun", "v" to "verb", "adj" to "adjective", "adv" to "adverb")
+                val posList = buildList {
+                    for (i in 0 until tags.length()) {
+                        posMap[tags.optString(i)]?.let { if (it !in this) add(it) }
+                    }
+                }
+                val rawDef = first.optJSONArray("defs")?.optString(0).orEmpty()
+                    .replace(Regex("^[a-z]+\\t"), "")
+                    .trim()
+                DictLookup(
+                    status = "active",
+                    exists = true,
+                    info = SentenceDictionaryInfo(
+                        word = first.optString("word", clean).ifBlank { clean },
+                        phonetic = "",
+                        partsOfSpeech = posList,
+                        definition = rawDef
+                    )
+                )
+            }
+        }.getOrNull()
+    }
+
     private fun lookupDictionarySync(word: String, client: OkHttpClient): DictLookup {
         val clean = word.trim().lowercase().replace(Regex("[^a-z-]"), "")
         if (clean.isEmpty()) return DictLookup("skipped", false, null)
         dictCache[clean]?.let { return it }
 
-        return runCatching {
+        val primary = runCatching {
             val encoded = URLEncoder.encode(clean, "UTF-8")
             val req = Request.Builder()
                 .url("$DICTIONARY_API_BASE$encoded")
@@ -880,7 +1361,7 @@ object SentenceRuleChecker {
                     return@runCatching DictLookup("active", false, null).also { dictCache[clean] = it }
                 }
                 if (!res.isSuccessful) {
-                    return@runCatching DictLookup("unavailable", true, null)
+                    return@runCatching null
                 }
                 val arr = JSONArray(res.body?.string().orEmpty())
                 val first = arr.optJSONObject(0) ?: return@runCatching DictLookup("active", false, null)
@@ -915,7 +1396,11 @@ object SentenceRuleChecker {
                 )
                 DictLookup("active", true, info).also { dictCache[clean] = it }
             }
-        }.getOrDefault(DictLookup("unavailable", true, null))
+        }.getOrNull()
+
+        if (primary != null) return primary
+        return lookupDatamuseFallbackSync(clean, client)?.also { dictCache[clean] = it }
+            ?: DictLookup("unavailable", true, null)
     }
 
     /**

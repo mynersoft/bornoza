@@ -69,13 +69,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ads.SafeAreaBottomBannerAd
 import com.example.core.audio.VocabAudioPlayer
 import com.example.core.common.UiState
 import com.example.core.network.NetworkClient
 import com.example.core.network.NetworkMonitor
 import com.example.domain.model.DailyWordsData
 import com.example.domain.model.VocabWord
-import com.example.feature.dashboard.HomeAdMobBanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -140,26 +140,13 @@ fun WordDetailDeckScreen(
             )
         },
         bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                        )
-                    )
-                    .testTag("vocab_learn_word_admob_container"),
-                contentAlignment = Alignment.Center
-            ) {
-                if (currentWord != null) {
-                    HomeAdMobBanner(
-                        isOnline = isOnline,
-                        modifier = Modifier
-                            .widthIn(max = 600.dp)
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    )
-                }
-            }
+            SafeAreaBottomBannerAd(
+                isOnline = isOnline,
+                visible = currentWord != null,
+                containerTestTag = "vocab_learn_word_admob_container",
+                cardTestTag = "home_admob_banner_card",
+                adViewTestTag = "home_admob_adview"
+            )
         }
     ) { innerPadding ->
         Box(

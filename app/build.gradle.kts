@@ -164,16 +164,21 @@ android {
             key = "ADMOB_APP_ID",
             defaultValue = "ca-app-pub-3940256099942544~3347511713"
         )
-        val admobHomeBannerId = readEnvConfigValue(
-            key = "ADMOB_HOME_BANNER_AD_UNIT_ID",
-            defaultValue = "ca-app-pub-3940256099942544/9214589741"
-        )
+        fun adUnitBuildConfig(fieldName: String, defaultTestId: String) {
+            val resolved = readEnvConfigValue(key = fieldName, defaultValue = defaultTestId)
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+            buildConfigField("String", fieldName, "\"$resolved\"")
+        }
         manifestPlaceholders["admobAppId"] = admobAppId
-        buildConfigField(
-            "String",
-            "ADMOB_HOME_BANNER_AD_UNIT_ID",
-            "\"${admobHomeBannerId.replace("\\", "\\\\").replace("\"", "\\\"")}\""
-        )
+        adUnitBuildConfig("ADMOB_HOME_BANNER_AD_UNIT_ID", "ca-app-pub-3940256099942544/9214589741")
+        adUnitBuildConfig("ADMOB_INLINE_BANNER_AD_UNIT_ID", "ca-app-pub-3940256099942544/9214589741")
+        adUnitBuildConfig("ADMOB_FIXED_BANNER_AD_UNIT_ID", "ca-app-pub-3940256099942544/6300978111")
+        adUnitBuildConfig("ADMOB_INTERSTITIAL_AD_UNIT_ID", "ca-app-pub-3940256099942544/1033173712")
+        adUnitBuildConfig("ADMOB_REWARDED_AD_UNIT_ID", "ca-app-pub-3940256099942544/5224354917")
+        adUnitBuildConfig("ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID", "ca-app-pub-3940256099942544/5354046379")
+        adUnitBuildConfig("ADMOB_NATIVE_AD_UNIT_ID", "ca-app-pub-3940256099942544/2247696110")
+        adUnitBuildConfig("ADMOB_APP_OPEN_AD_UNIT_ID", "ca-app-pub-3940256099942544/9257395921")
     }
 
     // Signing configurations
@@ -295,7 +300,14 @@ secrets {
             "SSLCOMMERZ_CURRENCY",
             "SSLCOMMERZ_DEFAULT_PRICE",
             "ADMOB_APP_ID",
-            "ADMOB_HOME_BANNER_AD_UNIT_ID"
+            "ADMOB_HOME_BANNER_AD_UNIT_ID",
+            "ADMOB_INLINE_BANNER_AD_UNIT_ID",
+            "ADMOB_FIXED_BANNER_AD_UNIT_ID",
+            "ADMOB_INTERSTITIAL_AD_UNIT_ID",
+            "ADMOB_REWARDED_AD_UNIT_ID",
+            "ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID",
+            "ADMOB_NATIVE_AD_UNIT_ID",
+            "ADMOB_APP_OPEN_AD_UNIT_ID"
         )
     )
 }

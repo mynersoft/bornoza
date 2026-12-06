@@ -124,6 +124,76 @@ class VocabularyLogicTest {
     }
 
     @Test
+    fun `SentenceRuleChecker catches broken ESL translations without false positives`() = runBlocking {
+        val broken = SentenceRuleChecker.evaluate(
+            targetWord = "teacher",
+            targetMeaning = "শিক্ষক",
+            sentence = "I not have go teacher.",
+            isOnline = false
+        )
+        assertFalse(broken.isCorrect)
+        assertTrue(broken.score < 100)
+        assertTrue(broken.issues.any { it.ruleId == "MISSING_AUX_WITH_NOT" })
+        assertTrue(broken.issues.any { it.ruleId == "HAVE_VERB_FORM_ERROR" })
+        assertTrue(broken.issues.any { it.ruleId == "MISSING_PREPOSITION_TO" })
+        assertEquals("I do not have to go to the teacher.", broken.correctedSentence)
+
+        val missingArticle = SentenceRuleChecker.evaluate(
+            targetWord = "teacher",
+            targetMeaning = "শিক্ষক",
+            sentence = "I am teacher.",
+            isOnline = false
+        )
+        assertFalse(missingArticle.isCorrect)
+        assertTrue(missingArticle.issues.any { it.ruleId == "MISSING_ARTICLE_A_AN" })
+        assertEquals("I am a teacher.", missingArticle.correctedSentence)
+
+        val missingBe = SentenceRuleChecker.evaluate(
+            targetWord = "teacher",
+            targetMeaning = "শিক্ষক",
+            sentence = "My teacher very kind.",
+            isOnline = false
+        )
+        assertFalse(missingBe.isCorrect)
+        assertTrue(missingBe.issues.any { it.ruleId == "MISSING_COPULA_BE" })
+        assertEquals("My teacher is very kind.", missingBe.correctedSentence)
+
+        val noHave = SentenceRuleChecker.evaluate(
+            targetWord = "teacher",
+            targetMeaning = "শিক্ষক",
+            sentence = "I no go to the teacher.",
+            isOnline = false
+        )
+        assertFalse(noHave.isCorrect)
+        assertTrue(noHave.issues.any { it.ruleId == "NO_INSTEAD_OF_NOT_VERB" })
+
+        val modalWithTo = SentenceRuleChecker.evaluate(
+            targetWord = "teacher",
+            targetMeaning = "শিক্ষক",
+            sentence = "I can to help my teacher.",
+            isOnline = false
+        )
+        assertFalse(modalWithTo.isCorrect)
+        assertTrue(modalWithTo.issues.any { it.ruleId == "MODAL_WITH_TO" })
+
+        val validSentences = listOf(
+            "teacher" to "My teacher is kind.",
+            "like" to "She is like my sister.",
+            "teacher" to "I do not have a teacher."
+        )
+        for ((word, text) in validSentences) {
+            val res = SentenceRuleChecker.evaluate(
+                targetWord = word,
+                targetMeaning = "",
+                sentence = text,
+                isOnline = false
+            )
+            assertTrue("Expected valid sentence '$text' to pass, issues=${res.issues}", res.isCorrect)
+            assertEquals(100, res.score)
+        }
+    }
+
+    @Test
     fun `VocabSentenceBuildingScreen displays non-AI result card and tools badges cleanly`() {
         val word = VocabWord(
             id = "w1",

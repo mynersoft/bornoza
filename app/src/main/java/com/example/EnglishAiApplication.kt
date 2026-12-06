@@ -15,6 +15,7 @@ class EnglishAiApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         com.example.data.local.OfflineCoreProvider.init(this)
+        com.example.core.ads.AdMobManager.ensureInitialized(this)
     }
 
     override val workManagerConfiguration: Configuration

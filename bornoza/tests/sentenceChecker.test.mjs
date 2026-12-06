@@ -176,3 +176,128 @@ test("Vocabulary sentence check handler and web UI contain no AI evaluation path
   assert.match(practiceSrc, /LanguageTool/);
   assert.match(practiceSrc, /Dictionary API/);
 });
+
+test("Custom grammar catches broken ESL literal translations while preserving valid sentences", async () => {
+  const brokenHaveGo = await evaluateSentenceWithTools({
+    wordObj: { word: "teacher", meaning: "শিক্ষক" },
+    sentence: "I not have go teacher.",
+    enableExternalApis: false,
+  });
+  assert.equal(brokenHaveGo.isCorrect, false);
+  assert.ok(brokenHaveGo.score < 100);
+  assert.ok(brokenHaveGo.issues.some((i) => i.ruleId === "MISSING_AUX_WITH_NOT"));
+  assert.ok(brokenHaveGo.issues.some((i) => i.ruleId === "HAVE_VERB_FORM_ERROR"));
+  assert.ok(brokenHaveGo.issues.some((i) => i.ruleId === "MISSING_PREPOSITION_TO"));
+  assert.equal(brokenHaveGo.correctedSentence, "I do not have to go to the teacher.");
+
+  const missingArticle = await evaluateSentenceWithTools({
+    wordObj: { word: "teacher", meaning: "শিক্ষক" },
+    sentence: "I am teacher.",
+    enableExternalApis: false,
+  });
+  assert.equal(missingArticle.isCorrect, false);
+  assert.ok(missingArticle.issues.some((i) => i.ruleId === "MISSING_ARTICLE_A_AN"));
+  assert.equal(missingArticle.correctedSentence, "I am a teacher.");
+
+  const beBareVerb = await evaluateSentenceWithTools({
+    wordObj: { word: "teacher", meaning: "শিক্ষক" },
+    sentence: "I am go to the teacher.",
+    enableExternalApis: false,
+  });
+  assert.equal(beBareVerb.isCorrect, false);
+  assert.ok(beBareVerb.issues.some((i) => i.ruleId === "BE_PLUS_BARE_VERB"));
+
+  const noHave = await evaluateSentenceWithTools({
+    wordObj: { word: "teacher", meaning: "শিক্ষক" },
+    sentence: "I no have a teacher.",
+    enableExternalApis: false,
+  });
+  assert.equal(noHave.isCorrect, false);
+  assert.ok(noHave.issues.some((i) => i.ruleId === "NO_INSTEAD_OF_NOT_VERB"));
+
+  const missingBe = await evaluateSentenceWithTools({
+    wordObj: { word: "teacher", meaning: "শিক্ষক" },
+    sentence: "My teacher very kind.",
+    enableExternalApis: false,
+  });
+  assert.equal(missingBe.isCorrect, false);
+  assert.ok(missingBe.issues.some((i) => i.ruleId === "MISSING_COPULA_BE"));
+  assert.equal(missingBe.correctedSentence, "My teacher is very kind.");
+
+  const modalWithTo = await evaluateSentenceWithTools({
+    wordObj: { word: "teacher", meaning: "শিক্ষক" },
+    sentence: "I can to help my teacher.",
+    enableExternalApis: false,
+  });
+  assert.equal(modalWithTo.isCorrect, false);
+  assert.ok(modalWithTo.issues.some((i) => i.ruleId === "MODAL_WITH_TO"));
+  assert.equal(modalWithTo.correctedSentence, "I can help my teacher.");
+
+  const wantGo = await evaluateSentenceWithTools({
+    wordObj: { word: "school", meaning: "বিদ্যালয়" },
+    sentence: "I want go to school.",
+    enableExternalApis: false,
+  });
+  assert.equal(wantGo.isCorrect, false);
+  assert.ok(wantGo.issues.some((i) => i.ruleId === "MISSING_TO_BETWEEN_VERBS"));
+  assert.equal(wantGo.correctedSentence, "I want to go to school.");
+
+  // Valid English sentences should NOT trigger false positives
+  for (const [targetWord, validSentence] of [
+    ["teacher", "My teacher is kind."],
+    ["teacher", "I do not have a teacher."],
+    ["like", "She is like my sister."],
+    ["teacher", "The teacher explained the lesson clearly."],
+    ["teacher", "Not only did my teacher help, she inspired us."],
+  ]) {
+    const res = await evaluateSentenceWithTools({
+      wordObj: { word: targetWord, meaning: "" },
+      sentence: validSentence,
+      enableExternalApis: false,
+    });
+    assert.equal(res.isCorrect, true, `Expected valid sentence to pass: "${validSentence}"`);
+    assert.equal(res.score, 100);
+  }
+});
+
+test("evaluateSentenceWithTools falls back to Datamuse when dictionaryapi.dev returns 503", async () => {
+  const mockFetch = async (url) => {
+    const s = String(url);
+    if (s.includes("languagetool.org")) {
+      return { ok: true, status: 200, json: async () => ({ matches: [] }) };
+    }
+    if (s.includes("dictionaryapi.dev")) {
+      return { ok: false, status: 503, json: async () => ({}) };
+    }
+    if (s.includes("api.datamuse.com")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [
+          {
+            word: "teacher",
+            tags: ["n"],
+            defs: ["n\tA person whose occupation is teaching."],
+          },
+        ],
+      };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  const out = await evaluateSentenceWithTools({
+    wordObj: { word: "teacher", meaning: "শিক্ষক" },
+    sentence: "The teacher explained the lesson clearly.",
+    fetchImpl: mockFetch,
+    enableExternalApis: true,
+  });
+
+  assert.equal(out.usesAi, false);
+  assert.equal(out.toolsUsed.languageTool, "active");
+  assert.equal(out.toolsUsed.dictionaryApi, "active");
+  assert.equal(out.dictionaryInfo?.word, "teacher");
+  assert.deepEqual(out.dictionaryInfo?.partsOfSpeech, ["noun"]);
+  assert.equal(out.dictionaryInfo?.definition, "A person whose occupation is teaching.");
+  assert.equal(out.isCorrect, true);
+  assert.equal(out.score, 100);
+});

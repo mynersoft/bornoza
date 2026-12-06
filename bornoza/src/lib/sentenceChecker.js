@@ -98,12 +98,58 @@ export async function checkWithLanguageTool(
   }
 }
 
+const DATAMUSE_API_BASE = "https://api.datamuse.com/words";
+
+async function lookupDatamuseFallback(cleanWord, fetchImpl, timeoutMs) {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetchImpl(
+      `${DATAMUSE_API_BASE}?sp=${encodeURIComponent(cleanWord)}&md=dp&max=1`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        ...(controller ? { signal: controller.signal } : {}),
+      }
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    const first = Array.isArray(rows) ? rows[0] : null;
+    if (!first || String(first.word || "").toLowerCase() !== cleanWord) return null;
+
+    const tags = Array.isArray(first.tags) ? first.tags : [];
+    const posMap = { n: "noun", v: "verb", adj: "adjective", adv: "adverb" };
+    const partsOfSpeech = Array.from(
+      new Set(tags.map((t) => posMap[t]).filter(Boolean))
+    );
+    const defs = Array.isArray(first.defs) ? first.defs : [];
+    const rawDef = String(defs[0] || "").replace(/^[a-z]+\t/, "").trim();
+
+    return {
+      status: "active",
+      exists: true,
+      info: {
+        word: String(first.word || cleanWord),
+        phonetic: "",
+        partsOfSpeech,
+        definition: rawDef,
+        example: "",
+      },
+    };
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /**
- * Looks up a single English word via Free Dictionary API (dictionaryapi.dev).
+ * Looks up a single English word via Free Dictionary API (dictionaryapi.dev)
+ * with Datamuse fallback if dictionaryapi.dev times out or is unavailable.
  */
 export async function lookupDictionaryWord(
   word,
-  { fetchImpl = globalThis.fetch, timeoutMs = 3000 } = {}
+  { fetchImpl = globalThis.fetch, timeoutMs = 4500 } = {}
 ) {
   const clean = String(word || "").trim().toLowerCase().replace(/[^a-z-]/g, "");
   if (!clean) return { status: "skipped", exists: false, info: null };
@@ -134,6 +180,11 @@ export async function lookupDictionaryWord(
     }
 
     if (!res.ok) {
+      const dm = await lookupDatamuseFallback(clean, fetchImpl, timeoutMs);
+      if (dm) {
+        setCachedDict(clean, dm);
+        return dm;
+      }
       return { status: "unavailable", exists: true, info: null };
     }
 
@@ -171,6 +222,11 @@ export async function lookupDictionaryWord(
     setCachedDict(clean, hit);
     return hit;
   } catch {
+    const dm = await lookupDatamuseFallback(clean, fetchImpl, timeoutMs);
+    if (dm) {
+      setCachedDict(clean, dm);
+      return dm;
+    }
     return { status: "unavailable", exists: true, info: null };
   } finally {
     if (timer) clearTimeout(timer);
@@ -210,8 +266,32 @@ export async function evaluateSentenceWithTools({
   let dictionaryInfo = null;
 
   if (enableExternalApis && normalized.length >= 2) {
-    // 3. LanguageTool API on the normalized sentence
-    const ltResult = await checkWithLanguageTool(normalized, { fetchImpl });
+    const candidateUnknowns = Array.from(
+      new Set(
+        ruleEval.words
+          .map((w) => w.replace(/^'+|'+$/g, ""))
+          .filter(
+            (w) =>
+              w.length >= 3 &&
+              /^[a-z]+$/i.test(w) &&
+              w[0] === w[0].toLowerCase() && // skip likely proper nouns
+              w.toLowerCase() !== targetWord.toLowerCase() &&
+              !isKnownCommonEnglishWord(w)
+          )
+      )
+    ).slice(0, 3);
+
+    const targetRoot = targetWord.includes(" ") ? targetWord.split(/\s+/)[0] : targetWord;
+
+    // 3 & 4. Run LanguageTool API & Dictionary API concurrently for low latency
+    const [ltResult, targetDictRes, ...wordDictResults] = await Promise.all([
+      checkWithLanguageTool(normalized, { fetchImpl }),
+      targetRoot ? lookupDictionaryWord(targetRoot, { fetchImpl }) : Promise.resolve(null),
+      ...candidateUnknowns.map((tok) =>
+        lookupDictionaryWord(tok, { fetchImpl }).then((res) => ({ tok, res }))
+      ),
+    ]);
+
     languageToolStatus = ltResult.status;
 
     for (const match of ltResult.matches) {
@@ -264,36 +344,11 @@ export async function evaluateSentenceWithTools({
       }
     }
 
-    // 4. Dictionary API: lookup target word info + validate suspicious unknown words
     const ltSpellingWords = new Set(
       combinedIssues
         .filter((i) => i.source === "languagetool" && i.category === "Spelling" && i.original)
         .map((i) => i.original.toLowerCase())
     );
-
-    const candidateUnknowns = Array.from(
-      new Set(
-        ruleEval.words
-          .map((w) => w.replace(/^'+|'+$/g, ""))
-          .filter(
-            (w) =>
-              w.length >= 3 &&
-              /^[a-z]+$/i.test(w) &&
-              w[0] === w[0].toLowerCase() && // skip likely proper nouns
-              w.toLowerCase() !== targetWord.toLowerCase() &&
-              !isKnownCommonEnglishWord(w) &&
-              !ltSpellingWords.has(w.toLowerCase())
-          )
-      )
-    ).slice(0, 3);
-
-    const targetRoot = targetWord.includes(" ") ? targetWord.split(/\s+/)[0] : targetWord;
-    const [targetDictRes, ...wordDictResults] = await Promise.all([
-      targetRoot ? lookupDictionaryWord(targetRoot, { fetchImpl }) : Promise.resolve(null),
-      ...candidateUnknowns.map((tok) =>
-        lookupDictionaryWord(tok, { fetchImpl }).then((res) => ({ tok, res }))
-      ),
-    ]);
 
     if (targetDictRes?.status === "active") {
       dictionaryStatus = "active";
@@ -303,7 +358,7 @@ export async function evaluateSentenceWithTools({
     for (const item of wordDictResults) {
       if (item.res?.status === "active") {
         dictionaryStatus = "active";
-        if (!item.res.exists) {
+        if (!item.res.exists && !ltSpellingWords.has(item.tok.toLowerCase())) {
           combinedIssues.push({
             source: "dictionary_api",
             ruleId: "UNKNOWN_OR_MISSPELLED_WORD",

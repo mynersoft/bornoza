@@ -60,6 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.core.ads.BannerAdMode
+import com.example.core.ads.ReusableBannerAd
 import com.example.core.ui.OfflineSyncBanner
 import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.CourseDomainUtils
@@ -340,6 +342,15 @@ fun CourseCatalogScreen(
                                 ) { Text("Next") }
                             }
                         }
+                    }
+
+                    item {
+                        ReusableBannerAd(
+                            isOnline = syncState.isOnline,
+                            mode = BannerAdMode.InlineAdaptive(maxHeightDp = 180),
+                            cardTestTag = "courses_inline_admob_banner_card",
+                            adViewTestTag = "courses_inline_admob_adview"
+                        )
                     }
                 }
             }

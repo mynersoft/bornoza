@@ -41,7 +41,9 @@ export function ChatPage() {
 
   const [urlReady, setUrlReady] = useState(false);
   const [initialRoomParam, setInitialRoomParam] = useState(null);
-  const [banner, setBanner] = useState(null);
+  const [banner, setBanner] = useState(null); // { tone: "error" | "success" | "warning" | "info", message: string }
+  const [aiConfigured, setAiConfigured] = useState(true);
+  const [correctingIds, setCorrectingIds] = useState(() => new Set());
 
   const [lobbyTab, setLobbyTab] = useState("group");
   const [activeRoom, setActiveRoom] = useState(null);
@@ -144,6 +146,7 @@ export function ChatPage() {
       if (controller.signal.aborted) return;
       setActiveRoom(res.room);
       setRoomMembers(res.members || []);
+      if (typeof res.aiConfigured === "boolean") setAiConfigured(res.aiConfigured);
       const loaded = res.messages || [];
       setMessages(loaded);
       lastMessageIsoRef.current = loaded[loaded.length - 1]?.createdAt;
@@ -154,7 +157,10 @@ export function ChatPage() {
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      setBanner(err instanceof Error ? err.message : "Could not load messages.");
+      setBanner({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Could not load messages.",
+      });
     } finally {
       if (openRoomAbortRef.current === controller) {
         setLoadingMsgs(false);
@@ -201,6 +207,7 @@ export function ChatPage() {
           if (cancelled) return;
           if (res.members) setRoomMembers(res.members);
           if (res.room) setActiveRoom(res.room);
+          if (typeof res.aiConfigured === "boolean") setAiConfigured(res.aiConfigured);
           if (res.messages?.length) {
             setMessages((prev) => {
               const seen = new Set(prev.map((m) => m.id));
@@ -258,26 +265,67 @@ export function ChatPage() {
       }
       setText("");
       setReplyTo(null);
+      if (res.message?.aiCorrection?.status === "unavailable" && autoCorrect) {
+        setBanner({
+          tone: "warning",
+          message:
+            res.message.aiCorrection.explanationBn ||
+            "Message sent, but AI grammar check was unavailable.",
+        });
+      }
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not send message.");
+      setBanner({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Could not send message.",
+      });
     } finally {
       setSending(false);
     }
   };
 
   const handleCorrectMessage = async (msgId) => {
+    if (correctingIds.has(msgId)) return;
+    setCorrectingIds((prev) => new Set(prev).add(msgId));
     try {
       const res = await apiRequest(`/api/chat/messages/${msgId}/correct`, { method: "POST" });
       if (res.message) {
         setMessages((prev) => prev.map((m) => (m.id === msgId ? res.message : m)));
+        const aiStatus = res.message.aiCorrection?.status;
+        if (aiStatus === "corrected") {
+          setBanner({ tone: "success", message: "AI grammar correction added!" });
+        } else if (aiStatus === "correct") {
+          setBanner({ tone: "success", message: "Natural English — no grammar mistakes found!" });
+        } else if (aiStatus === "unavailable") {
+          setBanner({
+            tone: "error",
+            message:
+              res.message.aiCorrection?.explanationBn ||
+              "AI grammar check is currently unavailable.",
+          });
+        } else {
+          setBanner({
+            tone: "warning",
+            message: "AI grammar check is currently paused by the admin.",
+          });
+        }
       }
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : "AI correction failed.");
+      setBanner({
+        tone: "error",
+        message: err instanceof Error ? err.message : "AI correction failed.",
+      });
+    } finally {
+      setCorrectingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(msgId);
+        return next;
+      });
     }
   };
 
   const processHandwritingFile = async (file) => {
     setOcrBusy(true);
+    setBanner(null);
     try {
       const base64 = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -294,11 +342,21 @@ export function ChatPage() {
       });
       if (res.text?.trim()) {
         setOcrDraft(res.text.trim());
+        setBanner({
+          tone: "success",
+          message: "Handwriting scanned! Review and insert it into chat below.",
+        });
       } else {
-        setBanner("No English handwriting text detected in image.");
+        setBanner({
+          tone: "warning",
+          message: "No English handwriting text detected in image.",
+        });
       }
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not scan handwriting.");
+      setBanner({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Could not scan handwriting.",
+      });
     } finally {
       setOcrBusy(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -343,8 +401,12 @@ export function ChatPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.chatRooms(uid) });
       await loadLobby();
       if (res.room) openRoom(res.room);
+      setBanner({ tone: "success", message: "Study room created!" });
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not create room.");
+      setBanner({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Could not create room.",
+      });
     }
   };
 
@@ -364,9 +426,12 @@ export function ChatPage() {
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.chatRooms(uid) });
       await loadLobby(false);
-      setBanner("Left study room.");
+      setBanner({ tone: "info", message: "Left study room." });
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not leave room.");
+      setBanner({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Could not leave room.",
+      });
     }
   };
 
@@ -404,7 +469,10 @@ export function ChatPage() {
       await loadLobby();
       if (res.room) openRoom(res.room);
     } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Could not start direct chat.");
+      setBanner({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Could not start direct chat.",
+      });
     }
   };
 
@@ -537,7 +605,17 @@ export function ChatPage() {
       >
         {banner && (
           <div className="p-3 pb-0">
-            <StatusBanner tone="warning" message={banner} onDismiss={() => setBanner(null)} />
+            <StatusBanner
+              tone={banner.tone || "info"}
+              message={banner.message}
+              onDismiss={() => setBanner(null)}
+            />
+          </div>
+        )}
+
+        {!aiConfigured && activeRoom && (
+          <div className="mx-3 mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            AI grammar &amp; handwriting tools are currently paused or unconfigured on the server. Chat messaging still works normally.
           </div>
         )}
 
@@ -670,6 +748,16 @@ export function ChatPage() {
                           )}
                         </div>
                       )}
+                      {m.aiCorrection?.status === "correct" && (
+                        <div className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-emerald-50/90 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                          <Check className="h-3 w-3" /> Natural English
+                        </div>
+                      )}
+                      {m.aiCorrection?.status === "unavailable" && (
+                        <div className="mt-2 rounded-xl bg-rose-50/95 px-2.5 py-1.5 text-[11px] font-medium text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+                          {m.aiCorrection.explanationBn || "AI grammar check unavailable."}
+                        </div>
+                      )}
                     </div>
                     <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-400">
                       <button
@@ -694,13 +782,19 @@ export function ChatPage() {
                           </>
                         )}
                       </button>
-                      {m.aiCorrection?.status === "none" && (
+                      {(m.aiCorrection?.status === "none" || m.aiCorrection?.status === "unavailable") && (
                         <button
                           type="button"
+                          disabled={correctingIds.has(m.id)}
                           onClick={() => handleCorrectMessage(m.id)}
-                          className="inline-flex items-center gap-1 text-emerald-600 hover:underline"
+                          className="inline-flex items-center gap-1 text-emerald-600 hover:underline disabled:opacity-50"
                         >
-                          <Sparkles className="h-3 w-3" /> Check Grammar
+                          <Sparkles className="h-3 w-3" />
+                          {correctingIds.has(m.id)
+                            ? "Checking AI..."
+                            : m.aiCorrection?.status === "unavailable"
+                              ? "Retry AI Check"
+                              : "Check Grammar"}
                         </button>
                       )}
                     </div>

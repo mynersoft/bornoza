@@ -63,7 +63,13 @@ class SpeakingRepository(private val auth: FirebaseAuth = FirebaseAuth.getInstan
                 response = post("/api/v1/ai/speaking/turn", token, body)
             }
 
-            if (!response.ok) throw SpeakingException(response.errorMessage, response.errorCode)
+            if (!response.ok) {
+                throw BackendApiException(
+                    message = response.errorMessage,
+                    code = response.errorCode,
+                    httpStatus = response.status
+                )
+            }
 
             val data = response.json.getJSONObject("data")
             val c = data.optJSONObject("correction")
@@ -83,6 +89,8 @@ class SpeakingRepository(private val auth: FirebaseAuth = FirebaseAuth.getInstan
             )
         } catch (e: CancellationException) {
             throw e
+        } catch (e: BackendApiException) {
+            Result.failure(SpeakingException(e.toUserFriendlyBackendMessage("Unable to reach the AI tutor right now. Please try again."), e.code))
         } catch (e: SpeakingException) {
             Result.failure(SpeakingException(e.toUserFriendlyBackendMessage("Unable to reach the AI tutor right now. Please try again."), e.code))
         } catch (e: IOException) {

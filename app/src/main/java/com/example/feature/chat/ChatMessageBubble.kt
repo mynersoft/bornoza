@@ -525,11 +525,38 @@ private fun OutgoingAiSection(
         }
 
         ai.status == "unavailable" -> {
-            Text(
-                text = ai.explanationBn.ifBlank { "AI correction not configured on server" },
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.78f)
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = ai.explanationBn.ifBlank { "AI correction temporarily unavailable." },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFFEE2E2)
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onRequestAiCorrection)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color(0xFFFDE68A),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "Retry AI grammar",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
         }
 
         ai.status == "none" -> {

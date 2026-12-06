@@ -174,6 +174,7 @@ data class SentenceCheckIssue(
 )
 
 data class SentenceToolsStatus(
+    val aiTeacher: String = "unavailable",
     val ruleValidator: String = "active",
     val customGrammar: String = "active",
     val languageTool: String = "unavailable",

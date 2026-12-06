@@ -18,6 +18,7 @@ import { isActiveAiConfigured } from "../../modules/ai/aiConfig.service.js";
 import {
   assertObjectId,
   buildDashboardData,
+  evaluateSentenceWithAi,
   evaluateSentenceWithRulesAndTools,
   evaluateSpeakingPractice,
   expandCategoryIds,
@@ -405,7 +406,7 @@ export const getVocabReviewDue = withAuth(async (request, { decoded }) => {
   return ok(data);
 }, { limit: 60 });
 
-export const postVocabSentenceCheck = withAuth(async (request) => {
+export const postVocabSentenceCheck = withAuth(async (request, { decoded, user }) => {
   const body = await readJson(request);
   const sentence = String(body?.sentence || "").trim();
   if (!sentence) {
@@ -424,7 +425,12 @@ export const postVocabSentenceCheck = withAuth(async (request) => {
     throw new AppError(404, "WORD_NOT_FOUND", "Vocabulary word not found.");
   }
 
-  const evaluation = await evaluateSentenceWithRulesAndTools({
+  const isPremium =
+    user?.subscriptionStatus === "active" || user?.subscriptionStatus === "trial";
+
+  const evaluation = await evaluateSentenceWithAi({
+    userId: decoded.uid,
+    isPremium,
     wordObj,
     sentence,
   });

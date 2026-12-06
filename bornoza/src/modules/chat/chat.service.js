@@ -10,7 +10,8 @@ import {
 } from "../../lib/chatNotifications.js";
 import { slugify } from "../../lib/vocabSrs.js";
 import { correctEnglishChatMessage } from "../../lib/chatCorrection.js";
-import { isActiveAiConfigured } from "../ai/aiConfig.service.js";
+import { getEffectiveAiConfig } from "../ai/aiConfig.service.js";
+import { isAiProviderConfigured } from "../../lib/aiConfigUtils.js";
 import { collectBusyUserIdsFromRooms } from "../../lib/callProvider.js";
 import User from "../../models/User.js";
 import Pattern from "../../models/Pattern.js";
@@ -221,7 +222,11 @@ export async function listRoomsAndStarters(userDoc) {
     8
   );
 
-  const aiConfigured = await isActiveAiConfigured();
+  const cfg = await getEffectiveAiConfig();
+  const aiConfigured =
+    cfg?.isEnabled !== false &&
+    cfg?.conversation?.chatGrammarEnabled !== false &&
+    isAiProviderConfigured(cfg?.provider || "gemini", process.env);
 
   return {
     aiConfigured,
@@ -467,7 +472,11 @@ export async function getRoomMessages(userDoc, roomIdRaw, { afterIso, limit = 50
     }
   }
 
-  const aiConfigured = await isActiveAiConfigured();
+  const cfg = await getEffectiveAiConfig();
+  const aiConfigured =
+    cfg?.isEnabled !== false &&
+    cfg?.conversation?.chatGrammarEnabled !== false &&
+    isAiProviderConfigured(cfg?.provider || "gemini", process.env);
 
   return {
     aiConfigured,
@@ -723,6 +732,7 @@ export async function correctExistingMessage(userDoc, messageIdRaw) {
   const aiCorrection = await correctEnglishChatMessage(msg.text, {
     userId: userDoc?.firebaseUid || "system",
     isPremium,
+    force: true,
   });
   msg.aiCorrection = aiCorrection;
   await msg.save();

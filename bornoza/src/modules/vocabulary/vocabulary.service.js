@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
 import { AppError } from "../../lib/errors.js";
 import { generateText } from "../../lib/aiProvider.js";
-import { evaluateSentenceWithTools } from "../../lib/sentenceChecker.js";
+import {
+  evaluateSentenceWithAi as evaluateSentenceWithAiEngine,
+  evaluateSentenceWithTools,
+} from "../../lib/sentenceChecker.js";
 import {
   CEFR_LEVELS,
   DEFAULT_DAILY_NEW_WORDS,
@@ -1099,8 +1102,17 @@ export async function submitQuizAttempt({ userId, body, settings, now = new Date
 }
 
 /**
- * Evaluates a user's sentence using non-AI rule-based validation, custom grammar rules,
- * LanguageTool API, and Dictionary API (no LLM / AI calls).
+ * Evaluates a user's sentence using the configured backend AI provider
+ * (`AiConfig` + `generateText` + `vocab_sentence` quota & usage logging),
+ * augmented with local target-word validation.
+ */
+export async function evaluateSentenceWithAi(params) {
+  return evaluateSentenceWithAiEngine(params);
+}
+
+/**
+ * Offline / fallback sentence evaluation using non-AI rule-based validation,
+ * custom grammar rules, LanguageTool API, and Dictionary API.
  */
 export async function evaluateSentenceWithRulesAndTools({
   wordObj,
@@ -1181,16 +1193,14 @@ Return ONLY valid JSON:
     userId: userId || "system",
   });
 
-  const cleaned = String(raw || "").replace(/```json|```/gi, "").trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  let parsed = null;
-  if (start !== -1 && end !== -1) {
-    try {
-      parsed = JSON.parse(cleaned.slice(start, end + 1));
-    } catch {
-      parsed = null;
-    }
+  const { decodeUnicodeEscapes, parseAiJsonObject } = await import("../../lib/speakingJson.js");
+  const parsed = parseAiJsonObject(raw);
+  if (!parsed || typeof parsed !== "object") {
+    throw new AppError(
+      502,
+      "AI_UNAVAILABLE",
+      "The AI coach could not evaluate your speaking right now. Please try again."
+    );
   }
 
   const clampScore = (n, fallback = 70) => {
@@ -1199,10 +1209,12 @@ Return ONLY valid JSON:
     return Math.max(0, Math.min(100, Math.round(num)));
   };
 
-  const grammarScore = clampScore(parsed?.grammarScore, 70);
-  const vocabularyScore = clampScore(parsed?.vocabularyScore, 70);
-  const fluencyScore = clampScore(parsed?.fluencyScore, 70);
-  const feedback = String(parsed?.feedback || raw || "Good speaking practice!").trim();
+  const grammarScore = clampScore(parsed.grammarScore, 70);
+  const vocabularyScore = clampScore(parsed.vocabularyScore, 70);
+  const fluencyScore = clampScore(parsed.fluencyScore, 70);
+  const decodedFeedback =
+    typeof parsed.feedback === "string" ? decodeUnicodeEscapes(parsed.feedback).trim() : "";
+  const feedback = decodedFeedback || "Good speaking practice! Keep practicing daily.";
 
   const cap = normalizeDailyGoal(settings.dailyGoal);
   const todayStr = getLocalDateString(now, settings.timezone);

@@ -72,7 +72,10 @@ function parseCorrectionJson(raw) {
  * Corrects a student's English chat message using server AI (if configured & enabled).
  * Returns status: "unavailable" when AI_API_KEY is not set (never fakes AI output).
  */
-export async function correctEnglishChatMessage(text, { userId = "system", isPremium = false } = {}) {
+export async function correctEnglishChatMessage(
+  text,
+  { userId = "system", isPremium = false, force = false } = {}
+) {
   const original = String(text || "").trim();
   if (!original) {
     return {
@@ -90,7 +93,7 @@ export async function correctEnglishChatMessage(text, { userId = "system", isPre
       hasMistake: false,
       correctedText: "",
       tokens: [],
-      explanationBn: "AI grammar correction is not configured on the server (set GEMINI_API_KEY, GROQ_API_KEY, etc.).",
+      explanationBn: "AI grammar correction is not configured on the server yet.",
     };
   }
 
@@ -98,11 +101,43 @@ export async function correctEnglishChatMessage(text, { userId = "system", isPre
     const { getEffectiveAiConfig } = await import("../modules/ai/aiConfig.service.js");
     const config = await getEffectiveAiConfig();
 
-    if (
-      config?.isEnabled === false ||
-      config?.conversation?.chatGrammarEnabled === false ||
-      config?.conversation?.autoCorrectGrammar === false
-    ) {
+    if (config?.isEnabled === false) {
+      return force
+        ? {
+            status: "unavailable",
+            hasMistake: false,
+            correctedText: "",
+            tokens: [],
+            explanationBn: "AI is temporarily paused by the admin.",
+          }
+        : {
+            status: "none",
+            hasMistake: false,
+            correctedText: "",
+            tokens: [],
+            explanationBn: "",
+          };
+    }
+
+    if (config?.conversation?.chatGrammarEnabled === false) {
+      return force
+        ? {
+            status: "unavailable",
+            hasMistake: false,
+            correctedText: "",
+            tokens: [],
+            explanationBn: "Chat AI grammar check is currently disabled by the admin.",
+          }
+        : {
+            status: "none",
+            hasMistake: false,
+            correctedText: "",
+            tokens: [],
+            explanationBn: "",
+          };
+    }
+
+    if (!force && config?.conversation?.autoCorrectGrammar === false) {
       return {
         status: "none",
         hasMistake: false,
@@ -177,14 +212,25 @@ export async function correctEnglishChatMessage(text, { userId = "system", isPre
     };
   } catch (err) {
     console.warn("Chat AI grammar correction skipped due to provider error:", err?.message);
+    const passthroughCodes = new Set([
+      "AI_DAILY_LIMIT_REACHED",
+      "AI_DAILY_BUDGET_REACHED",
+      "AI_RATE_LIMITED",
+      "AI_BUSY",
+      "AI_DISABLED",
+      "AI_FEATURE_DISABLED",
+      "AI_TIMEOUT",
+      "AI_UNAVAILABLE",
+      "AI_NOT_CONFIGURED",
+    ]);
     return {
       status: "unavailable",
       hasMistake: false,
       correctedText: "",
       tokens: [],
-      explanationBn: err?.code === "AI_DAILY_LIMIT_REACHED"
+      explanationBn: passthroughCodes.has(err?.code) && err?.message
         ? err.message
-        : "AI grammar check temporarily unavailable.",
+        : "AI grammar check temporarily unavailable. Please try again.",
     };
   }
 }
@@ -226,6 +272,14 @@ export async function extractHandwritingTextFromImage({
 
   const { getEffectiveAiConfig } = await import("../modules/ai/aiConfig.service.js");
   const config = await getEffectiveAiConfig();
+  if (config?.isEnabled === false) {
+    return {
+      aiConfigured: false,
+      text: "",
+      errorCode: "AI_DISABLED",
+      errorMessage: "AI is temporarily paused by the admin.",
+    };
+  }
   if (!isAiProviderConfigured(config?.provider || "gemini", process.env)) {
     const missingEnv = getProviderPrimaryEnvVar(config?.provider || "gemini");
     return {

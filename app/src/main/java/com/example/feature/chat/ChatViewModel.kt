@@ -53,6 +53,8 @@ data class ChatThreadUiState(
     val extractedHandwritingText: String? = null,
     val highlightedMessageId: String? = null,
     val ocrError: String? = null,
+    val aiNotice: String? = null,
+    val aiNoticeIsError: Boolean = false,
     val error: String? = null
 )
 
@@ -270,6 +272,10 @@ class ChatViewModel : ViewModel() {
         _thread.update { it.copy(error = null) }
     }
 
+    fun clearAiNotice() {
+        _thread.update { it.copy(aiNotice = null, aiNoticeIsError = false) }
+    }
+
     fun sendMessage(text: String, onSent: () -> Unit = {}) {
         val trimmed = text.trim()
         val room = _thread.value.room ?: return
@@ -279,7 +285,7 @@ class ChatViewModel : ViewModel() {
         val autoCorrect = _thread.value.autoCorrectEnabled
 
         viewModelScope.launch {
-            _thread.update { it.copy(sending = true, error = null) }
+            _thread.update { it.copy(sending = true, error = null, aiNotice = null, aiNoticeIsError = false) }
             repo.sendMessage(
                 roomId = room.id,
                 text = trimmed,
@@ -287,6 +293,11 @@ class ChatViewModel : ViewModel() {
                 autoCorrect = autoCorrect
             )
                 .onSuccess { savedMsg ->
+                    val aiWarn = if (autoCorrect && savedMsg.aiCorrection.status == "unavailable") {
+                        savedMsg.aiCorrection.explanationBn.ifBlank {
+                            "Message sent, but AI grammar check was unavailable."
+                        }
+                    } else null
                     _thread.update { cur ->
                         val updatedList = (cur.messages + savedMsg)
                             .associateBy { it.id }
@@ -296,7 +307,9 @@ class ChatViewModel : ViewModel() {
                             sending = false,
                             replyingTo = null,
                             messages = updatedList,
-                            room = cur.room?.copy(isMember = true)
+                            room = cur.room?.copy(isMember = true),
+                            aiNotice = aiWarn,
+                            aiNoticeIsError = aiWarn != null
                         )
                     }
                     onSent()
@@ -312,13 +325,30 @@ class ChatViewModel : ViewModel() {
     fun requestAiCorrection(messageId: String) {
         if (_thread.value.correctingIds.contains(messageId)) return
         viewModelScope.launch {
-            _thread.update { it.copy(correctingIds = it.correctingIds + messageId, error = null) }
+            _thread.update {
+                it.copy(
+                    correctingIds = it.correctingIds + messageId,
+                    error = null,
+                    aiNotice = null,
+                    aiNoticeIsError = false
+                )
+            }
             repo.correctMessage(messageId)
                 .onSuccess { updatedMsg ->
+                    val (noticeMsg, noticeIsError) = when (updatedMsg.aiCorrection.status) {
+                        "corrected" -> "AI grammar correction added!" to false
+                        "correct" -> "Natural English — no grammar mistakes found!" to false
+                        "unavailable" -> (updatedMsg.aiCorrection.explanationBn.ifBlank {
+                            "AI grammar check is currently unavailable."
+                        }) to true
+                        else -> "AI grammar check is currently paused by the admin." to true
+                    }
                     _thread.update { cur ->
                         cur.copy(
                             correctingIds = cur.correctingIds - messageId,
-                            messages = cur.messages.map { if (it.id == messageId) updatedMsg else it }
+                            messages = cur.messages.map { if (it.id == messageId) updatedMsg else it },
+                            aiNotice = noticeMsg,
+                            aiNoticeIsError = noticeIsError
                         )
                     }
                 }
@@ -326,7 +356,8 @@ class ChatViewModel : ViewModel() {
                     _thread.update {
                         it.copy(
                             correctingIds = it.correctingIds - messageId,
-                            error = err.message ?: "AI correction failed."
+                            aiNotice = err.message ?: "AI correction failed.",
+                            aiNoticeIsError = true
                         )
                     }
                 }
@@ -366,7 +397,9 @@ class ChatViewModel : ViewModel() {
                             it.copy(
                                 extractingHandwriting = false,
                                 extractedHandwritingText = extracted,
-                                ocrError = null
+                                ocrError = null,
+                                aiNotice = "Handwriting scanned! Review and insert or send below.",
+                                aiNoticeIsError = false
                             )
                         }
                     }

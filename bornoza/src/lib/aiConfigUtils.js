@@ -542,6 +542,75 @@ Return ONLY valid JSON:
 }`;
 }
 
+export function buildVocabSentenceSystemPrompt(
+  config,
+  { word = "", meaning = "", partOfSpeech = "", level = "" } = {}
+) {
+  const effective = config || DEFAULT_AI_CONFIG;
+  const instr = effective.instructions || DEFAULT_AI_CONFIG.instructions;
+  const conv = effective.conversation || DEFAULT_AI_CONFIG.conversation;
+
+  const cleanWord = String(word || "").trim();
+  const cleanMeaning = String(meaning || "").trim();
+  const cleanPos = String(partOfSpeech || "").trim();
+  const cleanLevel = String(level || "").trim();
+
+  let basePrompt = String(
+    instr.vocabSentencePrompt || DEFAULT_AI_CONFIG.instructions.vocabSentencePrompt
+  )
+    .replace(/\{\{word\}\}/g, cleanWord)
+    .replace(/\{\{meaning\}\}/g, cleanMeaning)
+    .trim();
+
+  if (cleanWord && !basePrompt.includes(cleanWord)) {
+    basePrompt += `\nTarget word: "${cleanWord}" (Bengali meaning: "${cleanMeaning}").`;
+  }
+
+  const metaParts = [];
+  if (cleanPos) metaParts.push(`part of speech: ${cleanPos}`);
+  if (cleanLevel) metaParts.push(`level: ${cleanLevel}`);
+  const metaLine = metaParts.length ? `Word info: ${metaParts.join(", ")}.` : "";
+
+  const banglaMode = conv.includeBanglaExplanation !== false;
+  const feedbackInstruction = banglaMode
+    ? '"1-2 short, encouraging sentences in simple Bangla (explain mistakes clearly if incorrect, or praise if correct)"'
+    : '"1-2 short, encouraging sentences in simple English"';
+  const issueMessageBnInstruction = banglaMode
+    ? '"short, clear explanation of this mistake in simple Bangla"'
+    : '"short explanation in English"';
+
+  return `${basePrompt}
+${metaLine}
+
+Check the student's English sentence carefully for:
+1. Target word usage: Did the student use "${cleanWord}" (or a valid grammatical inflection like plural/past/gerund) accurately and meaningfully?
+2. English grammar & syntax: Check missing auxiliaries (do/does/did/am/is/are), wrong verb tense/forms, missing prepositions (e.g., "go to"), missing articles (a/an/the), subject-verb agreement, spelling, punctuation, and Bengali-to-English literal translation mistakes (for example, "I not have go teacher." is severely wrong and must be marked incorrect with low score).
+3. Do NOT mark a valid, natural English sentence wrong over optional style preferences.
+
+Return ONLY valid JSON matching this exact structure:
+{
+  "isCorrect": true or false,
+  "containsWord": true or false,
+  "score": 0-100 integer,
+  "correctedSentence": "clean, natural, grammatically correct English sentence (keep the student's intended meaning)",
+  "feedbackBn": ${feedbackInstruction},
+  "issues": [
+    {
+      "category": "Grammar | Spelling | Word Usage | Meaning | Punctuation",
+      "title": "short English issue title",
+      "message": "concise English explanation",
+      "messageBn": ${issueMessageBnInstruction},
+      "original": "incorrect word or phrase from student's sentence",
+      "suggestion": "corrected replacement",
+      "severity": "error"
+    }
+  ]
+}
+If the sentence is completely correct and uses the target word naturally, set "isCorrect": true, "containsWord": true, "score": 100, and "issues": [].
+If the sentence has any grammar, spelling, missing-word, or usage error, set "isCorrect": false, score appropriately below 95 (below 50 for broken grammar like "I not have go teacher."), and list concrete issues.
+Write plain UTF-8 characters (never \\uXXXX escapes) and output nothing outside the JSON object.`;
+}
+
 export function extractTokenUsage(provider, rawResponse, fallbackInputText = "", fallbackOutputText = "") {
   let promptTokens = 0;
   let completionTokens = 0;

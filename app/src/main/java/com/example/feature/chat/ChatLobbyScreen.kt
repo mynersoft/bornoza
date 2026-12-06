@@ -127,6 +127,7 @@ fun ChatRoute(
             onDismissExtractedText = { vm.dismissExtractedHandwriting() },
             onOcrError = { msg -> vm.reportOcrError(msg) },
             onClearOcrError = { vm.clearOcrError() },
+            onClearAiNotice = { vm.clearAiNotice() },
             onClearHighlight = { vm.clearHighlightedMessage() },
             onClearError = { vm.clearThreadError() }
         )

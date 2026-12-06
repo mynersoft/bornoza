@@ -37,8 +37,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -107,6 +110,7 @@ fun ChatThreadScreen(
     onDismissExtractedText: () -> Unit = {},
     onOcrError: (String) -> Unit = {},
     onClearOcrError: () -> Unit = {},
+    onClearAiNotice: () -> Unit = {},
     onClearHighlight: () -> Unit = {},
     onClearError: () -> Unit
 ) {
@@ -153,6 +157,8 @@ fun ChatThreadScreen(
             launchCamera()
         } else if (isPermissionPermanentlyDenied(context, Manifest.permission.CAMERA)) {
             showCameraPermissionDialog = true
+        } else {
+            onOcrError("Camera permission is required to photograph handwritten notes.")
         }
     }
 
@@ -267,6 +273,7 @@ fun ChatThreadScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .testTag("chat_ocr_error_banner")
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -279,6 +286,77 @@ fun ChatThreadScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = onClearOcrError) { Text("Dismiss") }
+                        }
+                    }
+                }
+
+                if (!state.aiNotice.isNullOrBlank()) {
+                    val noticeBg = when {
+                        state.aiNoticeIsError -> MaterialTheme.colorScheme.errorContainer
+                        isDark -> Color(0xFF133A29)
+                        else -> Color(0xFFE6F4EC)
+                    }
+                    val noticeFg = when {
+                        state.aiNoticeIsError -> MaterialTheme.colorScheme.onErrorContainer
+                        isDark -> Color(0xFFA7F3D0)
+                        else -> Color(0xFF0E6B3B)
+                    }
+                    Surface(
+                        color = noticeBg,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .testTag("chat_ai_notice_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.aiNoticeIsError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = noticeFg,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = state.aiNotice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = noticeFg,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onClearAiNotice) { Text("Dismiss") }
+                        }
+                    }
+                }
+
+                if (!state.aiConfigured) {
+                    Surface(
+                        color = if (isDark) Color(0xFF2D210B) else Color(0xFFFFF8EC),
+                        border = BorderStroke(1.dp, Color(0xFFE5A446).copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = null,
+                                tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "AI grammar & handwriting tools are paused or unconfigured. Messaging works normally.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isDark) Color(0xFFFDE68A) else Color(0xFF78350F)
+                            )
                         }
                     }
                 }

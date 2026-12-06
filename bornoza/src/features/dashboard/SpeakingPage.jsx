@@ -45,6 +45,8 @@ export function SpeakingPage() {
   const [sending, setSending] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [failedMessage, setFailedMessage] = useState(null);
 
   const [messages, setMessages] = useState([
     {
@@ -69,20 +71,27 @@ export function SpeakingPage() {
     };
   }, []);
 
-  const handleSend = async (customText) => {
+  const handleSend = async (customText, { isRetry = false } = {}) => {
     const text = (customText ?? input).trim();
     if (!text || sending) return;
 
+    const hadError = Boolean(error);
     setError(null);
-    if (!customText) setInput("");
+    setNotice(null);
+    setFailedMessage(null);
+    if (!customText && !isRetry) setInput("");
 
-    const userTurn = {
-      id: `u_${Date.now()}`,
-      role: "user",
-      content: text,
-    };
-
-    const nextHistory = [...messages, userTurn];
+    let nextHistory;
+    if (isRetry) {
+      nextHistory = messages.map((m) => (m.failed ? { ...m, failed: false } : m));
+    } else {
+      const userTurn = {
+        id: `u_${Date.now()}`,
+        role: "user",
+        content: text,
+      };
+      nextHistory = [...messages, userTurn];
+    }
     setMessages(nextHistory);
     setSending(true);
 
@@ -109,6 +118,9 @@ export function SpeakingPage() {
         correction: res.correction,
       };
       setMessages((prev) => [...prev, assistantTurn]);
+      if (hadError || isRetry) {
+        setNotice("AI Speaking Partner responded!");
+      }
 
       if (autoSpeak && res.reply) {
         speakText(res.reply);
@@ -119,6 +131,12 @@ export function SpeakingPage() {
         body: { type: "speaking", durationSeconds: 45 },
       }).catch(() => {});
     } catch (err) {
+      setFailedMessage(text);
+      setMessages((prev) =>
+        prev.map((m, idx) =>
+          idx === prev.length - 1 && m.role === "user" ? { ...m, failed: true } : m
+        )
+      );
       setError(err instanceof Error ? err.message : "Could not reach AI Speaking Partner.");
     } finally {
       setSending(false);
@@ -136,6 +154,7 @@ export function SpeakingPage() {
       return;
     }
 
+    setError(null);
     const rec = createSpeechRecognizer({
       lang: "en-US",
       interimResults: true,
@@ -146,7 +165,18 @@ export function SpeakingPage() {
           handleSend(text);
         }
       },
-      onError: () => setListening(false),
+      onError: (errCode) => {
+        setListening(false);
+        const msg =
+          errCode === "not-allowed" || errCode === "service-not-allowed"
+            ? "Microphone permission was denied. Please allow mic access or type below."
+            : errCode === "no-speech"
+              ? "No speech detected. Try speaking clearly closer to the mic."
+              : errCode === "audio-capture"
+                ? "No microphone was found on this device."
+                : "Voice recognition failed. Please try again or type your sentence.";
+        setError(msg);
+      },
       onEnd: () => setListening(false),
     });
     if (rec) {
@@ -158,6 +188,9 @@ export function SpeakingPage() {
 
   const resetSession = () => {
     stopSpeaking();
+    setError(null);
+    setFailedMessage(null);
+    setNotice(`Started a fresh "${topic}" (${level}) practice session.`);
     setMessages([
       {
         id: "welcome",
@@ -250,7 +283,34 @@ export function SpeakingPage() {
         </div>
       </div>
 
-      {error && <StatusBanner tone="error" message={error} onDismiss={() => setError(null)} />}
+      {error && (
+        <div className="space-y-2">
+          <StatusBanner
+            tone="error"
+            message={error}
+            onDismiss={() => {
+              setError(null);
+              setFailedMessage(null);
+            }}
+          />
+          {failedMessage && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => handleSend(failedMessage, { isRetry: true })}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Retry Last Message
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {!error && notice && (
+        <StatusBanner tone="success" message={notice} onDismiss={() => setNotice(null)} />
+      )}
 
       {/* Chat Messages Area */}
       <div className="flex-1 space-y-4 overflow-y-auto rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#131C31] sm:p-6">

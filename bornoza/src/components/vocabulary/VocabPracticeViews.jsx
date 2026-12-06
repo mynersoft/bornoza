@@ -606,7 +606,33 @@ export function VocabSentenceBuildView({
             className="w-full rounded-[16px] border border-[#E5E7EB] bg-white p-3.5 text-sm text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2] dark:focus:border-[#52B788]"
           />
 
-          {error && <VocabFeedbackBanner message={error} isError />}
+          {error && (
+            <div className="space-y-2">
+              <VocabFeedbackBanner message={error} isError />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={checking || !sentenceInput.trim()}
+                  onClick={() => onCheckSentence(currentWord.id, sentenceInput)}
+                  className="inline-flex items-center gap-1.5 rounded-[12px] bg-[#0E6B3B] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#0B552F] disabled:opacity-50 dark:bg-[#52B788] dark:text-[#072214]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry Check
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!error && result && (
+            <VocabFeedbackBanner
+              message={
+                result.usesAi
+                  ? `AI Teacher checked your sentence (Score: ${result.score ?? 0}/100).`
+                  : `Offline rule check completed (Score: ${result.score ?? 0}/100).`
+              }
+              isError={false}
+            />
+          )}
 
           <button
             type="button"
@@ -615,7 +641,7 @@ export function VocabSentenceBuildView({
             className="inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#0E6B3B] text-sm font-bold text-white transition hover:bg-[#0B552F] disabled:opacity-50 dark:bg-[#52B788] dark:text-[#072214]"
           >
             <CheckCheck className="h-[18px] w-[18px]" />
-            <span>{checking ? "Checking Grammar & Spelling..." : "Check Sentence"}</span>
+            <span>{checking ? "Checking Sentence with AI..." : "Check Sentence"}</span>
           </button>
 
           {result && (
@@ -675,13 +701,15 @@ export function VocabSentenceBuildView({
                 <div className="space-y-2 pt-1">
                   {result.issues.map((issue, idx) => {
                     const sourceLabel =
-                      issue.source === "languagetool"
-                        ? "LanguageTool"
-                        : issue.source === "dictionary_api"
-                          ? "Dictionary API"
-                          : issue.source === "custom_grammar"
-                            ? "Grammar Rule"
-                            : "Rule Check";
+                      issue.source === "ai"
+                        ? "AI Teacher"
+                        : issue.source === "languagetool"
+                          ? "LanguageTool"
+                          : issue.source === "dictionary_api"
+                            ? "Dictionary API"
+                            : issue.source === "custom_grammar"
+                              ? "Grammar Rule"
+                              : "Rule Check";
                     return (
                       <div
                         key={`${issue.ruleId || "issue"}-${idx}`}
@@ -733,12 +761,19 @@ export function VocabSentenceBuildView({
 
               {result.toolsUsed && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] font-semibold">
-                  {[
-                    ["JS Rules", result.toolsUsed.ruleValidator],
-                    ["Custom Grammar", result.toolsUsed.customGrammar],
-                    ["LanguageTool", result.toolsUsed.languageTool],
-                    ["Dictionary API", result.toolsUsed.dictionaryApi],
-                  ].map(([label, status]) => (
+                  {(result.usesAi
+                    ? [
+                        ["AI Teacher", result.toolsUsed.aiTeacher || "active"],
+                        ["Word Check", result.toolsUsed.ruleValidator || "active"],
+                        ["Grammar Rules", result.toolsUsed.customGrammar || "active"],
+                      ]
+                    : [
+                        ["JS Rules", result.toolsUsed.ruleValidator],
+                        ["Custom Grammar", result.toolsUsed.customGrammar],
+                        ["LanguageTool", result.toolsUsed.languageTool],
+                        ["Dictionary API", result.toolsUsed.dictionaryApi],
+                      ]
+                  ).map(([label, status]) => (
                     <span
                       key={label}
                       className={`rounded-full px-2 py-0.5 ${

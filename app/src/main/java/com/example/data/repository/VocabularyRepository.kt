@@ -787,60 +787,22 @@ class VocabularyRepository(
     ): Result<SentenceCheckResult> = runCatching {
         val isOnline = appContext?.let { NetworkMonitor.isDeviceOnline(it) } ?: true
         if (isOnline) {
-            val remote = runCatching {
+            val remoteAttempt = runCatching {
                 val payload = JSONObject()
                     .put("vocabularyId", vocabularyId)
                     .put("sentence", sentence)
                 requestJson("POST", "/api/vocabulary/sentence-check", payload, NetworkClient.speaking)
-            }.getOrNull()
-
-            if (remote != null && remote.optString("checkerMode") == "rule_and_tool") {
-                val issuesArr = remote.optJSONArray("issues") ?: JSONArray()
-                val issues = List(issuesArr.length()) { idx ->
-                    val o = issuesArr.getJSONObject(idx)
-                    SentenceCheckIssue(
-                        source = o.optString("source", "rule_validator"),
-                        ruleId = o.optString("ruleId"),
-                        category = o.optString("category", "Grammar"),
-                        title = o.optString("title"),
-                        message = o.optString("message"),
-                        messageBn = o.optString("messageBn"),
-                        original = o.optString("original"),
-                        suggestion = o.optString("suggestion"),
-                        severity = o.optString("severity", "warning")
-                    )
+            }
+            remoteAttempt.getOrNull()?.let { remote ->
+                val mode = remote.optString("checkerMode")
+                if (mode == "ai" || mode == "rule_and_tool" || remote.optBoolean("usesAi", false)) {
+                    return@runCatching parseSentenceCheckResponse(remote)
                 }
-                val toolsObj = remote.optJSONObject("toolsUsed")
-                val toolsUsed = SentenceToolsStatus(
-                    ruleValidator = toolsObj?.optString("ruleValidator", "active") ?: "active",
-                    customGrammar = toolsObj?.optString("customGrammar", "active") ?: "active",
-                    languageTool = toolsObj?.optString("languageTool", "unavailable") ?: "unavailable",
-                    dictionaryApi = toolsObj?.optString("dictionaryApi", "unavailable") ?: "unavailable"
-                )
-                val dictObj = remote.optJSONObject("dictionaryInfo")
-                val dictInfo = dictObj?.let { d ->
-                    val posArr = d.optJSONArray("partsOfSpeech") ?: JSONArray()
-                    SentenceDictionaryInfo(
-                        word = d.optString("word"),
-                        phonetic = d.optString("phonetic"),
-                        partsOfSpeech = List(posArr.length()) { i -> posArr.optString(i) }.filter { it.isNotBlank() },
-                        definition = d.optString("definition")
-                    )
+            }
+            remoteAttempt.exceptionOrNull()?.let { err ->
+                if (err is BackendApiException) {
+                    throw err.sanitizeForBackendFailure("Could not check sentence with AI right now. Please try again.")
                 }
-                return@runCatching SentenceCheckResult(
-                    aiConfigured = true,
-                    usesAi = false,
-                    checkerMode = "rule_and_tool",
-                    score = remote.optInt("score", if (remote.optBoolean("isCorrect")) 100 else 65),
-                    isValidBasic = remote.optBoolean("isValidBasic", false),
-                    containsWord = remote.optBoolean("containsWord", false),
-                    isCorrect = remote.optBoolean("isCorrect", false),
-                    correctedSentence = remote.optString("correctedSentence"),
-                    feedbackBn = remote.optString("feedbackBn"),
-                    issues = issues,
-                    toolsUsed = toolsUsed,
-                    dictionaryInfo = dictInfo
-                )
             }
         }
 
@@ -859,6 +821,61 @@ class VocabularyRepository(
             sentence = sentence,
             isOnline = isOnline,
             httpClient = if (isOnline) NetworkClient.standard else null
+        )
+    }
+
+    internal fun parseSentenceCheckResponse(remote: JSONObject): SentenceCheckResult {
+        val issuesArr = remote.optJSONArray("issues") ?: JSONArray()
+        val issues = List(issuesArr.length()) { idx ->
+            val o = issuesArr.getJSONObject(idx)
+            SentenceCheckIssue(
+                source = o.optString("source", "ai"),
+                ruleId = o.optString("ruleId"),
+                category = o.optString("category", "Grammar"),
+                title = o.optString("title"),
+                message = o.optString("message"),
+                messageBn = o.optString("messageBn"),
+                original = o.optString("original"),
+                suggestion = o.optString("suggestion"),
+                severity = o.optString("severity", "warning")
+            )
+        }
+        val mode = remote.optString("checkerMode", "ai")
+        val usesAi = remote.optBoolean("usesAi", mode == "ai")
+        val toolsObj = remote.optJSONObject("toolsUsed")
+        val toolsUsed = SentenceToolsStatus(
+            aiTeacher = toolsObj?.optString(
+                "aiTeacher",
+                if (usesAi) "active" else "unavailable"
+            ) ?: if (usesAi) "active" else "unavailable",
+            ruleValidator = toolsObj?.optString("ruleValidator", "active") ?: "active",
+            customGrammar = toolsObj?.optString("customGrammar", "active") ?: "active",
+            languageTool = toolsObj?.optString("languageTool", "unavailable") ?: "unavailable",
+            dictionaryApi = toolsObj?.optString("dictionaryApi", "unavailable") ?: "unavailable"
+        )
+        val dictObj = remote.optJSONObject("dictionaryInfo")
+        val dictInfo = dictObj?.let { d ->
+            val posArr = d.optJSONArray("partsOfSpeech") ?: JSONArray()
+            SentenceDictionaryInfo(
+                word = d.optString("word"),
+                phonetic = d.optString("phonetic"),
+                partsOfSpeech = List(posArr.length()) { i -> posArr.optString(i) }.filter { it.isNotBlank() },
+                definition = d.optString("definition")
+            )
+        }
+        return SentenceCheckResult(
+            aiConfigured = remote.optBoolean("aiConfigured", true),
+            usesAi = usesAi,
+            checkerMode = mode.ifBlank { if (usesAi) "ai" else "rule_and_tool" },
+            score = remote.optInt("score", if (remote.optBoolean("isCorrect")) 100 else 65),
+            isValidBasic = remote.optBoolean("isValidBasic", false),
+            containsWord = remote.optBoolean("containsWord", false),
+            isCorrect = remote.optBoolean("isCorrect", false),
+            correctedSentence = remote.optString("correctedSentence"),
+            feedbackBn = remote.optString("feedbackBn"),
+            issues = issues,
+            toolsUsed = toolsUsed,
+            dictionaryInfo = dictInfo
         )
     }
 

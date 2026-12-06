@@ -26,6 +26,7 @@ import com.example.feature.vocabulary.VocabSentenceBuildingScreen
 import com.example.ui.theme.EnglishAITheme
 import com.example.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -251,5 +252,78 @@ class VocabularyLogicTest {
         composeRule.onNodeWithText("Score: 88/100").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("vocab_sentence_apply_fix_button").performScrollTo().performClick()
         composeRule.onNodeWithText("LanguageTool: ON").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `VocabularyRepository parses AI sentence-check JSON and screen shows AI Teacher badge`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = VocabularyRepository(context)
+        val aiJson = JSONObject(
+            """
+            {
+              "usesAi": true,
+              "aiConfigured": true,
+              "checkerMode": "ai",
+              "score": 25,
+              "isValidBasic": true,
+              "containsWord": true,
+              "isCorrect": false,
+              "correctedSentence": "I do not have to go to the teacher.",
+              "feedbackBn": "বাক্যটিতে ব্যাকরণগত ভুল রয়েছে।",
+              "issues": [
+                {
+                  "source": "ai",
+                  "ruleId": "AI_GRAMMAR",
+                  "category": "Grammar",
+                  "title": "Missing auxiliary and preposition",
+                  "messageBn": "'I not have go teacher.' সঠিক নয়।",
+                  "suggestion": "I do not have to go to the teacher.",
+                  "severity": "error"
+                }
+              ],
+              "toolsUsed": {
+                "aiTeacher": "active",
+                "ruleValidator": "active",
+                "customGrammar": "active"
+              }
+            }
+            """.trimIndent()
+        )
+        val parsed = repo.parseSentenceCheckResponse(aiJson)
+        assertTrue(parsed.usesAi)
+        assertEquals("ai", parsed.checkerMode)
+        assertFalse(parsed.isCorrect)
+        assertEquals(25, parsed.score)
+        assertEquals("active", parsed.toolsUsed.aiTeacher)
+        assertEquals("ai", parsed.issues.firstOrNull()?.source)
+
+        val word = VocabWord(
+            id = "w_teacher",
+            word = "teacher",
+            meaning = "শিক্ষক",
+            partOfSpeech = "noun",
+            level = "A1"
+        )
+        composeRule.setContent {
+            EnglishAITheme(darkTheme = true) {
+                CompositionLocalProvider(
+                    LocalIsDarkTheme provides true,
+                    LocalVocabDarkTheme provides true
+                ) {
+                    VocabSentenceBuildingScreen(
+                        state = SentenceUiState(words = listOf(word), currentIndex = 0, result = parsed),
+                        onBack = {},
+                        onRetryLoad = {},
+                        onMoveWord = {},
+                        onCheckSentence = { _, _ -> }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vocab_sentence_lazy_list")
+            .performScrollToNode(hasTestTag("vocab_sentence_result_card"))
+        composeRule.onNodeWithText("AI Teacher").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("AI Teacher: ON").performScrollTo().assertIsDisplayed()
     }
 }

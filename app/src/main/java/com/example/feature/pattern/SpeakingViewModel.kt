@@ -33,7 +33,9 @@ data class SpeakingUiState(
     val voiceLevel: Float = 0f,
     val isRecognizerReady: Boolean = false,
     val topic: String = "Daily Life",
-    val error: String? = null
+    val error: String? = null,
+    val failedMessage: String? = null,
+    val notice: String? = null
 )
 
 val SpeakingTopics = listOf(
@@ -84,8 +86,9 @@ class SpeakingViewModel(
     val state: StateFlow<SpeakingUiState> = _state.asStateFlow()
 
     fun setTopic(topic: String) = _state.update { it.copy(topic = topic) }
-    fun clearError() = _state.update { it.copy(error = null) }
-    fun showError(message: String) = _state.update { it.copy(error = message) }
+    fun clearError() = _state.update { it.copy(error = null, failedMessage = null) }
+    fun clearNotice() = _state.update { it.copy(notice = null) }
+    fun showError(message: String) = _state.update { it.copy(error = message, notice = null) }
 
     fun isInlineSpeechAvailable(): Boolean = speech.isInlineRecognitionAvailable()
     fun canUseVoiceActivityFallback(): Boolean = speech.canLaunchVoiceActivity()
@@ -276,8 +279,13 @@ class SpeakingViewModel(
         sendMessage(_state.value.draftText)
     }
 
+    fun retryLastMessage() {
+        val failed = _state.value.failedMessage ?: return
+        sendMessage(failed, isRetry = true)
+    }
+
     /** Sends text entered via keyboard or captured via speech recognition once user clicks Send. */
-    fun sendMessage(rawText: String) {
+    fun sendMessage(rawText: String, isRetry: Boolean = false) {
         if (_state.value.phase == SpeakingPhase.LISTENING) {
             speech.cancelListening()
             baseDraftBeforeListening = ""
@@ -286,26 +294,34 @@ class SpeakingViewModel(
         if (text.isEmpty() || _state.value.phase == SpeakingPhase.THINKING) return
         speech.stopSpeaking()
 
+        val hadError = !_state.value.error.isNullOrBlank()
         val now = System.currentTimeMillis()
         if (sessionStartedAtMs == null) {
             sessionStartedAtMs = now
         }
 
-        val userMessage = ChatMessage(id = nextId++, isUser = true, text = text)
-        val history = _state.value.messages
+        val currentMessages = _state.value.messages
+        val reusableLastUser = if (isRetry) {
+            currentMessages.lastOrNull()?.takeIf { it.isUser && it.text == text }
+        } else null
+        val userMessage = reusableLastUser ?: ChatMessage(id = nextId++, isUser = true, text = text)
+        val priorMessages = if (reusableLastUser != null) currentMessages.dropLast(1) else currentMessages
+        val history = priorMessages
             .filter { it.includeInHistory }
             .map { ChatTurn(if (it.isUser) "user" else "assistant", it.text) }
         val topic = _state.value.topic
 
         _state.update {
             it.copy(
-                messages = it.messages + userMessage,
+                messages = priorMessages + userMessage,
                 phase = SpeakingPhase.THINKING,
-                draftText = "",
+                draftText = if (isRetry) it.draftText else "",
                 partialText = "",
                 voiceLevel = 0f,
                 isRecognizerReady = false,
-                error = null
+                error = null,
+                failedMessage = null,
+                notice = null
             )
         }
 
@@ -327,7 +343,8 @@ class SpeakingViewModel(
                             messages = s.messages.map { m ->
                                 if (m.id == userMessage.id) m.copy(correction = reply.correction) else m
                             } + aiMessage,
-                            phase = SpeakingPhase.SPEAKING
+                            phase = SpeakingPhase.SPEAKING,
+                            notice = if (hadError || isRetry) "AI Speaking Partner responded!" else null
                         )
                     }
                     speech.speak(reply.reply) {
@@ -346,7 +363,13 @@ class SpeakingViewModel(
                     }
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(phase = SpeakingPhase.IDLE, error = e.message ?: "Something went wrong.") }
+                    _state.update {
+                        it.copy(
+                            phase = SpeakingPhase.IDLE,
+                            error = e.message ?: "Something went wrong.",
+                            failedMessage = text
+                        )
+                    }
                 }
         }
     }

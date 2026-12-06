@@ -43,16 +43,20 @@ export function VocabSpeakingPanel({
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const recognizerRef = useRef(null);
   const speechSupported = isSpeechRecognitionSupported();
 
   const loadSessions = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await apiRequest("/api/vocabulary/speaking?limit=15");
       setAiConfigured(res.aiConfigured !== false);
       setSessions(res.sessions || []);
     } catch (err) {
+      setLoadFailed(true);
       setBanner({
         tone: "error",
         text: err instanceof Error ? err.message : "Could not load speaking practice sessions.",
@@ -90,6 +94,7 @@ export function VocabSpeakingPanel({
       });
       return;
     }
+    setBanner(null);
     const baseText = transcript.trim();
     const rec = createSpeechRecognizer({
       lang: "en-US",
@@ -98,7 +103,18 @@ export function VocabSpeakingPanel({
       onTranscript: (spoken) => {
         setTranscript(baseText ? `${baseText} ${spoken}` : spoken);
       },
-      onError: () => setListening(false),
+      onError: (errCode) => {
+        setListening(false);
+        const msg =
+          errCode === "not-allowed" || errCode === "service-not-allowed"
+            ? "Microphone permission was denied. Please allow mic access or type below."
+            : errCode === "no-speech"
+              ? "No speech detected. Please speak clearly and try again."
+              : errCode === "audio-capture"
+                ? "No microphone detected on this device."
+                : "Speech recognition failed. You can type your sentences below.";
+        setBanner({ tone: "error", text: msg });
+      },
       onEnd: () => setListening(false),
     });
     if (rec) {
@@ -130,10 +146,16 @@ export function VocabSpeakingPanel({
         setSessions((prev) => [res.session, ...prev]);
         setTranscript("");
         setDurationSec(0);
-        setBanner({ tone: "success", text: "Speaking evaluated and saved!" });
+        setBanner({
+          tone: "success",
+          text: `Speaking evaluated and saved! Grammar ${res.session.grammarScore}% · Vocab ${res.session.vocabularyScore}% · Fluency ${res.session.fluencyScore}%`,
+        });
         onSessionSaved?.();
       }
     } catch (err) {
+      if (err?.code === "AI_NOT_CONFIGURED" || err?.code === "AI_DISABLED" || err?.code === "AI_FEATURE_DISABLED") {
+        setAiConfigured(false);
+      }
       setBanner({
         tone: "error",
         text: err instanceof Error ? err.message : "Could not evaluate speaking.",
@@ -166,11 +188,24 @@ export function VocabSpeakingPanel({
           )}
 
           {banner && (
-            <VocabFeedbackBanner
-              message={banner.text}
-              isError={banner.tone === "error"}
-              onDismiss={() => setBanner(null)}
-            />
+            <div className="space-y-2">
+              <VocabFeedbackBanner
+                message={banner.text}
+                isError={banner.tone === "error"}
+                onDismiss={() => setBanner(null)}
+              />
+              {loadFailed && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={loadSessions}
+                    className="rounded-[12px] border border-[#0E6B3B] px-3.5 py-1.5 text-xs font-bold text-[#0E6B3B] hover:bg-[#D1FAE5]/40 dark:border-[#52B788] dark:text-[#52B788]"
+                  >
+                    Retry Loading Sessions
+                  </button>
+                </div>
+              )}
+            </div>
           )}
 
           <div className="space-y-2.5 rounded-[20px] border border-[#E5E7EB] bg-white p-[18px] dark:border-[#263B2E] dark:bg-[#15221A]">

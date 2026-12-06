@@ -40,8 +40,12 @@ export const postChatOcr = withAuth(
       isPremium,
     });
 
-    if (result.errorCode === "AI_NOT_CONFIGURED") {
-      throw new AppError(503, "AI_NOT_CONFIGURED", result.errorMessage);
+    if (
+      result.errorCode === "AI_NOT_CONFIGURED" ||
+      result.errorCode === "AI_DISABLED" ||
+      result.errorCode === "AI_FEATURE_DISABLED"
+    ) {
+      throw new AppError(503, result.errorCode, result.errorMessage);
     }
     if (result.errorCode) {
       throw new AppError(400, result.errorCode, result.errorMessage);

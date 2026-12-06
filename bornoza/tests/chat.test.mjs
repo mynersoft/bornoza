@@ -71,3 +71,39 @@ test("All student chat API routes enforce withAuth and never trust client userId
     "chat.handlers.js must not trust client-supplied userId"
   );
 });
+
+test("correctEnglishChatMessage with force=true still reports clear unavailable message when AI_API_KEY is unset", async () => {
+  const prevKey = process.env.AI_API_KEY;
+  delete process.env.AI_API_KEY;
+  try {
+    const res = await correctEnglishChatMessage("I want to go school", { force: true });
+    assert.equal(res.status, "unavailable");
+    assert.equal(res.hasMistake, false);
+    assert.ok(typeof res.explanationBn === "string" && res.explanationBn.length > 0);
+  } finally {
+    if (prevKey !== undefined) process.env.AI_API_KEY = prevKey;
+  }
+});
+
+test("Web AI screens surface error/success banners and retry actions", () => {
+  const chatPage = fs.readFileSync(path.join(backendRoot, "src/features/dashboard/ChatPage.jsx"), "utf8");
+  assert.ok(chatPage.includes("AI grammar correction added!"));
+  assert.ok(chatPage.includes("Retry AI Check"));
+  assert.ok(chatPage.includes("Handwriting scanned! Review and insert it into chat below."));
+  assert.ok(chatPage.includes("setAiConfigured"));
+
+  const speakingPage = fs.readFileSync(path.join(backendRoot, "src/features/dashboard/SpeakingPage.jsx"), "utf8");
+  assert.ok(speakingPage.includes("Retry Last Message"));
+  assert.ok(speakingPage.includes("onError: (errCode)"));
+  assert.ok(speakingPage.includes('tone="success"'));
+
+  const vocabSpeaking = fs.readFileSync(path.join(backendRoot, "src/components/vocabulary/VocabSpeakingPanel.jsx"), "utf8");
+  assert.ok(vocabSpeaking.includes("Retry Loading Sessions"));
+  assert.ok(vocabSpeaking.includes("onError: (errCode)"));
+  assert.ok(vocabSpeaking.includes("setAiConfigured"));
+
+  const vocabPractice = fs.readFileSync(path.join(backendRoot, "src/components/vocabulary/VocabPracticeViews.jsx"), "utf8");
+  assert.ok(vocabPractice.includes("Retry Check"));
+  assert.ok(vocabPractice.includes("VocabFeedbackBanner"));
+});
+

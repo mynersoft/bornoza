@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -282,13 +283,22 @@ fun VocabSpeakingPracticeScreen(
     var isListening by remember { mutableStateOf(false) }
     var transcript by rememberSaveable { mutableStateOf("") }
     var localNotice by remember { mutableStateOf<String?>(null) }
+    var localNoticeIsError by remember { mutableStateOf(false) }
     var recordStartMs by remember { mutableLongStateOf(0L) }
     var permissionDenied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.lastSavedSessionId) {
+        if (!state.lastSavedSessionId.isNullOrBlank()) {
+            transcript = ""
+            recordStartMs = 0L
+        }
+    }
 
     val speechSupported = remember { SpeechRecognizer.isRecognitionAvailable(context) }
 
     fun beginRecording() {
         localNotice = null
+        localNoticeIsError = false
         permissionDenied = false
         recordStartMs = System.currentTimeMillis()
         isListening = true
@@ -301,6 +311,7 @@ fun VocabSpeakingPracticeScreen(
             onErrorMessage = { msg ->
                 isListening = false
                 localNotice = msg
+                localNoticeIsError = true
             }
         )
     }
@@ -312,9 +323,12 @@ fun VocabSpeakingPracticeScreen(
     ) { granted ->
         if (granted) {
             permissionDenied = false
+            localNoticeIsError = false
             beginRecording()
         } else {
             permissionDenied = true
+            localNotice = "Microphone permission is needed for voice input. You can still type your sentences below."
+            localNoticeIsError = true
             if (isPermissionPermanentlyDenied(context, Manifest.permission.RECORD_AUDIO)) {
                 showMicPermissionDialog = true
             }
@@ -375,8 +389,11 @@ fun VocabSpeakingPracticeScreen(
                         if (!state.error.isNullOrBlank()) {
                             item { VocabFeedbackBanner(message = state.error, isError = true) }
                         }
+                        if (!state.successMessage.isNullOrBlank()) {
+                            item { VocabFeedbackBanner(message = state.successMessage, isError = false) }
+                        }
                         if (!localNotice.isNullOrBlank()) {
-                            item { VocabFeedbackBanner(message = localNotice, isError = permissionDenied) }
+                            item { VocabFeedbackBanner(message = localNotice, isError = localNoticeIsError || permissionDenied) }
                         }
 
                         item {
@@ -495,6 +512,8 @@ fun VocabSpeakingPracticeScreen(
                             ) {
                                 if (state.evaluating) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = pal.onPrimary)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Evaluating with AI...", fontWeight = FontWeight.Bold)
                                 } else {
                                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))

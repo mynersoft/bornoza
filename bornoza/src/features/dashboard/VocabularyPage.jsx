@@ -468,7 +468,12 @@ export function VocabularyPage() {
         method: "POST",
         body: { vocabularyId, sentence: cleanSentence },
       });
-      if (res && res.checkerMode === "rule_and_tool") {
+      if (
+        res &&
+        (res.usesAi === true ||
+          res.checkerMode === "ai" ||
+          res.checkerMode === "rule_and_tool")
+      ) {
         setSentenceResult(res);
       } else {
         const localEval = await evaluateSentenceWithTools({
@@ -478,15 +483,24 @@ export function VocabularyPage() {
         });
         setSentenceResult(localEval);
       }
-    } catch {
-      try {
-        const fallbackEval = await evaluateSentenceWithTools({
-          wordObj: targetWordObj,
-          sentence: cleanSentence,
-          enableExternalApis: typeof navigator === "undefined" ? true : navigator.onLine,
-        });
-        setSentenceResult(fallbackEval);
-      } catch (err) {
+    } catch (err) {
+      const status = typeof err?.status === "number" ? err.status : 0;
+      const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+      const isNetworkFailure = status === 0;
+      if (isOffline || isNetworkFailure) {
+        try {
+          const fallbackEval = await evaluateSentenceWithTools({
+            wordObj: targetWordObj,
+            sentence: cleanSentence,
+            enableExternalApis: !isOffline,
+          });
+          setSentenceResult(fallbackEval);
+        } catch (fallbackErr) {
+          setSentenceError(
+            fallbackErr instanceof Error ? fallbackErr.message : "Could not check sentence."
+          );
+        }
+      } else {
         setSentenceError(err instanceof Error ? err.message : "Could not check sentence.");
       }
     } finally {

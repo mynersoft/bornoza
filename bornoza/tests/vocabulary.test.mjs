@@ -259,3 +259,18 @@ test("Vocabulary CSV supports exampleEn/exampleBn aliases, boolean variants, and
   assert.match(await uploaded.text(), /resilient,সহনশীল/);
 });
 
+test("Vocabulary CSV and normalizer support 3 example pairs", () => {
+  const csv = [
+    "word,meaning,partOfSpeech,level,category,example1En,example1Bn,example2En,example2Bn,example3En,example3Bn,isPublished",
+    'focus,মনোযোগ,noun,A1,Daily Life,"Stay in focus.","মনোযোগ ধরে রাখো।","Keep your focus steady.","মনোযোগ স্থির রাখো।","Focus helps learning.","মনোযোগ শেখায় সাহায্য করে।",true',
+  ].join("\n");
+  const { records } = parseVocabularyCsv(csv);
+  assert.equal(records.length, 1);
+  const norm = normalizeVocabularyPayload(records[0]);
+  assert.deepEqual(norm.examples, [
+    { en: "Stay in focus.", bn: "মনোযোগ ধরে রাখো।" },
+    { en: "Keep your focus steady.", bn: "মনোযোগ স্থির রাখো।" },
+    { en: "Focus helps learning.", bn: "মনোযোগ শেখায় সাহায্য করে।" },
+  ]);
+});
+

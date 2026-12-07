@@ -588,7 +588,6 @@ export function VocabularyPage() {
       {screen === "dashboard" && (
         <VocabDashboardView
           dash={dash}
-          categories={categories}
           loading={loadingDash}
           error={dashError}
           banner={banner}
@@ -605,10 +604,7 @@ export function VocabularyPage() {
             startQuiz("mixed");
           }}
           onOpenSentenceBuilding={openSentenceBuild}
-          onOpenSpeaking={openSpeaking}
-          onOpenProgress={() => navigateTo("analytics")}
           onOpenCategories={() => navigateTo("categories")}
-          onOpenCategoryWords={openCategoryWords}
           onOpenBookmarks={() => navigateTo("bookmarks")}
           onOpenSettings={() => navigateTo("settings")}
         />

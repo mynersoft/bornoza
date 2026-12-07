@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Allow: /english-learning-bangladesh
+Allow: /ai-speaking-practice
+Allow: /vocabulary-builder
+Allow: /sentence-patterns
+Disallow: /api/
+Disallow: /profile
+Disallow: /sessions
+Disallow: /security
+Disallow: /progress
+Disallow: /chat
+Disallow: /calls
+
+Sitemap: https://bornoza.com/sitemap.xml

@@ -5,14 +5,11 @@ import {
   BookOpen,
   Edit3,
   FolderPlus,
-  Image as ImageIcon,
-  Loader2,
   Plus,
   Search,
   Trash2,
   Upload,
   Volume2,
-  X,
 } from "lucide-react";
 import {
   ErrorCard,
@@ -25,9 +22,9 @@ import { adminApi } from "@/lib/adminApi";
 import { speakText } from "@/lib/speech";
 
 const VOCAB_SAMPLE_CSV = [
-  "word,meaning,pronunciation,partOfSpeech,level,category,exampleEn,exampleBn,isPublished",
-  'resilient,সহনশীল,/rɪˈzɪliənt/,adjective,B1,Daily Life,"She is resilient under pressure.","সে চাপের মধ্যেও দৃঢ় থাকে।",true',
-  'gratitude,কৃতজ্ঞতা,/ˈɡrætɪtjuːd/,noun,A2,Emotions,"Express gratitude every day.","প্রতিদিন কৃতজ্ঞতা প্রকাশ করো।",true',
+  "word,meaning,partOfSpeech,level,category,example1En,example1Bn,example2En,example2Bn,example3En,example3Bn,isPublished",
+  'resilient,সহনশীল,adjective,B1,Daily Life,"She is resilient under pressure.","সে চাপের মধ্যেও দৃঢ় থাকে।","Resilient learners keep trying.","দৃঢ় শিক্ষার্থীরা চেষ্টা চালিয়ে যায়।","A resilient team adapts fast.","একটি সহনশীল দল দ্রুত মানিয়ে নেয়।",true',
+  'gratitude,কৃতজ্ঞতা,noun,A2,Emotions,"Express gratitude every day.","প্রতিদিন কৃতজ্ঞতা প্রকাশ করো।","I feel deep gratitude for you.","তোমার প্রতি আমার গভীর কৃতজ্ঞতা।","Gratitude brings inner peace.","কৃতজ্ঞতা মনে শান্তি আনে।",true',
 ].join("\n");
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
@@ -61,38 +58,18 @@ export function AdminVocabularySection() {
   const [wordForm, setWordForm] = useState({
     word: "",
     meaning: "",
-    pronunciation: "",
-    imageUrl: "",
     partOfSpeech: "noun",
     level: "A1",
     categoryId: "",
-    exampleEn: "",
-    exampleBn: "",
-    synonymsText: "",
-    antonymsText: "",
-    tagsText: "",
+    example1En: "",
+    example1Bn: "",
+    example2En: "",
+    example2Bn: "",
+    example3En: "",
+    example3Bn: "",
     isPublished: true,
   });
   const [savingWord, setSavingWord] = useState(false);
-  const [uploadingWordImage, setUploadingWordImage] = useState(false);
-  const [wordImagePreviewObjectUrl, setWordImagePreviewObjectUrl] = useState("");
-  const [wordImagePreviewBroken, setWordImagePreviewBroken] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (wordImagePreviewObjectUrl) {
-        URL.revokeObjectURL(wordImagePreviewObjectUrl);
-      }
-    };
-  }, [wordImagePreviewObjectUrl]);
-
-  const clearWordImagePreviewState = useCallback(() => {
-    setWordImagePreviewBroken(false);
-    setWordImagePreviewObjectUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return "";
-    });
-  }, []);
 
   // Category modal
   const [catModalOpen, setCatModalOpen] = useState(false);
@@ -141,21 +118,18 @@ export function AdminVocabularySection() {
 
   const openCreateWord = () => {
     setEditingWord(null);
-    clearWordImagePreviewState();
-    setUploadingWordImage(false);
     setWordForm({
       word: "",
       meaning: "",
-      pronunciation: "",
-      imageUrl: "",
       partOfSpeech: "noun",
       level: "A1",
       categoryId: categories[0]?.id || "",
-      exampleEn: "",
-      exampleBn: "",
-      synonymsText: "",
-      antonymsText: "",
-      tagsText: "",
+      example1En: "",
+      example1Bn: "",
+      example2En: "",
+      example2Bn: "",
+      example3En: "",
+      example3Bn: "",
       isPublished: true,
     });
     setWordModalOpen(true);
@@ -163,21 +137,18 @@ export function AdminVocabularySection() {
 
   const openEditWord = (w) => {
     setEditingWord(w);
-    clearWordImagePreviewState();
-    setUploadingWordImage(false);
     setWordForm({
       word: w.word,
       meaning: w.meaning,
-      pronunciation: w.pronunciation || "",
-      imageUrl: w.imageUrl || "",
       partOfSpeech: w.partOfSpeech || "noun",
       level: w.level || "A1",
       categoryId: w.categoryId || categories[0]?.id || "",
-      exampleEn: w.examples?.[0]?.en || "",
-      exampleBn: w.examples?.[0]?.bn || "",
-      synonymsText: (w.synonyms || []).join(", "),
-      antonymsText: (w.antonyms || []).join(", "),
-      tagsText: (w.tags || []).join(", "),
+      example1En: w.examples?.[0]?.en || "",
+      example1Bn: w.examples?.[0]?.bn || "",
+      example2En: w.examples?.[1]?.en || "",
+      example2Bn: w.examples?.[1]?.bn || "",
+      example3En: w.examples?.[2]?.en || "",
+      example3Bn: w.examples?.[2]?.bn || "",
       isPublished: w.isPublished !== false,
     });
     setWordModalOpen(true);
@@ -187,22 +158,19 @@ export function AdminVocabularySection() {
     e.preventDefault();
     setSavingWord(true);
     try {
-      const examples =
-        wordForm.exampleEn.trim() && wordForm.exampleBn.trim()
-          ? [{ en: wordForm.exampleEn.trim(), bn: wordForm.exampleBn.trim() }]
-          : [];
+      const examples = [1, 2, 3]
+        .map((idx) => ({
+          en: wordForm[`example${idx}En`].trim(),
+          bn: wordForm[`example${idx}Bn`].trim(),
+        }))
+        .filter((ex) => ex.en && ex.bn);
       const payload = {
         word: wordForm.word.trim(),
         meaning: wordForm.meaning.trim(),
-        pronunciation: wordForm.pronunciation.trim(),
-        imageUrl: wordForm.imageUrl.trim() || null,
         partOfSpeech: wordForm.partOfSpeech,
         level: wordForm.level,
         categoryId: wordForm.categoryId || undefined,
         examples,
-        synonyms: wordForm.synonymsText.split(",").map((s) => s.trim()).filter(Boolean),
-        antonyms: wordForm.antonymsText.split(",").map((s) => s.trim()).filter(Boolean),
-        tags: wordForm.tagsText.split(",").map((s) => s.trim()).filter(Boolean),
         isPublished: wordForm.isPublished,
       };
       if (editingWord) {
@@ -234,35 +202,6 @@ export function AdminVocabularySection() {
       setBanner({
         tone: "error",
         message: err instanceof Error ? err.message : "Failed to delete word.",
-      });
-    }
-  };
-
-  const handleUploadWordImage = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setWordImagePreviewBroken(false);
-    const localPreviewUrl = URL.createObjectURL(file);
-    setWordImagePreviewObjectUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return localPreviewUrl;
-    });
-    setUploadingWordImage(true);
-    try {
-      const uploaded = await adminApi.uploadCourseMedia(file, "image");
-      setWordForm((prev) => ({ ...prev, imageUrl: uploaded.url }));
-      setBanner({ tone: "success", message: "Word image uploaded." });
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        message: err instanceof Error ? err.message : "Image upload failed.",
-      });
-    } finally {
-      setUploadingWordImage(false);
-      setWordImagePreviewObjectUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return "";
       });
     }
   };
@@ -323,7 +262,7 @@ export function AdminVocabularySection() {
             Vocabulary Management
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Manage words, Bangla meanings, examples, images, TTS pronunciation, and bulk CSV imports.
+            Manage words, Bangla meanings, examples, and bulk CSV imports.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -489,22 +428,12 @@ export function AdminVocabularySection() {
                 <tr key={w.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
-                      {w.imageUrl ? (
-                        <img
-                          src={w.imageUrl}
-                          alt={w.word}
-                          className="h-9 w-9 rounded-xl object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
-                          <BookOpen className="h-4 w-4" />
-                        </div>
-                      )}
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                        <BookOpen className="h-4 w-4" />
+                      </div>
                       <div>
                         <p className="font-bold text-slate-900 dark:text-white">{w.word}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {w.partOfSpeech} {w.pronunciation ? `· ${w.pronunciation}` : ""}
-                        </p>
+                        <p className="text-[11px] text-slate-500">{w.partOfSpeech}</p>
                       </div>
                     </div>
                   </td>
@@ -597,11 +526,7 @@ export function AdminVocabularySection() {
       {/* Word Editor Modal */}
       <ModalWrapper
         open={wordModalOpen}
-        onClose={() => {
-          setWordModalOpen(false);
-          clearWordImagePreviewState();
-          setUploadingWordImage(false);
-        }}
+        onClose={() => setWordModalOpen(false)}
         title={editingWord ? `Edit Word: ${editingWord.word}` : "Add Vocabulary Word"}
         maxWidth="max-w-xl"
       >
@@ -628,15 +553,6 @@ export function AdminVocabularySection() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block font-bold">Pronunciation (IPA)</label>
-              <input
-                value={wordForm.pronunciation}
-                onChange={(e) => setWordForm({ ...wordForm, pronunciation: e.target.value })}
-                placeholder="/rɪˈzɪliənt/"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
             <div>
               <label className="mb-1 block font-bold">Part of Speech</label>
               <select
@@ -665,9 +581,6 @@ export function AdminVocabularySection() {
                 ))}
               </select>
             </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block font-bold">Category</label>
               <select
@@ -682,132 +595,32 @@ export function AdminVocabularySection() {
                 ))}
               </select>
             </div>
-            <div>
-              <label className="mb-1 block font-bold">Word Image URL or Upload</label>
-              <div className="flex gap-2">
+          </div>
+
+          {[1, 2, 3].map((idx) => (
+            <div key={idx} className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block font-bold">{`Example ${idx} (English)`}</label>
                 <input
-                  value={wordForm.imageUrl}
-                  disabled={uploadingWordImage}
-                  onChange={(e) => {
-                    setWordImagePreviewBroken(false);
-                    setWordForm({ ...wordForm, imageUrl: e.target.value });
-                  }}
-                  placeholder="https://..."
-                  className="flex-1 rounded-xl border border-slate-200 px-3 py-2 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900"
+                  value={wordForm[`example${idx}En`]}
+                  onChange={(e) =>
+                    setWordForm({ ...wordForm, [`example${idx}En`]: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
                 />
-                <label
-                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 font-bold text-[#0E6B3B] hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 ${
-                    uploadingWordImage ? "pointer-events-none opacity-75" : ""
-                  }`}
-                >
-                  {uploadingWordImage ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Uploading...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>Upload</span>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif,image/*"
-                    disabled={uploadingWordImage}
-                    onChange={handleUploadWordImage}
-                    className="hidden"
-                  />
-                </label>
+              </div>
+              <div>
+                <label className="mb-1 block font-bold">{`Example ${idx} (Bangla)`}</label>
+                <input
+                  value={wordForm[`example${idx}Bn`]}
+                  onChange={(e) =>
+                    setWordForm({ ...wordForm, [`example${idx}Bn`]: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                />
               </div>
             </div>
-          </div>
-
-          {(uploadingWordImage ||
-            Boolean(wordImagePreviewObjectUrl) ||
-            /^(https?:\/\/|\/|data:image\/)/i.test((wordForm.imageUrl || "").trim())) && (
-            <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/60">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
-                  <ImageIcon className="h-3.5 w-3.5 text-slate-500" />
-                  Image Preview
-                </span>
-                {!uploadingWordImage && (wordForm.imageUrl || "").trim() && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearWordImagePreviewState();
-                      setWordForm((prev) => ({ ...prev, imageUrl: "" }));
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 dark:text-rose-400"
-                  >
-                    <X className="h-3 w-3" />
-                    Remove
-                  </button>
-                )}
-              </div>
-              <div className="relative flex h-32 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-950">
-                {!wordImagePreviewBroken &&
-                (wordImagePreviewObjectUrl || (wordForm.imageUrl || "").trim()) ? (
-                  <img
-                    src={wordImagePreviewObjectUrl || wordForm.imageUrl.trim()}
-                    alt={wordForm.word || "Word image preview"}
-                    onLoad={() => setWordImagePreviewBroken(false)}
-                    onError={() => setWordImagePreviewBroken(true)}
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <span className="text-[11px] text-slate-500">
-                    Image preview unavailable for this URL.
-                  </span>
-                )}
-                {uploadingWordImage && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-slate-950/60 text-white backdrop-blur-[2px]">
-                    <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
-                    <span className="text-xs font-bold">Uploading image...</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block font-bold">Example (English)</label>
-              <input
-                value={wordForm.exampleEn}
-                onChange={(e) => setWordForm({ ...wordForm, exampleEn: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-bold">Example (Bangla)</label>
-              <input
-                value={wordForm.exampleBn}
-                onChange={(e) => setWordForm({ ...wordForm, exampleBn: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block font-bold">Synonyms (comma separated)</label>
-              <input
-                value={wordForm.synonymsText}
-                onChange={(e) => setWordForm({ ...wordForm, synonymsText: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-bold">Tags (comma separated)</label>
-              <input
-                value={wordForm.tagsText}
-                onChange={(e) => setWordForm({ ...wordForm, tagsText: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
-          </div>
+          ))}
 
           <label className="flex items-center gap-2 font-bold">
             <input
@@ -821,25 +634,17 @@ export function AdminVocabularySection() {
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => {
-                setWordModalOpen(false);
-                clearWordImagePreviewState();
-                setUploadingWordImage(false);
-              }}
+              onClick={() => setWordModalOpen(false)}
               className="rounded-xl border border-slate-200 px-4 py-2 font-bold dark:border-slate-700"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={savingWord || uploadingWordImage}
+              disabled={savingWord}
               className="rounded-xl bg-[#0E6B3B] px-5 py-2 font-bold text-white hover:bg-[#0B552F] disabled:opacity-50"
             >
-              {savingWord
-                ? "Saving..."
-                : uploadingWordImage
-                  ? "Uploading Image..."
-                  : "Save Word"}
+              {savingWord ? "Saving..." : "Save Word"}
             </button>
           </div>
         </form>
@@ -907,15 +712,15 @@ export function AdminVocabularySection() {
         maxRows={500}
         requiredHeaders={["word", "meaning"]}
         optionalHeaders={[
-          "pronunciation",
           "partOfSpeech",
           "level",
           "category",
-          "exampleEn",
-          "exampleBn",
+          "example1En",
+          "example1Bn",
           "example2En",
           "example2Bn",
-          "synonyms",
+          "example3En",
+          "example3Bn",
           "antonyms",
           "isPublished",
         ]}

@@ -216,6 +216,11 @@ const CSV_HEADER_ALIASES = {
   example2english: "example2En",
   example2bangla: "example2Bn",
   example2bengali: "example2Bn",
+  example3en: "example3En",
+  example3bn: "example3Bn",
+  example3english: "example3En",
+  example3bangla: "example3Bn",
+  example3bengali: "example3Bn",
   synonyms: "synonyms",
   antonyms: "antonyms",
   tags: "tags",
@@ -236,7 +241,7 @@ function canonicalCsvHeader(rawHeader) {
 /**
  * Parses CSV text cleanly (handles UTF-8 BOM, quoted commas, and escaped double quotes) into row objects.
  * Expected headers (case-insensitive):
- * word,meaning,pronunciation,partOfSpeech,level,category,example1En,example1Bn,example2En,example2Bn,synonyms,antonyms,tags,difficulty,isPublished
+ * word,meaning,partOfSpeech,level,category,example1En,example1Bn,example2En,example2Bn,example3En,example3Bn,isPublished
  */
 export function parseVocabularyCsv(csvText) {
   return parseCsvWithAliases(csvText, canonicalCsvHeader);
@@ -264,11 +269,12 @@ export function normalizeVocabularyPayload(input = {}, options = {}) {
       .map((e) => ({ en: String(e?.en || "").trim(), bn: String(e?.bn || "").trim() }))
       .filter((e) => e.en && e.bn);
   } else {
-    if (input.example1En && input.example1Bn) {
-      examples.push({ en: String(input.example1En).trim(), bn: String(input.example1Bn).trim() });
-    }
-    if (input.example2En && input.example2Bn) {
-      examples.push({ en: String(input.example2En).trim(), bn: String(input.example2Bn).trim() });
+    for (let idx = 1; idx <= 3; idx += 1) {
+      const en = String(input[`example${idx}En`] || "").trim();
+      const bn = String(input[`example${idx}Bn`] || "").trim();
+      if (en && bn) {
+        examples.push({ en, bn });
+      }
     }
   }
 

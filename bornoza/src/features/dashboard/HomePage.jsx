@@ -124,9 +124,7 @@ export function HomePage() {
             <div className="flex-1">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-100">
                 <BookOpen className="h-3.5 w-3.5" />
-                {dashboard?.stats
-                  ? `${dashboard.stats.dueReviews ?? 0} Due Reviews • ${dashboard.stats.vocabularyLearned ?? 0} Learned`
-                  : "Smart SRS Flashcards"}
+                Smart SRS Flashcards
               </span>
               <h2 className="mt-3 font-display text-2xl font-extrabold">
                 Vocabulary Mastery

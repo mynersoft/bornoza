@@ -58,7 +58,8 @@ test("AppShell, AuthContext, HomePage, and public pages stop route prefetches an
 
   const homeSrc = readSrc("src/features/dashboard/HomePage.jsx");
   assert.doesNotMatch(homeSrc, /\/api\/vocabulary\/dashboard/);
-  assert.match(homeSrc, /dueReviews/);
+  assert.doesNotMatch(homeSrc, /dueReviews/);
+  assert.match(homeSrc, /Smart SRS Flashcards/);
 
   for (const file of [
     "src/components/layout/AppShell.jsx",

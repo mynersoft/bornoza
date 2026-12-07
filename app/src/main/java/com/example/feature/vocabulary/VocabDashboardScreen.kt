@@ -1,8 +1,6 @@
 package com.example.feature.vocabulary
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.EditNote
@@ -52,7 +49,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -108,7 +104,6 @@ fun VocabularyDashboardScreen(
     onOpenFavorites: () -> Unit
 ) {
     val pal = vocabPalette()
-    val dailyGoalCount = (dashboardState as? UiState.Success)?.data?.dailyGoal ?: 5
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = pal.background,
@@ -116,7 +111,7 @@ fun VocabularyDashboardScreen(
         topBar = {
             VocabTopBar(
                 title = "Vocabulary Mastery",
-                subtitle = "$dailyGoalCount Words Daily · Smart Review",
+                subtitle = "Flashcards, Quizzes & Smart Review",
                 onBack = onBack,
                 actions = {
                     IconButton(
@@ -154,11 +149,6 @@ fun VocabularyDashboardScreen(
                 )
                 is UiState.Success -> {
                     val data = dashboardState.data
-                    val progressFraction by animateFloatAsState(
-                        targetValue = (data.newWordsDone.toFloat() / data.dailyGoal.coerceAtLeast(1)).coerceIn(0f, 1f),
-                        animationSpec = spring(),
-                        label = "daily_progress"
-                    )
 
                     LazyColumn(
                         modifier = Modifier
@@ -217,11 +207,6 @@ fun VocabularyDashboardScreen(
                                                     color = Color.White,
                                                     fontWeight = FontWeight.Bold
                                                 )
-                                                Text(
-                                                    text = "Today's Goal: ${data.newWordsDone} / ${data.dailyGoal} words",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = Color.White.copy(alpha = 0.9f)
-                                                )
                                             }
                                             Surface(
                                                 color = BrandGold,
@@ -247,16 +232,6 @@ fun VocabularyDashboardScreen(
                                                 }
                                             }
                                         }
-
-                                        LinearProgressIndicator(
-                                            progress = { progressFraction.coerceAtLeast(0.03f) },
-                                            color = Color(0xFFFDE68A),
-                                            trackColor = Color.White.copy(alpha = 0.25f),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(10.dp)
-                                                .clip(RoundedCornerShape(5.dp))
-                                        )
 
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -296,24 +271,11 @@ fun VocabularyDashboardScreen(
                                             ) {
                                                 Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Review (${data.dueReviews})", maxLines = 1)
+                                                Text("Review", maxLines = 1)
                                             }
                                         }
                                     }
                                 }
-                            }
-                        }
-
-                        // Stats Summary Row
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                val isDark = com.example.ui.theme.LocalIsDarkTheme.current
-                                DashStatCard("Due Today", "${data.dueReviews}", pal.gold, Modifier.weight(1f))
-                                DashStatCard("Learned", "${data.totalLearned}", pal.primary, Modifier.weight(1f))
-                                DashStatCard("Mastered", "${data.masteredCount}", if (isDark) Color(0xFF22D3EE) else Color(0xFF0E7490), Modifier.weight(1f))
                             }
                         }
 
@@ -360,106 +322,14 @@ fun VocabularyDashboardScreen(
                                     onClick = onOpenSentenceBuilding
                                 )
                                 PracticeModeTile(
-                                    icon = Icons.Filled.Mic,
-                                    title = "Speaking Drill",
-                                    subtitle = "Speak & get scored",
-                                    accent = pal.gold,
-                                    tag = "vocab_speaking_btn",
-                                    modifier = Modifier.fillMaxWidth(0.485f),
-                                    onClick = onOpenSpeaking
-                                )
-                                PracticeModeTile(
-                                    icon = Icons.Filled.BarChart,
-                                    title = "Progress Charts",
-                                    subtitle = "Weekly stats & accuracy",
-                                    accent = pal.primary,
-                                    tag = "vocab_progress_btn",
-                                    modifier = Modifier.fillMaxWidth(0.485f),
-                                    onClick = onOpenProgress
-                                )
-                                PracticeModeTile(
                                     icon = Icons.Filled.Category,
                                     title = "All Categories",
-                                    subtitle = "Browse topics & words",
+                                    subtitle = "Browse categories & words",
                                     accent = pal.gold,
                                     tag = "vocab_categories_btn",
                                     modifier = Modifier.fillMaxWidth(0.485f),
                                     onClick = onOpenCategories
                                 )
-                            }
-                        }
-
-                        // Categories Carousel
-                        if (data.categories.isNotEmpty()) {
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Topics",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = pal.textPrimary
-                                    )
-                                    Text(
-                                        text = "See All",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = pal.primary,
-                                        modifier = Modifier
-                                            .clickable(onClick = onOpenCategories)
-                                            .padding(6.dp)
-                                    )
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(data.categories, key = { it.id }) { cat ->
-                                        Surface(
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = pal.card,
-                                            border = BorderStroke(1.dp, pal.border),
-                                            modifier = Modifier
-                                                .width(156.dp)
-                                                .minimumInteractiveComponentSize()
-                                                .clip(RoundedCornerShape(16.dp))
-                                                .clickable { onOpenCategoryWords(cat.id) }
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(14.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                        .background(pal.primaryContainer),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        Icons.AutoMirrored.Filled.MenuBook,
-                                                        contentDescription = null,
-                                                        tint = pal.primary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                                Text(
-                                                    text = cat.name,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = pal.textPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "${cat.wordCount} words",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = pal.textSecondary
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
 
@@ -530,34 +400,6 @@ fun VocabularyDashboardScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DashStatCard(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
-    val pal = vocabPalette()
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = pal.card,
-        border = BorderStroke(1.dp, pal.border),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = accent
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = pal.textSecondary
-            )
         }
     }
 }

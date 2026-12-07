@@ -22,6 +22,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,10 +52,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
@@ -243,7 +248,28 @@ fun SpeakingScreen(
         },
         topBar = {
             TopAppBar(
-                title = { Text("AI Speaking Partner", fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("AI Speaking Studio", fontWeight = FontWeight.SemiBold)
+                        if (vm.currentLevel.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = vm.currentLevel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -253,15 +279,22 @@ fun SpeakingScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            VoiceStudioStageCard(
+                phase = state.phase,
+                voiceLevel = state.voiceLevel,
+                topic = state.topic
+            )
+
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(SpeakingTopics) { topic ->
                     FilterChip(
                         selected = topic == state.topic,
                         onClick = { vm.setTopic(topic) },
-                        label = { Text(topic) }
+                        label = { Text(topic) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     )
                 }
             }
@@ -283,7 +316,16 @@ fun SpeakingScreen(
                     } else {
                         AiBubble(
                             text = message.text,
-                            onListen = { vm.speakText(message.text) }
+                            onListen = { vm.speakText(message.text) },
+                            onListenSlow = { vm.speakText(message.text, slow = true) }
+                        )
+                    }
+                }
+                if (state.messages.size <= 1 && state.phase == SpeakingPhase.IDLE) {
+                    item(key = "quick_starters") {
+                        QuickConversationStartersCard(
+                            topic = state.topic,
+                            onStarterTap = { starter -> vm.sendMessage(starter) }
                         )
                     }
                 }
@@ -600,7 +642,11 @@ private fun MicButton(phase: SpeakingPhase, voiceLevel: Float, onClick: () -> Un
 }
 
 @Composable
-private fun AiBubble(text: String, onListen: () -> Unit) {
+private fun AiBubble(
+    text: String,
+    onListen: () -> Unit,
+    onListenSlow: () -> Unit
+) {
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
@@ -628,6 +674,13 @@ private fun AiBubble(text: String, onListen: () -> Unit) {
                         modifier = Modifier.size(16.dp)
                     )
                 }
+                TextButton(
+                    onClick = onListenSlow,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Slow", style = MaterialTheme.typography.labelSmall)
+                }
                 IconButton(
                     onClick = { copySpeakingText(context, text) },
                     modifier = Modifier
@@ -651,6 +704,196 @@ private fun AiBubble(text: String, onListen: () -> Unit) {
             ) {
                 SelectionContainer {
                     Text(text, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceStudioStageCard(
+    phase: SpeakingPhase,
+    voiceLevel: Float,
+    topic: String
+) {
+    val pulse = rememberInfiniteTransition(label = "studioOrb")
+    val breath by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
+        label = "orbScale"
+    )
+    val isActive = phase != SpeakingPhase.IDLE
+    val orbScale = if (phase == SpeakingPhase.LISTENING) {
+        (breath + voiceLevel * 0.1f).coerceAtMost(1.26f)
+    } else if (isActive) {
+        breath
+    } else {
+        1f
+    }
+
+    val containerColor = when (phase) {
+        SpeakingPhase.LISTENING -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+        SpeakingPhase.SPEAKING -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        SpeakingPhase.THINKING -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
+        SpeakingPhase.IDLE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    }
+    val accentColor = when (phase) {
+        SpeakingPhase.LISTENING -> MaterialTheme.colorScheme.error
+        SpeakingPhase.SPEAKING -> SuccessGreen
+        SpeakingPhase.THINKING -> MaterialTheme.colorScheme.tertiary
+        SpeakingPhase.IDLE -> MaterialTheme.colorScheme.primary
+    }
+    val statusTitle = when (phase) {
+        SpeakingPhase.LISTENING -> "Listening to you..."
+        SpeakingPhase.THINKING -> "AI Teacher is thinking..."
+        SpeakingPhase.SPEAKING -> "AI Teacher is speaking..."
+        SpeakingPhase.IDLE -> "Voice Partner Ready"
+    }
+
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .scale(orbScale)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isActive) Icons.Filled.GraphicEq else Icons.Filled.RecordVoiceOver,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = statusTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Topic: $topic • Tap mic & speak naturally",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            StudioEqualizerBars(phase = phase, voiceLevel = voiceLevel, tint = accentColor)
+        }
+    }
+}
+
+@Composable
+private fun StudioEqualizerBars(
+    phase: SpeakingPhase,
+    voiceLevel: Float,
+    tint: androidx.compose.ui.graphics.Color
+) {
+    val active = phase != SpeakingPhase.IDLE
+    val pulse = rememberInfiniteTransition(label = "eq")
+    val wave by pulse.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "eqWave"
+    )
+    val weights = listOf(0.5f, 0.9f, 0.65f, 1.0f, 0.55f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.height(22.dp)
+    ) {
+        weights.forEachIndexed { index, w ->
+            val factor = when (phase) {
+                SpeakingPhase.LISTENING -> (0.35f + voiceLevel * 0.65f) * w
+                SpeakingPhase.SPEAKING, SpeakingPhase.THINKING -> {
+                    val phaseShift = if (index % 2 == 0) wave else (1.35f - wave).coerceIn(0.3f, 1f)
+                    phaseShift * w
+                }
+                SpeakingPhase.IDLE -> if (active) w else 0.25f
+            }
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height((5f + 16f * factor).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(tint.copy(alpha = if (active) 0.95f else 0.45f))
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickConversationStartersCard(
+    topic: String,
+    onStarterTap: (String) -> Unit
+) {
+    val starters = remember(topic) {
+        listOf(
+            "Hello! Let's practice",
+            "Ask me a question about $topic",
+            "Help me speak fluently"
+        )
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Quick Conversation Starters",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                starters.forEach { starter ->
+                    OutlinedButton(
+                        onClick = { onStarterTap(starter) },
+                        shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Text(starter, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }

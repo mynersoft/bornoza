@@ -4,6 +4,7 @@ import { AppError } from "./errors.js";
 import {
   PROVIDER_CATALOG,
   calculateEstimatedCostUsd,
+  classifyAiHttpError,
   extractTokenUsage,
   getProviderPrimaryEnvVar,
   normalizeAiProviderId,
@@ -41,7 +42,7 @@ function getEnvNumber(name, fallback) {
 function getDefaultModelForProvider(provider) {
   return (
     PROVIDER_CATALOG[provider]?.defaultModel ||
-    "gemini-2.0-flash"
+    "gemini-2.5-flash"
   );
 }
 
@@ -111,17 +112,14 @@ async function postJson(
     }
 
     if (!res.ok) {
-      console.error(
-        "AI provider error:",
-        res.status,
-        (await res.text()).slice(0, 300)
-      );
+      const rawErrText = (await res.text().catch(() => "")).slice(0, 600);
+      const classified = classifyAiHttpError(res.status, rawErrText);
+      console.error("AI provider error:", res.status, classified.upstreamStatus, classified.upstreamMsg);
 
-      throw new AppError(
-        502,
-        "AI_UNAVAILABLE",
-        "The AI teacher is not available right now."
-      );
+      const appErr = new AppError(classified.statusCode, classified.code, classified.message);
+      appErr.isModelUnavailable = classified.isModelUnavailable;
+      appErr.isGeminiConfigRetryable = classified.isGeminiConfigRetryable;
+      throw appErr;
     }
 
     return await res.json();
@@ -280,51 +278,65 @@ export async function generateText({
   let rawData = null;
   let outputText = "";
 
+  let activeModel = model;
+
   try {
     // ======================================
     // GOOGLE GEMINI
     // ======================================
 
     if (provider === "gemini") {
-      rawData = await postJson(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          "x-goog-api-key": apiKey,
-        },
-        {
-          systemInstruction: {
-            parts: [{ text: system }],
+      const invokeGemini = async (targetModel, { includeJsonConfig = true } = {}) => {
+        return postJson(
+          `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`,
+          {
+            "x-goog-api-key": apiKey,
           },
+          {
+            systemInstruction: {
+              parts: [{ text: system }],
+            },
 
-          contents: messages.map((m) => ({
-            role:
-              m.role === "assistant"
-                ? "model"
-                : "user",
-            parts: [{ text: m.content }],
-          })),
+            contents: messages.map((m) => ({
+              role: m.role === "assistant" ? "model" : "user",
+              parts: [{ text: m.content }],
+            })),
 
-          generationConfig: {
-            temperature: effectiveTemp,
-            maxOutputTokens: effectiveMaxTokens,
+            generationConfig: {
+              temperature: effectiveTemp,
+              maxOutputTokens: effectiveMaxTokens,
 
-            ...(json
-              ? {
-                  responseMimeType: "application/json",
-                }
-              : {}),
+              ...(json && includeJsonConfig
+                ? {
+                    responseMimeType: "application/json",
+                  }
+                : {}),
 
-            ...(json && model.startsWith("gemini-2.5-flash")
-              ? {
-                  thinkingConfig: {
-                    thinkingBudget: 0,
-                  },
-                }
-              : {}),
+              ...(json && includeJsonConfig && targetModel.startsWith("gemini-2.5-flash")
+                ? {
+                    thinkingConfig: {
+                      thinkingBudget: 0,
+                    },
+                  }
+                : {}),
+            },
           },
-        },
-        timeoutMs
-      );
+          timeoutMs
+        );
+      };
+
+      try {
+        rawData = await invokeGemini(activeModel, { includeJsonConfig: true });
+      } catch (geminiErr) {
+        if (geminiErr?.isModelUnavailable && activeModel !== "gemini-2.5-flash") {
+          activeModel = "gemini-2.5-flash";
+          rawData = await invokeGemini(activeModel, { includeJsonConfig: true });
+        } else if (geminiErr?.isGeminiConfigRetryable) {
+          rawData = await invokeGemini(activeModel, { includeJsonConfig: false });
+        } else {
+          throw geminiErr;
+        }
+      }
 
       outputText =
         rawData?.candidates?.[0]?.content?.parts
@@ -425,7 +437,7 @@ export async function generateText({
 
     const estimatedCostUsd = calculateEstimatedCostUsd({
       provider,
-      model,
+      model: activeModel,
       promptTokens: usage.promptTokens,
       completionTokens: usage.completionTokens,
       pricingOverride: config?.pricing,
@@ -439,7 +451,7 @@ export async function generateText({
       userId,
       feature,
       provider,
-      model,
+      model: activeModel,
 
       promptTokens: usage.promptTokens,
       completionTokens: usage.completionTokens,
@@ -462,7 +474,7 @@ export async function generateText({
       userId,
       feature,
       provider,
-      model,
+      model: activeModel,
 
       latencyMs: Date.now() - startedAt,
 

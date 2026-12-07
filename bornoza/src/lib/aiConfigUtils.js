@@ -14,10 +14,10 @@ export const PROVIDER_CATALOG = {
     label: "Google Gemini",
     envVar: "GEMINI_API_KEY",
     supportsFreeTier: true,
-    defaultModel: "gemini-2.0-flash",
+    defaultModel: "gemini-2.5-flash",
     models: [
-      { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash", inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4 },
       { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 },
+      { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash", inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4 },
       { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", inputPerMillionUsd: 1.25, outputPerMillionUsd: 10.0 },
       { id: "gemini-1.5-flash", label: "Gemini 1.5 Flash", inputPerMillionUsd: 0.075, outputPerMillionUsd: 0.3 },
     ],
@@ -177,7 +177,7 @@ export const AI_FEATURE_LABELS = {
 export const DEFAULT_AI_CONFIG = {
   isEnabled: true,
   provider: "gemini",
-  model: "gemini-2.0-flash",
+  model: "gemini-2.5-flash",
   temperature: 0.6,
   maxOutputTokens: 500,
   requestTimeoutMs: 25_000,
@@ -742,4 +742,93 @@ export function evaluateQuotaDecision({
   }
 
   return { allowed: true, statusCode: 200, code: null, message: null };
+}
+
+export function classifyAiHttpError(status, rawErrText = "") {
+  let upstreamMsg = "";
+  let upstreamStatus = "";
+  try {
+    const parsed = JSON.parse(String(rawErrText || ""));
+    upstreamMsg = String(parsed?.error?.message || parsed?.message || "").trim();
+    upstreamStatus = String(parsed?.error?.status || parsed?.error?.code || "").trim();
+  } catch {
+    upstreamMsg = String(rawErrText || "");
+  }
+
+  const combined = `${upstreamStatus} ${upstreamMsg}`.toLowerCase();
+  if (
+    status === 401 ||
+    status === 403 ||
+    combined.includes("api_key_invalid") ||
+    combined.includes("api key not valid") ||
+    combined.includes("invalid api key") ||
+    combined.includes("incorrect api key") ||
+    combined.includes("permission_denied")
+  ) {
+    return {
+      statusCode: 503,
+      code: "AI_NOT_CONFIGURED",
+      message:
+        "AI API key was rejected by the provider. Set a valid key (Google AI Studio keys start with AIza...) in Vercel or switch provider in Admin AI Settings.",
+      isModelUnavailable: false,
+      isGeminiConfigRetryable: false,
+      upstreamStatus,
+      upstreamMsg: upstreamMsg.slice(0, 240),
+    };
+  }
+
+  if (
+    status === 404 ||
+    combined.includes("is not found") ||
+    combined.includes("not supported for generatecontent") ||
+    combined.includes("model_not_found") ||
+    combined.includes("does not exist")
+  ) {
+    return {
+      statusCode: 502,
+      code: "AI_MODEL_UNAVAILABLE",
+      message:
+        "Selected AI model is unavailable. Switch to a supported model (such as gemini-2.5-flash) in Admin AI Settings.",
+      isModelUnavailable: true,
+      isGeminiConfigRetryable: false,
+      upstreamStatus,
+      upstreamMsg: upstreamMsg.slice(0, 240),
+    };
+  }
+
+  if (status === 400 && (combined.includes("thinking") || combined.includes("responsemimetype"))) {
+    return {
+      statusCode: 502,
+      code: "AI_UNAVAILABLE",
+      message: "The AI teacher could not format this response right now.",
+      isModelUnavailable: false,
+      isGeminiConfigRetryable: true,
+      upstreamStatus,
+      upstreamMsg: upstreamMsg.slice(0, 240),
+    };
+  }
+
+  return {
+    statusCode: 502,
+    code: "AI_UNAVAILABLE",
+    message: "The AI teacher is not available right now.",
+    isModelUnavailable: false,
+    isGeminiConfigRetryable: false,
+    upstreamStatus,
+    upstreamMsg: upstreamMsg.slice(0, 240),
+  };
+}
+
+export function dedupeTrailingUserHistory(history = [], message = "", maxTurns = 10) {
+  const safeMax = Math.max(1, Number(maxTurns || 10));
+  const trimmedHistory = Array.isArray(history) ? history.slice(-safeMax) : [];
+  const lastHist = trimmedHistory[trimmedHistory.length - 1];
+  if (
+    lastHist &&
+    lastHist.role === "user" &&
+    String(lastHist.content || "").trim() === String(message || "").trim()
+  ) {
+    return trimmedHistory.slice(0, -1);
+  }
+  return trimmedHistory;
 }

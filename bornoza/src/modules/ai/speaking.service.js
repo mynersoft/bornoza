@@ -1,5 +1,5 @@
 import { generateText } from "../../lib/aiProvider.js";
-import { buildSpeakingSystemPrompt } from "../../lib/aiConfigUtils.js";
+import { buildSpeakingSystemPrompt, dedupeTrailingUserHistory } from "../../lib/aiConfigUtils.js";
 import { normalizeSpeakingModelOutput } from "../../lib/speakingJson.js";
 import { getEffectiveAiConfig } from "./aiConfig.service.js";
 
@@ -14,7 +14,7 @@ export async function speakingTurn({
 }) {
   const config = await getEffectiveAiConfig();
   const maxTurns = Math.max(1, Number(config?.conversation?.maxHistoryTurns || 10));
-  const trimmedHistory = Array.isArray(history) ? history.slice(-maxTurns) : [];
+  const dedupedHistory = dedupeTrailingUserHistory(history, message, maxTurns);
   const resolvedLevel = level || config?.conversation?.defaultLevel || "beginner";
   const resolvedTopic = topic || config?.conversation?.defaultTopic || "Daily Life";
 
@@ -23,7 +23,7 @@ export async function speakingTurn({
 
   const raw = await generateText({
     system: buildSpeakingSystemPrompt(config, { level: resolvedLevel, topic: resolvedTopic }),
-    messages: [...trimmedHistory, { role: "user", content: message }],
+    messages: [...dedupedHistory, { role: "user", content: message }],
     json: true,
     maxTokens: effectiveMaxTokens,
     temperature: config?.temperature ?? 0.6,

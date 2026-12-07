@@ -84,6 +84,7 @@ class SpeakingViewModel(
         )
     )
     val state: StateFlow<SpeakingUiState> = _state.asStateFlow()
+    val currentLevel: String get() = level
 
     fun setTopic(topic: String) = _state.update { it.copy(topic = topic) }
     fun clearError() = _state.update { it.copy(error = null, failedMessage = null) }

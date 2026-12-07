@@ -10,6 +10,8 @@ import {
   buildDefaultAiConfig,
   buildSpeakingSystemPrompt,
   calculateEstimatedCostUsd,
+  classifyAiHttpError,
+  dedupeTrailingUserHistory,
   evaluateQuotaDecision,
   extractTokenUsage,
   getProviderKeyStatuses,
@@ -295,4 +297,77 @@ test("xai, openrouter, and openai providers normalize cleanly and extract OpenAI
   assert.equal(AI_PROVIDERS.includes("openrouter"), true);
   assert.equal(AI_PROVIDERS.includes("openai"), true);
 });
+
+test("classifyAiHttpError maps invalid API keys and retired models clearly instead of opaque 502", () => {
+  const badKey = classifyAiHttpError(
+    400,
+    JSON.stringify({
+      error: {
+        code: 400,
+        message: "API key not valid. Please pass a valid API key.",
+        status: "INVALID_ARGUMENT",
+      },
+    })
+  );
+  assert.equal(badKey.statusCode, 503);
+  assert.equal(badKey.code, "AI_NOT_CONFIGURED");
+  assert.equal(badKey.message.includes("AIza"), true);
+
+  const missingModel = classifyAiHttpError(
+    404,
+    JSON.stringify({
+      error: {
+        code: 404,
+        message: "models/gemini-2.0-flash is not found for API version v1beta",
+        status: "NOT_FOUND",
+      },
+    })
+  );
+  assert.equal(missingModel.code, "AI_MODEL_UNAVAILABLE");
+  assert.equal(missingModel.isModelUnavailable, true);
+
+  const thinkingErr = classifyAiHttpError(
+    400,
+    JSON.stringify({
+      error: {
+        message: "Thinking budget is not supported for this model",
+      },
+    })
+  );
+  assert.equal(thinkingErr.isGeminiConfigRetryable, true);
+});
+
+test("dedupeTrailingUserHistory prevents duplicate consecutive user turn before appending message", () => {
+  const deduped = dedupeTrailingUserHistory(
+    [
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: "Hello!" },
+      { role: "user", content: "Hello" },
+    ],
+    "Hello",
+    10
+  );
+  assert.deepEqual(deduped, [
+    { role: "user", content: "Hi" },
+    { role: "assistant", content: "Hello!" },
+  ]);
+
+  const untouched = dedupeTrailingUserHistory(
+    [{ role: "assistant", content: "Welcome!" }],
+    "Hello",
+    10
+  );
+  assert.deepEqual(untouched, [{ role: "assistant", content: "Welcome!" }]);
+});
+
+test("SpeakingPage keeps min-w-0 composer input and Speaking Studio vibe controls", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const speakingSrc = fs.readFileSync(path.join(root, "src/features/dashboard/SpeakingPage.jsx"), "utf8");
+  const providerSrc = fs.readFileSync(path.join(root, "src/lib/aiProvider.js"), "utf8");
+  assert.equal(speakingSrc.includes("min-w-0 flex-1"), true);
+  assert.equal(speakingSrc.includes("AI Speaking Studio"), true);
+  assert.equal(speakingSrc.includes("Quick Conversation Starters"), true);
+  assert.equal(providerSrc.includes("gemini-2.5-flash"), true);
+});
+
 

@@ -420,7 +420,7 @@ fun AiModelAndConversationTabContent(
             ) {
                 val options = providers.ifEmpty {
                     listOf(
-                        AiProviderOption("gemini", "Google Gemini", "gemini-2.0-flash", envVar = "GEMINI_API_KEY", supportsFreeTier = true),
+                        AiProviderOption("gemini", "Google Gemini", "gemini-2.5-flash", envVar = "GEMINI_API_KEY", supportsFreeTier = true),
                         AiProviderOption("groq", "Groq Cloud", "llama-3.3-70b-versatile", envVar = "GROQ_API_KEY", supportsFreeTier = true),
                         AiProviderOption("openrouter", "OpenRouter (Free/All)", "google/gemini-2.0-flash-exp:free", envVar = "OPENROUTER_API_KEY", supportsFreeTier = true),
                         AiProviderOption("xai", "xAI Grok", "grok-3-mini", envVar = "XAI_API_KEY"),

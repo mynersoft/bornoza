@@ -118,14 +118,21 @@ test("parsePatternCsv & normalizePatternCsvPayload support CEFR level aliases an
   assert.equal(second.level, "A2");
 });
 
-test("Backend models, services, handlers, and Express routes wire UserLevelProgress and Pattern level", () => {
+test("Backend models, services, handlers, and App Router routes wire UserLevelProgress and Pattern level", () => {
   const patternModel = fs.readFileSync(path.join(__dirname, "../src/models/Pattern.js"), "utf8");
   const levelModel = fs.readFileSync(path.join(__dirname, "../src/models/UserLevelProgress.js"), "utf8");
   const studentService = fs.readFileSync(path.join(__dirname, "../src/modules/student/student.service.js"), "utf8");
   const vocabService = fs.readFileSync(path.join(__dirname, "../src/modules/vocabulary/vocabulary.service.js"), "utf8");
   const readingService = fs.readFileSync(path.join(__dirname, "../src/modules/reading/reading.service.js"), "utf8");
   const patternsHandler = fs.readFileSync(path.join(__dirname, "../src/lib/handlers/patterns.handlers.js"), "utf8");
-  const patternsRoute = fs.readFileSync(path.join(__dirname, "../src/routes/patterns.routes.js"), "utf8");
+  const patternsImportRoute = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/v1/patterns/import/route.js"),
+    "utf8"
+  );
+  const patternProgressRoute = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/v1/patterns/[id]/progress/route.js"),
+    "utf8"
+  );
 
   assert.match(patternModel, /enum:\s*\["A1",\s*"A2",\s*"B1",\s*"B2",\s*"C1",\s*"C2"\]/);
   assert.match(levelModel, /mongoose\.model\("UserLevelProgress"/);
@@ -134,7 +141,7 @@ test("Backend models, services, handlers, and Express routes wire UserLevelProgr
   assert.match(vocabService, /syncUserLevelProgress/);
   assert.match(readingService, /syncUserLevelProgress/);
   assert.match(patternsHandler, /syncUserLevelProgress/);
-  assert.match(patternsRoute, /syncUserLevelProgress/);
   assert.match(patternsHandler, /defaultLevel/);
-  assert.match(patternsRoute, /defaultLevel/);
+  assert.match(patternsImportRoute, /postPatternsImport/);
+  assert.match(patternProgressRoute, /postPatternProgress/);
 });

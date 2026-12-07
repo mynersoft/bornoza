@@ -1,6 +1,7 @@
 "use client";
 
 import React, { lazy, Suspense, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -135,11 +136,12 @@ export function AdminDashboardPage() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-[#111827]/95 sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <img
+            <Image
               src="/icon-192.png"
               alt="Bornoza"
               width={36}
               height={36}
+              priority
               className="h-9 w-9 rounded-xl shadow-xs"
             />
             <div>

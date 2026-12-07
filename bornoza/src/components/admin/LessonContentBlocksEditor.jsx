@@ -14,8 +14,21 @@ import {
   Upload,
   Video,
 } from "lucide-react";
-import { TiptapRichTextEditor } from "@/components/admin/TiptapRichTextEditor";
+import dynamic from "next/dynamic";
 import { adminApi } from "@/lib/adminApi";
+
+const TiptapRichTextEditor = dynamic(
+  () =>
+    import("@/components/admin/TiptapRichTextEditor").then(
+      (m) => m.TiptapRichTextEditor
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[190px] w-full animate-pulse rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900" />
+    ),
+  }
+);
 
 const BLOCK_TYPE_META = {
   video: {

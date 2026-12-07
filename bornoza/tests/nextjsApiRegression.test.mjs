@@ -138,6 +138,10 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/v1/admin/reading/passages/route.js", ["GET", "POST"]],
   ["src/app/api/v1/admin/reading/passages/import/route.js", ["POST"]],
   ["src/app/api/v1/admin/reading/passages/[id]/route.js", ["GET", "PUT", "DELETE"]],
+  ["src/app/api/tts/route.js", ["POST"]],
+  ["src/app/api/upload/route.js", ["POST"]],
+  ["src/app/api/vocab/route.js", ["GET", "POST"]],
+  ["src/app/api/vocab/[id]/route.js", ["GET", "PUT", "DELETE"]],
 ];
 
 test("All Next.js App Router API routes exist, export expected HTTP methods, and specify Node runtime", async () => {
@@ -205,3 +209,62 @@ test("Bornoza contains zero TypeScript files and zero obsolete Vite/Express arti
     );
   }
 });
+
+test("Next.js frontend enforces dynamic Tiptap loading, lib/api wrapper, and route loading/error boundaries", () => {
+  const apiJs = fs.readFileSync(path.join(rootDir, "src/lib/api.js"), "utf8");
+  assert.match(apiJs, /export async function api\(/);
+
+  for (const editorConsumer of [
+    "src/components/admin/LessonContentBlocksEditor.jsx",
+    "src/features/admin/AdminCoursesSection.jsx",
+  ]) {
+    const src = fs.readFileSync(path.join(rootDir, editorConsumer), "utf8");
+    assert.match(src, /from\s+["']next\/dynamic["']/, `${editorConsumer} should import next/dynamic`);
+    assert.doesNotMatch(
+      src,
+      /^import\s+\{\s*TiptapRichTextEditor\s*\}\s+from/m,
+      `${editorConsumer} should not statically import TiptapRichTextEditor`
+    );
+  }
+
+  for (const rel of [
+    "src/app/loading.js",
+    "src/app/error.js",
+    "src/app/global-error.js",
+    "src/app/(auth)/loading.js",
+    "src/app/(auth)/error.js",
+    "src/app/(dashboard)/loading.js",
+    "src/app/(dashboard)/error.js",
+    "src/app/(website)/loading.js",
+    "src/app/(website)/error.js",
+    "src/app/admin/loading.js",
+    "src/app/admin/error.js",
+  ]) {
+    assert.ok(fs.existsSync(path.join(rootDir, rel)), `Missing route UI boundary: ${rel}`);
+  }
+});
+
+test("Every model in src/models uses Mongoose Schema with validation, timestamps, indexes, and mongoose.models reuse", () => {
+  const modelsDir = path.join(rootDir, "src/models");
+  const modelFiles = fs.readdirSync(modelsDir).filter((f) => f.endsWith(".js"));
+  assert.ok(modelFiles.length >= 30, `Expected all domain models in src/models, found ${modelFiles.length}`);
+
+  for (const file of modelFiles) {
+    const modelName = path.basename(file, ".js");
+    const src = fs.readFileSync(path.join(modelsDir, file), "utf8");
+    assert.match(src, /new\s+mongoose\.Schema\(/, `${file} must define a mongoose.Schema`);
+    assert.match(src, /timestamps\s*:/, `${file} must configure timestamps`);
+    assert.match(
+      src,
+      /(?:\.index\(|index\s*:\s*true|unique\s*:\s*true)/,
+      `${file} must define indexes`
+    );
+    assert.match(
+      src,
+      new RegExp(`mongoose\\.models\\.${modelName}\\s*\\|\\|\\s*mongoose\\.model\\(\\s*["']${modelName}["']`),
+      `${file} must export mongoose.models.${modelName} || mongoose.model("${modelName}", ...)`
+    );
+  }
+});
+
+

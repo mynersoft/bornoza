@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
@@ -89,13 +90,16 @@ export function VocabWordDetailDeckView({
       ) : (
         <div className="space-y-3.5">
           {currentWord.imageUrl && (
-            <img
-              src={currentWord.imageUrl}
-              alt={currentWord.word}
-              loading="lazy"
-              decoding="async"
-              className="h-[170px] w-full rounded-[18px] object-cover"
-            />
+            <div className="relative h-[170px] w-full overflow-hidden rounded-[18px]">
+              <Image
+                src={currentWord.imageUrl}
+                alt={currentWord.word}
+                fill
+                unoptimized
+                sizes="(max-width: 640px) 100vw, 560px"
+                className="object-cover"
+              />
+            </div>
           )}
 
           <div className="rounded-[22px] border border-[#E5E7EB] bg-white p-5 sm:p-6 dark:border-[#263B2E] dark:bg-[#15221A]">

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -498,13 +499,16 @@ export function CoursesPage() {
                 )}
 
                 {block.type === "image" && block.url && (
-                  <img
-                    src={block.url}
-                    alt={block.alt || block.title || "Lesson visual"}
-                    loading="lazy"
-                    decoding="async"
-                    className="max-h-96 w-full rounded-2xl object-contain"
-                  />
+                  <div className="relative h-72 w-full overflow-hidden rounded-2xl sm:h-96">
+                    <Image
+                      src={block.url}
+                      alt={block.alt || block.title || "Lesson visual"}
+                      fill
+                      unoptimized
+                      sizes="(max-width: 768px) 100vw, 800px"
+                      className="object-contain"
+                    />
+                  </div>
                 )}
 
                 {block.type === "pdf" && (
@@ -951,12 +955,13 @@ export function CoursesPage() {
             >
               <div className="relative h-36 w-full bg-gradient-to-br from-blue-600 to-cyan-700">
                 {c.thumbnailUrl ? (
-                  <img
+                  <Image
                     src={c.thumbnailUrl}
                     alt={c.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover"
+                    fill
+                    unoptimized
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    className="object-cover"
                   />
                 ) : (
                   <div className="flex h-full items-center justify-center text-white/80">

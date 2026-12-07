@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { useAuth } from "@/components/providers/AuthContext";
 import { GlobalCallOverlay } from "@/components/calls/ActiveCallStage";
 import {
@@ -13,11 +14,12 @@ import { AppShell } from "@/components/layout/AppShell";
 export function BornozaLoadingScreen() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAF9] dark:bg-[#0B1120]">
-      <img
+      <Image
         src="/icon-192.png"
         alt="Bornoza"
         width={56}
         height={56}
+        priority
         className="h-14 w-14 animate-pulse rounded-2xl shadow-lg"
       />
       <p className="mt-3 text-xs font-bold tracking-wider text-slate-500">

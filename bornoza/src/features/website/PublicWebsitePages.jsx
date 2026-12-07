@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -31,16 +32,17 @@ import { queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import { speakText } from "@/lib/speech";
 import { PublicFooter, PublicHeader } from "./PublicSeoPages";
 
-function usePublicCatalog() {
+function usePublicCatalog(initialCatalog = null) {
   return useQuery({
     queryKey: queryKeys.publicCatalog(),
     queryFn: ({ signal }) =>
       apiRequest("/api/v1/public/catalog", { skipAuth: true, signal }),
+    ...(initialCatalog ? { initialData: initialCatalog } : {}),
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 }
 
-export function PublicCoursesCatalogPage() {
+export function PublicCoursesCatalogPage({ initialCatalog = null }) {
   const { firebaseUser } = useAuth();
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState("ALL");
@@ -49,7 +51,7 @@ export function PublicCoursesCatalogPage() {
     isLoading: catalogLoading,
     isFetching: catalogFetching,
     refetch: refetchCatalog,
-  } = usePublicCatalog();
+  } = usePublicCatalog(initialCatalog);
 
   const liveCourses = useMemo(() => {
     if (!Array.isArray(catalogData?.courses) || catalogData.courses.length === 0) return [];
@@ -152,13 +154,13 @@ export function PublicCoursesCatalogPage() {
               key={c.slug}
               className="flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xs transition hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31]"
             >
-              <div className="aspect-[16/9] overflow-hidden bg-emerald-50 dark:bg-slate-900">
-                <img
+              <div className="relative aspect-[16/9] overflow-hidden bg-emerald-50 dark:bg-slate-900">
+                <Image
                   src={c.thumbnailUrl || "/images/courses/course-spoken-60.svg"}
                   alt={c.title}
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover"
+                  fill
+                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                  className="object-cover"
                 />
               </div>
               <div className="flex flex-1 flex-col justify-between p-6">
@@ -204,11 +206,11 @@ export function PublicCoursesCatalogPage() {
   );
 }
 
-export function PublicCourseDetailPage({ slug: propSlug }) {
+export function PublicCourseDetailPage({ slug: propSlug, initialCatalog = null }) {
   const params = useParams();
   const slug = propSlug || params?.slug;
   const { firebaseUser } = useAuth();
-  const { data: catalogData, isFetching: catalogFetching } = usePublicCatalog();
+  const { data: catalogData, isFetching: catalogFetching } = usePublicCatalog(initialCatalog);
 
   const course = useMemo(() => {
     const localMatch = STARTER_COURSES.find((c) => c.slug === slug) || STARTER_COURSES[0];
@@ -275,11 +277,13 @@ export function PublicCourseDetailPage({ slug: propSlug }) {
                 </Link>
               </div>
             </div>
-            <div className="lg:col-span-5">
-              <img
+            <div className="relative aspect-[16/9] overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 lg:col-span-5 lg:aspect-auto lg:min-h-[240px]">
+              <Image
                 src={course.thumbnailUrl || "/images/courses/course-spoken-60.svg"}
                 alt={course.title}
-                className="h-full w-full rounded-2xl border border-slate-200 object-cover dark:border-slate-800"
+                fill
+                sizes="(max-width: 1024px) 100vw, 40vw"
+                className="object-cover"
               />
             </div>
           </div>

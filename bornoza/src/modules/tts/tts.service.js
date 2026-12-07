@@ -1,0 +1,141 @@
+import crypto from "node:crypto";
+import { put } from "@vercel/blob";
+import { v2 as cloudinary } from "cloudinary";
+import { connectDB } from "../../lib/db.js";
+import { synthesizeSpeech } from "../../lib/tts/googleTts.js";
+import TtsCache from "../../models/TtsCache.js";
+
+function buildTtsCacheKey({ text, languageCode, voiceName, speakingRate }) {
+  const payload = JSON.stringify({
+    text: String(text || "").trim(),
+    languageCode: String(languageCode || "en-US").trim(),
+    voiceName: String(voiceName || "en-US-Neural2-F").trim(),
+    speakingRate: Number(speakingRate || 1.0).toFixed(2),
+  });
+  return crypto.createHash("sha256").update(payload).digest("hex");
+}
+
+function configureCloudinaryIfPresent() {
+  const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+  const apiKey = String(process.env.CLOUDINARY_API_KEY || "").trim();
+  const apiSecret = String(process.env.CLOUDINARY_API_SECRET || "").trim();
+  if (!cloudName || !apiKey || !apiSecret) return false;
+  cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret, secure: true });
+  return true;
+}
+
+async function storeAudioBuffer({ buffer, cacheKey }) {
+  const blobToken = String(process.env.BLOB_READ_WRITE_TOKEN || "").trim();
+  if (blobToken) {
+    const blob = await put(`tts/${cacheKey}.mp3`, buffer, {
+      access: "public",
+      contentType: "audio/mpeg",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      token: blobToken,
+    });
+    return {
+      audioUrl: blob.url,
+      provider: "blob",
+      publicId: blob.pathname || `tts/${cacheKey}.mp3`,
+    };
+  }
+
+  if (configureCloudinaryIfPresent()) {
+    const uploaded = await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(
+        {
+          resource_type: "video",
+          public_id: `bornoza/tts/${cacheKey}`,
+          format: "mp3",
+          overwrite: true,
+        },
+        (err, res) => (err ? reject(err) : resolve(res))
+      );
+      stream.end(buffer);
+    });
+    return {
+      audioUrl: uploaded.secure_url,
+      provider: "cloudinary",
+      publicId: uploaded.public_id || `bornoza/tts/${cacheKey}`,
+    };
+  }
+
+  return {
+    audioUrl: `data:audio/mpeg;base64,${buffer.toString("base64")}`,
+    provider: "inline",
+    publicId: "",
+  };
+}
+
+export async function generateAndCacheTts({
+  text,
+  languageCode = "en-US",
+  voiceName = "en-US-Neural2-F",
+  speakingRate = 1.0,
+} = {}) {
+  const cleanText = String(text || "").trim();
+  const cacheKey = buildTtsCacheKey({ text: cleanText, languageCode, voiceName, speakingRate });
+
+  let dbReady = false;
+  if (process.env.MONGODB_URI) {
+    try {
+      await connectDB();
+      dbReady = true;
+      const existing = await TtsCache.findOne({ cacheKey })
+        .select("audioUrl provider publicId mimeType sizeBytes cacheKey")
+        .lean();
+      if (existing?.audioUrl) {
+        return {
+          audioUrl: existing.audioUrl,
+          cached: true,
+          provider: existing.provider || "blob",
+          cacheKey: existing.cacheKey,
+          mimeType: existing.mimeType || "audio/mpeg",
+          sizeBytes: Number(existing.sizeBytes || 0),
+        };
+      }
+    } catch {
+      dbReady = false;
+    }
+  }
+
+  const audioBuffer = await synthesizeSpeech({
+    text: cleanText,
+    languageCode,
+    voiceName,
+    speakingRate,
+  });
+
+  const stored = await storeAudioBuffer({ buffer: audioBuffer, cacheKey });
+
+  if (dbReady && stored.provider !== "inline") {
+    await TtsCache.findOneAndUpdate(
+      { cacheKey },
+      {
+        $setOnInsert: {
+          cacheKey,
+          textPreview: cleanText.slice(0, 200),
+          languageCode,
+          voiceName,
+          speakingRate,
+          audioUrl: stored.audioUrl,
+          provider: stored.provider,
+          publicId: stored.publicId,
+          mimeType: "audio/mpeg",
+          sizeBytes: audioBuffer.length,
+        },
+      },
+      { upsert: true, new: true }
+    ).catch(() => {});
+  }
+
+  return {
+    audioUrl: stored.audioUrl,
+    cached: false,
+    provider: stored.provider,
+    cacheKey,
+    mimeType: "audio/mpeg",
+    sizeBytes: audioBuffer.length,
+  };
+}

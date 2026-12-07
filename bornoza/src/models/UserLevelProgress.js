@@ -72,8 +72,8 @@ const OverallRankSchema = new mongoose.Schema(
 
 const UserLevelProgressSchema = new mongoose.Schema(
   {
-    userId: { type: String, required: true, unique: true, index: true },
-    version: { type: Number, default: 1 },
+    userId: { type: String, required: true, unique: true, index: true, trim: true },
+    version: { type: Number, default: 1, min: 1 },
     lastSyncedAt: { type: Date, default: Date.now },
     overallRank: { type: OverallRankSchema, default: () => ({}) },
     modules: {
@@ -85,6 +85,8 @@ const UserLevelProgressSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+UserLevelProgressSchema.index({ lastSyncedAt: -1 });
 
 export default mongoose.models.UserLevelProgress ||
   mongoose.model("UserLevelProgress", UserLevelProgressSchema);

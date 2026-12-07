@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthContext";
 import { BornozaLoadingScreen } from "@/components/common/AuthGate";
@@ -17,15 +17,34 @@ import { HomePage } from "@/features/dashboard/HomePage";
 import { CoursesPage } from "@/features/dashboard/CoursesPage";
 import { AdminDashboardPage } from "@/features/admin/AdminDashboardPage";
 
-export function HomeDualView() {
+function useHasSessionHint() {
+  const [hasHint, setHasHint] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("bornoza_has_session") === "1") {
+        setHasHint(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+  return hasHint;
+}
+
+export function HomeDualView({ initialCatalog = null }) {
   const { firebaseUser, initializing, requiresVerification, isDeactivated } = useAuth();
+  const hasSessionHint = useHasSessionHint();
 
   if (initializing) {
-    return <BornozaLoadingScreen />;
+    return hasSessionHint ? (
+      <BornozaLoadingScreen />
+    ) : (
+      <PublicHomePage initialAuthView="login" initialCatalog={initialCatalog} />
+    );
   }
 
   if (!firebaseUser) {
-    return <PublicHomePage initialAuthView="login" />;
+    return <PublicHomePage initialAuthView="login" initialCatalog={initialCatalog} />;
   }
 
   if (requiresVerification) {
@@ -46,15 +65,20 @@ export function HomeDualView() {
   );
 }
 
-export function CoursesDualView() {
+export function CoursesDualView({ initialCatalog = null }) {
   const { firebaseUser, initializing, requiresVerification, isDeactivated } = useAuth();
+  const hasSessionHint = useHasSessionHint();
 
   if (initializing) {
-    return <BornozaLoadingScreen />;
+    return hasSessionHint ? (
+      <BornozaLoadingScreen />
+    ) : (
+      <PublicCoursesCatalogPage initialCatalog={initialCatalog} />
+    );
   }
 
   if (!firebaseUser) {
-    return <PublicCoursesCatalogPage />;
+    return <PublicCoursesCatalogPage initialCatalog={initialCatalog} />;
   }
 
   if (requiresVerification) {
@@ -78,6 +102,7 @@ export function CoursesDualView() {
 export function AuthRouteView({ initialView = "login" }) {
   const router = useRouter();
   const { firebaseUser, initializing, requiresVerification, isDeactivated } = useAuth();
+  const hasSessionHint = useHasSessionHint();
   const isAuthenticatedActive = Boolean(
     firebaseUser && !requiresVerification && !isDeactivated
   );
@@ -89,7 +114,7 @@ export function AuthRouteView({ initialView = "login" }) {
   }, [initializing, isAuthenticatedActive, router]);
 
   if (initializing) {
-    return <BornozaLoadingScreen />;
+    return hasSessionHint ? <BornozaLoadingScreen /> : <AuthPortal initialView={initialView} />;
   }
 
   if (requiresVerification) {

@@ -22,13 +22,26 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { CsvImportModal } from "@/components/admin/CsvImportModal";
 import { DailyLessonEditorFields } from "@/components/admin/DailyLessonEditorFields";
 import {
   createEmptyLessonBlock,
   LessonContentBlocksEditor,
 } from "@/components/admin/LessonContentBlocksEditor";
-import { TiptapRichTextEditor } from "@/components/admin/TiptapRichTextEditor";
+
+const TiptapRichTextEditor = dynamic(
+  () =>
+    import("@/components/admin/TiptapRichTextEditor").then(
+      (m) => m.TiptapRichTextEditor
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[220px] w-full animate-pulse rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900" />
+    ),
+  }
+);
 import {
   ErrorCard,
   FullScreenLoader,

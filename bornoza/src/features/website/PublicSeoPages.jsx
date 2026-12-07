@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -250,11 +251,12 @@ export function PublicHeader() {
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-[#0B1120]/90">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link href="/" prefetch={false} className="flex items-center gap-2.5">
-          <img
+          <Image
             src="/icon-192.png"
             alt="Bornoza logo"
             width={38}
             height={38}
+            priority
             className="h-9 w-9 rounded-xl shadow-xs"
           />
           <div>
@@ -357,7 +359,7 @@ export function PublicFooter() {
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <img
+            <Image
               src="/icon-192.png"
               alt="Bornoza emblem"
               width={32}
@@ -473,8 +475,15 @@ export function PublicFooter() {
   );
 }
 
-export function PublicHomePage({ initialAuthView = "login" }) {
+export function PublicHomePage({ initialAuthView = "login", initialCatalog = null }) {
   const [openFaq, setOpenFaq] = useState(0);
+  const featuredCourses =
+    Array.isArray(initialCatalog?.courses) && initialCatalog.courses.length > 0
+      ? initialCatalog.courses.slice(0, 3).map((c) => ({
+          ...c,
+          thumbnailUrl: c.thumbnailUrl || "/images/courses/course-spoken-60.svg",
+        }))
+      : STARTER_COURSES;
 
   return (
     <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
@@ -552,9 +561,12 @@ export function PublicHomePage({ initialAuthView = "login" }) {
               </div>
 
               <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
-                <img
+                <Image
                   src="/images/banners/hero-banner.svg"
                   alt="Bornoza 60-Day AI Spoken English Learning Ecosystem"
+                  width={1200}
+                  height={630}
+                  priority
                   className="h-auto w-full rounded-2xl object-cover"
                 />
               </div>
@@ -601,20 +613,20 @@ export function PublicHomePage({ initialAuthView = "login" }) {
           </div>
 
           <div className="mt-6 grid gap-5 md:grid-cols-3">
-            {STARTER_COURSES.map((course) => (
+            {featuredCourses.map((course) => (
               <Link
                 key={course.id}
                 href={`/courses/${course.slug}`}
                 prefetch={false}
                 className="group overflow-hidden rounded-3xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31]"
               >
-                <div className="aspect-[16/9] overflow-hidden bg-emerald-50 dark:bg-slate-900">
-                  <img
-                    src={course.thumbnailUrl}
+                <div className="relative aspect-[16/9] overflow-hidden bg-emerald-50 dark:bg-slate-900">
+                  <Image
+                    src={course.thumbnailUrl || "/images/courses/course-spoken-60.svg"}
                     alt={course.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    fill
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="object-cover transition duration-300 group-hover:scale-105"
                   />
                 </div>
                 <div className="p-5">

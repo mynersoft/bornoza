@@ -27,17 +27,17 @@ const callSignalSchema = new mongoose.Schema(
     payload: {
       type: String,
       required: true,
+      trim: true,
       maxlength: 24000,
     },
-    createdAt: {
-      type: Date,
-      default: Date.now,
-      expires: 300, // Auto-expire ephemeral WebRTC signaling docs after 5 minutes
-    },
   },
-  { versionKey: false }
+  {
+    timestamps: { createdAt: true, updatedAt: false },
+    versionKey: false,
+  }
 );
 
+callSignalSchema.index({ createdAt: 1 }, { expireAfterSeconds: 300 });
 callSignalSchema.index({ roomId: 1, toUserId: 1, createdAt: 1 });
 
 export default mongoose.models.CallSignal || mongoose.model("CallSignal", callSignalSchema);

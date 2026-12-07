@@ -58,9 +58,11 @@ const siteSettingsSchema = new mongoose.Schema(
       uploadedBy: { type: String, default: "" },
       uploadedAt: { type: Date, default: null },
     },
-    updatedBy: { type: String, default: "" },
+    updatedBy: { type: String, default: "", trim: true, maxlength: 128 },
   },
   { timestamps: true }
 );
+
+siteSettingsSchema.index({ updatedAt: -1 });
 
 export default mongoose.models.SiteSettings || mongoose.model("SiteSettings", siteSettingsSchema);

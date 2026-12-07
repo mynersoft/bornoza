@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -140,7 +141,7 @@ const FAQ_ITEMS = [
   },
 ];
 
-export function DownloadPage() {
+export function DownloadPage({ initialRelease = null }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
   const [previewTab, setPreviewTab] = useState("home");
@@ -152,6 +153,7 @@ export function DownloadPage() {
         skipAuth: true,
         signal,
       }),
+    ...(initialRelease ? { initialData: initialRelease } : {}),
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
@@ -210,11 +212,12 @@ export function DownloadPage() {
             prefetch={false}
             className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5D3B]"
           >
-            <img
+            <Image
               src={APP_DOWNLOAD_CONFIG.iconUrl}
               alt="Bornoza logo"
               width={40}
               height={40}
+              priority
               className="h-10 w-10 rounded-xl border border-[#1F5D3B]/15 shadow-xs"
             />
             <div>
@@ -506,7 +509,7 @@ export function DownloadPage() {
                       {/* Shared Mini App Header */}
                       <div className="flex items-center justify-between rounded-2xl bg-white p-3 shadow-2xs ring-1 ring-slate-100">
                         <div className="flex items-center gap-2.5">
-                          <img
+                          <Image
                             src={APP_DOWNLOAD_CONFIG.iconUrl}
                             alt="Bornoza app header icon"
                             width={30}
@@ -766,13 +769,11 @@ export function DownloadPage() {
               {/* Verification Metadata Card */}
               <div className="rounded-3xl border border-white/15 bg-white/10 p-6 backdrop-blur-md lg:col-span-5">
                 <div className="flex items-center gap-3.5 border-b border-white/15 pb-4">
-                  <img
+                  <Image
                     src={APP_DOWNLOAD_CONFIG.largeIconUrl}
                     alt="Bornoza Android App icon"
                     width={52}
                     height={52}
-                    loading="lazy"
-                    decoding="async"
                     className="h-13 w-13 rounded-2xl border border-white/20 shadow-xs"
                   />
                   <div>
@@ -930,13 +931,11 @@ export function DownloadPage() {
       <footer className="border-t border-[#1F5D3B]/10 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
-            <img
+            <Image
               src={APP_DOWNLOAD_CONFIG.iconUrl}
               alt="Bornoza emblem"
               width={36}
               height={36}
-              loading="lazy"
-              decoding="async"
               className="h-9 w-9 rounded-xl border border-[#1F5D3B]/15"
             />
             <div>

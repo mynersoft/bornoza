@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo, useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -421,11 +422,12 @@ export function AppShell({ children }) {
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2.5">
-              <img
+              <Image
                 src="/icon-192.png"
                 alt="Bornoza logo"
                 width={36}
                 height={36}
+                priority
                 className="h-9 w-9 rounded-xl shadow-xs"
               />
               <div>

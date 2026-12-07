@@ -12,5 +12,7 @@ const readingCategorySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+readingCategorySchema.index({ isActive: 1, sortOrder: 1, name: 1 });
+
 export default mongoose.models.ReadingCategory ||
   mongoose.model("ReadingCategory", readingCategorySchema);

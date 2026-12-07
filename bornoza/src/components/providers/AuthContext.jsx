@@ -151,6 +151,9 @@ export function AuthProvider({ children }) {
       activeUidRef.current = nextUid;
       setFirebaseUser(user);
       if (!user) {
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("bornoza_has_session");
+        }
         clearUserScopedCache();
         setBackendUser(null);
         setProfileDoc(null);
@@ -160,11 +163,15 @@ export function AuthProvider({ children }) {
         return;
       }
 
-      const isPasswordProvider = user.providerData.some((p) => p.providerId === "password");
-      if (!isPasswordProvider || user.emailVerified) {
-        await syncWithBackendAndFirestore(user);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("bornoza_has_session", "1");
       }
       setInitializing(false);
+
+      const isPasswordProvider = user.providerData.some((p) => p.providerId === "password");
+      if (!isPasswordProvider || user.emailVerified) {
+        void syncWithBackendAndFirestore(user);
+      }
     });
     return () => unsub();
   }, [syncWithBackendAndFirestore]);
@@ -297,6 +304,9 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     clearUserScopedCache();
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("bornoza_has_session");
+    }
     try {
       await apiRequest("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
     } finally {

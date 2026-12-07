@@ -4,7 +4,10 @@ import { STARTER_COURSES } from "@/data/starterContent";
 import { SITE_URL } from "@/constants/seo";
 import { connectDB } from "@/lib/db/mongoose";
 import Course from "@/models/Course";
+import { getServerPublicCatalog } from "@/modules/public/publicCatalog.service";
 import { buildPublicMetadata } from "@/lib/seoMetadata";
+
+export const revalidate = 300;
 
 export async function generateMetadata({ params }) {
   const resolved = await params;
@@ -42,6 +45,7 @@ export async function generateMetadata({ params }) {
 export default async function Page({ params }) {
   const resolved = await params;
   const slug = String(resolved?.slug || "");
+  const initialCatalog = await getServerPublicCatalog();
   const breadcrumbLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -73,7 +77,7 @@ export default async function Page({ params }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
-      <PublicCourseDetailPage slug={slug} />
+      <PublicCourseDetailPage slug={slug} initialCatalog={initialCatalog} />
     </>
   );
 }

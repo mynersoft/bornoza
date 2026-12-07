@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 
 export function getInitials(name) {
@@ -25,15 +26,18 @@ export function StudentAvatar({
     lg: "h-14 w-14 text-base",
     xl: "h-20 w-20 text-xl",
   };
+  const pxMap = { xs: 28, sm: 36, md: 44, lg: 56, xl: 80 };
+  const px = pxMap[size] || 44;
 
   return (
     <div className={`relative inline-flex shrink-0 ${className}`}>
       {photoUrl ? (
-        <img
+        <Image
           src={photoUrl}
           alt={name || "Student avatar"}
-          loading="lazy"
-          decoding="async"
+          width={px}
+          height={px}
+          unoptimized
           className={`${sizeMap[size]} rounded-full object-cover ring-2 ring-emerald-500/25`}
         />
       ) : (

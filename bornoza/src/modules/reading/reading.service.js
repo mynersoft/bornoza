@@ -30,6 +30,7 @@ import ReadingDailyActivity from "../../models/ReadingDailyActivity.js";
 import Vocabulary from "../../models/Vocabulary.js";
 import VocabularyCategory from "../../models/VocabularyCategory.js";
 import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
+import { syncUserLevelProgress } from "../student/student.service.js";
 
 export function assertReadingObjectId(id, label = "ID") {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
@@ -597,6 +598,8 @@ export async function saveReadingProgress({ userDoc, passageId, body = {}, now =
       upsert: true,
     });
   }
+
+  await syncUserLevelProgress({ userId, now }).catch(() => null);
 
   return {
     status: updated.status,

@@ -12,12 +12,12 @@ import java.nio.charset.StandardCharsets
 object PatternCsvImportHelper {
     const val MAX_FILE_BYTES = 2_500_000L
     const val DEFAULT_HEADER =
-        "title,meaning,categoryName,explanation,isPremium,order,example1En,example1Bn,example2En,example2Bn"
+        "title,meaning,categoryName,level,explanation,isPremium,order,example1En,example1Bn,example2En,example2Bn"
 
     val SAMPLE_CSV =
         "$DEFAULT_HEADER\n" +
-            "\"I would like to + Verb\",\"আমি ... করতে চাই\",\"Daily Conversation\",\"Use this polite structure to say what you want to do.\",\"false\",1,\"I would like to drink a cup of tea.\",\"আমি এক কাপ চা পান করতে চাই।\",\"I would like to improve my English.\",\"আমি আমার ইংরেজি উন্নত করতে চাই।\"\n" +
-            "\"Used to + Verb\",\"অতীতে নিয়মিত করতাম\",\"Past Habits\",\"Describes an action or habit that happened regularly in the past.\",\"false\",2,\"He used to live in Dhaka.\",\"সে আগে ঢাকায় থাকত।\",\"We used to play cricket after school.\",\"আমরা স্কুলের পর ক্রিকেট খেলতাম।\""
+            "\"I would like to + Verb\",\"আমি ... করতে চাই\",\"Daily Conversation\",\"A1\",\"Use this polite structure to say what you want to do.\",\"false\",1,\"I would like to drink a cup of tea.\",\"আমি এক কাপ চা পান করতে চাই।\",\"I would like to improve my English.\",\"আমি আমার ইংরেজি উন্নত করতে চাই।\"\n" +
+            "\"Used to + Verb\",\"অতীতে নিয়মিত করতাম\",\"Past Habits\",\"A2\",\"Describes an action or habit that happened regularly in the past.\",\"false\",2,\"He used to live in Dhaka.\",\"সে আগে ঢাকায় থাকত।\",\"We used to play cricket after school.\",\"আমরা স্কুলের পর ক্রিকেট খেলতাম।\""
 
     fun countDataRows(csvText: String): Int = CsvImportHelper.countDataRows(csvText)
 

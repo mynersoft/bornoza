@@ -24,6 +24,7 @@ import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
 import VocabularyDailyActivity from "../../models/VocabularyDailyActivity.js";
 import VocabularyQuizAttempt from "../../models/VocabularyQuizAttempt.js";
 import VocabularySpeakingSession from "../../models/VocabularySpeakingSession.js";
+import { syncUserLevelProgress } from "../student/student.service.js";
 
 export function assertObjectId(id, label = "ID") {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
@@ -522,6 +523,8 @@ export async function recordWordLearned({ userId, vocabularyId, knowsWord, setti
     progress.learnedAt = now;
   }
 
+  await syncUserLevelProgress({ userId, now }).catch(() => null);
+
   return {
     progress: serializeWord(word, progress).progress,
     daily: {
@@ -588,6 +591,8 @@ export async function recordWordReview({ userId, vocabularyId, quality, settings
       }
     ),
   ]);
+
+  await syncUserLevelProgress({ userId, now }).catch(() => null);
 
   return {
     vocabularyId: String(vocabObjId),
@@ -1088,6 +1093,8 @@ export async function submitQuizAttempt({ userId, body, settings, now = new Date
     ),
     ...progressOps,
   ]);
+
+  await syncUserLevelProgress({ userId, now }).catch(() => null);
 
   return {
     attemptId: String(attempt._id),

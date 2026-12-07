@@ -10,8 +10,12 @@ import com.example.data.local.PendingOperationType
 import com.example.data.local.SyncStatus
 import com.example.data.sync.PendingSyncQueue
 import com.example.data.sync.StudentActivityQueuePayload
+import com.example.domain.model.CefrLevelProgressItem
 import com.example.domain.model.CourseReportData
 import com.example.domain.model.CourseReportModule
+import com.example.domain.model.EarnedBadgeItem
+import com.example.domain.model.ModuleLevelProgressSummary
+import com.example.domain.model.OverallRankSummary
 import com.example.domain.model.PurchasedCourseItem
 import com.example.domain.model.ReadingReportRecentAttempt
 import com.example.domain.model.ReadingReportSummary
@@ -20,6 +24,7 @@ import com.example.domain.model.RecommendedCourseItem
 import com.example.domain.model.StreakCalendarData
 import com.example.domain.model.StudentDashboardData
 import com.example.domain.model.StudentDashboardStats
+import com.example.domain.model.StudentLevelProgressData
 import com.example.domain.model.StudentProfileSummary
 import com.example.domain.model.WeeklyActivityDay
 import com.google.firebase.Firebase
@@ -325,7 +330,108 @@ class StudentDashboardRepository(
                         route = a.optString("route"),
                         createdAt = a.optString("createdAt")
                     )
-                }
+                },
+                levelProgress = parseLevelProgress(data.optJSONObject("levelProgress"))
+            )
+        }
+
+        private fun parseLevelProgress(obj: JSONObject?): StudentLevelProgressData {
+            if (obj == null) return StudentLevelProgressData()
+            val rankObj = obj.optJSONObject("overallRank")
+            val overallRank = if (rankObj != null) {
+                OverallRankSummary(
+                    averagePercent = rankObj.optInt("averagePercent", 0),
+                    tier = rankObj.optString("tier", "starter").ifBlank { "starter" },
+                    tierLabel = rankObj.optString("tierLabel", "Starter").ifBlank { "Starter" },
+                    designation = rankObj.optString("designation", "Starter").ifBlank { "Starter" },
+                    nextTier = rankObj.optString("nextTierLabel").takeIf { it.isNotBlank() && it != "null" }
+                        ?: rankObj.optString("nextTier").takeIf { it.isNotBlank() && it != "null" },
+                    nextTierMinPercent = when {
+                        !rankObj.isNull("nextThresholdPercent") -> rankObj.optInt("nextThresholdPercent")
+                        !rankObj.isNull("nextTierMinPercent") -> rankObj.optInt("nextTierMinPercent")
+                        else -> null
+                    },
+                    completedLevelsCount = rankObj.optInt("completedLevelsCount", 0)
+                )
+            } else {
+                OverallRankSummary()
+            }
+
+            val modulesObj = obj.optJSONObject("modules")
+            val badgesArr = obj.optJSONArray("earnedBadges") ?: JSONArray()
+            val badges = List(badgesArr.length()) { i ->
+                val b = badgesArr.getJSONObject(i)
+                EarnedBadgeItem(
+                    id = b.optString("key").ifBlank { b.optString("id") },
+                    module = b.optString("module"),
+                    moduleTitle = b.optString("subtitle").ifBlank { b.optString("moduleTitle") },
+                    level = b.optString("level").takeIf { it.isNotBlank() && it != "null" },
+                    tier = b.optString("tier", "starter").ifBlank { "starter" },
+                    tierLabel = b.optString("tierLabel", "Starter").ifBlank { "Starter" },
+                    designation = b.optString("title").ifBlank { b.optString("designation") },
+                    percent = b.optInt("percent", 0)
+                )
+            }
+
+            return StudentLevelProgressData(
+                overallRank = overallRank,
+                vocabulary = parseModuleLevelSummary(modulesObj?.optJSONObject("vocabulary"), "vocabulary", "Vocabulary"),
+                reading = parseModuleLevelSummary(modulesObj?.optJSONObject("reading"), "reading", "Reading Practice"),
+                patterns = parseModuleLevelSummary(modulesObj?.optJSONObject("patterns"), "patterns", "Sentence Patterns"),
+                earnedBadges = badges
+            )
+        }
+
+        private fun parseModuleLevelSummary(
+            obj: JSONObject?,
+            defaultKey: String,
+            defaultTitle: String
+        ): ModuleLevelProgressSummary {
+            if (obj == null) {
+                return ModuleLevelProgressSummary(moduleKey = defaultKey, title = defaultTitle)
+            }
+            val levelsArr = obj.optJSONArray("levels") ?: JSONArray()
+            val levels = List(levelsArr.length()) { i ->
+                val l = levelsArr.getJSONObject(i)
+                CefrLevelProgressItem(
+                    level = l.optString("level", "A1").ifBlank { "A1" },
+                    total = l.optInt("total", 0),
+                    completed = l.optInt("completed", 0),
+                    mastered = l.optInt("mastered", 0),
+                    inProgress = l.optInt("inProgress", 0),
+                    percent = l.optInt("percent", 0),
+                    tier = l.optString("tier", "starter").ifBlank { "starter" },
+                    tierLabel = l.optString("tierLabel", "Starter").ifBlank { "Starter" },
+                    designation = l.optString("designation"),
+                    nextTier = l.optString("nextTierLabel").takeIf { it.isNotBlank() && it != "null" }
+                        ?: l.optString("nextTier").takeIf { it.isNotBlank() && it != "null" },
+                    nextTierMinPercent = when {
+                        !l.isNull("nextThresholdPercent") -> l.optInt("nextThresholdPercent")
+                        !l.isNull("nextTierMinPercent") -> l.optInt("nextTierMinPercent")
+                        else -> null
+                    }
+                )
+            }
+            return ModuleLevelProgressSummary(
+                moduleKey = obj.optString("moduleKey", defaultKey).ifBlank { defaultKey },
+                title = obj.optString("title", defaultTitle).ifBlank { defaultTitle },
+                totalItems = if (obj.has("total")) obj.optInt("total", 0) else obj.optInt("totalItems", 0),
+                completedItems = if (obj.has("completed")) obj.optInt("completed", 0) else obj.optInt("completedItems", 0),
+                masteredItems = if (obj.has("mastered")) obj.optInt("mastered", 0) else obj.optInt("masteredItems", 0),
+                overallPercent = if (obj.has("percent")) obj.optInt("percent", 0) else obj.optInt("overallPercent", 0),
+                tier = obj.optString("tier", "starter").ifBlank { "starter" },
+                tierLabel = obj.optString("tierLabel", "Starter").ifBlank { "Starter" },
+                designation = obj.optString("designation", "Starter").ifBlank { "Starter" },
+                nextTier = obj.optString("nextTierLabel").takeIf { it.isNotBlank() && it != "null" }
+                    ?: obj.optString("nextTier").takeIf { it.isNotBlank() && it != "null" },
+                nextTierMinPercent = when {
+                    !obj.isNull("nextThresholdPercent") -> obj.optInt("nextThresholdPercent")
+                    !obj.isNull("nextTierMinPercent") -> obj.optInt("nextTierMinPercent")
+                    else -> null
+                },
+                completedLevelsCount = levels.count { it.total > 0 && it.completed >= it.total },
+                activeLevelsCount = levels.count { it.total > 0 },
+                levels = levels
             )
         }
 

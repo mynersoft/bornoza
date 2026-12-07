@@ -30,7 +30,8 @@ data class PatternSummary(
     val isPremium: Boolean,
     val order: Int,
     val sentenceCount: Int,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val level: String = "A1"
 )
 
 data class PatternExample(
@@ -48,7 +49,8 @@ data class PatternDetail(
     val isPremium: Boolean,
     val order: Int,
     val examples: List<PatternExample>,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val level: String = "A1"
 )
 
 class PatternRepository(
@@ -111,7 +113,8 @@ class PatternRepository(
                     isPremium = o.optBoolean("isPremium", false),
                     order = o.optInt("order", i),
                     sentenceCount = o.optInt("sentenceCount", 0),
-                    isCompleted = existingMap[id]?.isCompleted ?: false
+                    isCompleted = existingMap[id]?.isCompleted ?: false,
+                    level = normalizeCefr(o.optStringOrNull("level"))
                 )
             }
             if (localDao != null && list.isNotEmpty()) {
@@ -174,7 +177,8 @@ class PatternRepository(
                 isPremium = o.optBoolean("isPremium", false),
                 order = o.optInt("order", 0),
                 examples = examples,
-                isCompleted = existing?.isCompleted ?: false
+                isCompleted = existing?.isCompleted ?: false,
+                level = normalizeCefr(o.optStringOrNull("level"))
             )
             if (localDao != null) {
                 localDao.upsertPattern(detail.toEntity(uid, existing, System.currentTimeMillis()))
@@ -241,6 +245,11 @@ class PatternRepository(
     private fun JSONObject.optStringOrNull(key: String): String? {
         if (isNull(key)) return null
         return optString(key).takeIf { it.isNotBlank() }
+    }
+
+    private fun normalizeCefr(raw: String?): String {
+        val normalized = raw?.trim()?.uppercase().orEmpty()
+        return if (normalized in setOf("A1", "A2", "B1", "B2", "C1", "C2")) normalized else "A1"
     }
 
     companion object {

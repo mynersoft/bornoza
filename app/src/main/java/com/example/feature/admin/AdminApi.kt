@@ -27,6 +27,7 @@ data class AdminPatternSummary(
     val title: String,
     val meaning: String,
     val categoryName: String = "All",
+    val level: String = "A1",
     val isPremium: Boolean,
     val order: Int,
     val sentenceCount: Int
@@ -44,6 +45,7 @@ data class PatternForm(
     val title: String = "",
     val meaning: String = "",
     val categoryName: String = "All",
+    val level: String = "A1",
     val explanation: String = "",
     val isPremium: Boolean = false,
     val order: String = "0",
@@ -148,6 +150,11 @@ object AdminApi {
         JSONObject(call("admin/me", "GET")).optBoolean("admin", false)
     }.getOrDefault(false)
 
+    private fun normalizeCefr(raw: String?): String {
+        val value = raw?.trim()?.uppercase().orEmpty()
+        return if (value in setOf("A1", "A2", "B1", "B2", "C1", "C2")) value else "A1"
+    }
+
     // ----- patterns -----
     suspend fun listPatterns(): List<AdminPatternSummary> {
         val arr = JSONArray(call("patterns", "GET"))
@@ -158,6 +165,7 @@ object AdminApi {
                 title = o.optString("title"),
                 meaning = o.optString("meaning"),
                 categoryName = o.optString("categoryName").trim().ifBlank { "All" },
+                level = normalizeCefr(o.optString("level")),
                 isPremium = o.optBoolean("isPremium"),
                 order = o.optInt("order"),
                 sentenceCount = o.optInt("sentenceCount")
@@ -173,6 +181,7 @@ object AdminApi {
             title = o.optString("title"),
             meaning = o.optString("meaning"),
             categoryName = o.optString("categoryName").trim().ifBlank { "All" },
+            level = normalizeCefr(o.optString("level")),
             explanation = if (o.isNull("explanation")) "" else o.optString("explanation"),
             isPremium = o.optBoolean("isPremium"),
             order = o.optInt("order").toString(),
@@ -203,6 +212,7 @@ object AdminApi {
             put("title", form.title.trim())
             put("meaning", form.meaning.trim())
             put("categoryName", form.categoryName.trim().ifBlank { "All" })
+            put("level", normalizeCefr(form.level))
             put("explanation", form.explanation)
             put("isPremium", form.isPremium)
             put("order", form.order.toIntOrNull() ?: 0)
@@ -224,12 +234,14 @@ object AdminApi {
     suspend fun importPatternsCsv(
         csvText: String,
         defaultCategoryName: String = "All",
-        defaultIsPremium: Boolean = false
+        defaultIsPremium: Boolean = false,
+        defaultLevel: String = "A1"
     ): PatternCsvImportSummary {
         val body = JSONObject().apply {
             put("csv", csvText)
             put("defaultCategoryName", defaultCategoryName.trim().ifBlank { "All" })
             put("defaultIsPremium", defaultIsPremium)
+            put("defaultLevel", normalizeCefr(defaultLevel))
         }
         val root = JSONObject(call("patterns/import", "POST", json(body)))
         val data = root.optJSONObject("data") ?: root

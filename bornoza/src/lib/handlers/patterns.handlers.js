@@ -10,11 +10,15 @@ import {
   normalizePatternTitleKey,
   parsePatternCsv,
 } from "../patternCsvUtils.js";
+import { normalizeCefrLevel } from "../levelProgressUtils.js";
 import { ok } from "../response.js";
 import { withAuth } from "../../middleware/auth.js";
 import Pattern from "../../models/Pattern.js";
 import UserPatternProgress from "../../models/UserPatternProgress.js";
-import { recordStudentActivity } from "../../modules/student/student.service.js";
+import {
+  recordStudentActivity,
+  syncUserLevelProgress,
+} from "../../modules/student/student.service.js";
 
 function parseOptionalBoolean(val, fallback) {
   if (typeof val === "boolean") return val;
@@ -47,7 +51,7 @@ export async function getPatternsList() {
   try {
     await connectDB();
     const patterns = await Pattern.find()
-      .select("title meaning categoryName isPremium order examples._id")
+      .select("title meaning categoryName level isPremium order examples._id")
       .sort({ order: 1, createdAt: 1 })
       .lean();
 
@@ -60,6 +64,7 @@ export async function getPatternsList() {
           typeof p.categoryName === "string" && p.categoryName.trim()
             ? p.categoryName.trim()
             : "All",
+        level: normalizeCefrLevel(p.level, "A1"),
         isPremium: p.isPremium,
         order: p.order ?? 0,
         sentenceCount: (p.examples || []).length,
@@ -87,12 +92,14 @@ export async function postPatternCreate(req) {
     }
     await connectDB();
     const categoryName = cleanPatternString(body.categoryName, 80) || "All";
+    const level = normalizeCefrLevel(body.level, "A1");
     const explanation = cleanPatternString(body.explanation, 2000);
     const orderNum = Number(body.order);
     const pattern = await Pattern.create({
       title,
       meaning,
       categoryName,
+      level,
       explanation,
       isPremium: Boolean(body.isPremium),
       order: Number.isFinite(orderNum) ? Math.round(orderNum) : 0,
@@ -113,6 +120,7 @@ export const postPatternsImport = withAdmin(async (req) => {
   const contentType = String(req.headers.get("content-type") || "").toLowerCase();
   let csvText = "";
   let defaultCategoryName = "All";
+  let defaultLevel = "A1";
   let defaultIsPremium = false;
 
   if (contentType.includes("multipart/form-data")) {
@@ -120,6 +128,7 @@ export const postPatternsImport = withAdmin(async (req) => {
     const file = formData.get("file");
     const rawText = formData.get("csv") ?? formData.get("csvText");
     defaultCategoryName = String(formData.get("defaultCategoryName") || "").trim() || "All";
+    defaultLevel = normalizeCefrLevel(formData.get("defaultLevel"), "A1");
     defaultIsPremium = parseOptionalBoolean(formData.get("defaultIsPremium"), false);
 
     if (file && typeof file === "object" && typeof file.text === "function") {
@@ -143,6 +152,7 @@ export const postPatternsImport = withAdmin(async (req) => {
     }
     csvText = String(body?.csv ?? body?.csvText ?? "");
     defaultCategoryName = String(body?.defaultCategoryName || "").trim() || "All";
+    defaultLevel = normalizeCefrLevel(body?.defaultLevel, "A1");
     defaultIsPremium = parseOptionalBoolean(body?.defaultIsPremium, false);
   }
 
@@ -180,6 +190,7 @@ export const postPatternsImport = withAdmin(async (req) => {
     const rowNum = rec._rowNumber;
     const norm = normalizePatternCsvPayload(rec, {
       defaultCategoryName,
+      defaultLevel,
       defaultIsPremium,
     });
 
@@ -201,6 +212,7 @@ export const postPatternsImport = withAdmin(async (req) => {
       title: norm.title,
       meaning: norm.meaning,
       categoryName: norm.categoryName,
+      level: norm.level,
       explanation: norm.explanation || undefined,
       isPremium: norm.isPremium,
       order: norm.order,
@@ -241,6 +253,7 @@ export async function getPatternById(_req, { params }) {
           typeof p.categoryName === "string" && p.categoryName.trim()
             ? p.categoryName.trim()
             : "All",
+        level: normalizeCefrLevel(p.level, "A1"),
         explanation: p.explanation ?? "",
         isPremium: p.isPremium,
         order: p.order ?? 0,
@@ -297,6 +310,9 @@ export async function putPatternById(req, { params }) {
     }
     if (body.categoryName !== undefined) {
       p.categoryName = cleanPatternString(body.categoryName, 80) || "All";
+    }
+    if (body.level !== undefined) {
+      p.level = normalizeCefrLevel(body.level, p.level || "A1");
     }
     if (body.explanation !== undefined) {
       p.explanation = cleanPatternString(body.explanation, 2000);
@@ -392,6 +408,7 @@ export const postPatternProgress = withAuth(async (req, { params, user }) => {
   if (completed) {
     await recordStudentActivity({ userDoc: user, type: "pattern", patternId: id, now });
   }
+  await syncUserLevelProgress({ userId, now }).catch(() => null);
 
   const completedCount = await UserPatternProgress.countDocuments({
     userId,

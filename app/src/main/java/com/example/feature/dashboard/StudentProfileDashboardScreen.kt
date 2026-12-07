@@ -103,6 +103,7 @@ import com.example.core.common.UiState
 import com.example.core.ui.OfflineStatusCard
 import com.example.core.ui.StudentAvatarImage
 import com.example.domain.model.CourseReportModule
+import com.example.domain.model.OverallRankSummary
 import com.example.domain.model.StreakCalendarData
 import com.example.domain.model.StudentDashboardData
 import com.example.domain.model.WeeklyActivityDay
@@ -324,6 +325,7 @@ fun StudentProfileDashboardScreen(
                                 avatarUrl = fallbackAvatarUrl ?: data.user.photoUrl,
                                 planLabel = data.user.planLabel,
                                 learningLevel = data.user.learningLevel,
+                                overallRank = data.levelProgress.overallRank,
                                 streakDays = data.stats.streakDays,
                                 vocabCount = data.stats.vocabularyLearned,
                                 patternsCount = data.stats.patternsPracticed,
@@ -361,6 +363,22 @@ fun StudentProfileDashboardScreen(
 
                             item {
                                 LearningReportOverviewSection(data = data)
+                            }
+
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .background(dashBandBg())
+                                )
+                            }
+
+                            item {
+                                CefrDesignationsAndLevelsSection(
+                                    levelProgress = data.levelProgress,
+                                    onOpenModuleRoute = onNavigateRoute
+                                )
                             }
                         }
 
@@ -621,6 +639,7 @@ private fun ProfileHeaderSection(
     avatarUrl: String? = null,
     planLabel: String,
     learningLevel: String = "Beginner",
+    overallRank: OverallRankSummary = OverallRankSummary(),
     streakDays: Int,
     vocabCount: Int,
     patternsCount: Int,
@@ -823,6 +842,21 @@ private fun ProfileHeaderSection(
                         color = dashTextPrimary()
                     )
                 }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9),
+                border = BorderStroke(1.dp, dashBorder()),
+                modifier = Modifier.testTag("student_header_rank_pill")
+            ) {
+                Text(
+                    text = "${overallRank.tierLabel} · ${overallRank.averagePercent}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = dashEmerald(),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
             }
         }
 

@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -340,8 +342,8 @@ fun AdminRoute(
                             showPatternEditor = true
                         },
                         onDeletePattern = { id -> vm.deletePattern(id) },
-                        onImportPatternsCsv = { csv, cat, prem ->
-                            vm.importPatternsCsv(csv, cat, prem)
+                        onImportPatternsCsv = { csv, cat, prem, lvl ->
+                            vm.importPatternsCsv(csv, cat, prem, lvl)
                         },
                         onClearPatternMessage = { vm.clearListMessage() },
                         onQuickAddVocabulary = {
@@ -496,7 +498,7 @@ private fun AdminDashboardHub(
     onNewPattern: () -> Unit,
     onEditPattern: (String) -> Unit,
     onDeletePattern: (String) -> Unit,
-    onImportPatternsCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean) -> Unit,
+    onImportPatternsCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean, defaultLevel: String) -> Unit,
     onClearPatternMessage: () -> Unit,
     onQuickAddVocabulary: () -> Unit,
     onQuickManageCategories: () -> Unit,
@@ -1450,8 +1452,14 @@ private fun AdminPatternsListTab(
     onNewPattern: () -> Unit,
     onEditPattern: (String) -> Unit,
     onRequestDelete: (AdminPatternSummary) -> Unit,
-    onImportCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean) -> Unit
+    onImportCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean, defaultLevel: String) -> Unit
 ) {
+    var levelFilter by rememberSaveable { mutableStateOf("ALL") }
+    val filteredPatterns = remember(state.patterns, levelFilter) {
+        if (levelFilter == "ALL") state.patterns
+        else state.patterns.filter { it.level.equals(levelFilter, ignoreCase = true) }
+    }
+
     Column(
         modifier = Modifier
             .widthIn(max = 600.dp)
@@ -1473,44 +1481,63 @@ private fun AdminPatternsListTab(
         }
 
         if (subTab == 0) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                when {
-                    state.loading && state.patterns.isEmpty() ->
-                        CircularProgressIndicator(Modifier.align(Alignment.Center))
+            Column(modifier = Modifier.fillMaxSize()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(listOf("ALL", "A1", "A2", "B1", "B2", "C1", "C2")) { lvl ->
+                        FilterChip(
+                            selected = levelFilter == lvl,
+                            onClick = { levelFilter = lvl },
+                            label = { Text(if (lvl == "ALL") "All Levels" else lvl) },
+                            modifier = Modifier.testTag("admin_patterns_filter_$lvl")
+                        )
+                    }
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        state.loading && state.patterns.isEmpty() ->
+                            CircularProgressIndicator(Modifier.align(Alignment.Center))
 
-                    state.patterns.isEmpty() ->
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text("No patterns yet. Post your first sentence pattern or import via CSV.")
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = onNewPattern) {
-                                    Icon(Icons.Default.Add, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Post New Pattern")
-                                }
-                                OutlinedButton(onClick = { onSelectSubTab(1) }) {
-                                    Icon(Icons.Default.UploadFile, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Import CSV")
+                        filteredPatterns.isEmpty() ->
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    if (state.patterns.isEmpty())
+                                        "No patterns yet. Post your first sentence pattern or import via CSV."
+                                    else "No patterns found for level $levelFilter."
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick = onNewPattern) {
+                                        Icon(Icons.Default.Add, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Post New Pattern")
+                                    }
+                                    OutlinedButton(onClick = { onSelectSubTab(1) }) {
+                                        Icon(Icons.Default.UploadFile, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Import CSV")
+                                    }
                                 }
                             }
-                        }
 
-                    else -> LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(state.patterns, key = { it.id }) { p ->
-                            PatternCard(
-                                p = p,
-                                onEdit = { onEditPattern(p.id) },
-                                onDelete = { onRequestDelete(p) }
-                            )
+                        else -> LazyColumn(
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(filteredPatterns, key = { it.id }) { p ->
+                                PatternCard(
+                                    p = p,
+                                    onEdit = { onEditPattern(p.id) },
+                                    onDelete = { onRequestDelete(p) }
+                                )
+                            }
                         }
                     }
                 }
@@ -1529,7 +1556,7 @@ private fun AdminPatternsListTab(
 private fun AdminPatternsCsvImportTab(
     importing: Boolean,
     summary: PatternCsvImportSummary?,
-    onImportCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean) -> Unit
+    onImportCsv: (csvText: String, defaultCategoryName: String, defaultIsPremium: Boolean, defaultLevel: String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -1542,6 +1569,7 @@ private fun AdminPatternsCsvImportTab(
     var fileError by remember { mutableStateOf<String?>(null) }
     var defaultCategoryName by rememberSaveable { mutableStateOf("All") }
     var defaultIsPremium by rememberSaveable { mutableStateOf(false) }
+    var defaultLevel by rememberSaveable { mutableStateOf("A1") }
 
     val activeCsv = largeFileCsv ?: csvText
     val detectedRows = remember(activeCsv) { PatternCsvImportHelper.countDataRows(activeCsv) }
@@ -1596,7 +1624,7 @@ private fun AdminPatternsCsvImportTab(
                         color = colors.onSurface
                     )
                     Text(
-                        text = "Columns: title, meaning, categoryName, explanation, isPremium, order, example1En, example1Bn, example2En, example2Bn (or pipe-separated examples). Duplicate titles are skipped automatically.",
+                        text = "Columns: title, meaning, categoryName, level (A1-C2), explanation, isPremium, order, example1En, example1Bn, example2En, example2Bn (or pipe-separated examples). Duplicate titles are skipped automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )
@@ -1743,6 +1771,21 @@ private fun AdminPatternsCsvImportTab(
                             .fillMaxWidth()
                             .testTag("pattern_admin_csv_default_category")
                     )
+                    Text(
+                        text = "Default CEFR Level (when CSV omits level)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf("A1", "A2", "B1", "B2", "C1", "C2")) { lvl ->
+                            FilterChip(
+                                selected = defaultLevel == lvl,
+                                onClick = { defaultLevel = lvl },
+                                label = { Text(lvl) },
+                                modifier = Modifier.testTag("pattern_admin_csv_default_level_$lvl")
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1787,7 +1830,7 @@ private fun AdminPatternsCsvImportTab(
             )
             Spacer(Modifier.height(10.dp))
             Button(
-                onClick = { onImportCsv(activeCsv, defaultCategoryName, defaultIsPremium) },
+                onClick = { onImportCsv(activeCsv, defaultCategoryName, defaultIsPremium, defaultLevel) },
                 enabled = !importing && !readingFile && detectedRows >= 1,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -1863,13 +1906,14 @@ private fun PatternCard(p: AdminPatternSummary, onEdit: () -> Unit, onDelete: ()
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                Tag(p.level, Color(0xFF0E2A3A), Color(0xFF38BDF8), Modifier.padding(start = 8.dp))
                 if (p.isPremium) {
                     Tag("Premium", Color(0xFF3E2B0D), Color(0xFFFBBF24), Modifier.padding(start = 8.dp))
                 }
             }
             Text(p.meaning, style = MaterialTheme.typography.bodyMedium)
             Text(
-                "#${p.order} · ${p.categoryName} · ${p.sentenceCount} sentences",
+                "#${p.order} · ${p.level} · ${p.categoryName} · ${p.sentenceCount} sentences",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

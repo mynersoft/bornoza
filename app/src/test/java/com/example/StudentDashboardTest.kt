@@ -1,17 +1,26 @@
 package com.example
 
 import com.example.data.repository.LocalSpeakingStats
+import com.example.data.repository.PatternSummary
 import com.example.data.repository.StudentDashboardRepository
 import com.example.domain.model.CourseReportData
 import com.example.domain.model.CourseReportModule
 import com.example.domain.model.StudentDashboardData
 import com.example.domain.model.WeeklyActivityDay
 import com.example.feature.dashboard.AppMainTab
+import com.example.feature.pattern.PatternViewModel
 import com.example.feature.speaking.combineDraftAndSpeech
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class StudentDashboardTest {
 
     @Test
@@ -115,5 +124,111 @@ class StudentDashboardTest {
             videoCallActive = true
         )
         assertTrue(day.videoCallActive)
+    }
+
+    @Test
+    fun `parseDashboardData parses CEFR levelProgress, designations, and badges accurately`() {
+        val levelA1 = JSONObject()
+            .put("level", "A1")
+            .put("total", 20)
+            .put("completed", 20)
+            .put("mastered", 15)
+            .put("percent", 100)
+            .put("tier", "diamond")
+            .put("tierLabel", "Diamond")
+            .put("designation", "A1 Diamond")
+            .put("nextTier", JSONObject.NULL)
+            .put("nextTierLabel", JSONObject.NULL)
+            .put("nextThresholdPercent", 100)
+
+        val levelA2 = JSONObject()
+            .put("level", "A2")
+            .put("total", 10)
+            .put("completed", 4)
+            .put("mastered", 2)
+            .put("percent", 40)
+            .put("tier", "silver")
+            .put("tierLabel", "Silver")
+            .put("designation", "A2 Silver")
+            .put("nextTier", "gold")
+            .put("nextTierLabel", "Gold")
+            .put("nextThresholdPercent", 65)
+
+        val vocabMod = JSONObject()
+            .put("moduleKey", "vocabulary")
+            .put("title", "Vocabulary")
+            .put("total", 30)
+            .put("completed", 24)
+            .put("mastered", 17)
+            .put("percent", 80)
+            .put("tier", "gold")
+            .put("tierLabel", "Gold")
+            .put("designation", "Gold Lexicon Explorer")
+            .put("nextTierLabel", "Platinum")
+            .put("nextThresholdPercent", 90)
+            .put("levels", JSONArray().put(levelA1).put(levelA2))
+
+        val levelProgressJson = JSONObject()
+            .put(
+                "overallRank",
+                JSONObject()
+                    .put("tier", "gold")
+                    .put("tierLabel", "Gold")
+                    .put("designation", "Gold Achiever")
+                    .put("averagePercent", 72)
+                    .put("nextTierLabel", "Platinum")
+                    .put("nextThresholdPercent", 90)
+                    .put("completedLevelsCount", 1)
+            )
+            .put("modules", JSONObject().put("vocabulary", vocabMod))
+            .put(
+                "earnedBadges",
+                JSONArray().put(
+                    JSONObject()
+                        .put("key", "vocabulary_A1")
+                        .put("module", "vocabulary")
+                        .put("level", "A1")
+                        .put("title", "Vocabulary A1 · Diamond")
+                        .put("subtitle", "20/20 (100%)")
+                        .put("tier", "diamond")
+                        .put("tierLabel", "Diamond")
+                        .put("percent", 100)
+                )
+            )
+
+        val root = JSONObject().put("levelProgress", levelProgressJson)
+        val parsed = StudentDashboardRepository.parseDashboardData(root)
+
+        assertEquals("gold", parsed.levelProgress.overallRank.tier)
+        assertEquals("Gold Achiever", parsed.levelProgress.overallRank.designation)
+        assertEquals(72, parsed.levelProgress.overallRank.averagePercent)
+        assertEquals("Platinum", parsed.levelProgress.overallRank.nextTier)
+        assertEquals(90, parsed.levelProgress.overallRank.nextTierMinPercent)
+        assertEquals(1, parsed.levelProgress.overallRank.completedLevelsCount)
+
+        assertEquals(30, parsed.levelProgress.vocabulary.totalItems)
+        assertEquals(24, parsed.levelProgress.vocabulary.completedItems)
+        assertEquals(17, parsed.levelProgress.vocabulary.masteredItems)
+        assertEquals(80, parsed.levelProgress.vocabulary.overallPercent)
+        assertEquals("Gold Lexicon Explorer", parsed.levelProgress.vocabulary.designation)
+        assertEquals(2, parsed.levelProgress.vocabulary.levels.size)
+        assertEquals("A1 Diamond", parsed.levelProgress.vocabulary.levels[0].designation)
+        assertEquals("A2 Silver", parsed.levelProgress.vocabulary.levels[1].designation)
+
+        assertEquals(1, parsed.levelProgress.earnedBadges.size)
+        assertEquals("Vocabulary A1 · Diamond", parsed.levelProgress.earnedBadges[0].designation)
+    }
+
+    @Test
+    fun `pattern activePatternSequence filters by both category and CEFR level`() {
+        val sample = listOf(
+            PatternSummary("1", "P1", "M1", "Daily", false, 1, 2, level = "A1"),
+            PatternSummary("2", "P2", "M2", "Daily", false, 2, 2, level = "B1"),
+            PatternSummary("3", "P3", "M3", "Travel", false, 3, 2, level = "B1")
+        )
+        val byLevel = PatternViewModel.activePatternSequence(sample, "All", "B1")
+        assertEquals(listOf("2", "3"), byLevel.map { it.id })
+        val byBoth = PatternViewModel.activePatternSequence(sample, "Daily", "B1")
+        assertEquals(listOf("2"), byBoth.map { it.id })
     }
 }

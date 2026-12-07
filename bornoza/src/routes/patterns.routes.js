@@ -12,11 +12,15 @@ import {
   normalizePatternTitleKey,
   parsePatternCsv,
 } from "../lib/patternCsvUtils.js";
+import { normalizeCefrLevel } from "../lib/levelProgressUtils.js";
 import { ok } from "../lib/response.js";
 import { withAuth } from "../middleware/auth.js";
 import Pattern from "../models/Pattern.js";
 import UserPatternProgress from "../models/UserPatternProgress.js";
-import { recordStudentActivity } from "../modules/student/student.service.js";
+import {
+  recordStudentActivity,
+  syncUserLevelProgress,
+} from "../modules/student/student.service.js";
 
 const router = Router();
 
@@ -36,7 +40,7 @@ router.get(
     try {
       await connectDB();
       const patterns = await Pattern.find()
-        .select("title meaning categoryName isPremium order examples._id")
+        .select("title meaning categoryName level isPremium order examples._id")
         .sort({ order: 1, createdAt: 1 })
         .lean();
 
@@ -49,6 +53,7 @@ router.get(
             typeof p.categoryName === "string" && p.categoryName.trim()
               ? p.categoryName.trim()
               : "All",
+          level: normalizeCefrLevel(p.level, "A1"),
           isPremium: p.isPremium,
           order: p.order ?? 0,
           sentenceCount: (p.examples || []).length,
@@ -81,10 +86,12 @@ router.post(
         typeof body.categoryName === "string" && body.categoryName.trim()
           ? body.categoryName.trim()
           : "All";
+      const level = normalizeCefrLevel(body.level, "A1");
       const pattern = await Pattern.create({
         title: body.title,
         meaning: body.meaning,
         categoryName,
+        level,
         explanation: body.explanation,
         isPremium: !!body.isPremium,
         order: body.order ?? 0,
@@ -110,6 +117,7 @@ router.post(
       const contentType = String(req.headers.get("content-type") || "").toLowerCase();
       let csvText = "";
       let defaultCategoryName = "All";
+      let defaultLevel = "A1";
       let defaultIsPremium = false;
 
       if (contentType.includes("multipart/form-data")) {
@@ -117,6 +125,7 @@ router.post(
         const file = formData.get("file");
         const rawText = formData.get("csv") ?? formData.get("csvText");
         defaultCategoryName = String(formData.get("defaultCategoryName") || "").trim() || "All";
+        defaultLevel = normalizeCefrLevel(formData.get("defaultLevel"), "A1");
         defaultIsPremium = parseOptionalBoolean(formData.get("defaultIsPremium"), false);
 
         if (file && typeof file === "object" && typeof file.text === "function") {
@@ -140,6 +149,7 @@ router.post(
         }
         csvText = String(body?.csv ?? body?.csvText ?? "");
         defaultCategoryName = String(body?.defaultCategoryName || "").trim() || "All";
+        defaultLevel = normalizeCefrLevel(body?.defaultLevel, "A1");
         defaultIsPremium = parseOptionalBoolean(body?.defaultIsPremium, false);
       }
 
@@ -177,6 +187,7 @@ router.post(
         const rowNum = rec._rowNumber;
         const norm = normalizePatternCsvPayload(rec, {
           defaultCategoryName,
+          defaultLevel,
           defaultIsPremium,
         });
 
@@ -198,6 +209,7 @@ router.post(
           title: norm.title,
           meaning: norm.meaning,
           categoryName: norm.categoryName,
+          level: norm.level,
           explanation: norm.explanation || undefined,
           isPremium: norm.isPremium,
           order: norm.order,
@@ -243,6 +255,7 @@ router.get(
             typeof p.categoryName === "string" && p.categoryName.trim()
               ? p.categoryName.trim()
               : "All",
+          level: normalizeCefrLevel(p.level, "A1"),
           explanation: p.explanation ?? "",
           isPremium: p.isPremium,
           order: p.order ?? 0,
@@ -296,6 +309,9 @@ router.put(
           typeof body.categoryName === "string" && body.categoryName.trim()
             ? body.categoryName.trim()
             : "All";
+      }
+      if (body.level !== undefined) {
+        p.level = normalizeCefrLevel(body.level, p.level || "A1");
       }
       if (body.explanation !== undefined) p.explanation = body.explanation;
       if (body.isPremium !== undefined) p.isPremium = !!body.isPremium;
@@ -390,6 +406,7 @@ router.post(
       if (completed) {
         await recordStudentActivity({ userDoc: user, type: "pattern", patternId: id, now });
       }
+      await syncUserLevelProgress({ userId, now }).catch(() => null);
 
       const completedCount = await UserPatternProgress.countDocuments({
         userId,

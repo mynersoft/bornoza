@@ -30,12 +30,15 @@ import {
   speakText,
 } from "@/lib/speech";
 
+const PATTERN_CEFR_LEVELS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
+
 export function PatternsPage() {
   const { firebaseUser } = useAuth();
   const uid = firebaseUser?.uid || "anon";
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
+  const [levelFilter, setLevelFilter] = useState("ALL");
 
   // Detail & Speaking Drill
   const [selectedPatternId, setSelectedPatternId] = useState(null);
@@ -116,14 +119,15 @@ export function PatternsPage() {
     const q = search.trim().toLowerCase();
     return patterns.filter((p) => {
       const catOk = category === "All" || p.categoryName === category;
+      const lvlOk = levelFilter === "ALL" || (p.level || "A1") === levelFilter;
       const qOk =
         !q ||
         p.title.toLowerCase().includes(q) ||
         p.meaning.toLowerCase().includes(q) ||
         p.categoryName.toLowerCase().includes(q);
-      return catOk && qOk;
+      return catOk && lvlOk && qOk;
     });
-  }, [patterns, search, category]);
+  }, [patterns, search, category, levelFilter]);
 
   const navigationPatterns = useMemo(
     () => (filtered.some((p) => p.id === selectedPatternId) ? filtered : patterns),
@@ -255,7 +259,7 @@ export function PatternsPage() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
-                {selectedPattern.categoryName} • #{selectedPattern.order}
+                {selectedPattern.categoryName} • {selectedPattern.level || "A1"} • #{selectedPattern.order}
               </span>
               <h1 className="mt-3 font-display text-2xl font-extrabold sm:text-3xl">
                 {selectedPattern.title}
@@ -546,6 +550,24 @@ export function PatternsPage() {
         </div>
       </div>
 
+      {/* CEFR Level Filter Chips */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {PATTERN_CEFR_LEVELS.map((lvl) => (
+          <button
+            key={lvl}
+            type="button"
+            onClick={() => setLevelFilter(lvl)}
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              levelFilter === lvl
+                ? "bg-[#0E6B3B] text-white"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
+            }`}
+          >
+            {lvl === "ALL" ? "All Levels" : `Level ${lvl}`}
+          </button>
+        ))}
+      </div>
+
       {loading || detailLoading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
@@ -569,9 +591,14 @@ export function PatternsPage() {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                      {pat.categoryName}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        {pat.categoryName}
+                      </span>
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                        {pat.level || "A1"}
+                      </span>
+                    </div>
                     {done && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600">
                         <CheckCircle2 className="h-3.5 w-3.5" /> Done

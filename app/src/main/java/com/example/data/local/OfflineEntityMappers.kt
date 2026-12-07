@@ -706,6 +706,11 @@ object OfflineEntityMappers {
 
     /* -------------------- SENTENCE PATTERNS -------------------- */
 
+    private fun normalizePatternCefr(raw: String?): String {
+        val value = raw?.trim()?.uppercase().orEmpty()
+        return if (value in setOf("A1", "A2", "B1", "B2", "C1", "C2")) value else "A1"
+    }
+
     fun PatternSummaryDto.toDomain(indexFallback: Int = 0): PatternSummary = PatternSummary(
         id = id.ifBlank { mongoId.orEmpty() },
         title = title,
@@ -713,7 +718,8 @@ object OfflineEntityMappers {
         categoryName = categoryName.trim().ifBlank { "All" },
         isPremium = isPremium,
         order = if (order != 0) order else indexFallback,
-        sentenceCount = sentenceCount
+        sentenceCount = sentenceCount,
+        level = normalizePatternCefr(level)
     )
 
     fun PatternDetailDto.toDomain(fallbackId: String = ""): PatternDetail = PatternDetail(
@@ -730,7 +736,8 @@ object OfflineEntityMappers {
                 en = ex.en,
                 bn = ex.bn
             )
-        }
+        },
+        level = normalizePatternCefr(level)
     )
 
     fun PatternSummary.toEntity(
@@ -743,6 +750,7 @@ object OfflineEntityMappers {
         title = title,
         meaning = meaning,
         categoryName = categoryName.trim().ifBlank { "All" },
+        level = normalizePatternCefr(level),
         explanation = existing?.explanation.orEmpty(),
         sentenceStructure = existing?.sentenceStructure.orEmpty(),
         isPremium = isPremium,
@@ -774,6 +782,7 @@ object OfflineEntityMappers {
             title = title,
             meaning = meaning,
             categoryName = categoryName.trim().ifBlank { "All" },
+            level = normalizePatternCefr(level),
             explanation = explanation,
             sentenceStructure = existing?.sentenceStructure.orEmpty(),
             isPremium = isPremium,
@@ -797,7 +806,8 @@ object OfflineEntityMappers {
             isPremium = isPremium,
             order = orderIndex,
             sentenceCount = sentenceCount,
-            isCompleted = isCompleted
+            isCompleted = isCompleted,
+            level = normalizePatternCefr(level)
         )
     }
 
@@ -820,7 +830,8 @@ object OfflineEntityMappers {
             isPremium = isPremium,
             order = orderIndex,
             examples = parsedExamples,
-            isCompleted = isCompleted
+            isCompleted = isCompleted,
+            level = normalizePatternCefr(level)
         )
     }
 }

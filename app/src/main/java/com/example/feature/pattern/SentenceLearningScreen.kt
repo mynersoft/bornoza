@@ -146,6 +146,7 @@ fun SentenceLearningScreen(
                     bottomBar = bottomBar,
                     onRefresh = { viewModel.triggerManualSync() },
                     onSelectCategory = { viewModel.selectCategory(it) },
+                    onSelectLevel = { viewModel.selectLevel(it) },
                     onPatternClick = { patternId ->
                         viewModel.selectPattern(patternId)
                         page = LearningPage.EXPLANATION
@@ -210,21 +211,23 @@ private fun PatternListScreen(
     bottomBar: @Composable () -> Unit = {},
     onRefresh: () -> Unit,
     onSelectCategory: (String) -> Unit,
+    onSelectLevel: (String) -> Unit,
     onPatternClick: (String) -> Unit
 ) {
+    val cefrLevels = remember { listOf("ALL", "A1", "A2", "B1", "B2", "C1", "C2") }
     val categories = remember(state.patterns) {
         listOf("All") + state.patterns
             .map { it.categoryName.trim() }
             .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
             .distinct()
     }
-    val filteredPatterns = remember(state.patterns, state.selectedCategory) {
-        if (state.selectedCategory.equals("All", ignoreCase = true)) {
-            state.patterns
-        } else {
-            state.patterns.filter {
-                it.categoryName.trim().equals(state.selectedCategory, ignoreCase = true)
-            }
+    val filteredPatterns = remember(state.patterns, state.selectedCategory, state.selectedLevel) {
+        state.patterns.filter { p ->
+            val catOk = state.selectedCategory.equals("All", ignoreCase = true) ||
+                p.categoryName.trim().equals(state.selectedCategory, ignoreCase = true)
+            val lvlOk = state.selectedLevel.equals("ALL", ignoreCase = true) ||
+                p.level.trim().equals(state.selectedLevel, ignoreCase = true)
+            catOk && lvlOk
         }
     }
     val appBackground = patternAppBg()
@@ -463,7 +466,25 @@ private fun PatternListScreen(
                             }
                         }
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(cefrLevels, key = { it }) { lvl ->
+                                val isSelected = lvl.equals(state.selectedLevel, ignoreCase = true)
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { onSelectLevel(lvl) },
+                                    label = { Text(if (lvl == "ALL") "All Levels" else lvl) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = accentGreen.copy(alpha = 0.20f),
+                                        selectedLabelColor = accentGreen
+                                    ),
+                                    modifier = Modifier.testTag("pattern_level_chip_$lvl")
+                                )
+                            }
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(categories, key = { it }) { category ->
@@ -548,6 +569,20 @@ private fun PatternCard(
                     fontWeight = FontWeight.Bold,
                     color = darkText
                 )
+
+                Surface(
+                    color = if (isDark) Color(0xFF132E3B) else Color(0xFFE0F2FE),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.padding(start = 6.dp)
+                ) {
+                    Text(
+                        pattern.level,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0369A1),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
                 if (!pattern.categoryName.equals("All", ignoreCase = true)) {
                     Surface(
@@ -793,7 +828,22 @@ private fun PatternExplanationScreen(
                                     modifier = Modifier.size(48.dp)
                                 )
 
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(8.dp))
+
+                                Surface(
+                                    color = if (isDark) Color(0xFF132E3B) else Color(0xFFE0F2FE),
+                                    shape = RoundedCornerShape(20.dp)
+                                ) {
+                                    Text(
+                                        text = "Level ${pattern.level}",
+                                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0369A1),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+
+                                Spacer(Modifier.height(10.dp))
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

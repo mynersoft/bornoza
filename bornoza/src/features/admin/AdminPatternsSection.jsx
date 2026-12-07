@@ -12,16 +12,19 @@ import { CsvImportModal } from "@/components/admin/CsvImportModal";
 import { adminApi } from "@/lib/adminApi";
 import { speakText } from "@/lib/speech";
 
+const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+
 const PATTERN_SAMPLE_CSV = [
-  "title,meaning,categoryName,explanation,isPremium,order,exampleEn,exampleBn",
-  '"Would you mind + V-ing?","আপনি কি ... কিছু মনে করবেন?","Polite Requests","ভদ্রভাবে অনুরোধ করতে ব্যবহৃত হয়।",false,1,"Would you mind opening the window?","জানালাটা একটু খুলে দিলে কি কিছু মনে করবেন?"',
-  '"Used to + Verb","অতীতে নিয়মিত করতাম","Daily Life","অতীতের অভ্যাস বোঝাতে ব্যবহৃত হয়।",false,2,"He used to live in Dhaka.","সে আগে ঢাকায় থাকত।"',
+  "title,meaning,categoryName,level,explanation,isPremium,order,exampleEn,exampleBn",
+  '"Would you mind + V-ing?","আপনি কি ... কিছু মনে করবেন?","Polite Requests","B1","ভদ্রভাবে অনুরোধ করতে ব্যবহৃত হয়।",false,1,"Would you mind opening the window?","জানালাটা একটু খুলে দিলে কি কিছু মনে করবেন?"',
+  '"Used to + Verb","অতীতে নিয়মিত করতাম","Daily Life","A2","অতীতের অভ্যাস বোঝাতে ব্যবহৃত হয়।",false,2,"He used to live in Dhaka.","সে আগে ঢাকায় থাকত।"',
 ].join("\n");
 
 export function AdminPatternsSection() {
   const [patterns, setPatterns] = useState([]);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [levelFilter, setLevelFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [banner, setBanner] = useState(null);
@@ -34,6 +37,7 @@ export function AdminPatternsSection() {
     title: "",
     meaning: "",
     categoryName: "Daily Life",
+    level: "A1",
     explanation: "",
     isPremium: false,
     order: 0,
@@ -43,6 +47,7 @@ export function AdminPatternsSection() {
   // CSV Modal
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvDefaultCategoryName, setCsvDefaultCategoryName] = useState("Daily Life");
+  const [csvDefaultLevel, setCsvDefaultLevel] = useState("A1");
   const [csvDefaultIsPremium, setCsvDefaultIsPremium] = useState(false);
 
   const load = useCallback(async () => {
@@ -71,6 +76,7 @@ export function AdminPatternsSection() {
     const q = search.trim().toLowerCase();
     return patterns.filter((p) => {
       if (categoryFilter !== "ALL" && p.categoryName !== categoryFilter) return false;
+      if (levelFilter !== "ALL" && (p.level || "A1") !== levelFilter) return false;
       if (!q) return true;
       return (
         p.title.toLowerCase().includes(q) ||
@@ -78,7 +84,7 @@ export function AdminPatternsSection() {
         p.categoryName.toLowerCase().includes(q)
       );
     });
-  }, [patterns, search, categoryFilter]);
+  }, [patterns, search, categoryFilter, levelFilter]);
 
   const openCreate = () => {
     setEditingId(null);
@@ -86,6 +92,7 @@ export function AdminPatternsSection() {
       title: "",
       meaning: "",
       categoryName: "Daily Life",
+      level: levelFilter !== "ALL" ? levelFilter : "A1",
       explanation: "",
       isPremium: false,
       order: patterns.length + 1,
@@ -102,6 +109,7 @@ export function AdminPatternsSection() {
         title: detail.title,
         meaning: detail.meaning,
         categoryName: detail.categoryName || "Daily Life",
+        level: detail.level || "A1",
         explanation: detail.explanation || "",
         isPremium: Boolean(detail.isPremium),
         order: detail.order || 0,
@@ -136,6 +144,7 @@ export function AdminPatternsSection() {
           title: form.title.trim(),
           meaning: form.meaning.trim(),
           categoryName: form.categoryName.trim() || "All",
+          level: form.level || "A1",
           explanation: form.explanation.trim(),
           isPremium: form.isPremium,
           order: Number(form.order) || 0,
@@ -147,6 +156,7 @@ export function AdminPatternsSection() {
           title: form.title.trim(),
           meaning: form.meaning.trim(),
           categoryName: form.categoryName.trim() || "All",
+          level: form.level || "A1",
           explanation: form.explanation.trim(),
           isPremium: form.isPremium,
           order: Number(form.order) || 0,
@@ -185,6 +195,7 @@ export function AdminPatternsSection() {
       file,
       csv: csvText,
       defaultCategoryName: csvDefaultCategoryName.trim() || "All",
+      defaultLevel: csvDefaultLevel || "A1",
       defaultIsPremium: csvDefaultIsPremium,
     });
     await load();
@@ -254,6 +265,19 @@ export function AdminPatternsSection() {
             </option>
           ))}
         </select>
+        <select
+          value={levelFilter}
+          onChange={(e) => setLevelFilter(e.target.value)}
+          aria-label="Filter by pattern CEFR level"
+          className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900"
+        >
+          <option value="ALL">All Levels</option>
+          {CEFR_LEVELS.map((lvl) => (
+            <option key={lvl} value={lvl}>
+              Level {lvl}
+            </option>
+          ))}
+        </select>
       </div>
 
       {loading ? (
@@ -278,6 +302,9 @@ export function AdminPatternsSection() {
                   </span>
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     {p.categoryName}
+                  </span>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {p.level || "A1"}
                   </span>
                   {p.isPremium && (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
@@ -349,7 +376,7 @@ export function AdminPatternsSection() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-4">
             <div className="sm:col-span-2">
               <label className="mb-1 block font-bold">Category Name</label>
               <input
@@ -357,6 +384,20 @@ export function AdminPatternsSection() {
                 onChange={(e) => setForm({ ...form, categoryName: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
               />
+            </div>
+            <div>
+              <label className="mb-1 block font-bold">CEFR Level</label>
+              <select
+                value={form.level || "A1"}
+                onChange={(e) => setForm({ ...form, level: e.target.value })}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              >
+                {CEFR_LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block font-bold">Display Order</label>
@@ -481,6 +522,7 @@ export function AdminPatternsSection() {
         requiredHeaders={["title", "meaning"]}
         optionalHeaders={[
           "categoryName",
+          "level",
           "explanation",
           "isPremium",
           "order",
@@ -495,10 +537,10 @@ export function AdminPatternsSection() {
         sampleCsv={PATTERN_SAMPLE_CSV}
         onImport={handleImportCsv}
         extraOptions={
-          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900/50">
+          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-900/50">
             <div>
               <label className="mb-1 block font-bold text-slate-700 dark:text-slate-200">
-                Fallback Category (when column is blank)
+                Fallback Category
               </label>
               <input
                 type="text"
@@ -507,6 +549,22 @@ export function AdminPatternsSection() {
                 placeholder="Daily Life"
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
               />
+            </div>
+            <div>
+              <label className="mb-1 block font-bold text-slate-700 dark:text-slate-200">
+                Fallback CEFR Level
+              </label>
+              <select
+                value={csvDefaultLevel}
+                onChange={(e) => setCsvDefaultLevel(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+              >
+                {CEFR_LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
             </div>
             <label className="flex items-center gap-2 self-end rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
               <input

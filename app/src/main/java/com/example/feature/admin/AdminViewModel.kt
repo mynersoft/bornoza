@@ -87,7 +87,8 @@ class AdminViewModel : ViewModel() {
     fun importPatternsCsv(
         csvText: String,
         defaultCategoryName: String = "All",
-        defaultIsPremium: Boolean = false
+        defaultIsPremium: Boolean = false,
+        defaultLevel: String = "A1"
     ) {
         if (_list.value.importingCsv) return
         val chunks = PatternCsvImportHelper.splitIntoChunks(csvText, maxRowsPerChunk = 200)
@@ -106,7 +107,8 @@ class AdminViewModel : ViewModel() {
                     val batch = AdminApi.importPatternsCsv(
                         csvText = chunk,
                         defaultCategoryName = defaultCategoryName,
-                        defaultIsPremium = defaultIsPremium
+                        defaultIsPremium = defaultIsPremium,
+                        defaultLevel = defaultLevel
                     )
                     totalRows += batch.totalRows
                     inserted += batch.inserted
@@ -165,6 +167,7 @@ class AdminViewModel : ViewModel() {
     fun setTitle(v: String) = editForm { it.copy(title = v) }
     fun setMeaning(v: String) = editForm { it.copy(meaning = v) }
     fun setCategoryName(v: String) = editForm { it.copy(categoryName = v) }
+    fun setLevel(v: String) = editForm { it.copy(level = v) }
     fun setExplanation(v: String) = editForm { it.copy(explanation = v) }
     fun setPremium(v: Boolean) = editForm { it.copy(isPremium = v) }
     fun setOrder(v: String) = editForm { it.copy(order = v.filter(Char::isDigit)) }

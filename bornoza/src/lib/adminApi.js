@@ -386,6 +386,7 @@ export const adminApi = {
       const formData = new FormData();
       formData.append("file", body.file);
       if (body.defaultCategoryName) formData.append("defaultCategoryName", body.defaultCategoryName);
+      if (body.defaultLevel) formData.append("defaultLevel", body.defaultLevel);
       if (typeof body.defaultIsPremium === "boolean") {
         formData.append("defaultIsPremium", String(body.defaultIsPremium));
       }
@@ -399,6 +400,7 @@ export const adminApi = {
       body: {
         csv: body.csv || "",
         defaultCategoryName: body.defaultCategoryName,
+        defaultLevel: body.defaultLevel,
         defaultIsPremium: body.defaultIsPremium,
       },
     });

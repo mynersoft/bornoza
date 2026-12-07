@@ -65,10 +65,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.ui.graphics.Brush
+import com.example.domain.model.CefrLevelProgressItem
+import com.example.domain.model.EarnedBadgeItem
+import com.example.domain.model.ModuleLevelProgressSummary
 import com.example.domain.model.PurchasedCourseItem
 import com.example.domain.model.RecentActivityItem
 import com.example.domain.model.RecommendedCourseItem
 import com.example.domain.model.StudentDashboardData
+import com.example.domain.model.StudentLevelProgressData
 import com.example.ui.theme.LocalIsDarkTheme
 import kotlin.math.roundToInt
 
@@ -1104,3 +1111,491 @@ private fun FeatureNavTile(
         }
     }
 }
+
+private data class TierVisualPalette(
+    val containerColor: Color,
+    val accentColor: Color,
+    val chipBg: Color,
+    val borderColor: Color
+)
+
+private fun tierVisualPalette(tier: String, isDark: Boolean): TierVisualPalette = when (tier.lowercase()) {
+    "diamond" -> if (isDark) {
+        TierVisualPalette(Color(0xFF0E2A3A), Color(0xFF38BDF8), Color(0xFF164E63), Color(0xFF0284C7))
+    } else {
+        TierVisualPalette(Color(0xFFE0F2FE), Color(0xFF0369A1), Color(0xFFBAE6FD), Color(0xFF7DD3FC))
+    }
+    "platinum" -> if (isDark) {
+        TierVisualPalette(Color(0xFF1E223B), Color(0xFFA5B4FC), Color(0xFF312E81), Color(0xFF6366F1))
+    } else {
+        TierVisualPalette(Color(0xFFEEF2FF), Color(0xFF4338CA), Color(0xFFE0E7FF), Color(0xFFA5B4FC))
+    }
+    "gold" -> if (isDark) {
+        TierVisualPalette(Color(0xFF2D220B), Color(0xFFFBBF24), Color(0xFF452E0A), Color(0xFFD97706))
+    } else {
+        TierVisualPalette(Color(0xFFFEF3C7), Color(0xFFB45309), Color(0xFFFDE68A), Color(0xFFF59E0B))
+    }
+    "silver" -> if (isDark) {
+        TierVisualPalette(Color(0xFF1E293B), Color(0xFFCBD5E1), Color(0xFF334155), Color(0xFF64748B))
+    } else {
+        TierVisualPalette(Color(0xFFF1F5F9), Color(0xFF334155), Color(0xFFE2E8F0), Color(0xFFCBD5E1))
+    }
+    "bronze" -> if (isDark) {
+        TierVisualPalette(Color(0xFF2E190C), Color(0xFFFB923C), Color(0xFF431E0E), Color(0xFFC2410C))
+    } else {
+        TierVisualPalette(Color(0xFFFFEDD5), Color(0xFFC2410C), Color(0xFFFED7AA), Color(0xFFFB923C))
+    }
+    else -> if (isDark) {
+        TierVisualPalette(Color(0xFF132A20), Color(0xFF34D399), Color(0xFF163C2B), Color(0xFF10B981))
+    } else {
+        TierVisualPalette(Color(0xFFE6F4EC), Color(0xFF0E6B3B), Color(0xFFD1FAE5), Color(0xFF6EE7B7))
+    }
+}
+
+@Composable
+fun CefrDesignationsAndLevelsSection(
+    levelProgress: StudentLevelProgressData,
+    onOpenModuleRoute: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalIsDarkTheme.current
+    val bg = if (isDark) Color(0xFF0B1120) else Color.White
+    val cardBg = if (isDark) Color(0xFF131C31) else Color(0xFFF8FAFC)
+    val border = if (isDark) Color(0xFF23304A) else Color(0xFFE5E7EB)
+    val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF111827)
+    val textMuted = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280)
+
+    var activeModuleKey by remember { mutableStateOf("vocabulary") }
+    val modules = remember(levelProgress) {
+        listOf(
+            levelProgress.vocabulary,
+            levelProgress.reading,
+            levelProgress.patterns
+        )
+    }
+    val activeModule = modules.firstOrNull { it.moduleKey == activeModuleKey } ?: levelProgress.vocabulary
+    val rankPalette = tierVisualPalette(levelProgress.overallRank.tier, isDark)
+    val rankProgress = (levelProgress.overallRank.averagePercent.coerceIn(0, 100)) / 100f
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(bg)
+            .padding(horizontal = 20.dp, vertical = 22.dp)
+            .testTag("cefr_designations_levels_section"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "Ranks & CEFR Level Progress",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = textPrimary
+        )
+        Text(
+            text = "Saved database milestones & Silver/Gold/Platinum designations across A1–C2",
+            style = MaterialTheme.typography.bodySmall,
+            color = textMuted
+        )
+
+        // Overall Rank Hero Card
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = rankPalette.containerColor,
+            border = BorderStroke(1.dp, rankPalette.borderColor),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("overall_rank_hero_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(rankPalette.chipBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.EmojiEvents,
+                            contentDescription = "Overall rank tier",
+                            tint = rankPalette.accentColor,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "OVERALL DESIGNATION",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = rankPalette.accentColor
+                        )
+                        Text(
+                            text = levelProgress.overallRank.designation.ifBlank { "Starter" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary
+                        )
+                        Text(
+                            text = "${levelProgress.overallRank.averagePercent}% avg mastery · ${levelProgress.overallRank.completedLevelsCount}/18 CEFR stages completed",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = textMuted
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = rankPalette.chipBg
+                    ) {
+                        Text(
+                            text = levelProgress.overallRank.tierLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = rankPalette.accentColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                LinearProgressIndicator(
+                    progress = { rankProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = rankPalette.accentColor,
+                    trackColor = rankPalette.chipBg,
+                    strokeCap = StrokeCap.Round
+                )
+
+                val nextRankLabel = levelProgress.overallRank.nextTier?.let { nt ->
+                    val min = levelProgress.overallRank.nextTierMinPercent ?: 100
+                    "Next milestone: $nt at $min%"
+                } ?: "Highest Diamond Grandmaster tier achieved!"
+                Text(
+                    text = nextRankLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = textMuted
+                )
+            }
+        }
+
+        // 3 Skill Designation Cards (Vocabulary, Reading Practice, Sentence Patterns)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            modules.forEach { mod ->
+                val selected = mod.moduleKey == activeModule.moduleKey
+                val modPalette = tierVisualPalette(mod.tier, isDark)
+                val icon = when (mod.moduleKey) {
+                    "vocabulary" -> Icons.Filled.Style
+                    "reading" -> Icons.Filled.AutoStories
+                    else -> Icons.Filled.GraphicEq
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (selected) modPalette.containerColor else cardBg,
+                    border = BorderStroke(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) modPalette.accentColor else border
+                    ),
+                    modifier = Modifier
+                        .width(172.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { activeModuleKey = mod.moduleKey }
+                        .testTag("skill_designation_card_${mod.moduleKey}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = modPalette.accentColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = modPalette.chipBg
+                            ) {
+                                Text(
+                                    text = mod.tierLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = modPalette.accentColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = mod.title.ifBlank { mod.moduleKey.replaceFirstChar { it.uppercase() } },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = mod.designation,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${mod.overallPercent}% (${mod.completedItems}/${mod.totalItems})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = modPalette.accentColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        // Active Module A1-C2 Breakdown
+        val activePalette = tierVisualPalette(activeModule.tier, isDark)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = cardBg,
+            border = BorderStroke(1.dp, border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("cefr_module_breakdown_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${activeModule.title} · A1 to C2 Breakdown",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary
+                        )
+                        Text(
+                            text = "${activeModule.completedItems} completed of ${activeModule.totalItems} items",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = textMuted
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            val route = when (activeModule.moduleKey) {
+                                "vocabulary" -> "vocab"
+                                "reading" -> "reading"
+                                else -> "patterns"
+                            }
+                            onOpenModuleRoute(route)
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("cefr_open_module_button")
+                    ) {
+                        Text(
+                            text = "Practice",
+                            color = activePalette.accentColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                val displayLevels = activeModule.levels.ifEmpty {
+                    listOf("A1", "A2", "B1", "B2", "C1", "C2").map { lvl ->
+                        CefrLevelProgressItem(level = lvl, designation = "$lvl Starter")
+                    }
+                }
+
+                displayLevels.forEach { lvlItem ->
+                    CefrLevelBreakdownRow(
+                        item = lvlItem,
+                        moduleKey = activeModule.moduleKey,
+                        isDark = isDark,
+                        textPrimary = textPrimary,
+                        textMuted = textMuted,
+                        border = border
+                    )
+                }
+            }
+        }
+
+        // Earned Badges Strip
+        if (levelProgress.earnedBadges.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Unlocked Designations (${levelProgress.earnedBadges.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    levelProgress.earnedBadges.forEach { badge ->
+                        EarnedBadgeChip(badge = badge, isDark = isDark, textPrimary = textPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CefrLevelBreakdownRow(
+    item: CefrLevelProgressItem,
+    moduleKey: String,
+    isDark: Boolean,
+    textPrimary: Color,
+    textMuted: Color,
+    border: Color
+) {
+    val palette = tierVisualPalette(item.tier, isDark)
+    val fraction = (item.percent.coerceIn(0, 100)) / 100f
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isDark) Color(0xFF0F172A) else Color.White,
+        border = BorderStroke(1.dp, border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cefr_level_row_${moduleKey}_${item.level}")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = palette.chipBg
+                    ) {
+                        Text(
+                            text = item.level,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accentColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.designation.ifBlank { "${item.level} ${item.tierLabel}" },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val detailText = if (item.total > 0) {
+                            buildString {
+                                append("${item.completed}/${item.total} done")
+                                if (moduleKey == "vocabulary" && item.mastered > 0) {
+                                    append(" · ${item.mastered} mastered")
+                                }
+                            }
+                        } else {
+                            "No items added yet"
+                        }
+                        Text(
+                            text = detailText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = textMuted
+                        )
+                    }
+                }
+                Text(
+                    text = "${item.percent}%",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accentColor
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = palette.accentColor,
+                trackColor = palette.chipBg.copy(alpha = 0.55f),
+                strokeCap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@Composable
+private fun EarnedBadgeChip(
+    badge: EarnedBadgeItem,
+    isDark: Boolean,
+    textPrimary: Color
+) {
+    val palette = tierVisualPalette(badge.tier, isDark)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = palette.containerColor,
+        border = BorderStroke(1.dp, palette.borderColor),
+        modifier = Modifier.testTag("earned_badge_${badge.id}")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.WorkspacePremium,
+                contentDescription = null,
+                tint = palette.accentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Column {
+                Text(
+                    text = badge.designation.ifBlank { badge.tierLabel },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary,
+                    maxLines = 1
+                )
+                Text(
+                    text = listOfNotNull(badge.moduleTitle.takeIf { it.isNotBlank() }, badge.level).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.accentColor
+                )
+            }
+        }
+    }
+}
+

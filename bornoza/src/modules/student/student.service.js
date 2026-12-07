@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { AppError } from "../../lib/errors.js";
+import { computeStudentLevelProgress } from "../../lib/levelProgressUtils.js";
 import { normalizeReadingGoalMinutes } from "../../lib/readingUtils.js";
 import {
   buildMonthCalendar,
@@ -24,6 +25,7 @@ import Pattern from "../../models/Pattern.js";
 import ReadingAttempt from "../../models/ReadingAttempt.js";
 import ReadingDailyActivity from "../../models/ReadingDailyActivity.js";
 import ReadingPassage from "../../models/ReadingPassage.js";
+import UserLevelProgress from "../../models/UserLevelProgress.js";
 import UserPatternProgress from "../../models/UserPatternProgress.js";
 import UserReadingProgress from "../../models/UserReadingProgress.js";
 import UserSettings from "../../models/UserSettings.js";
@@ -116,6 +118,138 @@ export async function recordStudentActivity({
   throw new AppError(400, "INVALID_ACTIVITY_TYPE", "Unsupported activity type.");
 }
 
+export async function syncUserLevelProgress({ userId, now = new Date() }) {
+  const cleanUserId = String(userId || "").trim();
+  if (!cleanUserId) return null;
+
+  const [
+    vocabTotals,
+    vocabDone,
+    readingTotals,
+    readingDone,
+    patternTotals,
+    patternDone,
+  ] = await Promise.all([
+    Vocabulary.aggregate([
+      { $match: { isPublished: true } },
+      {
+        $group: {
+          _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
+          total: { $sum: 1 },
+        },
+      },
+    ]),
+    UserVocabularyProgress.aggregate([
+      { $match: { userId: cleanUserId, learnedAt: { $ne: null } } },
+      {
+        $lookup: {
+          from: Vocabulary.collection.name,
+          localField: "vocabularyId",
+          foreignField: "_id",
+          as: "vocab",
+        },
+      },
+      { $unwind: "$vocab" },
+      { $match: { "vocab.isPublished": true } },
+      {
+        $group: {
+          _id: { $toUpper: { $ifNull: ["$vocab.level", "A1"] } },
+          completed: { $sum: 1 },
+          mastered: { $sum: { $cond: [{ $eq: ["$status", "mastered"] }, 1, 0] } },
+        },
+      },
+    ]),
+    ReadingPassage.aggregate([
+      { $match: { isPublished: true } },
+      {
+        $group: {
+          _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
+          total: { $sum: 1 },
+        },
+      },
+    ]),
+    UserReadingProgress.aggregate([
+      { $match: { userId: cleanUserId, status: "completed" } },
+      {
+        $lookup: {
+          from: ReadingPassage.collection.name,
+          localField: "passageId",
+          foreignField: "_id",
+          as: "passage",
+        },
+      },
+      { $unwind: "$passage" },
+      { $match: { "passage.isPublished": true } },
+      {
+        $group: {
+          _id: { $toUpper: { $ifNull: ["$passage.level", "A1"] } },
+          completed: { $sum: 1 },
+        },
+      },
+    ]),
+    Pattern.aggregate([
+      {
+        $group: {
+          _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
+          total: { $sum: 1 },
+        },
+      },
+    ]),
+    UserPatternProgress.aggregate([
+      { $match: { userId: cleanUserId, isCompleted: true } },
+      {
+        $lookup: {
+          from: Pattern.collection.name,
+          localField: "patternId",
+          foreignField: "_id",
+          as: "pattern",
+        },
+      },
+      { $unwind: "$pattern" },
+      {
+        $group: {
+          _id: { $toUpper: { $ifNull: ["$pattern.level", "A1"] } },
+          completed: { $sum: 1 },
+        },
+      },
+    ]),
+  ]);
+
+  const snapshot = computeStudentLevelProgress({
+    vocabulary: {
+      totalsByLevel: vocabTotals,
+      completedByLevel: vocabDone,
+      masteredByLevel: vocabDone,
+    },
+    reading: {
+      totalsByLevel: readingTotals,
+      completedByLevel: readingDone,
+    },
+    patterns: {
+      totalsByLevel: patternTotals,
+      completedByLevel: patternDone,
+    },
+    now,
+  });
+
+  await UserLevelProgress.findOneAndUpdate(
+    { userId: cleanUserId },
+    {
+      $set: {
+        version: snapshot.version,
+        lastSyncedAt: now,
+        overallRank: snapshot.overallRank,
+        modules: snapshot.modules,
+        earnedBadges: snapshot.earnedBadges,
+      },
+      $setOnInsert: { userId: cleanUserId },
+    },
+    { upsert: true, new: true }
+  );
+
+  return snapshot;
+}
+
 export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const userId = userDoc.firebaseUid;
   const settingsDoc = await UserSettings.findOne({ user: userDoc._id }).select("vocabulary reading").lean();
@@ -147,6 +281,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     lessonProgressDocs,
     recentLessonProgress,
     recentCallRooms,
+    levelProgressSnapshot,
   ] = await Promise.all([
     VocabularyDailyActivity.find({
       userId,
@@ -264,6 +399,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       .limit(30)
       .select("mode title topic status hostName targetName startedAt endedAt createdAt updatedAt")
       .lean(),
+    syncUserLevelProgress({ userId, now }).catch(() => null),
   ]);
 
   const vocabStats = vocabStatsAgg[0] || {};
@@ -766,5 +902,10 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
         },
       ],
     },
+    levelProgress:
+      levelProgressSnapshot ||
+      computeStudentLevelProgress({
+        now,
+      }),
   };
 }

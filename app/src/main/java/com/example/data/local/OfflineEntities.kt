@@ -133,6 +133,7 @@ data class SentencePatternEntity(
     val title: String,
     val meaning: String,
     val categoryName: String = "All",
+    val level: String = "A1",
     val explanation: String = "",
     val sentenceStructure: String = "",
     val isPremium: Boolean = false,

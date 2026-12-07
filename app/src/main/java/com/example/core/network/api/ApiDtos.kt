@@ -585,6 +585,7 @@ data class PatternSummaryDto(
     val title: String = "",
     val meaning: String = "",
     val categoryName: String = "All",
+    val level: String = "A1",
     val isPremium: Boolean = false,
     val order: Int = 0,
     val sentenceCount: Int = 0
@@ -605,6 +606,7 @@ data class PatternDetailDto(
     val title: String = "",
     val meaning: String = "",
     val categoryName: String = "All",
+    val level: String = "A1",
     val explanation: String = "",
     val isPremium: Boolean = false,
     val order: Int = 0,

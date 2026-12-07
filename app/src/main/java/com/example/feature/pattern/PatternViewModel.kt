@@ -26,6 +26,7 @@ data class PatternListUiState(
     val isLoading: Boolean = true,
     val patterns: List<PatternSummary> = emptyList(),
     val selectedCategory: String = "All",
+    val selectedLevel: String = "ALL",
     val errorMessage: String? = null
 )
 
@@ -115,7 +116,8 @@ class PatternViewModel(
     private fun resolveNavigation(patternId: String): PatternNavInfo {
         val sequence = activePatternSequence(
             patterns = _listState.value.patterns,
-            selectedCategory = _listState.value.selectedCategory
+            selectedCategory = _listState.value.selectedCategory,
+            selectedLevel = _listState.value.selectedLevel
         )
         val index = sequence.indexOfFirst { it.id == patternId }
         if (index < 0) {
@@ -226,6 +228,13 @@ class PatternViewModel(
         _listState.update { it.copy(selectedCategory = category.trim().ifBlank { "All" }) }
     }
 
+    fun selectLevel(level: String) {
+        val normalized = level.trim().uppercase()
+        _listState.update {
+            it.copy(selectedLevel = if (normalized in setOf("A1", "A2", "B1", "B2", "C1", "C2")) normalized else "ALL")
+        }
+    }
+
     fun clearSelectedPattern() {
         _detailState.value = PatternDetailUiState()
     }
@@ -233,14 +242,15 @@ class PatternViewModel(
     companion object {
         internal fun activePatternSequence(
             patterns: List<PatternSummary>,
-            selectedCategory: String
+            selectedCategory: String,
+            selectedLevel: String = "ALL"
         ): List<PatternSummary> {
-            val filtered = if (selectedCategory.equals("All", ignoreCase = true)) {
-                patterns
-            } else {
-                patterns.filter {
-                    it.categoryName.trim().equals(selectedCategory, ignoreCase = true)
-                }
+            val filtered = patterns.filter { item ->
+                val catMatches = selectedCategory.equals("All", ignoreCase = true) ||
+                    item.categoryName.trim().equals(selectedCategory, ignoreCase = true)
+                val lvlMatches = selectedLevel.equals("ALL", ignoreCase = true) ||
+                    item.level.trim().equals(selectedLevel, ignoreCase = true)
+                catMatches && lvlMatches
             }
             return filtered.ifEmpty { patterns }
         }

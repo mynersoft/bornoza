@@ -4,6 +4,7 @@ import {
   parseCsvInteger,
   parseCsvWithAliases,
 } from "./csvUtils.js";
+import { normalizeCefrLevel } from "./levelProgressUtils.js";
 
 const PATTERN_CSV_HEADER_ALIASES = {
   title: "title",
@@ -19,6 +20,9 @@ const PATTERN_CSV_HEADER_ALIASES = {
   category: "categoryName",
   categoryname: "categoryName",
   topic: "categoryName",
+  level: "level",
+  cefr: "level",
+  cefrlevel: "level",
   explanation: "explanation",
   description: "explanation",
   details: "explanation",
@@ -120,12 +124,14 @@ export function normalizePatternTitleKey(title = "") {
 
 export function normalizePatternCsvPayload(input = {}, options = {}) {
   const defaultCategoryName = String(options?.defaultCategoryName || "").trim() || "All";
+  const defaultLevel = normalizeCefrLevel(options?.defaultLevel, "A1");
   const defaultIsPremium =
     typeof options?.defaultIsPremium === "boolean" ? options.defaultIsPremium : false;
 
   const title = String(input.title || "").trim();
   const meaning = String(input.meaning || "").trim();
   const categoryName = String(input.categoryName || "").trim() || defaultCategoryName;
+  const level = normalizeCefrLevel(input.level, defaultLevel);
   const explanation = String(input.explanation || "").trim();
   const isPremium = parseCsvBoolean(input.isPremium, defaultIsPremium);
   const order = parseCsvInteger(input.order, 0);
@@ -135,6 +141,7 @@ export function normalizePatternCsvPayload(input = {}, options = {}) {
     title,
     meaning,
     categoryName,
+    level,
     explanation,
     isPremium,
     order,

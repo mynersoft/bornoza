@@ -131,6 +131,75 @@ data class RecentActivityItem(
     val createdAt: String = ""
 )
 
+data class CefrLevelProgressItem(
+    val level: String = "A1",
+    val total: Int = 0,
+    val completed: Int = 0,
+    val mastered: Int = 0,
+    val inProgress: Int = 0,
+    val percent: Int = 0,
+    val tier: String = "starter",
+    val tierLabel: String = "Starter",
+    val designation: String = "A1 Starter",
+    val nextTier: String? = "Bronze",
+    val nextTierMinPercent: Int? = 10
+)
+
+data class ModuleLevelProgressSummary(
+    val moduleKey: String = "vocabulary",
+    val title: String = "",
+    val totalItems: Int = 0,
+    val completedItems: Int = 0,
+    val masteredItems: Int = 0,
+    val overallPercent: Int = 0,
+    val tier: String = "starter",
+    val tierLabel: String = "Starter",
+    val designation: String = "Starter",
+    val nextTier: String? = "Bronze",
+    val nextTierMinPercent: Int? = 10,
+    val completedLevelsCount: Int = 0,
+    val activeLevelsCount: Int = 0,
+    val levels: List<CefrLevelProgressItem> = emptyList()
+)
+
+data class OverallRankSummary(
+    val averagePercent: Int = 0,
+    val tier: String = "starter",
+    val tierLabel: String = "Starter",
+    val designation: String = "Starter",
+    val nextTier: String? = "Bronze",
+    val nextTierMinPercent: Int? = 10,
+    val completedLevelsCount: Int = 0
+)
+
+data class EarnedBadgeItem(
+    val id: String = "",
+    val module: String = "",
+    val moduleTitle: String = "",
+    val level: String? = null,
+    val tier: String = "starter",
+    val tierLabel: String = "Starter",
+    val designation: String = "",
+    val percent: Int = 0
+)
+
+data class StudentLevelProgressData(
+    val overallRank: OverallRankSummary = OverallRankSummary(),
+    val vocabulary: ModuleLevelProgressSummary = ModuleLevelProgressSummary(
+        moduleKey = "vocabulary",
+        title = "Vocabulary"
+    ),
+    val reading: ModuleLevelProgressSummary = ModuleLevelProgressSummary(
+        moduleKey = "reading",
+        title = "Reading Practice"
+    ),
+    val patterns: ModuleLevelProgressSummary = ModuleLevelProgressSummary(
+        moduleKey = "patterns",
+        title = "Sentence Patterns"
+    ),
+    val earnedBadges: List<EarnedBadgeItem> = emptyList()
+)
+
 data class StudentDashboardData(
     val user: StudentProfileSummary = StudentProfileSummary(),
     val stats: StudentDashboardStats = StudentDashboardStats(),
@@ -141,5 +210,6 @@ data class StudentDashboardData(
     val streakCalendar: StreakCalendarData = StreakCalendarData(),
     val readingReport: ReadingReportSummary = ReadingReportSummary(),
     val courseReport: CourseReportData = CourseReportData(),
-    val recentActivities: List<RecentActivityItem> = emptyList()
+    val recentActivities: List<RecentActivityItem> = emptyList(),
+    val levelProgress: StudentLevelProgressData = StudentLevelProgressData()
 )

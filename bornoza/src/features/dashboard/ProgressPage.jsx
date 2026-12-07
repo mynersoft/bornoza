@@ -11,11 +11,14 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Crown,
   Flame,
   GraduationCap,
+  Medal,
   Mic,
   Puzzle,
   Sparkles,
+  Trophy,
   Video,
 } from "lucide-react";
 import {
@@ -40,6 +43,53 @@ function mapBackendRoute(route) {
   return "/";
 }
 
+function getTierStyles(tier) {
+  switch (String(tier || "starter").toLowerCase()) {
+    case "diamond":
+      return {
+        card: "border-cyan-200 bg-gradient-to-br from-cyan-50 via-sky-50 to-indigo-50 dark:border-cyan-800/60 dark:from-cyan-950/60 dark:via-sky-950/50 dark:to-indigo-950/60",
+        badge: "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/70 dark:text-cyan-200",
+        bar: "bg-gradient-to-r from-cyan-500 to-indigo-500",
+        icon: "text-cyan-600 dark:text-cyan-300",
+      };
+    case "platinum":
+      return {
+        card: "border-slate-300 bg-gradient-to-br from-slate-50 via-indigo-50/50 to-slate-100 dark:border-slate-600 dark:from-slate-800/80 dark:via-indigo-950/40 dark:to-slate-900",
+        badge: "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100",
+        bar: "bg-gradient-to-r from-slate-500 to-indigo-500",
+        icon: "text-slate-700 dark:text-slate-200",
+      };
+    case "gold":
+      return {
+        card: "border-amber-200 bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 dark:border-amber-800/60 dark:from-amber-950/50 dark:via-yellow-950/40 dark:to-orange-950/40",
+        badge: "bg-amber-100 text-amber-800 dark:bg-amber-900/70 dark:text-amber-200",
+        bar: "bg-gradient-to-r from-amber-500 to-yellow-500",
+        icon: "text-amber-600 dark:text-amber-300",
+      };
+    case "silver":
+      return {
+        card: "border-slate-200 bg-gradient-to-br from-slate-50 to-zinc-100 dark:border-slate-700 dark:from-slate-800/60 dark:to-zinc-900/70",
+        badge: "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+        bar: "bg-gradient-to-r from-slate-400 to-slate-600",
+        icon: "text-slate-500 dark:text-slate-300",
+      };
+    case "bronze":
+      return {
+        card: "border-orange-200 bg-gradient-to-br from-orange-50 to-amber-50/70 dark:border-orange-900/60 dark:from-orange-950/40 dark:to-amber-950/30",
+        badge: "bg-orange-100 text-orange-800 dark:bg-orange-900/60 dark:text-orange-200",
+        bar: "bg-gradient-to-r from-orange-500 to-amber-600",
+        icon: "text-orange-600 dark:text-orange-300",
+      };
+    default:
+      return {
+        card: "border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131C31]",
+        badge: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+        bar: "bg-[#0E6B3B]",
+        icon: "text-emerald-600 dark:text-emerald-400",
+      };
+  }
+}
+
 export function ProgressPage() {
   const router = useRouter();
   const { firebaseUser } = useAuth();
@@ -47,6 +97,7 @@ export function ProgressPage() {
   const [filter, setFilter] = useState("all");
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [reportExpanded, setReportExpanded] = useState(true);
+  const [activeLevelModule, setActiveLevelModule] = useState("vocabulary");
 
   const {
     data,
@@ -80,6 +131,15 @@ export function ProgressPage() {
   const showProgress = filter === "all" || filter === "progress";
   const showActivity = filter === "all" || filter === "activity";
   const showCourses = filter === "all" || filter === "courses";
+
+  const levelProgress = data.levelProgress || null;
+  const overallRank = levelProgress?.overallRank || null;
+  const overallRankStyle = getTierStyles(overallRank?.tier);
+  const levelModules = levelProgress?.modules || {};
+  const moduleKeys = ["vocabulary", "reading", "patterns"];
+  const selectedLevelMod =
+    levelModules[activeLevelModule] || levelModules.vocabulary || levelModules.reading || levelModules.patterns || null;
+  const earnedBadges = Array.isArray(levelProgress?.earnedBadges) ? levelProgress.earnedBadges : [];
 
   return (
     <div className="space-y-6">
@@ -199,6 +259,217 @@ export function ProgressPage() {
               </div>
             ))}
           </section>
+
+          {/* CEFR Overall Rank, Skill Designations & A1-C2 Progress */}
+          {levelProgress && (
+            <section className="space-y-4">
+              {/* Overall Rank Hero Card */}
+              {overallRank && (
+                <div className={`rounded-3xl border p-5 shadow-xs ${overallRankStyle.card}`}>
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-3.5">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/90 shadow-xs dark:bg-slate-900/70">
+                        <Crown className={`h-6 w-6 ${overallRankStyle.icon}`} />
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${overallRankStyle.badge}`}>
+                            {overallRank.tierLabel} Tier
+                          </span>
+                          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                            {overallRank.completedLevelsCount || 0} CEFR Level(s) 100% Completed
+                          </span>
+                        </div>
+                        <h2 className="mt-1 font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                          {overallRank.designation}
+                        </h2>
+                        <p className="text-xs text-slate-600 dark:text-slate-300">
+                          {overallRank.totalCompletedItems || 0} of {overallRank.totalTrackedItems || 0} CEFR items completed across Vocabulary, Reading & Patterns
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="min-w-[170px] rounded-2xl bg-white/80 p-3 dark:bg-slate-900/60">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-slate-500 dark:text-slate-400">CEFR Average</span>
+                        <span className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                          {overallRank.averagePercent || 0}%
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                        <div
+                          className={`h-full rounded-full transition-all ${overallRankStyle.bar}`}
+                          style={{ width: `${overallRank.averagePercent || 0}%` }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {overallRank.nextTierLabel
+                          ? `${overallRank.percentToNext}% more to unlock ${overallRank.nextTierLabel}`
+                          : "Top Diamond Grandmaster Rank Unlocked!"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 3 Skill Designation Cards */}
+              <div className="grid gap-3 md:grid-cols-3">
+                {moduleKeys.map((key) => {
+                  const mod = levelModules[key];
+                  if (!mod) return null;
+                  const style = getTierStyles(mod.tier);
+                  const isSelected = activeLevelModule === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveLevelModule(key)}
+                      className={`flex flex-col justify-between rounded-3xl border p-4 text-left transition ${style.card} ${
+                        isSelected
+                          ? "ring-2 ring-[#0E6B3B] dark:ring-emerald-400"
+                          : "hover:opacity-95"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            {mod.title}
+                          </span>
+                          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${style.badge}`}>
+                            {mod.tierLabel}
+                          </span>
+                        </div>
+                        <p className="mt-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
+                          {mod.designation}
+                        </p>
+                        <p className="mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                          {mod.completed}/{mod.total} completed
+                          {key === "vocabulary" && mod.mastered > 0 ? ` · ${mod.mastered} mastered` : ""}
+                        </p>
+                      </div>
+                      <div className="mt-3">
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            Active: {mod.activeLevel || "A1"}
+                          </span>
+                          <span className="text-slate-900 dark:text-white">{mod.percent}%</span>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/80 dark:bg-slate-800">
+                          <div
+                            className={`h-full rounded-full ${style.bar}`}
+                            style={{ width: `${mod.percent}%` }}
+                          />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* A1 - C2 Level Breakdown */}
+              {selectedLevelMod && (
+                <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                        CEFR Level Progress (A1–C2)
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Persisted level completion & designations for {selectedLevelMod.title}
+                      </p>
+                    </div>
+                    <div className="flex gap-1.5 rounded-2xl bg-slate-100 p-1 dark:bg-slate-900">
+                      {moduleKeys.map((key) => {
+                        const m = levelModules[key];
+                        if (!m) return null;
+                        const active = activeLevelModule === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setActiveLevelModule(key)}
+                            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                              active
+                                ? "bg-[#0E6B3B] text-white shadow-xs"
+                                : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                            }`}
+                          >
+                            {key === "vocabulary"
+                              ? "Vocabulary"
+                              : key === "reading"
+                                ? "Reading"
+                                : "Patterns"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {(selectedLevelMod.levels || []).map((lvl) => {
+                      const lvlStyle = getTierStyles(lvl.tier);
+                      return (
+                        <div
+                          key={lvl.level}
+                          className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/60"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white font-display text-xs font-extrabold text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white">
+                                {lvl.level}
+                              </span>
+                              <div>
+                                <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                                  {lvl.designation}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  {lvl.completed}/{lvl.total} done
+                                  {selectedLevelMod.moduleKey === "vocabulary" && lvl.mastered > 0
+                                    ? ` · ${lvl.mastered} mastered`
+                                    : ""}
+                                </p>
+                              </div>
+                            </div>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${lvlStyle.badge}`}>
+                              {lvl.percent}%
+                            </span>
+                          </div>
+                          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                            <div
+                              className={`h-full rounded-full transition-all ${lvlStyle.bar}`}
+                              style={{ width: `${lvl.percent}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {earnedBadges.length > 0 && (
+                    <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+                      <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                        <Trophy className="h-4 w-4 text-amber-500" /> Unlocked Designations ({earnedBadges.length})
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {earnedBadges.slice(0, 8).map((badge) => {
+                          const bStyle = getTierStyles(badge.tier);
+                          return (
+                            <span
+                              key={badge.key}
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${bStyle.badge}`}
+                            >
+                              <Medal className="h-3 w-3" />
+                              {badge.title}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Weekly Activity Matrix */}
           <section className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">

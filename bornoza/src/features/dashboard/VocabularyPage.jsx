@@ -22,13 +22,22 @@ import {
 } from "@/components/vocabulary/VocabPracticeViews";
 import { VocabSpeakingPanel } from "@/components/vocabulary/VocabSpeakingPanel";
 import { useAuth } from "@/components/providers/AuthContext";
+import { useDailySync } from "@/components/providers/DailySyncProvider";
 import { apiRequest } from "@/lib/apiClient";
+import {
+  applyPendingVocabCacheToDaily,
+  applyPendingVocabCacheToWords,
+  queueVocabFavorite,
+  queueVocabLearn,
+  queueVocabReview,
+} from "@/lib/dailySyncQueue";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import { evaluateSentenceWithTools } from "@/lib/sentenceChecker";
 import { speakText } from "@/lib/speech";
 
 export function VocabularyPage() {
   const { firebaseUser } = useAuth();
+  const { syncSettings, pendingCount, syncing, syncNow } = useDailySync();
   const uid = firebaseUser?.uid || "anon";
 
   const [screen, setScreen] = useState("dashboard");
@@ -158,10 +167,11 @@ export function VocabularyPage() {
 
   useEffect(() => {
     if (dailyEnabled && dailyQuery.data) {
-      setDailySession(dailyQuery.data);
-      setDeck(dailyQuery.data.words || []);
+      const mergedDaily = applyPendingVocabCacheToDaily(uid, dailyQuery.data);
+      setDailySession(mergedDaily);
+      setDeck(mergedDaily.words || []);
     }
-  }, [dailyEnabled, dailyQuery.data]);
+  }, [dailyEnabled, dailyQuery.data, uid]);
 
   const reviewQuery = useQuery({
     queryKey: queryKeys.vocabReview(uid, reviewSubTab),
@@ -194,9 +204,9 @@ export function VocabularyPage() {
 
   useEffect(() => {
     if (browserQuery.data?.items) {
-      setBrowserWords(browserQuery.data.items);
+      setBrowserWords(applyPendingVocabCacheToWords(uid, browserQuery.data.items));
     }
-  }, [browserQuery.data]);
+  }, [browserQuery.data, uid]);
 
   const bookmarksQuery = useQuery({
     queryKey: queryKeys.vocabBookmarks(uid),
@@ -266,110 +276,165 @@ export function VocabularyPage() {
   };
 
   const handleKnowWord = async (wordId, knowsWord) => {
-    if (learnBusy) return;
-    setLearnBusy(true);
     setBanner(null);
-    try {
-      const res = await apiRequest("/api/vocabulary/learn", {
-        method: "POST",
-        body: { vocabularyId: wordId, knowsWord },
-      });
 
-      setDeck((prev) =>
-        prev.map((w) =>
-          w.id === wordId
-            ? {
-                ...w,
-                status: knowsWord ? "learning" : w.status,
-                progress: {
-                  status: w.progress?.status || "learning",
-                  isFavorite: w.progress?.isFavorite ?? Boolean(w.isFavorite),
-                  correctCount: (w.progress?.correctCount || 0) + (knowsWord ? 1 : 0),
-                  wrongCount: (w.progress?.wrongCount || 0) + (knowsWord ? 0 : 1),
-                  reviewCount: w.progress?.reviewCount || 0,
-                  intervalDays: w.progress?.intervalDays || 1,
-                  repetition: w.progress?.repetition || 0,
-                  learnedAt: new Date().toISOString(),
-                },
-              }
-            : w
-        )
+    const existingWord = deck.find((w) => w.id === wordId);
+    const wasAlreadyLearned = Boolean(
+      existingWord?.progress?.learnedAt ||
+        existingWord?.status === "learning" ||
+        existingWord?.status === "mastered"
+    );
+
+    const nowIso = new Date().toISOString();
+    const patchDeckWords = (list) =>
+      (list || []).map((w) =>
+        w.id === wordId
+          ? {
+              ...w,
+              status: knowsWord ? "learning" : w.status,
+              progress: {
+                status: w.progress?.status || "learning",
+                isFavorite: w.progress?.isFavorite ?? Boolean(w.isFavorite),
+                correctCount: (w.progress?.correctCount || 0) + (knowsWord ? 1 : 0),
+                wrongCount: (w.progress?.wrongCount || 0) + (knowsWord ? 0 : 1),
+                reviewCount: w.progress?.reviewCount || 0,
+                intervalDays: w.progress?.intervalDays || 1,
+                repetition: w.progress?.repetition || 0,
+                learnedAt: w.progress?.learnedAt || nowIso,
+              },
+            }
+          : w
       );
 
-      if (res.daily) {
-        setDailySession((prev) =>
-          prev
-            ? {
-                ...prev,
-                newWordsDone: res.daily.newWordsDone ?? prev.newWordsDone + 1,
-                isGoalCompleted: res.daily.isGoalCompleted ?? prev.isGoalCompleted,
-              }
-            : prev
-        );
-      }
+    // 1. Update UI & local state immediately (0ms delay on Next click)
+    setDeck((prev) => patchDeckWords(prev));
+    setDailySession((prev) => {
+      if (!prev) return prev;
+      const cap = prev.dailyGoal || deck.length || 5;
+      const nextDone = wasAlreadyLearned
+        ? prev.newWordsDone || 0
+        : Math.min(cap, (prev.newWordsDone || 0) + 1);
+      return {
+        ...prev,
+        words: patchDeckWords(prev.words),
+        newWordsDone: nextDone,
+        isGoalCompleted: Boolean(prev.isGoalCompleted || nextDone >= cap),
+      };
+    });
 
-      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
-      void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "review"] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabProgress(uid) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
-
-      if (deckIndex + 1 < deck.length) {
-        setDeckIndex((idx) => idx + 1);
-      } else {
-        setCelebrationOpen(true);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) });
-      }
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        text: err instanceof Error ? err.message : "Could not save word progress.",
-      });
-    } finally {
-      setLearnBusy(false);
+    if (deckIndex + 1 < deck.length) {
+      setDeckIndex((idx) => idx + 1);
+    } else {
+      setCelebrationOpen(true);
     }
+
+    // Optimistically update TanStack Query cache so Dashboard matches right away
+    queryClient.setQueryData(queryKeys.vocabDaily(uid), (old) => {
+      if (!old) return old;
+      const cap = old.dailyGoal || old.words?.length || 5;
+      const nextDone = wasAlreadyLearned
+        ? old.newWordsDone || 0
+        : Math.min(cap, (old.newWordsDone || 0) + 1);
+      return {
+        ...old,
+        words: patchDeckWords(old.words),
+        newWordsDone: nextDone,
+        isGoalCompleted: Boolean(old.isGoalCompleted || nextDone >= cap),
+      };
+    });
+
+    // 2. If user chose Realtime mode, persist immediately in background;
+    // otherwise queue locally for scheduled (9:00 AM) or manual backup.
+    if (syncSettings.mode === "realtime") {
+      void apiRequest("/api/vocabulary/learn", {
+        method: "POST",
+        body: { vocabularyId: wordId, knowsWord },
+      })
+        .then((res) => {
+          if (res?.daily) {
+            setDailySession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    newWordsDone: res.daily.newWordsDone ?? prev.newWordsDone,
+                    isGoalCompleted: res.daily.isGoalCompleted ?? prev.isGoalCompleted,
+                  }
+                : prev
+            );
+          }
+          void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+          void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "review"] });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.vocabProgress(uid) });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+        })
+        .catch(() => {
+          queueVocabLearn(uid, wordId, knowsWord);
+        });
+      return;
+    }
+
+    queueVocabLearn(uid, wordId, knowsWord);
   };
 
   const handleToggleBookmark = async (word) => {
     const nextFav = !(word.progress?.isFavorite ?? word.isFavorite ?? false);
+    const patchWord = (w) =>
+      w.id === word.id
+        ? {
+            ...w,
+            isFavorite: nextFav,
+            progress: w.progress ? { ...w.progress, isFavorite: nextFav } : w.progress,
+          }
+        : w;
+
+    setDeck((prev) => prev.map(patchWord));
+    setBrowserWords((prev) => prev.map(patchWord));
+    if (!nextFav) {
+      setBookmarks((prev) => prev.filter((w) => w.id !== word.id));
+    } else {
+      setBookmarks((prev) => prev.map(patchWord));
+    }
+    setBanner({
+      tone: "success",
+      text: nextFav ? `Saved "${word.word}" to bookmarks.` : `Removed "${word.word}" from bookmarks.`,
+    });
+
+    if (syncSettings.mode !== "realtime") {
+      queueVocabFavorite(uid, word.id, nextFav);
+      return;
+    }
+
     try {
       await apiRequest("/api/vocabulary/favorites", {
         method: "POST",
         body: { vocabularyId: word.id, isFavorite: nextFav },
       });
-      const patchWord = (w) =>
-        w.id === word.id
-          ? {
-              ...w,
-              isFavorite: nextFav,
-              progress: w.progress ? { ...w.progress, isFavorite: nextFav } : w.progress,
-            }
-          : w;
-      setDeck((prev) => prev.map(patchWord));
-      setBrowserWords((prev) => prev.map(patchWord));
-      if (!nextFav) {
-        setBookmarks((prev) => prev.filter((w) => w.id !== word.id));
-      } else {
-        setBookmarks((prev) => prev.map(patchWord));
-      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabBookmarks(uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
       void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "words"] });
-      setBanner({
-        tone: "success",
-        text: nextFav ? `Saved "${word.word}" to bookmarks.` : `Removed "${word.word}" from bookmarks.`,
-      });
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        text: err instanceof Error ? err.message : "Could not update bookmark.",
-      });
+    } catch {
+      queueVocabFavorite(uid, word.id, nextFav);
     }
   };
 
   const handleSubmitReview = async (vocabularyId, quality) => {
     if (reviewBusy) return;
-    setReviewBusy(true);
     setBanner(null);
+
+    if (syncSettings.mode !== "realtime") {
+      queueVocabReview(uid, vocabularyId, quality);
+      queryClient.setQueryData(queryKeys.vocabReview(uid, reviewSubTab), (old) => {
+        if (!old || !Array.isArray(old.items)) return old;
+        return {
+          ...old,
+          items: old.items.filter((item) => String(item.id) !== String(vocabularyId)),
+        };
+      });
+      setBanner({ tone: "success", text: "Review cached locally for scheduled sync." });
+      return;
+    }
+
+    setReviewBusy(true);
     try {
       await apiRequest("/api/vocabulary/review", {
         method: "POST",
@@ -583,6 +648,30 @@ export function VocabularyPage() {
       : "Could not load settings."
     : null;
 
+  const syncStatus = {
+    mode: syncSettings.mode,
+    syncTime: syncSettings.syncTime,
+    pendingCount,
+    syncing,
+    onSyncNow: async () => {
+      try {
+        const res = await syncNow();
+        setBanner({
+          tone: "success",
+          text:
+            res?.syncedCount > 0
+              ? `Synced ${res.syncedCount} cached item(s) to database.`
+              : "All daily progress is already synced.",
+        });
+      } catch (err) {
+        setBanner({
+          tone: "error",
+          text: err instanceof Error ? err.message : "Sync failed. Please try again.",
+        });
+      }
+    },
+  };
+
   return (
     <div className="mx-auto w-full max-w-[640px]">
       {screen === "dashboard" && (
@@ -591,6 +680,7 @@ export function VocabularyPage() {
           loading={loadingDash}
           error={dashError}
           banner={banner}
+          syncStatus={syncStatus}
           onDismissBanner={() => setBanner(null)}
           onRetry={loadDashboard}
           onContinueLearning={openLearnDeck}
@@ -619,6 +709,7 @@ export function VocabularyPage() {
           error={dailyError}
           busy={learnBusy}
           banner={banner}
+          syncStatus={syncStatus}
           onDismissBanner={() => setBanner(null)}
           onBack={navigateBack}
           onRetry={() => void dailyQuery.refetch()}
@@ -638,6 +729,7 @@ export function VocabularyPage() {
           error={dailyError}
           busy={learnBusy}
           banner={banner}
+          syncStatus={syncStatus}
           onDismissBanner={() => setBanner(null)}
           onBack={navigateBack}
           onRetry={() => void dailyQuery.refetch()}
@@ -815,6 +907,7 @@ export function VocabularyPage() {
           onBack={navigateBack}
           onRetry={() => void settingsQuery.refetch()}
           onSave={saveSettings}
+          onSyncBanner={(msg) => setBanner(msg)}
         />
       )}
 

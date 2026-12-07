@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   BarChart3,
+  Bell,
   BookOpen,
   Bot,
   CreditCard,
@@ -85,6 +86,9 @@ const AdminVocabularySection = lazy(() =>
 const AdminApkSection = lazy(() =>
   import("./AdminApkSection").then((m) => ({ default: m.AdminApkSection }))
 );
+const AdminNotificationsSection = lazy(() =>
+  import("./AdminNotificationsSection").then((m) => ({ default: m.AdminNotificationsSection }))
+);
 
 const ADMIN_NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -94,6 +98,7 @@ const ADMIN_NAV_ITEMS = [
   { id: "patterns", label: "Sentence Patterns", icon: Puzzle },
   { id: "users", label: "User Management", icon: Users },
   { id: "payments", label: "Payments & Subscriptions", icon: CreditCard },
+  { id: "notifications", label: "Notifications", icon: Bell },
   { id: "ai", label: "AI Settings", icon: Bot },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "apk", label: "Android App (APK)", icon: Smartphone },
@@ -233,6 +238,7 @@ export function AdminDashboardPage() {
               {section === "patterns" && <AdminPatternsSection />}
               {section === "users" && <AdminUsersSection />}
               {section === "payments" && <AdminPaymentsSection />}
+              {section === "notifications" && <AdminNotificationsSection />}
               {section === "ai" && <AdminAiSettingsSection />}
               {section === "analytics" && <AdminAnalyticsSection />}
               {section === "apk" && <AdminApkSection />}

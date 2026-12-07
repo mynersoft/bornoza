@@ -7,9 +7,11 @@ import {
   ArrowRight,
   Bookmark,
   Check,
+  CloudUpload,
   FlipHorizontal2,
   Volume2,
 } from "lucide-react";
+import { formatSyncTimeLabel } from "@/lib/dailySyncUtils";
 import { speakText } from "@/lib/speech";
 import {
   isVocabWordFavorite,
@@ -29,6 +31,7 @@ export function VocabWordDetailDeckView({
   error,
   busy,
   banner,
+  syncStatus,
   onDismissBanner,
   onBack,
   onRetry,
@@ -219,7 +222,7 @@ export function VocabWordDetailDeckView({
             <button
               type="button"
               onClick={() => onMove(-1)}
-              disabled={currentIndex <= 0 || busy}
+              disabled={currentIndex <= 0}
               className="inline-flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] border border-[#E5E7EB] bg-white text-sm font-semibold text-[#111827] transition hover:bg-slate-50 disabled:opacity-40 dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -228,13 +231,34 @@ export function VocabWordDetailDeckView({
             <button
               type="button"
               onClick={() => onKnowWord(currentWord.id, true)}
-              disabled={busy}
-              className="inline-flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] bg-[#0E6B3B] text-sm font-semibold text-white transition hover:bg-[#0B552F] disabled:opacity-60 dark:bg-[#52B788] dark:text-[#072214]"
+              className="inline-flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] bg-[#0E6B3B] text-sm font-semibold text-white transition hover:bg-[#0B552F] dark:bg-[#52B788] dark:text-[#072214]"
             >
-              <span>{busy ? "Saving..." : isLastWord ? "Finish" : "Next"}</span>
+              <span>{isLastWord ? "Finish" : "Next"}</span>
               {isLastWord ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
             </button>
           </div>
+
+          {syncStatus && syncStatus.pendingCount > 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-[14px] border border-[#FDE68A] bg-[#FEF3C7]/45 px-3.5 py-2 text-xs text-[#92400E] dark:border-[#5C4115] dark:bg-[#3E2B0D]/40 dark:text-[#F3B44B]">
+              <span>
+                {syncStatus.pendingCount} cached ·{" "}
+                {syncStatus.mode === "scheduled"
+                  ? `Auto-sync ${formatSyncTimeLabel(syncStatus.syncTime)}`
+                  : syncStatus.mode === "manual"
+                  ? "Manual backup"
+                  : "Syncing..."}
+              </span>
+              <button
+                type="button"
+                disabled={syncStatus.syncing}
+                onClick={syncStatus.onSyncNow}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0E6B3B] px-2.5 py-1 font-bold text-white disabled:opacity-50 dark:bg-[#52B788] dark:text-[#072214]"
+              >
+                <CloudUpload className="h-3.5 w-3.5" />
+                {syncStatus.syncing ? "Syncing..." : "Sync Now"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -248,6 +272,7 @@ export function VocabFlashcardsView({
   error,
   busy,
   banner,
+  syncStatus,
   onDismissBanner,
   onBack,
   onRetry,
@@ -397,23 +422,21 @@ export function VocabFlashcardsView({
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={busy}
               onClick={() => {
                 setFlipped(false);
                 onKnowWord(word.id, false);
               }}
-              className="h-[52px] rounded-[14px] border border-[#DC2626]/50 text-sm font-semibold text-[#DC2626] transition hover:bg-[#FEE2E2]/40 disabled:opacity-50 dark:border-[#FCA5A5]/50 dark:text-[#FCA5A5]"
+              className="h-[52px] rounded-[14px] border border-[#DC2626]/50 text-sm font-semibold text-[#DC2626] transition hover:bg-[#FEE2E2]/40 dark:border-[#FCA5A5]/50 dark:text-[#FCA5A5]"
             >
               Don't Know
             </button>
             <button
               type="button"
-              disabled={busy}
               onClick={() => {
                 setFlipped(false);
                 onKnowWord(word.id, true);
               }}
-              className={`h-[52px] rounded-[14px] text-sm font-semibold transition disabled:opacity-50 ${
+              className={`h-[52px] rounded-[14px] text-sm font-semibold transition ${
                 isFlashcardKnown
                   ? "border border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
                   : "bg-[#0E6B3B] text-white hover:bg-[#0B552F] dark:bg-[#52B788] dark:text-[#072214]"
@@ -441,6 +464,28 @@ export function VocabFlashcardsView({
               Next
             </button>
           </div>
+
+          {syncStatus && syncStatus.pendingCount > 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-[14px] border border-[#FDE68A] bg-[#FEF3C7]/45 px-3.5 py-2 text-xs text-[#92400E] dark:border-[#5C4115] dark:bg-[#3E2B0D]/40 dark:text-[#F3B44B]">
+              <span>
+                {syncStatus.pendingCount} cached ·{" "}
+                {syncStatus.mode === "scheduled"
+                  ? `Auto-sync ${formatSyncTimeLabel(syncStatus.syncTime)}`
+                  : syncStatus.mode === "manual"
+                  ? "Manual backup"
+                  : "Syncing..."}
+              </span>
+              <button
+                type="button"
+                disabled={syncStatus.syncing}
+                onClick={syncStatus.onSyncNow}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0E6B3B] px-2.5 py-1 font-bold text-white disabled:opacity-50 dark:bg-[#52B788] dark:text-[#072214]"
+              >
+                <CloudUpload className="h-3.5 w-3.5" />
+                {syncStatus.syncing ? "Syncing..." : "Sync Now"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

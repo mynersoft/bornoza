@@ -38,6 +38,7 @@ import { SESSION_CACHE_QUERY_OPTIONS, queryClient, queryKeys } from "@/lib/query
 import { speakText } from "@/lib/speech";
 import { useUiStore } from "@/stores/uiStore";
 import { ModalWrapper, StatusBanner, StudentAvatar } from "@/components/common/UiPrimitives";
+import { NotificationBellButton } from "@/components/notifications/NotificationBellButton";
 
 const NAV_LEARNING_ITEMS = [
   { to: "/", label: "Home", icon: Home },
@@ -49,7 +50,7 @@ const NAV_LEARNING_ITEMS = [
   { to: "/chat", label: "Student Chat", icon: MessageSquare },
   { to: "/calls", label: "Video Calls", icon: Video },
   { to: "/random-video-call", label: "Random Video Call", icon: Shuffle },
-  { to: "/progress", label: "All Activity", icon: BarChart3 },
+  { to: "/progress", label: "My Progress", icon: BarChart3 },
 ];
 
 const NAV_ACCOUNT_ITEMS = [
@@ -451,14 +452,7 @@ export function AppShell({ children }) {
               {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            <button
-              type="button"
-              onClick={() => router.push("/progress")}
-              className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1.5 text-xs font-extrabold text-orange-600 transition hover:bg-orange-100 dark:bg-orange-950/40 dark:text-orange-300"
-            >
-              <Flame className="h-3.5 w-3.5 text-orange-500" />
-              {streakDays}d
-            </button>
+            <NotificationBellButton />
 
             <button
               type="button"

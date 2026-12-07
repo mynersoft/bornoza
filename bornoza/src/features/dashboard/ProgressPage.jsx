@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity,
   Award,
   BookOpen,
   Calendar,
@@ -129,7 +128,6 @@ export function ProgressPage() {
   }
 
   const showProgress = filter === "all" || filter === "progress";
-  const showActivity = filter === "all" || filter === "activity";
   const showCourses = filter === "all" || filter === "courses";
 
   const levelProgress = data.levelProgress || null;
@@ -187,7 +185,6 @@ export function ProgressPage() {
         {[
           { id: "all", label: "All Overview" },
           { id: "progress", label: "Progress & Weekly" },
-          { id: "activity", label: "Activity Log" },
           { id: "courses", label: "Courses & Purchases" },
         ].map((chip) => (
           <button
@@ -637,44 +634,6 @@ export function ProgressPage() {
                     </p>
                   </div>
                   <GraduationCap className="h-5 w-5 text-blue-600" />
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Recent Activity Timeline */}
-      {showActivity && (
-        <section className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
-          <h2 className="font-display text-lg font-extrabold">Recent Activity Timeline</h2>
-          {data.recentActivities.length === 0 ? (
-            <p className="mt-3 text-xs text-slate-500">
-              Your recent lessons, vocabulary sessions, and reading logs will appear here.
-            </p>
-          ) : (
-            <div className="mt-4 space-y-2.5">
-              {data.recentActivities.map((act) => (
-                <button
-                  key={act.id}
-                  type="button"
-                  onClick={() => router.push(mapBackendRoute(act.route))}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-100 p-3.5 text-left transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
-                      <Activity className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold">{act.title}</p>
-                      <p className="text-xs text-slate-500">
-                        {act.subtitle} {act.detail ? `• ${act.detail}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-[11px] text-slate-400">
-                    {new Date(act.createdAt).toLocaleDateString()}
-                  </span>
                 </button>
               ))}
             </div>

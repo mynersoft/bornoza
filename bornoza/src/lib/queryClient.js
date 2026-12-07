@@ -72,6 +72,7 @@ export const queryKeys = {
   chatRooms: (uid) => ["user", uid, "chat", "rooms"],
   callLobby: (uid) => ["user", uid, "calls", "lobby"],
   callDirectStudents: (uid, q) => ["user", uid, "calls", "students", q],
+  notifications: (uid) => ["user", uid, "notifications"],
 };
 
 export function clearUserScopedCache() {

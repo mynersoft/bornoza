@@ -44,6 +44,16 @@ const userSettingsSchema = new mongoose.Schema(
       reminderEnabled: { type: Boolean, default: false },
       reminderTime: { type: String, default: "20:00", trim: true, maxlength: 10 },
     },
+    dataSync: {
+      mode: {
+        type: String,
+        enum: ["scheduled", "manual", "realtime"],
+        default: "scheduled",
+      },
+      syncTime: { type: String, default: "09:00", trim: true, maxlength: 10 },
+      timezone: { type: String, default: "Asia/Dhaka", trim: true, maxlength: 64 },
+      lastSyncedAt: { type: Date, default: null },
+    },
   },
   { timestamps: true, collection: "userSettings" }
 );

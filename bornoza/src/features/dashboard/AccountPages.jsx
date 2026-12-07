@@ -16,6 +16,7 @@ import {
   StatusBanner,
   StudentAvatar,
 } from "@/components/common/UiPrimitives";
+import { DataSyncSettingsCard } from "@/components/common/DataSyncSettingsCard";
 import { auth } from "@/lib/firebase/client";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
@@ -232,6 +233,8 @@ export function ProfilePage() {
           {saving ? "Saving..." : "Save Changes"}
         </button>
       </form>
+
+      <DataSyncSettingsCard onStatusMessage={setBanner} />
     </div>
   );
 }

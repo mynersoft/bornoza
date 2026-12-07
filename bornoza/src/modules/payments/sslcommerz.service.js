@@ -9,6 +9,7 @@ import {
   verifySslCommerzValidationPayload,
 } from "../../lib/sslcommerz.js";
 import { assertCourseObjectId } from "../courses/course.service.js";
+import { createCoursePurchaseNotification } from "../notifications/notification.service.js";
 import Course from "../../models/Course.js";
 import CoursePurchase from "../../models/CoursePurchase.js";
 
@@ -196,6 +197,20 @@ export async function verifyAndFinalizePaidOrder(purchase, valId) {
       },
     }
   );
+
+  try {
+    await createCoursePurchaseNotification({
+      userId: purchase.userId,
+      courseId: purchase.courseId,
+      courseTitle: purchase.courseTitle,
+      amount: purchase.amount,
+      currency: purchase.currency || "BDT",
+      tranId: purchase.tranId,
+      manual: false,
+    });
+  } catch {
+    // Non-blocking safeguard so notification creation never breaks payment callback
+  }
 
   return CoursePurchase.findById(purchase._id).lean();
 }

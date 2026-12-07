@@ -15,6 +15,7 @@ import {
   Settings,
   Sparkles,
 } from "lucide-react";
+import { formatSyncTimeLabel } from "@/lib/dailySyncUtils";
 import {
   VocabEmptyState,
   VocabErrorState,
@@ -28,6 +29,7 @@ export function VocabDashboardView({
   loading,
   error,
   banner,
+  syncStatus,
   onDismissBanner,
   onRetry,
   onContinueLearning,
@@ -72,6 +74,25 @@ export function VocabDashboardView({
           isError={banner.tone === "error"}
           onDismiss={onDismissBanner}
         />
+      )}
+
+      {syncStatus && syncStatus.pendingCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[#FDE68A] bg-[#FEF3C7]/45 px-3.5 py-2.5 text-xs text-[#92400E] dark:border-[#5C4115] dark:bg-[#3E2B0D]/40 dark:text-[#F3B44B]">
+          <span>
+            {syncStatus.pendingCount} daily word update(s) cached ·{" "}
+            {syncStatus.mode === "scheduled"
+              ? `Auto-saves at ${formatSyncTimeLabel(syncStatus.syncTime)}`
+              : "Tap Sync Now to back up"}
+          </span>
+          <button
+            type="button"
+            disabled={syncStatus.syncing}
+            onClick={syncStatus.onSyncNow}
+            className="rounded-lg bg-[#0E6B3B] px-3 py-1 font-bold text-white disabled:opacity-50 dark:bg-[#52B788] dark:text-[#072214]"
+          >
+            {syncStatus.syncing ? "Syncing..." : "Sync Now"}
+          </button>
+        </div>
       )}
 
       {loading ? (

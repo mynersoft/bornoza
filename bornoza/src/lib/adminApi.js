@@ -477,4 +477,18 @@ export const adminApi = {
     apiRequest("/api/v1/admin/apk", {
       method: "DELETE",
     }),
+
+  // 12. Notifications
+  listNotifications: (params) => apiRequest(`/api/v1/admin/notifications${qs(params)}`),
+
+  sendNotifications: (body) =>
+    apiRequest("/api/v1/admin/notifications", {
+      method: "POST",
+      body,
+    }),
+
+  deleteNotification: (id) =>
+    apiRequest(`/api/v1/admin/notifications/${id}`, {
+      method: "DELETE",
+    }),
 };

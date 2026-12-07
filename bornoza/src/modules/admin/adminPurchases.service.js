@@ -9,6 +9,7 @@ import {
   validateManualGrantInput,
 } from "../../lib/adminPurchaseUtils.js";
 import { verifyAndFinalizePaidOrder } from "../payments/sslcommerz.service.js";
+import { createCoursePurchaseNotification } from "../notifications/notification.service.js";
 import Course from "../../models/Course.js";
 import CoursePurchase from "../../models/CoursePurchase.js";
 import User from "../../models/User.js";
@@ -261,6 +262,19 @@ export async function adminUpdatePurchaseStatus({
       },
       { new: true }
     ).lean();
+    try {
+      await createCoursePurchaseNotification({
+        userId: updated?.userId || existing.userId,
+        courseId: updated?.courseId || existing.courseId,
+        courseTitle: updated?.courseTitle || existing.courseTitle,
+        amount: updated?.amount ?? existing.amount,
+        currency: updated?.currency || existing.currency || "BDT",
+        tranId: updated?.tranId || existing.tranId,
+        manual: true,
+      });
+    } catch {
+      // Non-blocking notification safeguard
+    }
     const [hydrated] = await hydratePurchaseDocs([updated]);
     return {
       purchase: hydrated,
@@ -364,6 +378,20 @@ export async function adminCreateManualPurchase({ body = {}, adminUid = "" } = {
     paidAt: now,
     validatedAt: now,
   });
+
+  try {
+    await createCoursePurchaseNotification({
+      userId: student.firebaseUid,
+      courseId: course._id,
+      courseTitle: course.title,
+      amount,
+      currency: "BDT",
+      tranId,
+      manual: true,
+    });
+  } catch {
+    // Non-blocking notification safeguard
+  }
 
   const [hydrated] = await hydratePurchaseDocs([created.toObject()]);
   return {

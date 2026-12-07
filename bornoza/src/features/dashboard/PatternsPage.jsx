@@ -21,7 +21,9 @@ import {
   StatusBanner,
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
+import { useDailySync } from "@/components/providers/DailySyncProvider";
 import { apiRequest } from "@/lib/apiClient";
+import { queuePatternProgress } from "@/lib/dailySyncQueue";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import {
   compareSpokenToExpected,
@@ -34,6 +36,7 @@ const PATTERN_CEFR_LEVELS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
 
 export function PatternsPage() {
   const { firebaseUser } = useAuth();
+  const { syncSettings } = useDailySync();
   const uid = firebaseUser?.uid || "anon";
 
   const [search, setSearch] = useState("");
@@ -158,6 +161,14 @@ export function PatternsPage() {
   };
 
   const markCompleted = async (patternId) => {
+    setCompletedIds((prev) => new Set(prev).add(patternId));
+    setCelebrationOpen(true);
+
+    if (syncSettings.mode !== "realtime") {
+      queuePatternProgress(uid, patternId, true);
+      return;
+    }
+
     try {
       await apiRequest(`/api/v1/patterns/${patternId}/progress`, {
         method: "POST",
@@ -168,8 +179,6 @@ export function PatternsPage() {
         method: "POST",
         body: { type: "pattern", patternId, durationSeconds: 90 },
       }).catch(() => {});
-      setCompletedIds((prev) => new Set(prev).add(patternId));
-      setCelebrationOpen(true);
       void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.patternsList(uid) });
     } catch (err) {

@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Search,
 } from "lucide-react";
+import { DataSyncSettingsCard } from "@/components/common/DataSyncSettingsCard";
 import {
   isVocabWordMasteredOrKnown,
   VocabEmptyState,
@@ -489,6 +490,7 @@ export function VocabSettingsView({
   onBack,
   onRetry,
   onSave,
+  onSyncBanner,
 }) {
   const [dailyGoalInput, setDailyGoalInput] = useState(
     String(Math.max(5, settings?.dailyGoal ?? 5))
@@ -719,6 +721,8 @@ export function VocabSettingsView({
           >
             {saving ? "Saving..." : "Save Settings"}
           </button>
+
+          <DataSyncSettingsCard onStatusMessage={onSyncBanner} />
         </div>
       )}
     </div>

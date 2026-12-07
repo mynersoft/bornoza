@@ -8,6 +8,11 @@ import {
   toPublicUser,
   upsertUserFromToken,
 } from "../../modules/auth/auth.service.js";
+import {
+  checkAndCreateIrregularStreakNotification,
+  createNotification,
+  getUnreadNotificationCount,
+} from "../../modules/notifications/notification.service.js";
 import { readJson, validateRegister } from "../../validators/auth.validator.js";
 
 export const postGoogleAuth = apiHandler(async (request) => {
@@ -44,11 +49,42 @@ export const postAuthSync = apiHandler(async (request) => {
   ]);
   const name = typeof body?.name === "string" ? body.name.trim().slice(0, 60) : undefined;
   const { user, isNewUser } = await upsertUserFromToken(decoded, { name });
-  return ok({ user: toPublicUser(user), isNewUser }, isNewUser ? 201 : 200);
+  let unreadNotificationsCount = 0;
+  try {
+    if (isNewUser) {
+      await createNotification({
+        userId: user.firebaseUid,
+        type: "announcement",
+        title: "Welcome to Bornoza!",
+        message: "Start your 60-day English mastery journey with daily words, spoken patterns, and reading practice.",
+        actionRoute: "/vocabulary",
+        actionLabel: "Start Learning",
+        source: "system",
+        campaignKey: `welcome:${user.firebaseUid}`,
+      });
+    } else {
+      await checkAndCreateIrregularStreakNotification(user);
+    }
+    unreadNotificationsCount = await getUnreadNotificationCount(user.firebaseUid);
+  } catch {
+    unreadNotificationsCount = 0;
+  }
+  return ok(
+    { user: { ...toPublicUser(user), unreadNotificationsCount }, isNewUser },
+    isNewUser ? 201 : 200
+  );
 }, { limit: 30 });
 
 export const getAuthMe = withAuth(
-  async (_request, { user }) => ok({ user: toPublicUser(user) }),
+  async (_request, { user }) => {
+    let unreadNotificationsCount = 0;
+    try {
+      unreadNotificationsCount = await getUnreadNotificationCount(user.firebaseUid);
+    } catch {
+      unreadNotificationsCount = 0;
+    }
+    return ok({ user: { ...toPublicUser(user), unreadNotificationsCount } });
+  },
   { limit: 60 }
 );
 

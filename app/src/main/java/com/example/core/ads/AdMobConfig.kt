@@ -4,9 +4,13 @@ import android.content.Context
 import com.example.BuildConfig
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.MobileAds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -30,6 +34,7 @@ enum class AdUnitFormat(val officialTestUnitId: String) {
 object AdMobManager {
     const val OFFICIAL_TEST_PUBLISHER_PREFIX = "ca-app-pub-3940256099942544/"
 
+    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val initializeAttempted = AtomicBoolean(false)
     private val _isInitialized = MutableStateFlow(false)
     val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
@@ -45,9 +50,15 @@ object AdMobManager {
         val appContext = context.applicationContext ?: context
         return runCatching {
             if (initializeAttempted.compareAndSet(false, true)) {
-                MobileAds.initialize(appContext) {
-                    _isInitialized.value = true
-                    onComplete?.invoke()
+                initScope.launch {
+                    runCatching {
+                        MobileAds.initialize(appContext) {
+                            _isInitialized.value = true
+                            onComplete?.invoke()
+                        }
+                    }.onFailure {
+                        initializeAttempted.set(false)
+                    }
                 }
             } else {
                 onComplete?.invoke()

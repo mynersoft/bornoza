@@ -229,10 +229,13 @@ class VocabularyViewModel(
         }
     }
 
+    private val refreshedWordIds = mutableSetOf<String>()
+
     fun loadDailyWords(openDeck: Boolean = false) {
         viewModelScope.launch {
             _dailyState.value = UiState.Loading
             if (openDeck) {
+                refreshedWordIds.clear()
                 _wordDeck.update { list ->
                     list.filterNot { it.progress.status.equals("learning", ignoreCase = true) }
                 }
@@ -255,8 +258,55 @@ class VocabularyViewModel(
     }
 
     fun setDeckWords(words: List<VocabWord>, startIndex: Int = 0) {
+        refreshedWordIds.clear()
         _wordDeck.value = words
         _currentDeckIndex.value = startIndex.coerceIn(0, (words.size - 1).coerceAtLeast(0))
+    }
+
+    fun refreshDeckWord(wordId: String) {
+        if (wordId.isBlank() || wordId.startsWith("offline_word_")) return
+        if (!refreshedWordIds.add(wordId)) return
+        viewModelScope.launch {
+            repo.fetchWordDetail(wordId)
+                .onSuccess { fresh ->
+                    fun VocabWord.mergeWithFresh(): VocabWord {
+                        if (id != fresh.id) return this
+                        val mergedKnown = progress.isKnown || fresh.progress.isKnown
+                        val mergedFav = progress.isFavorite || fresh.progress.isFavorite
+                        val mergedStatus = when {
+                            mergedKnown -> "mastered"
+                            fresh.progress.status != "new" -> fresh.progress.status
+                            else -> progress.status
+                        }
+                        return fresh.copy(
+                            progress = fresh.progress.copy(
+                                status = mergedStatus,
+                                isFavorite = mergedFav,
+                                isKnown = mergedKnown
+                            )
+                        )
+                    }
+                    _wordDeck.update { list -> list.map { it.mergeWithFresh() } }
+                    _dailyState.update { state ->
+                        if (state is UiState.Success) {
+                            UiState.Success(state.data.copy(words = state.data.words.map { it.mergeWithFresh() }))
+                        } else state
+                    }
+                    _wordsState.update { state ->
+                        if (state is UiState.Success) {
+                            UiState.Success(state.data.copy(items = state.data.items.map { it.mergeWithFresh() }))
+                        } else state
+                    }
+                    _favoritesState.update { state ->
+                        if (state is UiState.Success) {
+                            UiState.Success(state.data.map { it.mergeWithFresh() })
+                        } else state
+                    }
+                }
+                .onFailure {
+                    refreshedWordIds.remove(wordId)
+                }
+        }
     }
 
     fun openSingleWordInDeck(wordId: String) {

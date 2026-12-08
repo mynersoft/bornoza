@@ -448,9 +448,9 @@ private fun AdminWordFormDialog(
             Button(
                 onClick = {
                     val examples = listOfNotNull(
-                        if (ex1En.isNotBlank() && ex1Bn.isNotBlank()) VocabExample(ex1En.trim(), ex1Bn.trim()) else null,
-                        if (ex2En.isNotBlank() && ex2Bn.isNotBlank()) VocabExample(ex2En.trim(), ex2Bn.trim()) else null,
-                        if (ex3En.isNotBlank() && ex3Bn.isNotBlank()) VocabExample(ex3En.trim(), ex3Bn.trim()) else null
+                        if (ex1En.isNotBlank() || ex1Bn.isNotBlank()) VocabExample(ex1En.trim(), ex1Bn.trim()) else null,
+                        if (ex2En.isNotBlank() || ex2Bn.isNotBlank()) VocabExample(ex2En.trim(), ex2Bn.trim()) else null,
+                        if (ex3En.isNotBlank() || ex3Bn.isNotBlank()) VocabExample(ex3En.trim(), ex3Bn.trim()) else null
                     )
                     onSave(
                         VocabWord(

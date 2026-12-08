@@ -272,6 +272,19 @@ test("Vocabulary CSV and normalizer support 3 example pairs", () => {
     { en: "Keep your focus steady.", bn: "মনোযোগ স্থির রাখো।" },
     { en: "Focus helps learning.", bn: "মনোযোগ শেখায় সাহায্য করে।" },
   ]);
+
+  const partial = normalizeVocabularyPayload({
+    word: "bloom",
+    meaning: "ফোটা",
+    example1En: "Roses bloom in spring.",
+    example1Bn: "",
+    example2En: "",
+    example2Bn: "বসন্তে ফুল ফোটে।",
+  });
+  assert.deepEqual(partial.examples, [
+    { en: "Roses bloom in spring.", bn: "" },
+    { en: "", bn: "বসন্তে ফুল ফোটে।" },
+  ]);
 });
 
 test("Known words never persist to MongoDB while bookmarks save and DELETE/remove cleanly", () => {

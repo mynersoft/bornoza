@@ -224,7 +224,7 @@ class NetworkAndSyncQueueTest {
             userId = "user_test",
             operationType = PendingOperationType.VOCAB_LEARN,
             entityId = "v1",
-            payloadJson = PendingSyncQueue.encodePayload(VocabLearnQueuePayload("v1", true)),
+            payloadJson = PendingSyncQueue.encodePayload(VocabLearnQueuePayload("v1", false)),
             idempotencyKey = "vocab_learn:user_test:v1"
         )
         val opReading = queue.enqueueCoalesced(

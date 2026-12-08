@@ -93,6 +93,7 @@ fun WordDetailDeckScreen(
     onMove: (Int) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onKnowWord: (String, Boolean) -> Unit,
+    onWordShown: (String) -> Unit = {},
     isOnlineOverride: Boolean? = null
 ) {
     val pal = vocabPalette()
@@ -106,6 +107,10 @@ fun WordDetailDeckScreen(
     val isOnline = isOnlineOverride ?: observedOnline
 
     val currentWord = deck.getOrNull(currentIndex)
+
+    LaunchedEffect(currentWord?.id) {
+        currentWord?.id?.takeIf { it.isNotBlank() }?.let(onWordShown)
+    }
 
     LaunchedEffect(currentWord?.id, autoPronounce) {
         if (currentWord != null && autoPronounce) {
@@ -174,9 +179,10 @@ fun WordDetailDeckScreen(
                     LazyColumn(
                         modifier = Modifier
                             .widthIn(max = 600.dp)
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .testTag("vocab_detail_list"),
                         contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (!feedback.message.isNullOrBlank()) {
                             item { VocabFeedbackBanner(message = feedback.message, isError = feedback.isError) }
@@ -198,8 +204,8 @@ fun WordDetailDeckScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(22.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -342,13 +348,18 @@ fun WordDetailDeckScreen(
                         }
 
                         // Examples Section
-                        if (currentWord.examples.isNotEmpty()) {
+                        val visibleExamples = currentWord.examples.filter {
+                            it.en.isNotBlank() || it.bn.isNotBlank()
+                        }
+                        if (visibleExamples.isNotEmpty()) {
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
                                     color = pal.card,
                                     border = BorderStroke(1.dp, pal.border),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("vocab_examples_card")
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(18.dp),
@@ -360,33 +371,39 @@ fun WordDetailDeckScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = pal.textPrimary
                                         )
-                                        currentWord.examples.forEach { ex ->
+                                        visibleExamples.forEach { ex ->
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = ex.en,
-                                                        style = MaterialTheme.typography.bodyLarge,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = pal.textPrimary
-                                                    )
-                                                    Text(
-                                                        text = ex.bn,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = pal.textSecondary
-                                                    )
+                                                    if (ex.en.isNotBlank()) {
+                                                        Text(
+                                                            text = ex.en,
+                                                            style = MaterialTheme.typography.bodyLarge,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = pal.textPrimary
+                                                        )
+                                                    }
+                                                    if (ex.bn.isNotBlank()) {
+                                                        Text(
+                                                            text = ex.bn,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = pal.textSecondary
+                                                        )
+                                                    }
                                                 }
-                                                IconButton(
-                                                    onClick = { player.play(ex.en) },
-                                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                                ) {
-                                                    Icon(
-                                                        Icons.AutoMirrored.Filled.VolumeUp,
-                                                        contentDescription = "Listen example",
-                                                        tint = pal.primary
-                                                    )
+                                                if (ex.en.isNotBlank()) {
+                                                    IconButton(
+                                                        onClick = { player.play(ex.en) },
+                                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                                    ) {
+                                                        Icon(
+                                                            Icons.AutoMirrored.Filled.VolumeUp,
+                                                            contentDescription = "Listen example",
+                                                            tint = pal.primary
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -526,7 +543,8 @@ fun FlashcardsScreen(
     onRetry: () -> Unit,
     onMove: (Int) -> Unit,
     onKnowWord: (String, Boolean) -> Unit,
-    onToggleBookmark: ((String) -> Unit)? = null
+    onToggleBookmark: ((String) -> Unit)? = null,
+    onWordShown: (String) -> Unit = {}
 ) {
     val pal = vocabPalette()
     val context = LocalContext.current
@@ -534,6 +552,9 @@ fun FlashcardsScreen(
     DisposableEffect(Unit) { onDispose { player.release() } }
 
     val word = deck.getOrNull(currentIndex)
+    LaunchedEffect(word?.id) {
+        word?.id?.takeIf { it.isNotBlank() }?.let(onWordShown)
+    }
     var flipped by remember(word?.id) { mutableStateOf(false) }
     val rotation by animateFloatAsState(
         targetValue = if (flipped) 180f else 0f,
@@ -692,16 +713,23 @@ fun FlashcardsScreen(
                                             color = pal.primary
                                         )
                                     }
-                                    if (word.examples.isNotEmpty()) {
+                                    val visibleFlashExamples = word.examples.filter {
+                                        it.en.isNotBlank() || it.bn.isNotBlank()
+                                    }
+                                    if (visibleFlashExamples.isNotEmpty()) {
                                         item {
                                             Text("Examples", style = MaterialTheme.typography.labelLarge, color = pal.gold, fontWeight = FontWeight.Bold)
                                         }
-                                        word.examples.forEach { ex ->
+                                        visibleFlashExamples.forEach { ex ->
                                             item {
                                                 Surface(shape = RoundedCornerShape(12.dp), color = pal.background, modifier = Modifier.fillMaxWidth()) {
                                                     Column(modifier = Modifier.padding(12.dp)) {
-                                                        Text(ex.en, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = pal.textPrimary)
-                                                        Text(ex.bn, style = MaterialTheme.typography.bodySmall, color = pal.textSecondary)
+                                                        if (ex.en.isNotBlank()) {
+                                                            Text(ex.en, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = pal.textPrimary)
+                                                        }
+                                                        if (ex.bn.isNotBlank()) {
+                                                            Text(ex.bn, style = MaterialTheme.typography.bodySmall, color = pal.textSecondary)
+                                                        }
                                                     }
                                                 }
                                             }

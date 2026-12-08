@@ -179,7 +179,8 @@ fun VocabularyRoute(
                 onRetry = { vm.loadDailyWords(openDeck = true) },
                 onMove = { delta -> vm.moveDeck(delta) },
                 onToggleBookmark = { id -> vm.toggleBookmark(id) },
-                onKnowWord = { id, knows -> vm.markWordLearned(id, knows) }
+                onKnowWord = { id, knows -> vm.markWordLearned(id, knows) },
+                onWordShown = { id -> vm.refreshDeckWord(id) }
             )
         }
 
@@ -193,7 +194,8 @@ fun VocabularyRoute(
                 onRetry = { vm.loadDailyWords(openDeck = true) },
                 onMove = { delta -> vm.moveDeck(delta) },
                 onKnowWord = { id, knows -> vm.markWordLearned(id, knows) },
-                onToggleBookmark = { id -> vm.toggleBookmark(id) }
+                onToggleBookmark = { id -> vm.toggleBookmark(id) },
+                onWordShown = { id -> vm.refreshDeckWord(id) }
             )
         }
 

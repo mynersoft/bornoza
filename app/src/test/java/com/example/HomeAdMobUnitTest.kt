@@ -160,6 +160,7 @@ class HomeAdMobUnitTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vocab_detail_list").performScrollToNode(hasTestTag("vocab_previous_button"))
         composeRule.onNodeWithTag("vocab_previous_button").assertIsDisplayed()
         composeRule.onNodeWithTag("vocab_next_button").assertIsDisplayed()
         composeRule.onNodeWithTag("vocab_learn_word_admob_container").assertExists()

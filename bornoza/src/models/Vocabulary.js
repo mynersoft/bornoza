@@ -2,8 +2,8 @@ import mongoose from "mongoose";
 
 const vocabularyExampleSchema = new mongoose.Schema(
   {
-    en: { type: String, required: true, trim: true },
-    bn: { type: String, required: true, trim: true },
+    en: { type: String, default: "", trim: true },
+    bn: { type: String, default: "", trim: true },
   },
   { _id: false }
 );

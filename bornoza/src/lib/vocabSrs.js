@@ -267,12 +267,12 @@ export function normalizeVocabularyPayload(input = {}, options = {}) {
   if (Array.isArray(input.examples)) {
     examples = input.examples
       .map((e) => ({ en: String(e?.en || "").trim(), bn: String(e?.bn || "").trim() }))
-      .filter((e) => e.en && e.bn);
+      .filter((e) => e.en || e.bn);
   } else {
     for (let idx = 1; idx <= 3; idx += 1) {
       const en = String(input[`example${idx}En`] || "").trim();
       const bn = String(input[`example${idx}Bn`] || "").trim();
-      if (en && bn) {
+      if (en || bn) {
         examples.push({ en, bn });
       }
     }

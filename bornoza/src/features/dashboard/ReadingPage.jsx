@@ -416,6 +416,8 @@ export function ReadingPage() {
       setLookupWord({ ...lookupWord, inUserVocabulary: true });
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabBookmarks(uid) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) });
+      void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "words"] });
       setBanner({ tone: "success", text: `"${lookupWord.word}" saved to your Vocabulary Hub!` });
     } catch (err) {
       setBanner({

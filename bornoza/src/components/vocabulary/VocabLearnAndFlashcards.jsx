@@ -170,30 +170,38 @@ export function VocabWordDetailDeckView({
             </div>
           </div>
 
-          {currentWord.examples.length > 0 && (
+          {(currentWord.examples || []).some((ex) => ex?.en || ex?.bn) && (
             <div className="rounded-[20px] border border-[#E5E7EB] bg-white p-[18px] dark:border-[#263B2E] dark:bg-[#15221A]">
               <h3 className="font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">
                 Examples
               </h3>
               <div className="mt-3 space-y-3">
-                {currentWord.examples.map((ex, i) => (
-                  <div key={i} className="flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-base font-medium text-[#111827] dark:text-[#F0F7F2]">
-                        {ex.en}
-                      </p>
-                      <p className="mt-0.5 text-sm text-[#6B7280] dark:text-[#A7BDB0]">{ex.bn}</p>
+                {currentWord.examples
+                  .filter((ex) => ex?.en || ex?.bn)
+                  .map((ex, i) => (
+                    <div key={i} className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        {ex.en && (
+                          <p className="text-base font-medium text-[#111827] dark:text-[#F0F7F2]">
+                            {ex.en}
+                          </p>
+                        )}
+                        {ex.bn && (
+                          <p className="mt-0.5 text-sm text-[#6B7280] dark:text-[#A7BDB0]">{ex.bn}</p>
+                        )}
+                      </div>
+                      {ex.en && (
+                        <button
+                          type="button"
+                          onClick={() => speakText(ex.en)}
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#0E6B3B] transition hover:bg-[#D1FAE5]/60 dark:text-[#52B788] dark:hover:bg-[#163D28]/60"
+                          aria-label="Listen example"
+                        >
+                          <Volume2 className="h-5 w-5" />
+                        </button>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => speakText(ex.en)}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#0E6B3B] transition hover:bg-[#D1FAE5]/60 dark:text-[#52B788] dark:hover:bg-[#163D28]/60"
-                      aria-label="Listen example"
-                    >
-                      <Volume2 className="h-5 w-5" />
-                    </button>
-                  </div>
-                ))}
+                  ))}
               </div>
             </div>
           )}
@@ -415,22 +423,28 @@ export function VocabFlashcardsView({
                   </p>
                 </div>
 
-                {word.examples.length > 0 && (
+                {(word.examples || []).some((ex) => ex?.en || ex?.bn) && (
                   <div className="space-y-2">
                     <p className="text-xs font-bold text-[#D97706] dark:text-[#F3B44B]">Examples</p>
-                    {word.examples.map((ex, i) => (
-                      <div
-                        key={i}
-                        className="rounded-[12px] bg-[#F8FAF9] p-3 dark:bg-[#0D1510]"
-                      >
-                        <p className="text-sm font-medium text-[#111827] dark:text-[#F0F7F2]">
-                          {ex.en}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[#6B7280] dark:text-[#A7BDB0]">
-                          {ex.bn}
-                        </p>
-                      </div>
-                    ))}
+                    {word.examples
+                      .filter((ex) => ex?.en || ex?.bn)
+                      .map((ex, i) => (
+                        <div
+                          key={i}
+                          className="rounded-[12px] bg-[#F8FAF9] p-3 dark:bg-[#0D1510]"
+                        >
+                          {ex.en && (
+                            <p className="text-sm font-medium text-[#111827] dark:text-[#F0F7F2]">
+                              {ex.en}
+                            </p>
+                          )}
+                          {ex.bn && (
+                            <p className="mt-0.5 text-xs text-[#6B7280] dark:text-[#A7BDB0]">
+                              {ex.bn}
+                            </p>
+                          )}
+                        </div>
+                      ))}
                   </div>
                 )}
 

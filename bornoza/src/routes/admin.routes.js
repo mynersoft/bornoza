@@ -1,0 +1,1008 @@
+import { Router } from "express";
+import mongoose from "mongoose";
+import { withAdmin } from "../lib/adminGuard.js";
+import {
+  createSignedCourseMediaUploadParams,
+  deleteCourseMedia,
+  fetchCoursePdfDocument,
+  uploadCourseMedia,
+} from "../lib/cloudinaryMedia.js";
+import { AppError } from "../lib/errors.js";
+import { toExpressHandler } from "../lib/expressAdapter.js";
+import { ok } from "../lib/response.js";
+import {
+  CEFR_LEVELS,
+  VOCAB_CSV_MAX_BYTES,
+  VOCAB_CSV_MAX_ROWS,
+  normalizeVocabularyPayload,
+  parseVocabularyCsv,
+  slugify,
+} from "../lib/vocabSrs.js";
+import UserVocabularyProgress from "../models/UserVocabularyProgress.js";
+import Vocabulary from "../models/Vocabulary.js";
+import VocabularyCategory from "../models/VocabularyCategory.js";
+import {
+  getAdminAiManagementOverview,
+  resetAiConfig,
+  updateAiConfig,
+} from "../modules/ai/aiConfig.service.js";
+import {
+  adminCreateCourse,
+  adminCreateLesson,
+  adminCreateModule,
+  adminDeleteCourse,
+  adminDeleteLesson,
+  adminDeleteModule,
+  adminDuplicateLesson,
+  adminGetCourseDetail,
+  adminGetLesson,
+  adminImportCoursesCsv,
+  adminListCourses,
+  adminListLessons,
+  adminListModules,
+  adminReorderLessons,
+  adminReorderModules,
+  adminUpdateCourse,
+  adminUpdateLesson,
+  adminUpdateModule,
+} from "../modules/courses/course.service.js";
+import { COURSE_CSV_MAX_BYTES } from "../lib/courseCsvUtils.js";
+import { assertObjectId } from "../modules/vocabulary/vocabulary.service.js";
+import { readJson } from "../validators/auth.validator.js";
+
+const router = Router();
+
+// --- AI management: /api/admin/ai ---
+router.get(
+  "/ai",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const { searchParams } = new URL(req.url);
+      const windowDays = Number(searchParams.get("window") || 7);
+      const overview = await getAdminAiManagementOverview({ windowDays });
+      return ok(overview);
+    }, { limit: 60 })
+  )
+);
+
+router.patch(
+  "/ai",
+  toExpressHandler(
+    withAdmin(async (req, { adminUid }) => {
+      const body = await readJson(req);
+      const windowDays = Number(body?.windowDays || 7);
+      await updateAiConfig({ adminUid, body });
+      const overview = await getAdminAiManagementOverview({ windowDays });
+      return ok(overview);
+    }, { limit: 40 })
+  )
+);
+
+router.post(
+  "/ai",
+  toExpressHandler(
+    withAdmin(async (req, { adminUid }) => {
+      const body = await readJson(req);
+      const action = String(body?.action || "reset").trim().toLowerCase();
+      const windowDays = Number(body?.windowDays || 7);
+      if (action === "reset") {
+        await resetAiConfig({ adminUid, section: body?.section || "all" });
+      }
+      const overview = await getAdminAiManagementOverview({ windowDays });
+      return ok(overview);
+    }, { limit: 30 })
+  )
+);
+
+// --- Courses: /api/admin/courses ---
+router.get(
+  "/courses",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const { searchParams } = new URL(req.url);
+      const data = await adminListCourses({
+        page: Number(searchParams.get("page")) || 1,
+        limit: Number(searchParams.get("limit")) || 20,
+        level: searchParams.get("level") || "ALL",
+        category: searchParams.get("category") || "",
+        published: searchParams.get("published") || "all",
+        search: searchParams.get("search") || "",
+      });
+      return ok(data);
+    }, { limit: 60 })
+  )
+);
+
+router.post(
+  "/courses",
+  toExpressHandler(
+    withAdmin(async (req, { adminUid }) => {
+      const body = await readJson(req);
+      const data = await adminCreateCourse({ adminUid, body });
+      return ok(data, 201);
+    }, { limit: 40 })
+  )
+);
+
+// IMPORTANT: /courses/import BEFORE /courses/:id
+router.post(
+  "/courses/import",
+  toExpressHandler(
+    withAdmin(async (req, { adminUid }) => {
+      const contentType = String(req.headers.get("content-type") || "").toLowerCase();
+      let csvText = "";
+      let targetCourseId = "";
+      let defaultLevel = "Beginner";
+      let defaultCategory = "General";
+      let defaultIsPublished = false;
+      let defaultIsPremium = false;
+
+      if (contentType.includes("multipart/form-data")) {
+        const formData = await req.formData();
+        const file = formData.get("file");
+        const rawText = formData.get("csv") ?? formData.get("csvText");
+        targetCourseId = String(formData.get("targetCourseId") || "").trim();
+        defaultLevel = String(formData.get("defaultLevel") || "Beginner").trim() || "Beginner";
+        defaultCategory = String(formData.get("defaultCategory") || "General").trim() || "General";
+        defaultIsPublished = parseOptionalBooleanFlag(formData.get("defaultIsPublished"), false);
+        defaultIsPremium = parseOptionalBooleanFlag(formData.get("defaultIsPremium"), false);
+
+        if (file && typeof file === "object" && typeof file.text === "function") {
+          const fileName = String(file.name || "").toLowerCase();
+          if (fileName && !fileName.endsWith(".csv") && !fileName.endsWith(".txt")) {
+            throw new AppError(400, "INVALID_FILE_TYPE", "Please upload a .csv file.");
+          }
+          if (typeof file.size === "number" && file.size > COURSE_CSV_MAX_BYTES) {
+            throw new AppError(400, "CSV_TOO_LARGE", "CSV file is too large (max 2.5 MB).");
+          }
+          csvText = await file.text();
+        } else if (typeof rawText === "string") {
+          csvText = rawText;
+        }
+      } else {
+        const body = await readJson(req);
+        csvText = String(body?.csv ?? body?.csvText ?? "");
+        targetCourseId = String(body?.targetCourseId || "").trim();
+        defaultLevel = String(body?.defaultLevel || "Beginner").trim() || "Beginner";
+        defaultCategory = String(body?.defaultCategory || "General").trim() || "General";
+        defaultIsPublished = parseOptionalBooleanFlag(body?.defaultIsPublished, false);
+        defaultIsPremium = parseOptionalBooleanFlag(body?.defaultIsPremium, false);
+      }
+
+      const summary = await adminImportCoursesCsv({
+        csvText,
+        targetCourseId,
+        defaultLevel,
+        defaultCategory,
+        defaultIsPublished,
+        defaultIsPremium,
+        adminUid,
+      });
+      return ok(summary);
+    }, { limit: 15 })
+  )
+);
+
+// IMPORTANT: /courses/media BEFORE /courses/:id
+router.get(
+  "/courses/media",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const { searchParams } = new URL(req.url);
+      const url = searchParams.get("url") || "";
+      const publicId = searchParams.get("publicId") || "";
+      const title = searchParams.get("title") || "lesson_document";
+
+      const { buffer, fileName, contentType } = await fetchCoursePdfDocument({
+        url,
+        publicId,
+        title,
+      });
+
+      return new Response(buffer, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Content-Disposition": `inline; filename="${fileName}"`,
+          "Content-Length": String(buffer.length),
+          "Cache-Control": "private, max-age=600",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }, { limit: 60 })
+  )
+);
+
+router.post(
+  "/courses/media",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const { searchParams } = new URL(req.url);
+      const contentType = String(req.headers.get("content-type") || "").toLowerCase();
+
+      if (searchParams.get("mode") === "sign" || contentType.includes("application/json")) {
+        const body = await readJson(req);
+        const mediaType = body.mediaType || searchParams.get("mediaType") || "image";
+        const signed = createSignedCourseMediaUploadParams({ mediaType });
+        return ok(signed);
+      }
+
+      let formData;
+      try {
+        formData = await req.formData();
+      } catch {
+        throw new AppError(400, "INVALID_FORM_DATA", "Expected multipart/form-data file upload.");
+      }
+
+      const file = formData.get("file");
+      const mediaType = String(formData.get("mediaType") || searchParams.get("mediaType") || "").trim();
+
+      if (!file || typeof file.arrayBuffer !== "function") {
+        throw new AppError(400, "MISSING_FILE", "A file field is required in multipart/form-data.");
+      }
+
+      const arrayBuffer = await file.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      const uploaded = await uploadCourseMedia({
+        buffer,
+        mediaType,
+        mimeType: file.type || "",
+        fileName: file.name || `${mediaType || "asset"}`,
+      });
+
+      return ok(uploaded, 201);
+    }, { limit: 30 })
+  )
+);
+
+router.delete(
+  "/courses/media",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const { searchParams } = new URL(req.url);
+      let publicId = searchParams.get("publicId") || "";
+      let mediaType = searchParams.get("mediaType") || "image";
+
+      if (!publicId) {
+        const body = await readJson(req);
+        publicId = String(body.publicId || "").trim();
+        mediaType = String(body.mediaType || mediaType).trim();
+      }
+
+      if (!publicId) {
+        throw new AppError(400, "VALIDATION_ERROR", "publicId is required to delete media.");
+      }
+
+      await deleteCourseMedia(publicId, mediaType);
+      return ok({ deleted: true, publicId });
+    }, { limit: 30 })
+  )
+);
+
+router.get(
+  "/courses/:id",
+  toExpressHandler(
+    withAdmin(async (_req, { params }) => {
+      const { id } = await params;
+      const data = await adminGetCourseDetail(id);
+      return ok(data);
+    }, { limit: 60 })
+  )
+);
+
+router.patch(
+  "/courses/:id",
+  toExpressHandler(
+    withAdmin(async (req, { params }) => {
+      const { id } = await params;
+      const body = await readJson(req);
+      const data = await adminUpdateCourse({ courseId: id, body });
+      return ok(data);
+    }, { limit: 40 })
+  )
+);
+
+router.delete(
+  "/courses/:id",
+  toExpressHandler(
+    withAdmin(async (_req, { params }) => {
+      const { id } = await params;
+      const data = await adminDeleteCourse(id);
+      return ok(data);
+    }, { limit: 30 })
+  )
+);
+
+// --- Modules: /api/admin/modules ---
+router.get(
+  "/modules",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const { searchParams } = new URL(req.url);
+      const data = await adminListModules(searchParams.get("courseId") || "");
+      return ok(data);
+    }, { limit: 60 })
+  )
+);
+
+router.post(
+  "/modules",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const body = await readJson(req);
+      const data = await adminCreateModule({ courseId: body.courseId, body });
+      return ok(data, 201);
+    }, { limit: 40 })
+  )
+);
+
+router.patch(
+  "/modules",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const body = await readJson(req);
+      const data = await adminReorderModules({
+        courseId: body.courseId,
+        moduleIds: body.moduleIds,
+      });
+      return ok(data);
+    }, { limit: 40 })
+  )
+);
+
+router.patch(
+  "/modules/:id",
+  toExpressHandler(
+    withAdmin(async (req, { params }) => {
+      const { id } = await params;
+      const body = await readJson(req);
+      const data = await adminUpdateModule({ moduleId: id, body });
+      return ok(data);
+    }, { limit: 40 })
+  )
+);
+
+router.delete(
+  "/modules/:id",
+  toExpressHandler(
+    withAdmin(async (_req, { params }) => {
+      const { id } = await params;
+      const data = await adminDeleteModule(id);
+      return ok(data);
+    }, { limit: 30 })
+  )
+);
+
+// --- Lessons: /api/admin/lessons ---
+router.get(
+  "/lessons",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const { searchParams } = new URL(req.url);
+      const data = await adminListLessons({
+        courseId: searchParams.get("courseId") || "",
+        moduleId: searchParams.get("moduleId") || "",
+      });
+      return ok(data);
+    }, { limit: 60 })
+  )
+);
+
+router.post(
+  "/lessons",
+  toExpressHandler(
+    withAdmin(async (req, { adminUid }) => {
+      const body = await readJson(req);
+      const data = await adminCreateLesson({ adminUid, body });
+      return ok(data, 201);
+    }, { limit: 40 })
+  )
+);
+
+router.patch(
+  "/lessons",
+  toExpressHandler(
+    withAdmin(async (req) => {
+      const body = await readJson(req);
+      const data = await adminReorderLessons({
+        moduleId: body.moduleId,
+        lessonIds: body.lessonIds,
+      });
+      return ok(data);
+    }, { limit: 40 })
+  )
+);
+
+router.get(
+  "/lessons/:id",
+  toExpressHandler(
+    withAdmin(async (_req, { params }) => {
+      const { id } = await params;
+      const data = await adminGetLesson(id);
+      return ok(data);
+    }, { limit: 60 })
+  )
+);
+
+router.patch(
+  "/lessons/:id",
+  toExpressHandler(
+    withAdmin(async (req, { params }) => {
+      const { id } = await params;
+      const body = await readJson(req);
+      const data = await adminUpdateLesson({ lessonId: id, body });
+      return ok(data);
+    }, { limit: 40 })
+  )
+);
+
+router.delete(
+  "/lessons/:id",
+  toExpressHandler(
+    withAdmin(async (_req, { params }) => {
+      const { id } = await params;
+      const data = await adminDeleteLesson(id);
+      return ok(data);
+    }, { limit: 30 })
+  )
+);
+
+router.post(
+  "/lessons/:id/duplicate",
+  toExpressHandler(
+    withAdmin(async (_req, { params, adminUid }) => {
+      const { id } = await params;
+      const data = await adminDuplicateLesson({ lessonId: id, adminUid });
+      return ok(data, 201);
+    }, { limit: 30 })
+  )
+);
+
+// --- Vocabulary Admin: /api/admin/vocabulary ---
+router.get(
+  "/vocabulary/categories",
+  toExpressHandler(
+    withAdmin(async () => {
+      const [cats, counts] = await Promise.all([
+        VocabularyCategory.find().sort({ sortOrder: 1, name: 1 }).lean(),
+        Vocabulary.aggregate([{ $group: { _id: "$categoryId", count: { $sum: 1 } } }]),
+      ]);
+      const countMap = new Map(counts.map((c) => [String(c._id), c.count]));
+      return ok({
+        categories: cats.map((c) => ({
+          id: String(c._id),
+          name: c.name,
+          slug: c.slug,
+          description: c.description || "",
+          icon: c.icon || "menu_book",
+          image: c.image || null,
+          parentId: c.parentId ? String(c.parentId) : null,
+          sortOrder: c.sortOrder || 0,
+          isActive: c.isActive !== false,
+          wordCount: countMap.get(String(c._id)) || 0,
+        })),
+      });
+    }, { limit: 60 })
+  )
+);
+
+router.post(
+  "/vocabulary/categories",
+  toExpressHandler(
+    withAdmin(async (request) => {
+      const body = await readJson(request);
+      const name = String(body?.name || "").trim();
+      if (!name) throw new AppError(400, "VALIDATION_ERROR", "Category name is required.");
+      const slug = slugify(body?.slug || name);
+      const existing = await VocabularyCategory.findOne({ slug }).select("_id").lean();
+      if (existing) {
+        throw new AppError(409, "DUPLICATE_CATEGORY", `Category "${name}" already exists.`);
+      }
+
+      const parentId = body?.parentId ? assertObjectId(body.parentId, "parentId") : null;
+      const created = await VocabularyCategory.create({
+        name,
+        slug,
+        description: String(body?.description || "").trim(),
+        icon: String(body?.icon || "menu_book").trim() || "menu_book",
+        image: body?.image ? String(body.image).trim() : null,
+        parentId,
+        sortOrder: Number.isFinite(Number(body?.sortOrder)) ? Number(body.sortOrder) : 0,
+        isActive: body?.isActive !== false,
+      });
+
+      return ok({ id: String(created._id), name: created.name, slug: created.slug }, 201);
+    }, { limit: 40 })
+  )
+);
+
+router.put(
+  "/vocabulary/categories/:id",
+  toExpressHandler(
+    withAdmin(async (request, { params }) => {
+      const { id } = await params;
+      const catId = assertObjectId(id, "categoryId");
+      const body = await readJson(request);
+
+      const cat = await VocabularyCategory.findById(catId);
+      if (!cat) throw new AppError(404, "CATEGORY_NOT_FOUND", "Category not found.");
+
+      if (body.name !== undefined) {
+        const clean = String(body.name).trim();
+        if (!clean) throw new AppError(400, "VALIDATION_ERROR", "name cannot be empty.");
+        const nextSlug = slugify(body.slug || clean);
+        const conflict = await VocabularyCategory.findOne({ slug: nextSlug, _id: { $ne: catId } })
+          .select("_id")
+          .lean();
+        if (conflict) {
+          throw new AppError(409, "DUPLICATE_CATEGORY", `Category "${clean}" already exists.`);
+        }
+        cat.name = clean;
+        cat.slug = nextSlug;
+      }
+      if (body.description !== undefined) cat.description = String(body.description || "").trim();
+      if (body.icon !== undefined) cat.icon = String(body.icon || "menu_book").trim();
+      if (body.image !== undefined) cat.image = body.image ? String(body.image).trim() : null;
+      if (body.parentId !== undefined) {
+        if (!body.parentId) {
+          cat.parentId = null;
+        } else {
+          const pid = assertObjectId(body.parentId, "parentId");
+          if (String(pid) === String(catId)) {
+            throw new AppError(400, "INVALID_PARENT", "A category cannot be its own parent.");
+          }
+          cat.parentId = pid;
+        }
+      }
+      if (body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
+        cat.sortOrder = Number(body.sortOrder);
+      }
+      if (body.isActive !== undefined) cat.isActive = Boolean(body.isActive);
+
+      await cat.save();
+      return ok({ id: String(cat._id), isActive: cat.isActive });
+    }, { limit: 40 })
+  )
+);
+
+router.delete(
+  "/vocabulary/categories/:id",
+  toExpressHandler(
+    withAdmin(async (_request, { params }) => {
+      const { id } = await params;
+      const catId = assertObjectId(id, "categoryId");
+      const [wordCount, childCount] = await Promise.all([
+        Vocabulary.countDocuments({ categoryId: catId }),
+        VocabularyCategory.countDocuments({ parentId: catId }),
+      ]);
+      if (wordCount > 0 || childCount > 0) {
+        throw new AppError(
+          409,
+          "CATEGORY_IN_USE",
+          "Cannot delete category with existing words or subcategories. Deactivate it instead."
+        );
+      }
+      const deleted = await VocabularyCategory.findByIdAndDelete(catId).lean();
+      if (!deleted) throw new AppError(404, "CATEGORY_NOT_FOUND", "Category not found.");
+      return ok({ deleted: true });
+    }, { limit: 40 })
+  )
+);
+
+function parseOptionalBooleanFlag(val, fallback) {
+  if (val === undefined || val === null || String(val).trim() === "") return fallback;
+  const normalized = String(val).trim().toLowerCase();
+  if (["false", "0", "no", "off"].includes(normalized)) return false;
+  if (["true", "1", "yes", "on"].includes(normalized)) return true;
+  return fallback;
+}
+
+router.post(
+  "/vocabulary/import",
+  toExpressHandler(
+    withAdmin(async (request) => {
+      const contentType = String(request.headers.get("content-type") || "").toLowerCase();
+      let csvText = "";
+      let defaultCategoryId = "";
+      let defaultIsPublished = true;
+
+      if (contentType.includes("multipart/form-data")) {
+        const formData = await request.formData();
+        const file = formData.get("file");
+        const rawText = formData.get("csv") ?? formData.get("csvText");
+        defaultCategoryId = String(formData.get("defaultCategoryId") || "").trim();
+        defaultIsPublished = parseOptionalBooleanFlag(formData.get("defaultIsPublished"), true);
+
+        if (file && typeof file === "object" && typeof file.text === "function") {
+          const fileName = String(file.name || "").toLowerCase();
+          if (fileName && !fileName.endsWith(".csv") && !fileName.endsWith(".txt")) {
+            throw new AppError(400, "INVALID_FILE_TYPE", "Please upload a .csv file.");
+          }
+          if (typeof file.size === "number" && file.size > VOCAB_CSV_MAX_BYTES) {
+            throw new AppError(400, "CSV_TOO_LARGE", "CSV file is too large (max 2.5 MB).");
+          }
+          csvText = await file.text();
+        } else if (typeof rawText === "string") {
+          csvText = rawText;
+        }
+      } else {
+        const body = await readJson(request);
+        csvText = String(body?.csv ?? body?.csvText ?? "");
+        defaultCategoryId = String(body?.defaultCategoryId || "").trim();
+        defaultIsPublished = parseOptionalBooleanFlag(body?.defaultIsPublished, true);
+      }
+
+      const cleanCsv = String(csvText || "").trim();
+      if (!cleanCsv) {
+        throw new AppError(400, "CSV_REQUIRED", "CSV content is required.");
+      }
+      if (Buffer.byteLength(cleanCsv, "utf8") > VOCAB_CSV_MAX_BYTES) {
+        throw new AppError(400, "CSV_TOO_LARGE", "CSV content exceeds the 2.5 MB limit.");
+      }
+
+      const { records } = parseVocabularyCsv(cleanCsv);
+      if (records.length === 0) {
+        throw new AppError(400, "EMPTY_CSV", "No data rows found in CSV.");
+      }
+      if (records.length > VOCAB_CSV_MAX_ROWS) {
+        throw new AppError(
+          400,
+          "CSV_TOO_MANY_ROWS",
+          `Maximum ${VOCAB_CSV_MAX_ROWS} rows per import.`
+        );
+      }
+
+      const [existingCategories, existingWords] = await Promise.all([
+        VocabularyCategory.find().select("_id name slug").lean(),
+        Vocabulary.find().select("slug").lean(),
+      ]);
+
+      const catById = new Map();
+      const catByKey = new Map();
+      for (const c of existingCategories) {
+        catById.set(String(c._id), c._id);
+        if (c.slug) catByKey.set(c.slug.toLowerCase(), c._id);
+        if (c.name) catByKey.set(c.name.trim().toLowerCase(), c._id);
+      }
+      let resolvedDefaultCatId = null;
+      if (defaultCategoryId && mongoose.Types.ObjectId.isValid(defaultCategoryId)) {
+        resolvedDefaultCatId = catById.get(defaultCategoryId) || null;
+      }
+
+      const existingSlugs = new Set(existingWords.map((w) => w.slug.toLowerCase()));
+      const batchSlugs = new Set();
+
+      const toInsert = [];
+      const errors = [];
+      let duplicates = 0;
+      let createdCategories = 0;
+
+      async function getOrCreateVocabCategory(rawName) {
+        const cleanName = String(rawName || "").trim().slice(0, 60) || "Daily Life";
+        const catKey = cleanName.toLowerCase();
+        const slugKey = slugify(cleanName);
+        const existing = catByKey.get(catKey) || (slugKey ? catByKey.get(slugKey) : null);
+        if (existing) return existing;
+        if (!slugKey) return null;
+
+        try {
+          const createdCat = await VocabularyCategory.create({
+            name: cleanName,
+            slug: slugKey,
+          });
+          createdCategories += 1;
+          catById.set(String(createdCat._id), createdCat._id);
+          catByKey.set(createdCat.slug.toLowerCase(), createdCat._id);
+          catByKey.set(createdCat.name.trim().toLowerCase(), createdCat._id);
+          return createdCat._id;
+        } catch {
+          const retry = await VocabularyCategory.findOne({ slug: slugKey }).select("_id name slug").lean();
+          if (retry) {
+            catById.set(String(retry._id), retry._id);
+            catByKey.set(String(retry.slug).toLowerCase(), retry._id);
+            catByKey.set(String(retry.name).trim().toLowerCase(), retry._id);
+            return retry._id;
+          }
+          return null;
+        }
+      }
+
+      for (const rec of records) {
+        const rowNum = rec._rowNumber;
+        const norm = normalizeVocabularyPayload(rec, { defaultIsPublished });
+        if (!norm.word || !norm.meaning) {
+          errors.push(`Row ${rowNum}: word and meaning are required.`);
+          continue;
+        }
+        if (!norm.level) {
+          errors.push(`Row ${rowNum} (${norm.word}): invalid CEFR level.`);
+          continue;
+        }
+        if (!norm.slug) {
+          errors.push(`Row ${rowNum} (${norm.word}): could not generate valid word slug.`);
+          continue;
+        }
+        if (existingSlugs.has(norm.slug) || batchSlugs.has(norm.slug)) {
+          duplicates += 1;
+          continue;
+        }
+
+        let catId = null;
+        if (norm.categoryId && mongoose.Types.ObjectId.isValid(norm.categoryId)) {
+          catId = catById.get(norm.categoryId) || null;
+        }
+        if (!catId && norm.category) {
+          catId = await getOrCreateVocabCategory(norm.category);
+        }
+        if (!catId) {
+          catId = resolvedDefaultCatId || (await getOrCreateVocabCategory("Daily Life"));
+        }
+        if (!catId) {
+          errors.push(`Row ${rowNum} (${norm.word}): category not found.`);
+          continue;
+        }
+
+        batchSlugs.add(norm.slug);
+        toInsert.push({
+          word: norm.word,
+          slug: norm.slug,
+          meaning: norm.meaning,
+          pronunciation: norm.pronunciation,
+          imageUrl: norm.imageUrl,
+          partOfSpeech: norm.partOfSpeech,
+          level: norm.level,
+          categoryId: catId,
+          examples: norm.examples,
+          synonyms: norm.synonyms,
+          antonyms: norm.antonyms,
+          tags: norm.tags,
+          difficulty: norm.difficulty,
+          isPublished: norm.isPublished,
+          sortOrder: norm.sortOrder,
+        });
+      }
+
+      let inserted = 0;
+      if (toInsert.length > 0) {
+        const res = await Vocabulary.insertMany(toInsert, { ordered: false });
+        inserted = res.length;
+      }
+
+      return ok({
+        totalRows: records.length,
+        inserted,
+        duplicates,
+        createdCategories,
+        errors,
+      });
+    }, { limit: 15 })
+  )
+);
+
+router.get(
+  "/vocabulary/words",
+  toExpressHandler(
+    withAdmin(async (request) => {
+      const { searchParams } = new URL(request.url);
+      const page = Math.max(1, Number(searchParams.get("page")) || 1);
+      const limit = Math.max(1, Math.min(50, Number(searchParams.get("limit")) || 20));
+      const search = (searchParams.get("search") || "").trim();
+      const level = (searchParams.get("level") || "").trim().toUpperCase();
+      const categoryId = (searchParams.get("categoryId") || "").trim();
+      const published = (searchParams.get("published") || "all").trim().toLowerCase();
+
+      const query = {};
+      if (level && level !== "ALL" && CEFR_LEVELS.includes(level)) {
+        query.level = level;
+      }
+      if (categoryId && mongoose.Types.ObjectId.isValid(categoryId)) {
+        query.categoryId = new mongoose.Types.ObjectId(categoryId);
+      }
+      if (published === "true" || published === "published") query.isPublished = true;
+      if (published === "false" || published === "unpublished") query.isPublished = false;
+      if (search) {
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const rx = new RegExp(escaped, "i");
+        query.$or = [{ word: rx }, { meaning: rx }, { tags: rx }];
+      }
+
+      const skip = (page - 1) * limit;
+      const [words, total] = await Promise.all([
+        Vocabulary.find(query)
+          .sort({ sortOrder: 1, createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .populate("categoryId", "name")
+          .lean(),
+        Vocabulary.countDocuments(query),
+      ]);
+
+      return ok({
+        items: words.map((w) => ({
+          id: String(w._id),
+          word: w.word,
+          slug: w.slug,
+          meaning: w.meaning,
+          pronunciation: w.pronunciation || "",
+          imageUrl: w.imageUrl || null,
+          partOfSpeech: w.partOfSpeech || "noun",
+          level: w.level || "A1",
+          categoryId: w.categoryId ? String(w.categoryId._id || w.categoryId) : "",
+          categoryName: w.categoryId?.name || "",
+          examples: (w.examples || []).map((e) => ({ en: e.en, bn: e.bn })),
+          synonyms: w.synonyms || [],
+          antonyms: w.antonyms || [],
+          tags: w.tags || [],
+          difficulty: w.difficulty || 1,
+          isPublished: w.isPublished !== false,
+          sortOrder: w.sortOrder || 0,
+        })),
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      });
+    }, { limit: 60 })
+  )
+);
+
+router.post(
+  "/vocabulary/words",
+  toExpressHandler(
+    withAdmin(async (request) => {
+      const body = await readJson(request);
+      const payload = normalizeVocabularyPayload(body);
+
+      if (!payload.word || !payload.meaning) {
+        throw new AppError(400, "VALIDATION_ERROR", "word and meaning are required.");
+      }
+      if (!payload.level) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "level must be one of A1, A2, B1, B2, C1, C2."
+        );
+      }
+
+      let catObjId;
+      if (payload.categoryId) {
+        catObjId = assertObjectId(payload.categoryId, "categoryId");
+      } else {
+        const fallbackName = payload.category || "Daily Life";
+        const escapedName = fallbackName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const catSlug = slugify(fallbackName) || "daily-life";
+        let cat = await VocabularyCategory.findOne({
+          $or: [{ slug: catSlug }, { name: new RegExp(`^${escapedName}$`, "i") }],
+        })
+          .select("_id")
+          .lean();
+        if (!cat) {
+          cat = await VocabularyCategory.create({
+            name: fallbackName,
+            slug: catSlug,
+            isActive: true,
+          });
+        }
+        catObjId = cat._id;
+      }
+
+      const existing = await Vocabulary.findOne({ slug: payload.slug }).select("_id").lean();
+      if (existing) {
+        throw new AppError(409, "DUPLICATE_WORD", `Word "${payload.word}" already exists.`);
+      }
+
+      const created = await Vocabulary.create({
+        word: payload.word,
+        slug: payload.slug,
+        meaning: payload.meaning,
+        pronunciation: payload.pronunciation,
+        imageUrl: payload.imageUrl,
+        partOfSpeech: payload.partOfSpeech,
+        level: payload.level,
+        categoryId: catObjId,
+        examples: payload.examples,
+        synonyms: payload.synonyms,
+        antonyms: payload.antonyms,
+        tags: payload.tags,
+        difficulty: payload.difficulty,
+        isPublished: payload.isPublished,
+        sortOrder: payload.sortOrder,
+      });
+
+      return ok({ id: String(created._id), word: created.word }, 201);
+    }, { limit: 40 })
+  )
+);
+
+router.put(
+  "/vocabulary/words/:id",
+  toExpressHandler(
+    withAdmin(async (request, { params }) => {
+      const { id } = await params;
+      const vocabId = assertObjectId(id, "wordId");
+      const body = await readJson(request);
+
+      const wordDoc = await Vocabulary.findById(vocabId);
+      if (!wordDoc) throw new AppError(404, "WORD_NOT_FOUND", "Vocabulary word not found.");
+
+      if (body.word !== undefined) {
+        const clean = String(body.word).trim();
+        if (!clean) throw new AppError(400, "VALIDATION_ERROR", "word cannot be empty.");
+        const nextSlug = slugify(body.slug || clean);
+        const conflict = await Vocabulary.findOne({ slug: nextSlug, _id: { $ne: vocabId } })
+          .select("_id")
+          .lean();
+        if (conflict) {
+          throw new AppError(409, "DUPLICATE_WORD", `Word "${clean}" already exists.`);
+        }
+        wordDoc.word = clean;
+        wordDoc.slug = nextSlug;
+      }
+      if (body.meaning !== undefined) {
+        const cleanMeaning = String(body.meaning).trim();
+        if (!cleanMeaning) throw new AppError(400, "VALIDATION_ERROR", "meaning cannot be empty.");
+        wordDoc.meaning = cleanMeaning;
+      }
+      if (body.pronunciation !== undefined) {
+        wordDoc.pronunciation = String(body.pronunciation || "").trim();
+      }
+      if (body.imageUrl !== undefined) {
+        wordDoc.imageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;
+      }
+      if (body.partOfSpeech !== undefined) {
+        wordDoc.partOfSpeech = String(body.partOfSpeech || "noun").trim().toLowerCase();
+      }
+      if (body.level !== undefined) {
+        const lvl = String(body.level || "").trim().toUpperCase();
+        if (!CEFR_LEVELS.includes(lvl)) {
+          throw new AppError(400, "VALIDATION_ERROR", "Invalid CEFR level.");
+        }
+        wordDoc.level = lvl;
+      }
+      if (body.categoryId !== undefined && String(body.categoryId).trim()) {
+        wordDoc.categoryId = assertObjectId(body.categoryId, "categoryId");
+      }
+      if (Array.isArray(body.examples)) {
+        wordDoc.examples = body.examples
+          .map((e) => ({ en: String(e?.en || "").trim(), bn: String(e?.bn || "").trim() }))
+          .filter((e) => e.en || e.bn);
+      }
+      if (Array.isArray(body.synonyms)) {
+        wordDoc.synonyms = body.synonyms.map((s) => String(s).trim()).filter(Boolean);
+      }
+      if (Array.isArray(body.antonyms)) {
+        wordDoc.antonyms = body.antonyms.map((s) => String(s).trim()).filter(Boolean);
+      }
+      if (Array.isArray(body.tags)) {
+        wordDoc.tags = body.tags.map((s) => String(s).trim()).filter(Boolean);
+      }
+      if (body.difficulty !== undefined) {
+        const d = Number(body.difficulty);
+        if (Number.isFinite(d)) wordDoc.difficulty = Math.max(1, Math.min(5, Math.round(d)));
+      }
+      if (body.isPublished !== undefined) wordDoc.isPublished = Boolean(body.isPublished);
+      if (body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
+        wordDoc.sortOrder = Number(body.sortOrder);
+      }
+
+      await wordDoc.save();
+      return ok({ id: String(wordDoc._id), isPublished: wordDoc.isPublished });
+    }, { limit: 40 })
+  )
+);
+
+router.delete(
+  "/vocabulary/words/:id",
+  toExpressHandler(
+    withAdmin(async (_request, { params }) => {
+      const { id } = await params;
+      const vocabId = assertObjectId(id, "wordId");
+      const deleted = await Vocabulary.findByIdAndDelete(vocabId).lean();
+      if (!deleted) throw new AppError(404, "WORD_NOT_FOUND", "Vocabulary word not found.");
+      await UserVocabularyProgress.deleteMany({ vocabularyId: vocabId });
+      return ok({ deleted: true });
+    }, { limit: 40 })
+  )
+);
+
+export default router;

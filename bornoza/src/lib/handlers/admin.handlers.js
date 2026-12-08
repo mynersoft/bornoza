@@ -820,7 +820,7 @@ export const putAdminVocabWord = withAdmin(async (request, { params }) => {
   if (Array.isArray(body.examples)) {
     wordDoc.examples = body.examples
       .map((e) => ({ en: String(e?.en || "").trim(), bn: String(e?.bn || "").trim() }))
-      .filter((e) => e.en && e.bn);
+      .filter((e) => e.en || e.bn);
   }
   if (Array.isArray(body.synonyms)) {
     wordDoc.synonyms = body.synonyms.map((s) => String(s).trim()).filter(Boolean);

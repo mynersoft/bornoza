@@ -222,6 +222,35 @@ export function VocabularyPage() {
     }
   }, [bookmarksQuery.data]);
 
+  const activeDeckWordId =
+    screen === "word_detail" || screen === "flashcards" ? deck[deckIndex]?.id || "" : "";
+
+  useEffect(() => {
+    if (!firebaseUser?.uid || !activeDeckWordId) return;
+    let cancelled = false;
+    apiRequest(`/api/vocabulary/words/${activeDeckWordId}`)
+      .then((res) => {
+        if (cancelled || !res?.word) return;
+        const fresh = res.word;
+        const mergeWord = (w) =>
+          w.id === fresh.id
+            ? {
+                ...w,
+                ...fresh,
+                progress: w.progress || fresh.progress,
+              }
+            : w;
+        setDeck((prev) => prev.map(mergeWord));
+        setDailySession((prev) =>
+          prev ? { ...prev, words: (prev.words || []).map(mergeWord) } : prev
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser?.uid, activeDeckWordId]);
+
   const analyticsQuery = useQuery({
     queryKey: queryKeys.vocabProgress(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/progress", { signal }),

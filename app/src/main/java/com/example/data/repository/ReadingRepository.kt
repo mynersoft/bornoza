@@ -20,6 +20,7 @@ import com.example.data.local.OfflineEntityMappers.toDomain
 import com.example.data.local.OfflineEntityMappers.toEntity
 import com.example.data.local.OfflineEntityMappers.toSummaryDomain
 import com.example.data.local.PendingOperationType
+import com.example.data.local.StoredVocabExample
 import com.example.data.local.SyncPreferencesDataStore
 import com.example.data.local.SyncStatus
 import com.example.data.local.VocabularyEntity
@@ -710,6 +711,11 @@ class ReadingRepository(
             if (!shouldQueueOffline(err)) throw err
             val existing = vocabDao()?.findByExactWord(uid, word)
             val tempId = existing?.id ?: "offline_word_${word.trim().lowercase()}_${UUID.randomUUID()}"
+            val offlineExamplesJson = buildReadingSavedExamplesJson(
+                example = example,
+                meaningBn = meaningBn,
+                existingExamplesJson = existing?.examplesJson
+            )
             vocabDao()?.upsertWords(
                 listOf(
                     VocabularyEntity(
@@ -721,7 +727,10 @@ class ReadingRepository(
                         pronunciation = pronunciation,
                         partOfSpeech = partOfSpeech.ifBlank { "noun" },
                         level = level,
+                        categoryName = existing?.categoryName?.ifBlank { "Reading Practice" } ?: "Reading Practice",
+                        examplesJson = offlineExamplesJson,
                         status = "learning",
+                        isFavorite = true,
                         updatedAtMs = System.currentTimeMillis()
                     )
                 )
@@ -1283,7 +1292,7 @@ class ReadingRepository(
 
     private fun urlEnc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
-    private companion object {
+    internal companion object {
         private const val KEY_ROOM_DASHBOARD = "reading_dashboard"
         private const val KEY_ROOM_SETTINGS = "reading_settings"
         private const val DASHBOARD_TTL_MS = 45_000L
@@ -1294,7 +1303,7 @@ class ReadingRepository(
         private var cachedDashboardUid: String = ""
         private var cachedDashboardAtMs: Long = 0L
 
-        private data class CachedLookupEntry(val result: ReadingWordLookup, val savedAtMs: Long)
+        internal data class CachedLookupEntry(val result: ReadingWordLookup, val savedAtMs: Long)
 
         private val wordLookupCache =
             object : LinkedHashMap<String, CachedLookupEntry>(64, 0.75f, true) {
@@ -1337,6 +1346,29 @@ class ReadingRepository(
 
         fun invalidateWordLookup(key: String) = synchronized(cacheLock) {
             wordLookupCache.remove(key)
+        }
+
+        fun buildReadingSavedExamplesJson(
+            example: String,
+            meaningBn: String?,
+            existingExamplesJson: String?
+        ): String {
+            val cleanEx = example.trim()
+            if (cleanEx.isNotBlank()) {
+                val existingList = runCatching {
+                    existingExamplesJson?.takeIf { it.isNotBlank() }?.let {
+                        ApiJson.instance.decodeFromString<List<StoredVocabExample>>(it)
+                    }
+                }.getOrNull().orEmpty()
+                val alreadyHas = existingList.any { it.en.equals(cleanEx, ignoreCase = true) }
+                val merged = if (alreadyHas) {
+                    existingList
+                } else {
+                    listOf(StoredVocabExample(en = cleanEx, bn = meaningBn.orEmpty().trim())) + existingList
+                }
+                return ApiJson.instance.encodeToString(merged)
+            }
+            return existingExamplesJson?.takeIf { it.isNotBlank() } ?: "[]"
         }
     }
 }

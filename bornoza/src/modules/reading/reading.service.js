@@ -847,6 +847,14 @@ export async function saveReadingWordToVocabulary({ userId, body = {} }) {
     ).lean();
 
     vocabId = String(createdOrExisting._id);
+  } else {
+    const exEn = String(body.example || lookup.example || "").trim();
+    if (exEn && finalMeaning) {
+      await Vocabulary.updateOne(
+        { _id: vocabId, examples: { $size: 0 } },
+        { $set: { examples: [{ en: exEn, bn: finalMeaning.slice(0, 200) }] } }
+      );
+    }
   }
 
   const existingProgress = await UserVocabularyProgress.findOne({

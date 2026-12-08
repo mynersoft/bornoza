@@ -19,6 +19,7 @@ import {
 } from "@/components/common/UiPrimitives";
 import { CsvImportModal } from "@/components/admin/CsvImportModal";
 import { adminApi } from "@/lib/adminApi";
+import { queryClient } from "@/lib/queryClient";
 import { speakText } from "@/lib/speech";
 
 const VOCAB_SAMPLE_CSV = [
@@ -163,7 +164,7 @@ export function AdminVocabularySection() {
           en: wordForm[`example${idx}En`].trim(),
           bn: wordForm[`example${idx}Bn`].trim(),
         }))
-        .filter((ex) => ex.en && ex.bn);
+        .filter((ex) => ex.en || ex.bn);
       const payload = {
         word: wordForm.word.trim(),
         meaning: wordForm.meaning.trim(),
@@ -181,6 +182,7 @@ export function AdminVocabularySection() {
         setBanner({ tone: "success", message: `Added "${payload.word}" to vocabulary.` });
       }
       setWordModalOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["user"] });
       await Promise.all([loadWords(), loadCategories()]);
     } catch (err) {
       setBanner({

@@ -1127,7 +1127,7 @@ class VocabularyRepository(
     suspend fun adminSaveWord(word: VocabWord): Result<String> = safeCall {
         val exArr = JSONArray()
         word.examples.forEach { ex ->
-            if (ex.en.isNotBlank() && ex.bn.isNotBlank()) {
+            if (ex.en.isNotBlank() || ex.bn.isNotBlank()) {
                 exArr.put(JSONObject().put("en", ex.en.trim()).put("bn", ex.bn.trim()))
             }
         }
@@ -1947,7 +1947,6 @@ class VocabularyRepository(
     }
 
     private fun parseWord(o: JSONObject): VocabWord {
-        val exArr = o.optJSONArray("examples") ?: JSONArray()
         val progressObj = o.optJSONObject("progress") ?: run {
             val flatStatus = o.optStringOrNull("status")
             val hasFlatFav = o.has("isFavorite") && !o.isNull("isFavorite")
@@ -1969,10 +1968,7 @@ class VocabularyRepository(
             level = o.optString("level", "A1"),
             categoryId = o.optString("categoryId"),
             categoryName = o.optString("categoryName"),
-            examples = List(exArr.length()) { i ->
-                val e = exArr.getJSONObject(i)
-                VocabExample(en = e.optString("en"), bn = e.optString("bn"))
-            },
+            examples = parseVocabExamples(o),
             synonyms = o.optJSONArray("synonyms").toStringList(),
             antonyms = o.optJSONArray("antonyms").toStringList(),
             tags = o.optJSONArray("tags").toStringList(),
@@ -2102,6 +2098,47 @@ class VocabularyRepository(
             val safeGoal = effectiveGoal.coerceIn(MIN_DAILY_GOAL, MAX_DAILY_GOAL)
             val raw = maxOf(remoteDone, localAllCount, remoteDone + overflowCount)
             return raw.coerceIn(0, safeGoal)
+        }
+
+        fun parseVocabExamples(o: JSONObject): List<VocabExample> {
+            val parsed = mutableListOf<VocabExample>()
+            val exArr = o.optJSONArray("examples")
+            if (exArr != null) {
+                for (i in 0 until exArr.length()) {
+                    val item = exArr.opt(i)
+                    when (item) {
+                        is JSONObject -> {
+                            val en = item.optString("en")
+                                .ifBlank { item.optString("exampleEn") }
+                                .ifBlank { item.optString("example") }
+                                .ifBlank { item.optString("sentence") }
+                                .trim()
+                            val bn = item.optString("bn")
+                                .ifBlank { item.optString("exampleBn") }
+                                .trim()
+                            if (en.isNotBlank() || bn.isNotBlank()) {
+                                parsed.add(VocabExample(en = en, bn = bn))
+                            }
+                        }
+                        is String -> {
+                            val text = item.trim()
+                            if (text.isNotBlank()) {
+                                parsed.add(VocabExample(en = text, bn = ""))
+                            }
+                        }
+                    }
+                }
+            }
+            if (parsed.isEmpty()) {
+                val topEn = o.optString("exampleEn")
+                    .ifBlank { o.optString("example") }
+                    .trim()
+                val topBn = o.optString("exampleBn").trim()
+                if (topEn.isNotBlank() || topBn.isNotBlank()) {
+                    parsed.add(VocabExample(en = topEn, bn = topBn))
+                }
+            }
+            return parsed
         }
 
         fun normalizeVocabSettings(settings: VocabSettings): VocabSettings {

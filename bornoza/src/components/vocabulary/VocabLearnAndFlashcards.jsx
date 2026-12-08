@@ -153,21 +153,6 @@ export function VocabWordDetailDeckView({
                 {currentWord.meaning}
               </p>
             </div>
-
-            <div className="mt-3 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => onToggleBookmark(currentWord)}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-[12px] border px-3 py-1.5 text-xs font-bold transition ${
-                  isFav
-                    ? "border-[#D97706]/50 bg-[#FEF3C7]/70 text-[#92400E] hover:bg-[#FEF3C7] dark:border-[#F3B44B]/50 dark:bg-[#3E2B0D]/70 dark:text-[#F3B44B]"
-                    : "border-[#E5E7EB] bg-[#F8FAF9] text-[#111827] hover:border-[#D97706]/50 dark:border-[#263B2E] dark:bg-[#0D1510] dark:text-[#F0F7F2]"
-                }`}
-              >
-                <Bookmark className={`h-4 w-4 ${isFav ? "fill-current text-[#D97706] dark:text-[#F3B44B]" : ""}`} />
-                <span>{isFav ? "Bookmarked · Remove" : "Add to Bookmark"}</span>
-              </button>
-            </div>
           </div>
 
           {(currentWord.examples || []).some((ex) => ex?.en || ex?.bn) && (

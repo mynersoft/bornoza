@@ -10,12 +10,12 @@ import {
 import Pattern from "../../models/Pattern.js";
 import UserPatternProgress from "../../models/UserPatternProgress.js";
 import UserSettings from "../../models/UserSettings.js";
-import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
 import { recordStudentActivity, syncUserLevelProgress } from "./student.service.js";
 import {
   getUserVocabSettings,
   recordWordLearned,
   recordWordReview,
+  setWordBookmark,
 } from "../vocabulary/vocabulary.service.js";
 
 export async function getStudentSyncSettings(userDoc) {
@@ -77,11 +77,15 @@ export async function processStudentDailySyncBatch({ userDoc, body = {}, now = n
   const errors = [];
 
   for (const item of vocabLearns) {
+    if (item?.knowsWord !== false) {
+      skippedCount += 1;
+      continue;
+    }
     try {
       await recordWordLearned({
         userId,
         vocabularyId: item?.vocabularyId,
-        knowsWord: item?.knowsWord !== false,
+        knowsWord: false,
         settings: vocabSettings,
         now,
       });
@@ -117,18 +121,18 @@ export async function processStudentDailySyncBatch({ userDoc, body = {}, now = n
       continue;
     }
     try {
-      const oid = new mongoose.Types.ObjectId(wid);
-      await UserVocabularyProgress.findOneAndUpdate(
-        { userId, vocabularyId: oid },
-        {
-          $setOnInsert: { userId, vocabularyId: oid },
-          $set: { isFavorite: Boolean(item?.isFavorite) },
-        },
-        { upsert: true }
-      );
+      await setWordBookmark({
+        userId,
+        vocabularyId: wid,
+        isFavorite: Boolean(item?.isFavorite),
+      });
       syncedCount += 1;
     } catch (err) {
-      errors.push({ type: "vocab_favorite", id: wid, message: err?.message || "Failed" });
+      if (err instanceof AppError && err.code === "WORD_NOT_FOUND") {
+        skippedCount += 1;
+      } else {
+        errors.push({ type: "vocab_favorite", id: wid, message: err?.message || "Failed" });
+      }
     }
   }
 

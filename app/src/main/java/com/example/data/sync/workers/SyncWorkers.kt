@@ -185,6 +185,10 @@ class PendingOperationExecutor @Inject constructor(
         when (op.operationType) {
             PendingOperationType.VOCAB_LEARN -> {
                 val payload = ApiJson.instance.decodeFromString<VocabLearnQueuePayload>(op.payloadJson)
+                if (payload.knowsWord) {
+                    // Known words stay local-only and are never stored in MongoDB.
+                    return
+                }
                 try {
                     val res = BackendResponseUnwrapper.unwrapEnvelope(
                         vocabularyApi.submitLearnWord(
@@ -244,14 +248,35 @@ class PendingOperationExecutor @Inject constructor(
 
             PendingOperationType.VOCAB_FAVORITE -> {
                 val payload = ApiJson.instance.decodeFromString<VocabFavoriteQueuePayload>(op.payloadJson)
-                BackendResponseUnwrapper.unwrapEnvelope(
-                    vocabularyApi.toggleFavorite(
-                        ToggleFavoriteRequestDto(
-                            vocabularyId = payload.vocabularyId,
-                            isFavorite = payload.isFavorite
+                if (!payload.isFavorite) {
+                    try {
+                        BackendResponseUnwrapper.unwrapEnvelope(
+                            vocabularyApi.removeFavorite(payload.vocabularyId)
+                        )
+                    } catch (err: BackendApiException) {
+                        if (err.httpStatus == 405) {
+                            BackendResponseUnwrapper.unwrapEnvelope(
+                                vocabularyApi.toggleFavorite(
+                                    ToggleFavoriteRequestDto(
+                                        vocabularyId = payload.vocabularyId,
+                                        isFavorite = false
+                                    )
+                                )
+                            )
+                        } else {
+                            throw err
+                        }
+                    }
+                } else {
+                    BackendResponseUnwrapper.unwrapEnvelope(
+                        vocabularyApi.toggleFavorite(
+                            ToggleFavoriteRequestDto(
+                                vocabularyId = payload.vocabularyId,
+                                isFavorite = true
+                            )
                         )
                     )
-                )
+                }
             }
 
             PendingOperationType.VOCAB_QUIZ_SUBMIT -> {

@@ -237,6 +237,7 @@ class VocabularyRepository(
         if (cachedWords.isEmpty() && cachedCats.isEmpty()) return@withContext null
         val learnedCount = cachedWords.count { it.isKnown || !it.status.equals("new", ignoreCase = true) }
         val masteredCount = cachedWords.count { it.status.equals("mastered", ignoreCase = true) || it.isKnown }
+        val bookmarksCount = cachedWords.count { it.isFavorite }
         val dueReviews = cachedWords.count { it.status == "learning" || it.status == "review" }
         val effectiveGoal = getCachedSettingsLocally()?.dailyGoal?.coerceIn(MIN_DAILY_GOAL, MAX_DAILY_GOAL) ?: MIN_DAILY_GOAL
         val dateKey = resolveTodayDateKey(null)
@@ -251,6 +252,7 @@ class VocabularyRepository(
             dueReviews = dueReviews,
             totalLearned = learnedCount,
             masteredCount = masteredCount,
+            bookmarksCount = bookmarksCount,
             categories = cachedCats,
             isFromOfflineCache = true
         )
@@ -422,9 +424,30 @@ class VocabularyRepository(
     suspend fun recordLearned(vocabularyId: String, knowsWord: Boolean): Result<DailyWordsData> = safeCall {
         val uid = currentUidOrDefault()
         val effectiveGoal = resolveEffectiveDailyGoal(MIN_DAILY_GOAL)
+        if (knowsWord) {
+            // Known words remain local-only and are never stored in MongoDB.
+            val dateKey = resolveTodayDateKey(null)
+            saveKnownWordLocally(vocabularyId, true)
+            updateWordLearnedInRoom(uid, vocabularyId, true, dateKey)
+            val updatedDone = recordDailyLearnedLocally(
+                wordId = vocabularyId,
+                dateKey = dateKey,
+                remoteFloor = 0,
+                isOverflow = false,
+                effectiveGoal = effectiveGoal
+            )
+            updateCachedDashboardProgress(effectiveGoal, updatedDone)
+            return@safeCall DailyWordsData(
+                date = dateKey,
+                dailyGoal = effectiveGoal,
+                newWordsDone = updatedDone,
+                isGoalCompleted = updatedDone >= effectiveGoal
+            )
+        }
+
         val payload = JSONObject()
             .put("vocabularyId", vocabularyId)
-            .put("knowsWord", knowsWord)
+            .put("knowsWord", false)
 
         try {
             val data = requestJson("POST", "/api/vocabulary/learn", payload)
@@ -608,12 +631,29 @@ class VocabularyRepository(
         val desiredFav = isFavorite ?: !existingFav
         vocabDao()?.updateFavorite(uid, vocabularyId, desiredFav, System.currentTimeMillis())
 
-        val payload = JSONObject().put("vocabularyId", vocabularyId)
-        if (isFavorite != null) payload.put("isFavorite", isFavorite)
         try {
-            val data = requestJson("POST", "/api/vocabulary/favorites", payload)
+            val data = if (!desiredFav) {
+                try {
+                    requestJson("DELETE", "/api/vocabulary/favorites?vocabularyId=${urlEnc(vocabularyId)}")
+                } catch (err: BackendApiException) {
+                    if (err.httpStatus == 405) {
+                        val fallbackPayload = JSONObject()
+                            .put("vocabularyId", vocabularyId)
+                            .put("isFavorite", false)
+                        requestJson("POST", "/api/vocabulary/favorites", fallbackPayload)
+                    } else {
+                        throw err
+                    }
+                }
+            } else {
+                val payload = JSONObject()
+                    .put("vocabularyId", vocabularyId)
+                    .put("isFavorite", true)
+                requestJson("POST", "/api/vocabulary/favorites", payload)
+            }
             val finalFav = data.optBoolean("isFavorite", desiredFav)
             vocabDao()?.updateFavorite(uid, vocabularyId, finalFav, System.currentTimeMillis())
+            updateCachedDashboardBookmarksDelta(if (finalFav == existingFav) 0 else if (finalFav) 1 else -1)
             finalFav
         } catch (ce: CancellationException) {
             throw ce
@@ -628,6 +668,7 @@ class VocabularyRepository(
                 ),
                 idempotencyKey = "vocab_fav:$uid:$vocabularyId"
             )
+            updateCachedDashboardBookmarksDelta(if (desiredFav == existingFav) 0 else if (desiredFav) 1 else -1)
             desiredFav
         }
     }
@@ -638,6 +679,18 @@ class VocabularyRepository(
             val data = requestJson("GET", "/api/vocabulary/favorites?limit=50")
             val items = parseWordArray(data.optJSONArray("items")).map { w ->
                 if (w.progress.isFavorite) w else w.copy(progress = w.progress.copy(isFavorite = true))
+            }
+            val totalRemote = data.optInt("total", items.size)
+            val dao = vocabDao()
+            if (dao != null && totalRemote <= 50) {
+                val fetchedIds = items.map { it.id }.toSet()
+                val cachedFavs = dao.getWordsPage(uid, "ALL", "", 1, "", 200, 0)
+                val nowMs = System.currentTimeMillis()
+                cachedFavs.forEach { old ->
+                    if (old.id !in fetchedIds) {
+                        dao.updateFavorite(uid, old.id, false, nowMs)
+                    }
+                }
             }
             persistWordsInRoom(uid, items)
             items
@@ -1700,6 +1753,17 @@ class VocabularyRepository(
         }
     }
 
+    private fun updateCachedDashboardBookmarksDelta(delta: Int) {
+        if (delta == 0) return
+        val raw = prefs?.getString(KEY_DASHBOARD_CACHE, null) ?: return
+        runCatching {
+            val obj = JSONObject(raw)
+            val nextCount = (obj.optInt("bookmarksCount", 0) + delta).coerceAtLeast(0)
+            obj.put("bookmarksCount", nextCount)
+            cacheDashboardJson(obj.toString())
+        }
+    }
+
     private fun currentUidOrDefault(): String =
         runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
 
@@ -1842,6 +1906,7 @@ class VocabularyRepository(
             dueReviews = data.optInt("dueReviews", 0),
             totalLearned = data.optInt("totalLearned", 0),
             masteredCount = data.optInt("masteredCount", 0),
+            bookmarksCount = data.optInt("bookmarksCount", 0),
             streak = data.optInt("streak", 0),
             categories = parseCategoryArray(data.optJSONArray("categories")),
             recentActivity = List(actArr.length()) { i ->

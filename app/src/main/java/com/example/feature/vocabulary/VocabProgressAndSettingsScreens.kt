@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,12 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -549,10 +553,17 @@ fun VocabFavoritesScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onOpenDeck: (List<VocabWord>, Int) -> Unit,
-    onToggleBookmark: (String) -> Unit
+    onToggleBookmark: (String) -> Unit,
+    feedback: VocabActionFeedback = VocabActionFeedback(),
+    onRemoveBookmark: ((String) -> Unit)? = null
 ) {
     val pal = vocabPalette()
     LaunchedEffect(Unit) { onRetry() }
+
+    val savedCountSubtitle = when (favoritesState) {
+        is UiState.Success -> "${favoritesState.data.size} saved in database"
+        else -> "Saved in database for quick revision"
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -560,7 +571,7 @@ fun VocabFavoritesScreen(
         topBar = {
             VocabTopBar(
                 title = "Bookmarked Words",
-                subtitle = "Saved for quick revision",
+                subtitle = savedCountSubtitle,
                 onBack = onBack
             )
         }
@@ -581,12 +592,23 @@ fun VocabFavoritesScreen(
                 is UiState.Success -> {
                     val words = favoritesState.data
                     if (words.isEmpty()) {
-                        VocabEmptyState(
-                            title = "No bookmarks yet",
-                            subtitle = "Tap the bookmark icon on any word card to save it here.",
-                            icon = Icons.Filled.Bookmark,
-                            modifier = Modifier.widthIn(max = 600.dp)
-                        )
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 600.dp)
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (!feedback.message.isNullOrBlank()) {
+                                VocabFeedbackBanner(message = feedback.message, isError = feedback.isError)
+                            }
+                            VocabEmptyState(
+                                title = "No bookmarked words yet",
+                                subtitle = "Tap Add to Bookmark on any word card to save it in your database.",
+                                icon = Icons.Filled.Bookmark,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     } else {
                         LazyColumn(
                             modifier = Modifier
@@ -595,7 +617,12 @@ fun VocabFavoritesScreen(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(words.size) { index ->
+                            if (!feedback.message.isNullOrBlank()) {
+                                item {
+                                    VocabFeedbackBanner(message = feedback.message, isError = feedback.isError)
+                                }
+                            }
+                            items(words.size, key = { idx -> words[idx].id }) { index ->
                                 val w = words[index]
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
@@ -606,23 +633,95 @@ fun VocabFavoritesScreen(
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(16.dp))
                                         .clickable { onOpenDeck(words, index) }
+                                        .testTag("vocab_bookmark_item_${w.id}")
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("${w.word} (${w.level})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = pal.textPrimary)
-                                            Text(w.meaning, style = MaterialTheme.typography.bodyMedium, color = pal.textSecondary)
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                onToggleBookmark(w.id)
-                                                onRetry()
-                                            },
-                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(Icons.Filled.Bookmark, contentDescription = "Remove bookmark", tint = pal.gold)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = w.word,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = pal.textPrimary
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = pal.primaryContainer
+                                                ) {
+                                                    Text(
+                                                        text = w.level,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = pal.primary,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                                if (w.partOfSpeech.isNotBlank()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = pal.goldContainer
+                                                    ) {
+                                                        Text(
+                                                            text = w.partOfSpeech,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = pal.gold,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (w.pronunciation.isNotBlank()) {
+                                                Text(
+                                                    text = w.pronunciation,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = pal.textSecondary
+                                                )
+                                            }
+                                            Text(
+                                                text = w.meaning,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = pal.textSecondary
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (onRemoveBookmark != null) {
+                                                    onRemoveBookmark(w.id)
+                                                } else {
+                                                    onToggleBookmark(w.id)
+                                                    onRetry()
+                                                }
+                                            },
+                                            enabled = !feedback.busy,
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = pal.danger),
+                                            border = BorderStroke(1.dp, pal.danger.copy(alpha = 0.45f)),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("vocab_remove_bookmark_${w.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.DeleteOutline,
+                                                contentDescription = "Remove word from database",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = "Remove",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
                                         }
                                     }
                                 }

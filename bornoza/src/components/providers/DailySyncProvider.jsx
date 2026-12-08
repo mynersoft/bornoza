@@ -14,6 +14,7 @@ import { apiRequest } from "@/lib/apiClient";
 import {
   DAILY_SYNC_EVENT,
   getSyncQueueCount,
+  purgeKnownWordsFromSyncQueue,
   readLocalSyncSettings,
   readSyncMeta,
   readSyncQueue,
@@ -51,6 +52,7 @@ export function DailySyncProvider({ children }) {
       setSyncMeta({ lastScheduledSyncDate: "", lastSyncedAt: null });
       return;
     }
+    purgeKnownWordsFromSyncQueue(uid);
     setSyncSettings(readLocalSyncSettings(uid));
     setPendingCount(getSyncQueueCount(uid));
     setSyncMeta(readSyncMeta(uid));

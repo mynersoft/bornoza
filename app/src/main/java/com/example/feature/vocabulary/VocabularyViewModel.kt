@@ -399,22 +399,81 @@ class VocabularyViewModel(
     }
 
     fun toggleBookmark(wordId: String) {
+        val currentFav = _wordDeck.value.firstOrNull { it.id == wordId }?.progress?.isFavorite
+            ?: (_favoritesState.value as? UiState.Success)?.data?.firstOrNull { it.id == wordId }?.progress?.isFavorite
+            ?: (_dailyState.value as? UiState.Success)?.data?.words?.firstOrNull { it.id == wordId }?.progress?.isFavorite
+            ?: (_wordsState.value as? UiState.Success)?.data?.items?.firstOrNull { it.id == wordId }?.progress?.isFavorite
+        val targetFav = currentFav?.let { !it }
         viewModelScope.launch {
-            repo.toggleFavorite(wordId)
-                .onSuccess { isFav ->
-                    _wordDeck.update { list ->
-                        list.map { w ->
-                            if (w.id == wordId) w.copy(progress = w.progress.copy(isFavorite = isFav)) else w
-                        }
-                    }
-                    _feedback.value = VocabActionFeedback(
-                        message = if (isFav) "Bookmarked word" else "Removed bookmark"
-                    )
-                }
+            repo.toggleFavorite(wordId, targetFav)
+                .onSuccess { isFav -> applyBookmarkUpdate(wordId, isFav) }
                 .onFailure { err ->
                     _feedback.value = VocabActionFeedback(message = err.message ?: "Bookmark failed.", isError = true)
                 }
         }
+    }
+
+    fun removeBookmark(wordId: String) {
+        viewModelScope.launch {
+            _feedback.value = VocabActionFeedback(busy = true)
+            repo.toggleFavorite(wordId, isFavorite = false)
+                .onSuccess { isFav -> applyBookmarkUpdate(wordId, isFav) }
+                .onFailure { err ->
+                    _feedback.value = VocabActionFeedback(
+                        message = err.message ?: "Could not remove word from bookmarks.",
+                        isError = true
+                    )
+                }
+        }
+    }
+
+    private fun applyBookmarkUpdate(wordId: String, isFav: Boolean) {
+        fun VocabWord.withBookmark(): VocabWord =
+            if (id == wordId) copy(progress = progress.copy(isFavorite = isFav)) else this
+
+        _wordDeck.update { list -> list.map { it.withBookmark() } }
+        _wordsState.update { state ->
+            if (state is UiState.Success) {
+                UiState.Success(state.data.copy(items = state.data.items.map { it.withBookmark() }))
+            } else state
+        }
+        _dailyState.update { state ->
+            if (state is UiState.Success) {
+                UiState.Success(state.data.copy(words = state.data.words.map { it.withBookmark() }))
+            } else state
+        }
+        _favoritesState.update { state ->
+            if (state is UiState.Success) {
+                if (!isFav) {
+                    UiState.Success(state.data.filterNot { it.id == wordId })
+                } else {
+                    val alreadyPresent = state.data.any { it.id == wordId }
+                    if (alreadyPresent) {
+                        UiState.Success(state.data.map { it.withBookmark() })
+                    } else {
+                        val candidate = _wordDeck.value.firstOrNull { it.id == wordId }
+                            ?: (_dailyState.value as? UiState.Success)?.data?.words?.firstOrNull { it.id == wordId }
+                            ?: (_wordsState.value as? UiState.Success)?.data?.items?.firstOrNull { it.id == wordId }
+                        if (candidate != null) {
+                            UiState.Success(listOf(candidate.withBookmark()) + state.data)
+                        } else {
+                            state
+                        }
+                    }
+                }
+            } else state
+        }
+        _dashboardState.update { state ->
+            if (state is UiState.Success) {
+                val favCount = (_favoritesState.value as? UiState.Success)?.data?.size
+                    ?: (state.data.bookmarksCount + if (isFav) 1 else -1).coerceAtLeast(0)
+                UiState.Success(state.data.copy(bookmarksCount = favCount))
+            } else state
+        }
+        _feedback.value = VocabActionFeedback(
+            message = if (isFav) "Saved word to bookmarks in database." else "Removed word from database & bookmarks."
+        )
+        loadDashboard()
     }
 
     fun loadFavorites() {

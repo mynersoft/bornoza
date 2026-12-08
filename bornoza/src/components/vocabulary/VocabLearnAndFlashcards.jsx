@@ -153,6 +153,21 @@ export function VocabWordDetailDeckView({
                 {currentWord.meaning}
               </p>
             </div>
+
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => onToggleBookmark(currentWord)}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-[12px] border px-3 py-1.5 text-xs font-bold transition ${
+                  isFav
+                    ? "border-[#D97706]/50 bg-[#FEF3C7]/70 text-[#92400E] hover:bg-[#FEF3C7] dark:border-[#F3B44B]/50 dark:bg-[#3E2B0D]/70 dark:text-[#F3B44B]"
+                    : "border-[#E5E7EB] bg-[#F8FAF9] text-[#111827] hover:border-[#D97706]/50 dark:border-[#263B2E] dark:bg-[#0D1510] dark:text-[#F0F7F2]"
+                }`}
+              >
+                <Bookmark className={`h-4 w-4 ${isFav ? "fill-current text-[#D97706] dark:text-[#F3B44B]" : ""}`} />
+                <span>{isFav ? "Bookmarked · Remove" : "Add to Bookmark"}</span>
+              </button>
+            </div>
           </div>
 
           {currentWord.examples.length > 0 && (
@@ -278,6 +293,7 @@ export function VocabFlashcardsView({
   onRetry,
   onMove,
   onKnowWord,
+  onToggleBookmark,
 }) {
   const word = deck[currentIndex] || null;
   const [flipped, setFlipped] = useState(false);
@@ -287,6 +303,7 @@ export function VocabFlashcardsView({
   }, [word?.id]);
 
   const isFlashcardKnown = word ? isVocabWordMasteredOrKnown(word) : false;
+  const isFlashcardFav = word ? isVocabWordFavorite(word) : false;
 
   return (
     <div className="space-y-4">
@@ -294,6 +311,18 @@ export function VocabFlashcardsView({
         title="Flashcards"
         subtitle={deck.length > 0 ? `${currentIndex + 1} / ${deck.length} · Tap card to flip` : null}
         onBack={onBack}
+        actions={
+          word && onToggleBookmark ? (
+            <button
+              type="button"
+              onClick={() => onToggleBookmark(word)}
+              className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#D97706] transition hover:bg-[#FEF3C7]/70 dark:text-[#F3B44B] dark:hover:bg-[#3E2B0D]/60"
+              aria-label={isFlashcardFav ? "Remove bookmark" : "Bookmark word"}
+            >
+              <Bookmark className={`h-5 w-5 ${isFlashcardFav ? "fill-current" : ""}`} />
+            </button>
+          ) : null
+        }
       />
 
       {banner && (

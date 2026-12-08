@@ -107,14 +107,15 @@ test("msUntilNextSync calculates remaining ms cleanly until next 09:00 AM", () =
   assert.equal(msUntilNextSync("09:00", at9Am, "Asia/Dhaka"), 24 * 60 * 60 * 1000);
 });
 
-test("Vocabulary Learn Word updates UI immediately and queues progress without blocking Next button", () => {
+test("Vocabulary Learn Word updates UI immediately and keeps known words local without DB queue", () => {
   const detailViewSrc = readSrc("src/components/vocabulary/VocabLearnAndFlashcards.jsx");
   assert.doesNotMatch(detailViewSrc, /Saving\.\.\./);
   assert.match(detailViewSrc, /onClick=\{\(\) => onKnowWord\(currentWord\.id, true\)\}/);
   assert.match(detailViewSrc, /syncStatus && syncStatus\.pendingCount > 0/);
 
   const vocabPageSrc = readSrc("src/features/dashboard/VocabularyPage.jsx");
-  assert.match(vocabPageSrc, /queueVocabLearn\(uid, wordId, knowsWord\)/);
+  assert.match(vocabPageSrc, /markLocalKnownWord\(uid, wordId\)/);
+  assert.match(vocabPageSrc, /queueVocabLearn\(uid, wordId, false\)/);
   assert.match(vocabPageSrc, /applyPendingVocabCacheToDaily\(uid, dailyQuery\.data\)/);
   assert.match(vocabPageSrc, /syncSettings\.mode === "realtime"/);
 

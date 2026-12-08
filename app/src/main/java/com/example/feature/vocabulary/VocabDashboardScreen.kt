@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -114,13 +116,30 @@ fun VocabularyDashboardScreen(
                 subtitle = "Flashcards, Quizzes & Smart Review",
                 onBack = onBack,
                 actions = {
+                    val bookmarkCount = (dashboardState as? UiState.Success)?.data?.bookmarksCount ?: 0
                     IconButton(
                         onClick = onOpenFavorites,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("vocab_favorites_icon")
                     ) {
-                        Icon(Icons.Filled.Bookmark, contentDescription = "Bookmarked words", tint = pal.gold)
+                        BadgedBox(
+                            badge = {
+                                if (bookmarkCount > 0) {
+                                    Badge(
+                                        containerColor = pal.gold,
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            text = if (bookmarkCount > 99) "99+" else bookmarkCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Filled.Bookmark, contentDescription = "Bookmarked words", tint = pal.gold)
+                        }
                     }
                     IconButton(
                         onClick = onOpenSettings,
@@ -330,6 +349,80 @@ fun VocabularyDashboardScreen(
                                     modifier = Modifier.fillMaxWidth(0.485f),
                                     onClick = onOpenCategories
                                 )
+                            }
+                        }
+
+                        // Bookmarked Words Card
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = pal.card,
+                                border = BorderStroke(1.dp, pal.border),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable(onClick = onOpenFavorites)
+                                    .testTag("vocab_bookmarks_card")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(pal.goldContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Bookmark,
+                                            contentDescription = "Bookmarked words",
+                                            tint = pal.gold,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Bookmarked Words",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = pal.textPrimary
+                                        )
+                                        Text(
+                                            text = if (data.bookmarksCount > 0) {
+                                                "${data.bookmarksCount} saved in database · Review or remove"
+                                            } else {
+                                                "Tap bookmark on any word to save in database"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = pal.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (data.bookmarksCount > 0) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = pal.goldContainer
+                                        ) {
+                                            Text(
+                                                text = "${data.bookmarksCount}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = pal.gold,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = pal.textSecondary
+                                    )
+                                }
                             }
                         }
 

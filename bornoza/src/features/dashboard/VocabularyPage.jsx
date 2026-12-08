@@ -27,6 +27,7 @@ import { apiRequest } from "@/lib/apiClient";
 import {
   applyPendingVocabCacheToDaily,
   applyPendingVocabCacheToWords,
+  markLocalKnownWord,
   queueVocabFavorite,
   queueVocabLearn,
   queueVocabReview,
@@ -291,9 +292,9 @@ export function VocabularyPage() {
         w.id === wordId
           ? {
               ...w,
-              status: knowsWord ? "learning" : w.status,
+              status: knowsWord ? "mastered" : "learning",
               progress: {
-                status: w.progress?.status || "learning",
+                status: knowsWord ? "mastered" : w.progress?.status || "learning",
                 isFavorite: w.progress?.isFavorite ?? Boolean(w.isFavorite),
                 correctCount: (w.progress?.correctCount || 0) + (knowsWord ? 1 : 0),
                 wrongCount: (w.progress?.wrongCount || 0) + (knowsWord ? 0 : 1),
@@ -343,47 +344,44 @@ export function VocabularyPage() {
       };
     });
 
-    // 2. If user chose Realtime mode, persist immediately in background;
-    // otherwise queue locally for scheduled (9:00 AM) or manual backup.
+    // 2. Known words are NOT stored in MongoDB or queued for DB sync; keep local-only.
+    if (knowsWord !== false) {
+      markLocalKnownWord(uid, wordId);
+      return;
+    }
+
+    // 3. "Don't Know" words go to Smart Review queue (realtime or scheduled).
     if (syncSettings.mode === "realtime") {
       void apiRequest("/api/vocabulary/learn", {
         method: "POST",
-        body: { vocabularyId: wordId, knowsWord },
+        body: { vocabularyId: wordId, knowsWord: false },
       })
-        .then((res) => {
-          if (res?.daily) {
-            setDailySession((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    newWordsDone: res.daily.newWordsDone ?? prev.newWordsDone,
-                    isGoalCompleted: res.daily.isGoalCompleted ?? prev.isGoalCompleted,
-                  }
-                : prev
-            );
-          }
+        .then(() => {
           void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
           void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "review"] });
           void queryClient.invalidateQueries({ queryKey: queryKeys.vocabProgress(uid) });
           void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
         })
         .catch(() => {
-          queueVocabLearn(uid, wordId, knowsWord);
+          queueVocabLearn(uid, wordId, false);
         });
       return;
     }
 
-    queueVocabLearn(uid, wordId, knowsWord);
+    queueVocabLearn(uid, wordId, false);
   };
 
-  const handleToggleBookmark = async (word) => {
-    const nextFav = !(word.progress?.isFavorite ?? word.isFavorite ?? false);
+  const handleToggleBookmark = async (word, explicitNextFav = null) => {
+    const currentFav = Boolean(word.progress?.isFavorite ?? word.isFavorite ?? false);
+    const nextFav = typeof explicitNextFav === "boolean" ? explicitNextFav : !currentFav;
     const patchWord = (w) =>
       w.id === word.id
         ? {
             ...w,
             isFavorite: nextFav,
-            progress: w.progress ? { ...w.progress, isFavorite: nextFav } : w.progress,
+            progress: w.progress
+              ? { ...w.progress, isFavorite: nextFav }
+              : { status: w.status || "new", isFavorite: nextFav },
           }
         : w;
 
@@ -392,28 +390,75 @@ export function VocabularyPage() {
     if (!nextFav) {
       setBookmarks((prev) => prev.filter((w) => w.id !== word.id));
     } else {
-      setBookmarks((prev) => prev.map(patchWord));
+      setBookmarks((prev) => {
+        const exists = prev.some((w) => w.id === word.id);
+        return exists ? prev.map(patchWord) : [patchWord(word), ...prev];
+      });
     }
-    setBanner({
-      tone: "success",
-      text: nextFav ? `Saved "${word.word}" to bookmarks.` : `Removed "${word.word}" from bookmarks.`,
+
+    queryClient.setQueryData(queryKeys.vocabBookmarks(uid), (old) => {
+      if (!old || !Array.isArray(old.items)) return old;
+      if (!nextFav) {
+        const nextItems = old.items.filter((w) => w.id !== word.id);
+        return { ...old, items: nextItems, total: Math.max(0, nextItems.length) };
+      }
+      const exists = old.items.some((w) => w.id === word.id);
+      const nextItems = exists ? old.items.map(patchWord) : [patchWord(word), ...old.items];
+      return { ...old, items: nextItems, total: nextItems.length };
     });
 
-    if (syncSettings.mode !== "realtime") {
-      queueVocabFavorite(uid, word.id, nextFav);
-      return;
-    }
+    queryClient.setQueryData(queryKeys.vocabDashboard(uid), (old) => {
+      if (!old) return old;
+      const curCount = Number(old.bookmarksCount || 0);
+      return {
+        ...old,
+        bookmarksCount: Math.max(0, curCount + (nextFav ? 1 : -1)),
+      };
+    });
+
+    setBanner({
+      tone: "success",
+      text: nextFav
+        ? `Saved "${word.word}" to bookmarks in database.`
+        : `Removed "${word.word}" from database & bookmarks.`,
+    });
 
     try {
-      await apiRequest("/api/vocabulary/favorites", {
-        method: "POST",
-        body: { vocabularyId: word.id, isFavorite: nextFav },
-      });
+      if (nextFav) {
+        await apiRequest("/api/vocabulary/favorites", {
+          method: "POST",
+          body: { vocabularyId: word.id, isFavorite: true },
+        });
+      } else {
+        await apiRequest(
+          `/api/vocabulary/favorites?vocabularyId=${encodeURIComponent(word.id)}`,
+          { method: "DELETE" }
+        );
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabBookmarks(uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
       void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "words"] });
-    } catch {
-      queueVocabFavorite(uid, word.id, nextFav);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) });
+    } catch (err) {
+      const isOffline =
+        (typeof navigator !== "undefined" && !navigator.onLine) ||
+        (typeof err?.status === "number" && err.status === 0);
+      if (isOffline) {
+        queueVocabFavorite(uid, word.id, nextFav);
+        setBanner({
+          tone: "success",
+          text: nextFav
+            ? `Offline: queued "${word.word}" to save to bookmarks.`
+            : `Offline: queued removal of "${word.word}" from bookmarks.`,
+        });
+      } else {
+        setBanner({
+          tone: "error",
+          text: err instanceof Error ? err.message : "Could not update bookmark in database.",
+        });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.vocabBookmarks(uid) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
+      }
     }
   };
 
@@ -737,6 +782,7 @@ export function VocabularyPage() {
             setDeckIndex((idx) => Math.max(0, Math.min(deck.length - 1, idx + delta)))
           }
           onKnowWord={handleKnowWord}
+          onToggleBookmark={handleToggleBookmark}
         />
       )}
 
@@ -883,6 +929,8 @@ export function VocabularyPage() {
           words={bookmarks}
           loading={bookmarksLoading}
           error={bookmarksError}
+          banner={banner}
+          onDismissBanner={() => setBanner(null)}
           onBack={navigateBack}
           onRetry={() => void bookmarksQuery.refetch()}
           onOpenDeck={(wordsList, index) => {
@@ -891,7 +939,7 @@ export function VocabularyPage() {
             setDeckIndex(index);
             navigateTo("word_detail");
           }}
-          onRemoveBookmark={handleToggleBookmark}
+          onRemoveBookmark={(w) => handleToggleBookmark(w, false)}
         />
       )}
 

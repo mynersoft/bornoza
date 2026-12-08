@@ -300,6 +300,43 @@ fun WordDetailDeckScreen(
                                             modifier = Modifier.padding(16.dp)
                                         )
                                     }
+
+                                    OutlinedButton(
+                                        onClick = { onToggleBookmark(currentWord.id) },
+                                        enabled = !feedback.busy,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (currentWord.progress.isFavorite) pal.gold.copy(alpha = 0.6f) else pal.border
+                                        ),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (currentWord.progress.isFavorite) {
+                                                pal.goldContainer.copy(alpha = 0.4f)
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                            contentColor = if (currentWord.progress.isFavorite) pal.gold else pal.textSecondary
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("vocab_card_bookmark_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (currentWord.progress.isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = if (currentWord.progress.isFavorite) {
+                                                "Bookmarked · Remove"
+                                            } else {
+                                                "Add to Bookmark"
+                                            },
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -488,7 +525,8 @@ fun FlashcardsScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onMove: (Int) -> Unit,
-    onKnowWord: (String, Boolean) -> Unit
+    onKnowWord: (String, Boolean) -> Unit,
+    onToggleBookmark: ((String) -> Unit)? = null
 ) {
     val pal = vocabPalette()
     val context = LocalContext.current
@@ -510,7 +548,23 @@ fun FlashcardsScreen(
             VocabTopBar(
                 title = "Flashcards",
                 subtitle = if (deck.isNotEmpty()) "${currentIndex + 1} / ${deck.size} · Tap card to flip" else null,
-                onBack = onBack
+                onBack = onBack,
+                actions = {
+                    if (word != null && onToggleBookmark != null) {
+                        IconButton(
+                            onClick = { onToggleBookmark(word.id) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("vocab_flashcard_bookmark_button")
+                        ) {
+                            Icon(
+                                imageVector = if (word.progress.isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = if (word.progress.isFavorite) "Remove bookmark" else "Save bookmark",
+                                tint = pal.gold
+                            )
+                        }
+                    }
+                }
             )
         }
     ) { innerPadding ->

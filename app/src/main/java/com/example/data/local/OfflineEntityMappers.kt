@@ -321,6 +321,7 @@ object OfflineEntityMappers {
             dueReviews = dueReviews,
             totalLearned = totalLearned,
             masteredCount = masteredCount,
+            bookmarksCount = bookmarksCount,
             streak = streak,
             categories = categories.map { it.toDomain() },
             recentActivity = recentActivity.map {

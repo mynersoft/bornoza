@@ -6,6 +6,7 @@ import com.example.data.repository.BackendApiException
 import kotlinx.serialization.json.JsonObject
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Headers
@@ -75,6 +76,12 @@ interface VocabularyApi {
     @POST("/api/vocabulary/favorites")
     suspend fun toggleFavorite(
         @Body body: ToggleFavoriteRequestDto
+    ): Response<ApiEnvelope<ToggleFavoriteResponseDto>>
+
+    @Headers("$HEADER_IDEMPOTENT: true")
+    @DELETE("/api/vocabulary/favorites")
+    suspend fun removeFavorite(
+        @Query("vocabularyId") vocabularyId: String
     ): Response<ApiEnvelope<ToggleFavoriteResponseDto>>
 
     @GET("/api/vocabulary/quiz")

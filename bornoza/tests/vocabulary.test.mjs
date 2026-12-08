@@ -274,3 +274,27 @@ test("Vocabulary CSV and normalizer support 3 example pairs", () => {
   ]);
 });
 
+test("Known words never persist to MongoDB while bookmarks save and DELETE/remove cleanly", () => {
+  const serviceSrc = fs.readFileSync(
+    path.join(backendRoot, "src/modules/vocabulary/vocabulary.service.js"),
+    "utf8"
+  );
+  const syncServiceSrc = fs.readFileSync(
+    path.join(backendRoot, "src/modules/student/studentSync.service.js"),
+    "utf8"
+  );
+  const favRouteSrc = fs.readFileSync(
+    path.join(backendRoot, "src/app/api/vocabulary/favorites/route.js"),
+    "utf8"
+  );
+
+  // Known words short-circuit before any UserVocabularyProgress write
+  assert.match(serviceSrc, /if\s*\(knowsWord\s*!==\s*false\)[\s\S]*?savedToDatabase:\s*false/);
+  assert.match(syncServiceSrc, /if\s*\(item\?\.knowsWord\s*!==\s*false\)\s*\{\s*skippedCount\s*\+=\s*1;\s*continue;/);
+
+  // Bookmarks upsert UserVocabularyProgress with isFavorite: true and DELETE removes clean docs
+  assert.match(serviceSrc, /export async function setWordBookmark/);
+  assert.match(serviceSrc, /export async function removeWordBookmark/);
+  assert.match(serviceSrc, /UserVocabularyProgress\.deleteOne\(\{\s*userId,\s*vocabularyId:\s*vocabObjId\s*\}\)/);
+  assert.match(favRouteSrc, /deleteVocabFavorites\s+as\s+DELETE/);
+});

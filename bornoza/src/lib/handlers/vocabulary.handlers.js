@@ -29,6 +29,8 @@ import {
   getWordOfTheDay,
   recordWordLearned,
   recordWordReview,
+  removeWordBookmark,
+  setWordBookmark,
   submitQuizAttempt,
   updateUserVocabSettings,
 } from "../../modules/vocabulary/vocabulary.service.js";
@@ -139,6 +141,13 @@ export const getVocabFavorites = withAuth(async (request, { decoded }) => {
         antonyms: w.antonyms || [],
         status: r.status || "new",
         isFavorite: true,
+        progress: {
+          status: r.status || "new",
+          isFavorite: true,
+          correctCount: r.correctCount || 0,
+          wrongCount: r.wrongCount || 0,
+          reviewCount: r.reviewCount || 0,
+        },
       };
     });
 
@@ -147,35 +156,26 @@ export const getVocabFavorites = withAuth(async (request, { decoded }) => {
 
 export const postVocabFavorites = withAuth(async (request, { decoded }) => {
   const body = await readJson(request);
-  const vocabId = assertObjectId(body?.vocabularyId, "vocabularyId");
+  const result = await setWordBookmark({
+    userId: decoded.uid,
+    vocabularyId: body?.vocabularyId,
+    isFavorite: typeof body?.isFavorite === "boolean" ? body.isFavorite : undefined,
+  });
+  return ok(result);
+}, { limit: 60 });
 
-  const word = await Vocabulary.findOne({ _id: vocabId, isPublished: true })
-    .select("_id")
-    .lean();
-  if (!word) {
-    throw new AppError(404, "WORD_NOT_FOUND", "Vocabulary word not found.");
+export const deleteVocabFavorites = withAuth(async (request, { decoded }) => {
+  const { searchParams } = new URL(request.url);
+  let vocabId = searchParams.get("vocabularyId") || "";
+  if (!vocabId) {
+    const body = await request.json().catch(() => null);
+    vocabId = body?.vocabularyId || "";
   }
-
-  const existing = await UserVocabularyProgress.findOne({
+  const result = await removeWordBookmark({
     userId: decoded.uid,
     vocabularyId: vocabId,
-  })
-    .select("isFavorite")
-    .lean();
-
-  const nextFav =
-    typeof body?.isFavorite === "boolean" ? body.isFavorite : !Boolean(existing?.isFavorite);
-
-  const updated = await UserVocabularyProgress.findOneAndUpdate(
-    { userId: decoded.uid, vocabularyId: vocabId },
-    {
-      $setOnInsert: { userId: decoded.uid, vocabularyId: vocabId },
-      $set: { isFavorite: nextFav },
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  ).lean();
-
-  return ok({ vocabularyId: String(vocabId), isFavorite: Boolean(updated.isFavorite) });
+  });
+  return ok(result);
 }, { limit: 60 });
 
 export const getVocabHistory = withAuth(async (request, { decoded }) => {

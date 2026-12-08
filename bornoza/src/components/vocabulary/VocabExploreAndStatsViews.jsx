@@ -8,7 +8,10 @@ import {
   ChevronRight,
   ChevronUp,
   Search,
+  Trash2,
+  Volume2,
 } from "lucide-react";
+import { speakText } from "@/lib/speech";
 import { DataSyncSettingsCard } from "@/components/common/DataSyncSettingsCard";
 import {
   isVocabWordMasteredOrKnown,
@@ -254,6 +257,8 @@ export function VocabBookmarksView({
   words,
   loading,
   error,
+  banner,
+  onDismissBanner,
   onBack,
   onRetry,
   onOpenDeck,
@@ -263,9 +268,21 @@ export function VocabBookmarksView({
     <div className="space-y-3.5">
       <VocabTopBar
         title="Bookmarked Words"
-        subtitle="Saved for quick revision"
+        subtitle={
+          words.length > 0
+            ? `${words.length} saved in database`
+            : "Saved in database for revision"
+        }
         onBack={onBack}
       />
+
+      {banner && (
+        <VocabFeedbackBanner
+          message={banner.text}
+          isError={banner.tone === "error"}
+          onDismiss={onDismissBanner}
+        />
+      )}
 
       {loading ? (
         <VocabLoadingSkeleton lines={4} />
@@ -274,7 +291,7 @@ export function VocabBookmarksView({
       ) : words.length === 0 ? (
         <VocabEmptyState
           title="No bookmarks yet"
-          subtitle="Tap the bookmark icon on any word card to save it here."
+          subtitle="Tap the bookmark button on any word card to save it in your database."
           icon={Bookmark}
         />
       ) : (
@@ -282,26 +299,54 @@ export function VocabBookmarksView({
           {words.map((w, index) => (
             <div
               key={w.id}
-              className="flex items-center justify-between gap-2 rounded-[16px] border border-[#E5E7EB] bg-white p-3.5 dark:border-[#263B2E] dark:bg-[#15221A]"
+              className="flex items-center justify-between gap-2.5 rounded-[16px] border border-[#E5E7EB] bg-white p-3.5 dark:border-[#263B2E] dark:bg-[#15221A]"
             >
               <button
                 type="button"
                 onClick={() => onOpenDeck(words, index)}
                 className="min-w-0 flex-1 text-left"
               >
-                <p className="truncate font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">
-                  {w.word} ({w.level})
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">
+                    {w.word}
+                  </span>
+                  <span className="rounded-[8px] bg-[#D1FAE5] px-1.5 py-0.5 text-[11px] font-bold text-[#0E6B3B] dark:bg-[#163D28] dark:text-[#52B788]">
+                    {w.level}
+                  </span>
+                  {w.partOfSpeech && (
+                    <span className="rounded-[8px] bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-medium text-[#D97706] dark:bg-[#3E2B0D] dark:text-[#F3B44B]">
+                      {w.partOfSpeech}
+                    </span>
+                  )}
+                </div>
+                {w.pronunciation && (
+                  <p className="mt-0.5 truncate text-xs text-[#6B7280] dark:text-[#A7BDB0]">
+                    {w.pronunciation}
+                  </p>
+                )}
+                <p className="mt-0.5 truncate text-sm font-medium text-[#0E6B3B] dark:text-[#52B788]">
+                  {w.meaning}
                 </p>
-                <p className="truncate text-sm text-[#6B7280] dark:text-[#A7BDB0]">{w.meaning}</p>
               </button>
-              <button
-                type="button"
-                onClick={() => onRemoveBookmark(w)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#D97706] hover:bg-[#FEF3C7]/60 dark:text-[#F3B44B] dark:hover:bg-[#3E2B0D]/60"
-                aria-label="Remove bookmark"
-              >
-                <Bookmark className="h-5 w-5 fill-current" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => speakText(w.word)}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5E7EB] text-[#0E6B3B] transition hover:bg-[#D1FAE5]/40 dark:border-[#263B2E] dark:text-[#52B788]"
+                  aria-label={`Listen ${w.word}`}
+                >
+                  <Volume2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemoveBookmark(w)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DC2626]/35 bg-[#FEE2E2]/55 px-3 py-1.5 text-xs font-bold text-[#DC2626] transition hover:bg-[#FEE2E2] dark:border-[#FCA5A5]/35 dark:bg-[#4C1D1D]/55 dark:text-[#FCA5A5]"
+                  aria-label={`Remove ${w.word} from bookmarks`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Remove</span>
+                </button>
+              </div>
             </div>
           ))}
         </div>

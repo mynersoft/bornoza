@@ -405,9 +405,70 @@ export async function getOrAssignDailyWords({ userId, settings, now = new Date()
   };
 }
 
+export async function setWordBookmark({ userId, vocabularyId, isFavorite }) {
+  const vocabObjId = assertObjectId(vocabularyId, "vocabularyId");
+  const word = await Vocabulary.findOne({ _id: vocabObjId, isPublished: true })
+    .select("_id")
+    .lean();
+  if (!word) {
+    throw new AppError(404, "WORD_NOT_FOUND", "Vocabulary word not found.");
+  }
+
+  const existing = await UserVocabularyProgress.findOne({
+    userId,
+    vocabularyId: vocabObjId,
+  }).lean();
+
+  const nextFav =
+    typeof isFavorite === "boolean" ? isFavorite : !Boolean(existing?.isFavorite);
+
+  if (nextFav) {
+    const updated = await UserVocabularyProgress.findOneAndUpdate(
+      { userId, vocabularyId: vocabObjId },
+      {
+        $setOnInsert: { userId, vocabularyId: vocabObjId, status: "new" },
+        $set: { isFavorite: true },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+    return {
+      vocabularyId: String(vocabObjId),
+      isFavorite: Boolean(updated?.isFavorite ?? true),
+      removedFromDatabase: false,
+    };
+  }
+
+  if (existing) {
+    const hasReviewProgress =
+      existing.status === "learning" ||
+      existing.status === "review" ||
+      Number(existing.reviewCount || 0) > 0 ||
+      Number(existing.wrongCount || 0) > 0;
+    if (hasReviewProgress) {
+      await UserVocabularyProgress.updateOne(
+        { userId, vocabularyId: vocabObjId },
+        { $set: { isFavorite: false } }
+      );
+    } else {
+      await UserVocabularyProgress.deleteOne({ userId, vocabularyId: vocabObjId });
+    }
+  }
+
+  return {
+    vocabularyId: String(vocabObjId),
+    isFavorite: false,
+    removedFromDatabase: true,
+  };
+}
+
+export async function removeWordBookmark({ userId, vocabularyId }) {
+  return setWordBookmark({ userId, vocabularyId, isFavorite: false });
+}
+
 /**
- * Records learning a word ("I Know" -> knowsWord=true / quality=4, or "Don't Know" -> quality=1).
- * Atomically enforces the daily cap (<= 5 new words per local day) under concurrency.
+ * Records learning a word.
+ * Known words (`knowsWord=true`) are NOT stored in MongoDB UserVocabularyProgress;
+ * only "Don't Know" (`knowsWord=false`) is queued into Smart Review ("learning").
  */
 export async function recordWordLearned({ userId, vocabularyId, knowsWord, settings, now = new Date() }) {
   const vocabObjId = assertObjectId(vocabularyId, "vocabularyId");
@@ -418,9 +479,23 @@ export async function recordWordLearned({ userId, vocabularyId, knowsWord, setti
 
   const cap = normalizeDailyGoal(settings.dailyGoal);
   const todayStr = getLocalDateString(now, settings.timezone);
-  const quality = knowsWord ? 4 : 1;
-
   const existing = await UserVocabularyProgress.findOne({ userId, vocabularyId: vocabObjId }).lean();
+
+  if (knowsWord !== false) {
+    const existingActivity = await VocabularyDailyActivity.findOne({ userId, date: todayStr }).lean();
+    return {
+      savedToDatabase: false,
+      progress: serializeWord(word, existing || null).progress,
+      daily: {
+        date: todayStr,
+        dailyGoal: cap,
+        newWordsDone: Math.min(cap, existingActivity?.newWords || 0),
+        isGoalCompleted: Boolean(existingActivity?.isGoalCompleted),
+      },
+    };
+  }
+
+  const quality = 1;
   const alreadyLearned = Boolean(existing?.learnedAt);
 
   let activity = await ensureTodayActivity(userId, cap, todayStr);
@@ -744,6 +819,7 @@ export async function buildDashboardData({ userId, userDoc, settings, now = new 
             $sum: { $cond: [{ $ne: [{ $ifNull: ["$learnedAt", null] }, null] }, 1, 0] },
           },
           masteredCount: { $sum: { $cond: [{ $eq: ["$status", "mastered"] }, 1, 0] } },
+          bookmarksCount: { $sum: { $cond: [{ $eq: ["$isFavorite", true] }, 1, 0] } },
           dueReviews: {
             $sum: {
               $cond: [
@@ -782,6 +858,7 @@ export async function buildDashboardData({ userId, userDoc, settings, now = new 
   const vocabStatsRow = vocabStatsAgg[0] || {};
   const totalLearned = Number(vocabStatsRow.totalLearned || 0);
   const masteredCount = Number(vocabStatsRow.masteredCount || 0);
+  const bookmarksCount = Number(vocabStatsRow.bookmarksCount || 0);
   const dueReviews = Number(vocabStatsRow.dueReviews || 0);
 
   const countMap = new Map(categoryCounts.map((c) => [String(c._id), c.count]));
@@ -815,6 +892,7 @@ export async function buildDashboardData({ userId, userDoc, settings, now = new 
     dueReviews,
     totalLearned,
     masteredCount,
+    bookmarksCount,
     streak,
     categories: categories.map((c) => ({
       id: String(c._id),

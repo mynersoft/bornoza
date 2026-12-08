@@ -125,6 +125,7 @@ fun VocabularyRoute(
                     nav.navigate(VocabRoutes.SETTINGS)
                 },
                 onOpenFavorites = {
+                    vm.clearFeedback()
                     nav.navigate(VocabRoutes.FAVORITES)
                 }
             )
@@ -191,7 +192,8 @@ fun VocabularyRoute(
                 onBack = { nav.popBackStack() },
                 onRetry = { vm.loadDailyWords(openDeck = true) },
                 onMove = { delta -> vm.moveDeck(delta) },
-                onKnowWord = { id, knows -> vm.markWordLearned(id, knows) }
+                onKnowWord = { id, knows -> vm.markWordLearned(id, knows) },
+                onToggleBookmark = { id -> vm.toggleBookmark(id) }
             )
         }
 
@@ -262,10 +264,13 @@ fun VocabularyRoute(
                 onBack = { nav.popBackStack() },
                 onRetry = { vm.loadFavorites() },
                 onOpenDeck = { words, idx ->
+                    vm.clearFeedback()
                     vm.setDeckWords(words, idx)
                     nav.navigate(VocabRoutes.WORD_DETAIL)
                 },
-                onToggleBookmark = { id -> vm.toggleBookmark(id) }
+                onToggleBookmark = { id -> vm.toggleBookmark(id) },
+                feedback = feedback,
+                onRemoveBookmark = { id -> vm.removeBookmark(id) }
             )
         }
                 }

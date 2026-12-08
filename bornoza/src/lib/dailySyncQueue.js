@@ -5,6 +5,7 @@ import { DEFAULT_SYNC_SETTINGS, normalizeSyncSettings } from "./dailySyncUtils";
 const QUEUE_KEY_PREFIX = "bornoza_daily_sync_queue_v1:";
 const SETTINGS_KEY_PREFIX = "bornoza_sync_settings_v1:";
 const SCHEDULE_META_PREFIX = "bornoza_sync_meta_v1:";
+const LOCAL_KNOWN_WORDS_KEY_PREFIX = "bornoza_local_known_words_v1:";
 export const DAILY_SYNC_EVENT = "bornoza-daily-sync-updated";
 
 function emptyQueue() {
@@ -46,12 +47,58 @@ function writeJsonStorage(key, value) {
   }
 }
 
+export function readLocalKnownWordIds(uid) {
+  const id = safeUid(uid);
+  if (!id || typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(`${LOCAL_KNOWN_WORDS_KEY_PREFIX}${id}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map((v) => String(v || "").trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markLocalKnownWord(uid, vocabularyId) {
+  const id = safeUid(uid);
+  const wordId = String(vocabularyId || "").trim();
+  if (!id || !wordId) return [];
+  const current = readLocalKnownWordIds(id);
+  if (current.includes(wordId)) return current;
+  const next = [...current, wordId];
+  writeJsonStorage(`${LOCAL_KNOWN_WORDS_KEY_PREFIX}${id}`, next);
+  return next;
+}
+
+export function purgeKnownWordsFromSyncQueue(uid) {
+  const id = safeUid(uid);
+  if (!id || typeof window === "undefined") return;
+  const raw = readJsonStorage(`${QUEUE_KEY_PREFIX}${id}`, null);
+  if (!raw || !Array.isArray(raw.vocabLearns)) return;
+  const legacyKnown = raw.vocabLearns.filter((item) => item?.knowsWord !== false);
+  if (legacyKnown.length === 0) return;
+  for (const item of legacyKnown) {
+    if (item?.vocabularyId) markLocalKnownWord(id, item.vocabularyId);
+  }
+  const cleaned = {
+    vocabLearns: raw.vocabLearns.filter((item) => item?.knowsWord === false),
+    vocabReviews: Array.isArray(raw.vocabReviews) ? raw.vocabReviews : [],
+    vocabFavorites: Array.isArray(raw.vocabFavorites) ? raw.vocabFavorites : [],
+    patternProgress: Array.isArray(raw.patternProgress) ? raw.patternProgress : [],
+  };
+  writeJsonStorage(`${QUEUE_KEY_PREFIX}${id}`, cleaned);
+  emitSyncChange(id);
+}
+
 export function readSyncQueue(uid) {
   const id = safeUid(uid);
   if (!id) return emptyQueue();
   const raw = readJsonStorage(`${QUEUE_KEY_PREFIX}${id}`, emptyQueue());
   return {
-    vocabLearns: Array.isArray(raw.vocabLearns) ? raw.vocabLearns : [],
+    vocabLearns: Array.isArray(raw.vocabLearns)
+      ? raw.vocabLearns.filter((item) => item?.knowsWord === false)
+      : [],
     vocabReviews: Array.isArray(raw.vocabReviews) ? raw.vocabReviews : [],
     vocabFavorites: Array.isArray(raw.vocabFavorites) ? raw.vocabFavorites : [],
     patternProgress: Array.isArray(raw.patternProgress) ? raw.patternProgress : [],
@@ -67,8 +114,9 @@ export function writeSyncQueue(uid, queue) {
 
 export function getSyncQueueCount(queueOrUid) {
   const q = typeof queueOrUid === "string" ? readSyncQueue(queueOrUid) : queueOrUid || emptyQueue();
+  const reviewLearnsCount = (q.vocabLearns || []).filter((item) => item?.knowsWord === false).length;
   return (
-    (q.vocabLearns?.length || 0) +
+    reviewLearnsCount +
     (q.vocabReviews?.length || 0) +
     (q.vocabFavorites?.length || 0) +
     (q.patternProgress?.length || 0)
@@ -79,6 +127,11 @@ export function queueVocabLearn(uid, vocabularyId, knowsWord = true) {
   const id = safeUid(uid);
   const wordId = String(vocabularyId || "").trim();
   if (!id || !wordId) return emptyQueue();
+  if (knowsWord !== false) {
+    // Known words are kept locally only and never queued for database storage.
+    markLocalKnownWord(id, wordId);
+    return readSyncQueue(id);
+  }
   const q = readSyncQueue(id);
   const next = {
     ...q,
@@ -86,7 +139,7 @@ export function queueVocabLearn(uid, vocabularyId, knowsWord = true) {
       ...q.vocabLearns.filter((item) => String(item.vocabularyId) !== wordId),
       {
         vocabularyId: wordId,
-        knowsWord: knowsWord !== false,
+        knowsWord: false,
         queuedAt: new Date().toISOString(),
       },
     ],
@@ -228,7 +281,10 @@ export function applyPendingVocabCacheToWords(uid, words = []) {
   const id = safeUid(uid);
   if (!id || !Array.isArray(words) || words.length === 0) return words;
   const q = readSyncQueue(id);
-  if (q.vocabLearns.length === 0 && q.vocabFavorites.length === 0) return words;
+  const localKnownIds = new Set(readLocalKnownWordIds(id));
+  if (localKnownIds.size === 0 && q.vocabLearns.length === 0 && q.vocabFavorites.length === 0) {
+    return words;
+  }
 
   const learnMap = new Map(q.vocabLearns.map((i) => [String(i.vocabularyId), i]));
   const favMap = new Map(q.vocabFavorites.map((i) => [String(i.vocabularyId), i]));
@@ -237,7 +293,8 @@ export function applyPendingVocabCacheToWords(uid, words = []) {
     const wid = String(w.id || "");
     const pendingLearn = learnMap.get(wid);
     const pendingFav = favMap.get(wid);
-    if (!pendingLearn && !pendingFav) return w;
+    const isLocalKnown = localKnownIds.has(wid);
+    if (!pendingLearn && !pendingFav && !isLocalKnown) return w;
 
     const nextFav = pendingFav
       ? Boolean(pendingFav.isFavorite)
@@ -245,15 +302,21 @@ export function applyPendingVocabCacheToWords(uid, words = []) {
 
     return {
       ...w,
-      status: pendingLearn?.knowsWord ? "learning" : w.status,
+      status: isLocalKnown ? "mastered" : pendingLearn ? "learning" : w.status,
       isFavorite: nextFav,
       progress: {
         ...(w.progress || {}),
-        status: pendingLearn?.knowsWord
-          ? w.progress?.status || "learning"
+        status: isLocalKnown
+          ? "mastered"
+          : pendingLearn
+          ? "learning"
           : w.progress?.status || "new",
         isFavorite: nextFav,
-        learnedAt: pendingLearn ? pendingLearn.queuedAt : w.progress?.learnedAt || null,
+        learnedAt: isLocalKnown
+          ? w.progress?.learnedAt || "local"
+          : pendingLearn
+          ? pendingLearn.queuedAt
+          : w.progress?.learnedAt || null,
       },
     };
   });
@@ -263,14 +326,22 @@ export function applyPendingVocabCacheToDaily(uid, dailyData) {
   if (!dailyData || !uid) return dailyData;
   const patchedWords = applyPendingVocabCacheToWords(uid, dailyData.words || []);
   const q = readSyncQueue(uid);
+  const localKnownIds = new Set(readLocalKnownWordIds(uid));
   const existingLearnedIds = new Set(
     (dailyData.words || [])
       .filter((w) => Boolean(w.progress?.learnedAt) || w.status === "learning" || w.status === "mastered")
       .map((w) => String(w.id))
   );
   let extraDone = 0;
+  for (const word of patchedWords) {
+    const wid = String(word.id);
+    if (!existingLearnedIds.has(wid) && localKnownIds.has(wid)) {
+      extraDone += 1;
+    }
+  }
   for (const item of q.vocabLearns) {
-    if (!existingLearnedIds.has(String(item.vocabularyId))) {
+    const wid = String(item.vocabularyId);
+    if (!existingLearnedIds.has(wid) && !localKnownIds.has(wid)) {
       extraDone += 1;
     }
   }

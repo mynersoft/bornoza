@@ -95,4 +95,22 @@ class VocabularyGoalLogicTest {
         assertTrue(VocabularyRepository.isWordKnownOrLearned(knownWord))
         assertTrue(VocabularyRepository.isWordKnownOrLearned(learningWord))
     }
+
+    @Test
+    fun `bookmarked new words are not treated as known and dashboard defaults cleanly`() {
+        val bookmarkedNewWord = VocabWord(
+            id = "w4",
+            word = "grateful",
+            meaning = "কৃতজ্ঞ",
+            progress = VocabWordProgress(
+                status = "new",
+                isFavorite = true,
+                isKnown = false,
+                learnedAt = null
+            )
+        )
+        assertFalse(VocabularyRepository.isWordKnownOrLearned(bookmarkedNewWord))
+        assertTrue(bookmarkedNewWord.progress.isFavorite)
+        assertEquals(0, com.example.domain.model.VocabDashboardData().bookmarksCount)
+    }
 }

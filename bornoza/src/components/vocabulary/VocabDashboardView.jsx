@@ -4,6 +4,7 @@ import React from "react";
 import {
   Award,
   Bookmark,
+  ChevronRight,
   Flame,
   HelpCircle,
   Layers,
@@ -51,10 +52,15 @@ export function VocabDashboardView({
             <button
               type="button"
               onClick={onOpenBookmarks}
-              className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#D97706] transition hover:bg-[#FEF3C7]/70 dark:text-[#F3B44B] dark:hover:bg-[#3E2B0D]/60"
+              className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-[#D97706] transition hover:bg-[#FEF3C7]/70 dark:text-[#F3B44B] dark:hover:bg-[#3E2B0D]/60"
               aria-label="Bookmarked words"
             >
               <Bookmark className="h-5 w-5 fill-current" />
+              {Number(dash?.bookmarksCount || 0) > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#0E6B3B] px-1 text-[10px] font-bold text-white dark:bg-[#52B788] dark:text-[#072214]">
+                  {dash.bookmarksCount > 99 ? "99+" : dash.bookmarksCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -197,6 +203,29 @@ export function VocabDashboardView({
                 ))}
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenBookmarks}
+              className="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-[18px] border border-[#FDE68A] bg-[#FEF3C7]/45 p-4 text-left transition hover:border-[#D97706]/60 dark:border-[#5C4115] dark:bg-[#3E2B0D]/35"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#D97706]/15 text-[#D97706] dark:bg-[#F3B44B]/15 dark:text-[#F3B44B]">
+                  <Bookmark className="h-5 w-5 fill-current" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-bold text-[#111827] dark:text-[#F0F7F2]">
+                    Bookmarked Words
+                  </p>
+                  <p className="truncate text-xs text-[#6B7280] dark:text-[#A7BDB0]">
+                    {Number(dash.bookmarksCount || 0) > 0
+                      ? `${dash.bookmarksCount} word(s) saved in database · Tap to view or remove`
+                      : "Save important words from cards to review anytime"}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-5 w-5 shrink-0 text-[#D97706] dark:text-[#F3B44B]" />
+            </button>
 
             <div className="space-y-2.5">
               <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">

@@ -53,6 +53,17 @@ export function HomePage() {
     refetchInterval: false,
   });
 
+  const [showDashboardLoader, setShowDashboardLoader] = useState(false);
+
+  useEffect(() => {
+    if (!dashboardLoading) {
+      setShowDashboardLoader(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setShowDashboardLoader(true), 60_000);
+    return () => window.clearTimeout(timer);
+  }, [dashboardLoading]);
+
   const isNavPending = Boolean(navigatingTo);
   const isTarget = (path) => navigatingTo?.path === path;
 
@@ -60,7 +71,7 @@ export function HomePage() {
     <div className="space-y-6">
       {navigatingTo ? (
         <InlineLoadingBar label={navigatingTo.label || "Opening page..."} />
-      ) : dashboardLoading ? (
+      ) : dashboardLoading && showDashboardLoader ? (
         <InlineLoadingBar label="Loading your daily progress..." />
       ) : null}
 

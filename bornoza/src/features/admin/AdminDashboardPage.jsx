@@ -121,7 +121,7 @@ export function AdminDashboardPage() {
             Administrator Access Required
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            Your account ({firebaseUser?.email || "signed-in user"}) does not currently have admin console privileges.
+            Only authorized administrators can access this area. Please return to the Student Hub or sign in with an administrator account.
           </p>
           <Link
             href="/"

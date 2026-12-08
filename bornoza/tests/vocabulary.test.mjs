@@ -311,3 +311,59 @@ test("Known words never persist to MongoDB while bookmarks save and DELETE/remov
   assert.match(serviceSrc, /UserVocabularyProgress\.deleteOne\(\{\s*userId,\s*vocabularyId:\s*vocabObjId\s*\}\)/);
   assert.match(favRouteSrc, /deleteVocabFavorites\s+as\s+DELETE/);
 });
+
+test("Vocabulary CSV supports multiple examples across all common header styles, duplicate columns, and semicolon delimiters", () => {
+  // Style 1: exampleEn1/exampleBn1 + exampleEn2/exampleBn2
+  const csv1 = [
+    "word,meaning,exampleEn1,exampleBn1,exampleEn2,exampleBn2",
+    'bloom,ফোটা,"Roses bloom in spring.","বসন্তে গোলাপ ফোটে।","Trees bloom quickly.","গাছ দ্রুত ফোটে।"',
+  ].join("\n");
+  const r1 = normalizeVocabularyPayload(parseVocabularyCsv(csv1).records[0]);
+  assert.deepEqual(r1.examples, [
+    { en: "Roses bloom in spring.", bn: "বসন্তে গোলাপ ফোটে।" },
+    { en: "Trees bloom quickly.", bn: "গাছ দ্রুত ফোটে।" },
+  ]);
+
+  // Style 2: duplicate exampleEn,exampleBn,exampleEn,exampleBn columns
+  const csv2 = [
+    "word,meaning,exampleEn,exampleBn,exampleEn,exampleBn",
+    'calm,শান্ত,"Stay calm.","শান্ত থাকো।","The sea is calm.","সমুদ্র শান্ত।"',
+  ].join("\n");
+  const r2 = normalizeVocabularyPayload(parseVocabularyCsv(csv2).records[0]);
+  assert.deepEqual(r2.examples, [
+    { en: "Stay calm.", bn: "শান্ত থাকো।" },
+    { en: "The sea is calm.", bn: "সমুদ্র শান্ত।" },
+  ]);
+
+  // Style 3: ex1/ex2 or example1/example2 bare columns with pipe or plain text
+  const csv3 = [
+    "word;meaning;ex1;ex2",
+    "focus;মনোযোগ;Stay focused. | মনোযোগী থাকো।;Focus every day.",
+  ].join("\n");
+  const r3 = normalizeVocabularyPayload(parseVocabularyCsv(csv3).records[0]);
+  assert.deepEqual(r3.examples, [
+    { en: "Stay focused.", bn: "মনোযোগী থাকো।" },
+    { en: "Focus every day.", bn: "" },
+  ]);
+
+  // Style 4: single examples column with ;; delimiter
+  const csv4 = [
+    "word,meaning,examples",
+    'kind,দয়ালু,"Be kind. | দয়ালু হও। ;; Kind words heal. | দয়ালু কথা মন ভালো করে।"',
+  ].join("\n");
+  const r4 = normalizeVocabularyPayload(parseVocabularyCsv(csv4).records[0]);
+  assert.deepEqual(r4.examples, [
+    { en: "Be kind.", bn: "দয়ালু হও।" },
+    { en: "Kind words heal.", bn: "দয়ালু কথা মন ভালো করে।" },
+  ]);
+});
+
+test("Admin CSV import updates existing vocabulary words via bulkWrite instead of skipping them", () => {
+  const adminSrc = fs.readFileSync(
+    path.join(backendRoot, "src/lib/handlers/admin.handlers.js"),
+    "utf8"
+  );
+  assert.match(adminSrc, /toUpdateBySlug\.set\(norm\.slug/);
+  assert.match(adminSrc, /Vocabulary\.bulkWrite\(bulkUpdates/);
+  assert.match(adminSrc, /updated,/);
+});

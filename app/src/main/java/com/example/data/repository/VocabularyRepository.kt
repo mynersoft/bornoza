@@ -1202,7 +1202,8 @@ class VocabularyRepository(
             totalRows = data.optInt("totalRows", 0),
             inserted = data.optInt("inserted", 0),
             duplicates = data.optInt("duplicates", 0),
-            errors = data.optJSONArray("errors").toStringList()
+            errors = data.optJSONArray("errors").toStringList(),
+            updated = data.optInt("updated", 0)
         )
     }
 

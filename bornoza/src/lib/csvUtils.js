@@ -9,12 +9,41 @@ export function stripCsvBom(raw = "") {
  * Parses CSV text cleanly (handles UTF-8 BOM, quoted commas, newlines inside quotes,
  * and escaped double quotes) into an array of trimmed string arrays.
  */
+function detectCsvDelimiter(text) {
+  let inQuotes = false;
+  let hasComma = false;
+  let hasTab = false;
+  let hasSemicolon = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') i++;
+      else if (ch === '"') inQuotes = false;
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === "\n") {
+      break;
+    } else if (ch === ",") {
+      hasComma = true;
+    } else if (ch === "\t") {
+      hasTab = true;
+    } else if (ch === ";") {
+      hasSemicolon = true;
+    }
+  }
+  if (hasComma) return ",";
+  if (hasTab) return "\t";
+  if (hasSemicolon) return ";";
+  return ",";
+}
+
 export function parseCsvRows(csvText) {
   const rows = [];
   let row = [];
   let cell = "";
   let inQuotes = false;
   const text = stripCsvBom(csvText);
+  const delimiter = detectCsvDelimiter(text);
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
@@ -29,7 +58,7 @@ export function parseCsvRows(csvText) {
       }
     } else if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ",") {
+    } else if (ch === delimiter) {
       row.push(cell.trim());
       cell = "";
     } else if (ch === "\n") {

@@ -252,6 +252,7 @@ export function AdminVocabularySection() {
       defaultCategoryId: csvDefaultCategoryId || undefined,
       defaultIsPublished: csvDefaultPublished,
     });
+    void queryClient.invalidateQueries({ queryKey: ["user"] });
     await Promise.all([loadWords(), loadCategories()]);
     return res;
   };
@@ -726,7 +727,7 @@ export function AdminVocabularySection() {
           "antonyms",
           "isPublished",
         ]}
-        headerHint='New categories in the "category" column are created automatically. Duplicate words are skipped safely.'
+        headerHint='New categories in the "category" column are created automatically. Existing words are updated with the new CSV data.'
         sampleFileName="bornoza-vocabulary-sample.csv"
         sampleCsv={VOCAB_SAMPLE_CSV}
         onImport={handleImportCsv}

@@ -2,7 +2,11 @@
  * Pure vocabulary learning logic: SM-2 inspired spaced repetition,
  * local-timezone day formatting, streak computation, quiz scoring, and CSV parsing.
  */
-import { canonicalCsvHeaderKey, parseCsvBoolean, parseCsvWithAliases } from "./csvUtils.js";
+import {
+  canonicalCsvHeaderKey,
+  parseCsvBoolean,
+  parseCsvRows,
+} from "./csvUtils.js";
 
 export const VOCAB_CSV_MAX_BYTES = 2_500_000;
 export const VOCAB_CSV_MAX_ROWS = 500;
@@ -201,26 +205,8 @@ const CSV_HEADER_ALIASES = {
   category: "category",
   categoryname: "category",
   categoryid: "categoryId",
-  exampleen: "example1En",
-  examplebn: "example1Bn",
-  exampleenglish: "example1En",
-  examplebangla: "example1Bn",
-  examplebengali: "example1Bn",
-  example1en: "example1En",
-  example1bn: "example1Bn",
-  example1english: "example1En",
-  example1bangla: "example1Bn",
-  example1bengali: "example1Bn",
-  example2en: "example2En",
-  example2bn: "example2Bn",
-  example2english: "example2En",
-  example2bangla: "example2Bn",
-  example2bengali: "example2Bn",
-  example3en: "example3En",
-  example3bn: "example3Bn",
-  example3english: "example3En",
-  example3bangla: "example3Bn",
-  example3bengali: "example3Bn",
+  examples: "examples",
+  examplesentences: "examples",
   synonyms: "synonyms",
   antonyms: "antonyms",
   tags: "tags",
@@ -235,16 +221,150 @@ const CSV_HEADER_ALIASES = {
 function canonicalCsvHeader(rawHeader) {
   const trimmed = String(rawHeader || "").replace(/^\uFEFF/, "").trim();
   const key = canonicalCsvHeaderKey(trimmed);
-  return CSV_HEADER_ALIASES[key] || trimmed;
+  if (CSV_HEADER_ALIASES[key]) return CSV_HEADER_ALIASES[key];
+
+  // e.g. exampleEn, example1En, example_1_en, ex1En, sentence1En, example1Sentence, example1Text
+  let m = key.match(/^(?:example|ex|sentence)(\d*)(en|english|sentence|text)$/);
+  if (m) {
+    return `example${m[1] || "1"}En`;
+  }
+  // e.g. exampleBn, example1Bn, ex1Bn, example1Bangla, example1Meaning, example1Translation
+  m = key.match(
+    /^(?:example|ex|sentence)(\d*)(bn|bangla|bengali|banglameaning|bengalimeaning|meaning|translation|trans)$/
+  );
+  if (m) {
+    return `example${m[1] || "1"}Bn`;
+  }
+  // e.g. exampleEn1, exampleEn2, exampleBn2, exEn2, sentenceBn2
+  m = key.match(/^(?:example|ex|sentence)(en|english|sentence|text)(\d+)$/);
+  if (m) {
+    return `example${m[2]}En`;
+  }
+  m = key.match(
+    /^(?:example|ex|sentence)(bn|bangla|bengali|banglameaning|bengalimeaning|meaning|translation|trans)(\d+)$/
+  );
+  if (m) {
+    return `example${m[2]}Bn`;
+  }
+  // Bare numbered/single example column: example, example1, example2, ex1, ex2, sentence1, sentence2
+  m = key.match(/^(?:example|ex|sentence)(\d*)$/);
+  if (m) {
+    return `example${m[1] || "1"}Raw`;
+  }
+
+  return trimmed;
 }
 
 /**
  * Parses CSV text cleanly (handles UTF-8 BOM, quoted commas, and escaped double quotes) into row objects.
+ * Supports duplicate example columns (e.g. exampleEn,exampleBn,exampleEn,exampleBn) by auto-incrementing index.
  * Expected headers (case-insensitive):
  * word,meaning,partOfSpeech,level,category,example1En,example1Bn,example2En,example2Bn,example3En,example3Bn,isPublished
  */
 export function parseVocabularyCsv(csvText) {
-  return parseCsvWithAliases(csvText, canonicalCsvHeader);
+  const rows = parseCsvRows(csvText);
+  if (rows.length < 2) {
+    return { headers: rows[0] || [], records: [] };
+  }
+
+  const seenHeaders = new Set();
+  const headers = rows[0].map((raw) => {
+    let h = canonicalCsvHeader(raw);
+    const dupEx = h.match(/^example(\d+)(En|Bn|Raw)$/);
+    if (dupEx && seenHeaders.has(h)) {
+      let nextIdx = Number(dupEx[1]) + 1;
+      while (seenHeaders.has(`example${nextIdx}${dupEx[2]}`)) {
+        nextIdx += 1;
+      }
+      h = `example${nextIdx}${dupEx[2]}`;
+    }
+    if (h) seenHeaders.add(h);
+    return h;
+  });
+
+  const records = rows.slice(1).map((cols, idx) => {
+    const obj = { _rowNumber: idx + 2 };
+    headers.forEach((h, colIdx) => {
+      if (h) obj[h] = cols[colIdx] ?? "";
+    });
+    return obj;
+  });
+
+  return { headers, records };
+}
+
+function parseVocabularyExamples(input = {}) {
+  const examples = [];
+  const seen = new Set();
+
+  const pushExample = (rawEn, rawBn) => {
+    const en = String(rawEn || "").trim();
+    const bn = String(rawBn || "").trim();
+    if (!en && !bn) return;
+    const key = `${en}\u0000${bn}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    examples.push({ en, bn });
+  };
+
+  if (Array.isArray(input.examples)) {
+    for (const e of input.examples) {
+      pushExample(e?.en, e?.bn);
+    }
+  } else if (typeof input.examples === "string" && input.examples.trim()) {
+    const raw = input.examples.trim();
+    if (raw.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          for (const e of parsed) {
+            pushExample(e?.en, e?.bn);
+          }
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+    if (examples.length === 0) {
+      const chunks = raw
+        .split(/\s*;;\s*|\n+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const chunk of chunks) {
+        const sepIdx = chunk.indexOf("|");
+        if (sepIdx >= 0) {
+          pushExample(chunk.slice(0, sepIdx), chunk.slice(sepIdx + 1));
+        } else {
+          pushExample(chunk, "");
+        }
+      }
+    }
+  }
+
+  // Collect all numbered example columns (example1En/Bn/Raw, example2En/Bn/Raw, ...)
+  const indices = new Set();
+  for (const key of Object.keys(input)) {
+    const m = key.match(/^example(\d+)(En|Bn|Raw)$/);
+    if (m) indices.add(Number(m[1]));
+  }
+  const sortedIndices = Array.from(indices).sort((a, b) => a - b);
+  for (const idx of sortedIndices) {
+    let en = String(input[`example${idx}En`] || "").trim();
+    let bn = String(input[`example${idx}Bn`] || "").trim();
+    const rawCell = String(input[`example${idx}Raw`] || "").trim();
+    if (rawCell) {
+      const sepIdx = rawCell.indexOf("|");
+      if (sepIdx >= 0) {
+        if (!en) en = rawCell.slice(0, sepIdx).trim();
+        if (!bn) bn = rawCell.slice(sepIdx + 1).trim();
+      } else if (!en) {
+        en = rawCell;
+      }
+    }
+    pushExample(en, bn);
+  }
+
+  return examples;
 }
 
 export function normalizeVocabularyPayload(input = {}, options = {}) {
@@ -263,20 +383,7 @@ export function normalizeVocabularyPayload(input = {}, options = {}) {
       .filter(Boolean);
   };
 
-  let examples = [];
-  if (Array.isArray(input.examples)) {
-    examples = input.examples
-      .map((e) => ({ en: String(e?.en || "").trim(), bn: String(e?.bn || "").trim() }))
-      .filter((e) => e.en || e.bn);
-  } else {
-    for (let idx = 1; idx <= 3; idx += 1) {
-      const en = String(input[`example${idx}En`] || "").trim();
-      const bn = String(input[`example${idx}Bn`] || "").trim();
-      if (en || bn) {
-        examples.push({ en, bn });
-      }
-    }
-  }
+  const examples = parseVocabularyExamples(input);
 
   const diffNum = Number(input.difficulty || 1);
   const difficulty = Number.isFinite(diffNum) ? Math.max(1, Math.min(5, Math.round(diffNum))) : 1;

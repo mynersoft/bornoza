@@ -536,7 +536,7 @@ router.post(
         throw new AppError(400, "CSV_REQUIRED", "CSV content is required.");
       }
 
-      const { records } = parseVocabularyCsv(csvText);
+      const { headers, records } = parseVocabularyCsv(csvText);
       if (records.length === 0) {
         throw new AppError(400, "EMPTY_CSV", "No data rows found in CSV.");
       }
@@ -546,7 +546,7 @@ router.post(
 
       const [existingCategories, existingWords] = await Promise.all([
         VocabularyCategory.find().select("_id name slug").lean(),
-        Vocabulary.find().select("slug").lean(),
+        Vocabulary.find().select("_id slug categoryId").lean(),
       ]);
 
       const catByKey = new Map();
@@ -554,12 +554,15 @@ router.post(
         catByKey.set(c.slug.toLowerCase(), c._id);
         catByKey.set(c.name.trim().toLowerCase(), c._id);
       }
-      const existingSlugs = new Set(existingWords.map((w) => w.slug.toLowerCase()));
-      const batchSlugs = new Set();
+      const existingBySlug = new Map();
+      for (const w of existingWords) {
+        if (w.slug) existingBySlug.set(String(w.slug).toLowerCase(), w);
+      }
 
-      const toInsert = [];
+      const headerSet = new Set((headers || []).filter(Boolean));
+      const toInsertBySlug = new Map();
+      const toUpdateBySlug = new Map();
       const errors = [];
-      let duplicates = 0;
 
       for (const rec of records) {
         const rowNum = rec._rowNumber;
@@ -572,42 +575,94 @@ router.post(
           errors.push(`Row ${rowNum} (${norm.word}): invalid CEFR level.`);
           continue;
         }
-        if (existingSlugs.has(norm.slug) || batchSlugs.has(norm.slug)) {
-          duplicates += 1;
+
+        const resolveCategoryId = async (rawCat) => {
+          const catName = rawCat || "Daily Life";
+          const catKey = catName.trim().toLowerCase();
+          let catId = catByKey.get(catKey) || catByKey.get(slugify(catKey));
+          if (!catId && slugify(catName)) {
+            const createdCat = await VocabularyCategory.create({
+              name: catName,
+              slug: slugify(catName),
+            });
+            catId = createdCat._id;
+            catByKey.set(createdCat.slug, catId);
+            catByKey.set(createdCat.name.toLowerCase(), catId);
+          }
+          return catId;
+        };
+
+        const existingDoc = existingBySlug.get(norm.slug);
+        if (existingDoc) {
+          const prevUpdate = toUpdateBySlug.get(norm.slug)?.fields || {};
+          const updateFields = {
+            ...prevUpdate,
+            word: norm.word,
+            slug: norm.slug,
+            meaning: norm.meaning,
+          };
+          if (norm.category) {
+            const catId = await resolveCategoryId(norm.category);
+            if (catId) updateFields.categoryId = catId;
+          }
+          if (headerSet.has("partOfSpeech") && String(rec.partOfSpeech || "").trim()) {
+            updateFields.partOfSpeech = norm.partOfSpeech;
+          }
+          if (headerSet.has("level") && String(rec.level || "").trim()) {
+            updateFields.level = norm.level;
+          }
+          if (headerSet.has("pronunciation") && String(rec.pronunciation || "").trim()) {
+            updateFields.pronunciation = norm.pronunciation;
+          }
+          if (headerSet.has("imageUrl") && String(rec.imageUrl || "").trim()) {
+            updateFields.imageUrl = norm.imageUrl;
+          }
+          if (norm.examples.length > 0) {
+            updateFields.examples = norm.examples;
+          }
+          if (headerSet.has("synonyms") && norm.synonyms.length > 0) {
+            updateFields.synonyms = norm.synonyms;
+          }
+          if (headerSet.has("antonyms") && norm.antonyms.length > 0) {
+            updateFields.antonyms = norm.antonyms;
+          }
+          if (headerSet.has("tags") && norm.tags.length > 0) {
+            updateFields.tags = norm.tags;
+          }
+          if (headerSet.has("difficulty") && String(rec.difficulty || "").trim()) {
+            updateFields.difficulty = norm.difficulty;
+          }
+          if (headerSet.has("isPublished") && String(rec.isPublished || "").trim()) {
+            updateFields.isPublished = norm.isPublished;
+          }
+          if (headerSet.has("sortOrder") && String(rec.sortOrder || "").trim()) {
+            updateFields.sortOrder = norm.sortOrder;
+          }
+          toUpdateBySlug.set(norm.slug, { id: existingDoc._id, fields: updateFields });
           continue;
         }
 
-        const catName = norm.category || "Daily Life";
-        const catKey = catName.trim().toLowerCase();
-        let catId = catByKey.get(catKey) || catByKey.get(slugify(catKey));
-        if (!catId && slugify(catName)) {
-          const createdCat = await VocabularyCategory.create({
-            name: catName,
-            slug: slugify(catName),
-          });
-          catId = createdCat._id;
-          catByKey.set(createdCat.slug, catId);
-          catByKey.set(createdCat.name.toLowerCase(), catId);
-        }
+        const catId = await resolveCategoryId(norm.category);
         if (!catId) {
           errors.push(`Row ${rowNum} (${norm.word}): category not found.`);
           continue;
         }
 
-        batchSlugs.add(norm.slug);
-        toInsert.push({
+        const prevInsert = toInsertBySlug.get(norm.slug);
+        toInsertBySlug.set(norm.slug, {
+          ...(prevInsert || {}),
           word: norm.word,
           slug: norm.slug,
           meaning: norm.meaning,
-          pronunciation: norm.pronunciation,
-          imageUrl: norm.imageUrl,
+          pronunciation: norm.pronunciation || prevInsert?.pronunciation || "",
+          imageUrl: norm.imageUrl || prevInsert?.imageUrl || null,
           partOfSpeech: norm.partOfSpeech,
           level: norm.level,
           categoryId: catId,
-          examples: norm.examples,
-          synonyms: norm.synonyms,
-          antonyms: norm.antonyms,
-          tags: norm.tags,
+          examples: norm.examples.length > 0 ? norm.examples : prevInsert?.examples || [],
+          synonyms: norm.synonyms.length > 0 ? norm.synonyms : prevInsert?.synonyms || [],
+          antonyms: norm.antonyms.length > 0 ? norm.antonyms : prevInsert?.antonyms || [],
+          tags: norm.tags.length > 0 ? norm.tags : prevInsert?.tags || [],
           difficulty: norm.difficulty,
           isPublished: norm.isPublished,
           sortOrder: norm.sortOrder,
@@ -615,15 +670,26 @@ router.post(
       }
 
       let inserted = 0;
+      const toInsert = Array.from(toInsertBySlug.values());
       if (toInsert.length > 0) {
         const res = await Vocabulary.insertMany(toInsert, { ordered: false });
         inserted = res.length;
       }
 
+      let updated = 0;
+      const bulkUpdates = Array.from(toUpdateBySlug.values()).map(({ id, fields }) => ({
+        updateOne: { filter: { _id: id }, update: { $set: fields } },
+      }));
+      if (bulkUpdates.length > 0) {
+        const bulkRes = await Vocabulary.bulkWrite(bulkUpdates, { ordered: false });
+        updated = bulkRes.matchedCount ?? bulkRes.modifiedCount ?? bulkUpdates.length;
+      }
+
       return ok({
         totalRows: records.length,
         inserted,
-        duplicates,
+        updated,
+        duplicates: 0,
         errors,
       });
     }, { limit: 10 })
@@ -816,7 +882,7 @@ router.put(
       if (Array.isArray(body.examples)) {
         wordDoc.examples = body.examples
           .map((e) => ({ en: String(e?.en || "").trim(), bn: String(e?.bn || "").trim() }))
-          .filter((e) => e.en && e.bn);
+          .filter((e) => e.en || e.bn);
       }
       if (Array.isArray(body.synonyms)) {
         wordDoc.synonyms = body.synonyms.map((s) => String(s).trim()).filter(Boolean);

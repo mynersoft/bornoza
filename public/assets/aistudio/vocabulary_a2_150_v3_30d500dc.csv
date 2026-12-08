@@ -1,0 +1,151 @@
+word,meaning,partOfSpeech,level,category,exampleEn,exampleBn,exampleEn2,exampleBn2,isPublished
+always,সবসময়,adverb,A2,Time,She always wakes up early.,সে সবসময় তাড়াতাড়ি ঘুম থেকে ওঠে।,He always helps his friends.,সে সবসময় তার বন্ধুদের সাহায্য করে।,true
+usually,সাধারণত,adverb,A2,Time,I usually walk to work.,আমি সাধারণত হেঁটে কাজে যাই।,We usually have tea at five.,আমরা সাধারণত পাঁচটায় চা খাই।,true
+sometimes,মাঝে মাঝে,adverb,A2,Time,Sometimes we eat out.,মাঝে মাঝে আমরা বাইরে খাই।,Sometimes I read in the evening.,মাঝে মাঝে আমি সন্ধ্যায় বই পড়ি।,true
+never,কখনও না,adverb,A2,Time,He never drinks coffee.,সে কখনও কফি পান করে না।,I never eat meat.,আমি কখনও মাংস খাই না।,true
+often,প্রায়ই,adverb,A2,Time,We often visit my uncle.,আমরা প্রায়ই আমার চাচার বাড়ি যাই।,She often calls her mother.,সে প্রায়ই তার মাকে ফোন করে।,true
+early,তাড়াতাড়ি,adverb,A2,Time,I get up early.,আমি তাড়াতাড়ি উঠি।,We left early in the morning.,আমরা সকালে তাড়াতাড়ি রওনা দিয়েছি।,true
+late,দেরিতে,adverb,A2,Time,The bus came late.,বাসটি দেরিতে এসেছে।,"Sorry, I am late.","দুঃখিত, আমার দেরি হয়ে গেছে।",true
+already,ইতিমধ্যে,adverb,A2,Time,I have already eaten.,আমি ইতিমধ্যে খেয়েছি।,She has already finished her work.,সে ইতিমধ্যে তার কাজ শেষ করেছে।,true
+soon,শীঘ্রই,adverb,A2,Time,The train will arrive soon.,ট্রেনটি শীঘ্রই পৌঁছাবে।,See you soon!,শীঘ্রই দেখা হবে!,true
+weekend,সপ্তাহান্ত,noun,A2,Time,I rest at the weekend.,আমি সপ্তাহান্তে বিশ্রাম নিই।,We play football at the weekend.,আমরা সপ্তাহান্তে ফুটবল খেলি।,true
+holiday,ছুটি,noun,A2,Travel,We are on holiday.,আমরা ছুটিতে আছি।,The school holiday starts tomorrow.,স্কুলের ছুটি কাল থেকে শুরু।,true
+birthday,জন্মদিন,noun,A2,Daily Life,Today is my birthday.,আজ আমার জন্মদিন।,Happy birthday to you!,জন্মদিনের শুভেচ্ছা!,true
+airport,বিমানবন্দর,noun,A2,Travel,The airport is far from here.,বিমানবন্দর এখান থেকে দূরে।,We arrived at the airport early.,আমরা তাড়াতাড়ি বিমানবন্দরে পৌঁছেছি।,true
+station,স্টেশন,noun,A2,Travel,Meet me at the station.,স্টেশনে আমার সাথে দেখা করো।,The station is near my house.,স্টেশনটি আমার বাড়ির কাছে।,true
+ticket,টিকিট,noun,A2,Travel,I bought a train ticket.,আমি একটি ট্রেনের টিকিট কিনেছি।,Where can I buy a ticket?,আমি কোথায় টিকিট কিনতে পারি?,true
+passport,পাসপোর্ট,noun,A2,Travel,Do not lose your passport.,তোমার পাসপোর্ট হারিয়ো না।,I need my passport at the airport.,বিমানবন্দরে আমার পাসপোর্ট লাগবে।,true
+luggage,মালপত্র,noun,A2,Travel,My luggage is heavy.,আমার মালপত্র ভারী।,Please put your luggage here.,দয়া করে আপনার মালপত্র এখানে রাখুন।,true
+hotel,হোটেল,noun,A2,Travel,We stayed in a small hotel.,আমরা একটি ছোট হোটেলে ছিলাম।,The hotel has a swimming pool.,হোটেলটিতে একটি সুইমিং পুল আছে।,true
+journey,যাত্রা,noun,A2,Travel,The journey took five hours.,যাত্রায় পাঁচ ঘণ্টা লেগেছে।,It was a long journey.,এটি একটি দীর্ঘ যাত্রা ছিল।,true
+trip,ভ্রমণ,noun,A2,Travel,We had a nice trip.,আমাদের ভ্রমণটি ভালো ছিল।,Our trip to Cox's Bazar was fun.,কক্সবাজারে আমাদের ভ্রমণ মজার ছিল।,true
+map,মানচিত্র,noun,A2,Travel,Look at the map.,মানচিত্রটি দেখো।,I cannot find our town on the map.,আমি মানচিত্রে আমাদের শহর খুঁজে পাচ্ছি না।,true
+street,গলি,noun,A2,Places,Our street is quiet.,আমাদের গলিটি শান্ত।,Children play on the street.,বাচ্চারা গলিতে খেলে।,true
+bridge,সেতু,noun,A2,Places,The bridge is very long.,সেতুটি অনেক লম্বা।,We crossed the bridge on foot.,আমরা হেঁটে সেতু পার হয়েছি।,true
+corner,কোণ,noun,A2,Places,The shop is on the corner.,দোকানটি কোণায় আছে।,Turn left at the corner.,কোণা থেকে বামে ঘোরো।,true
+traffic,যানজট,noun,A2,Travel,There is a lot of traffic.,অনেক যানজট আছে।,Traffic is bad in the morning.,সকালে যানজট খারাপ থাকে।,true
+arrive,পৌঁছানো,verb,A2,Travel,We arrive at six.,আমরা ছয়টায় পৌঁছাই।,They arrive tomorrow.,তারা কাল পৌঁছাবে।,true
+leave,ত্যাগ করা,verb,A2,Travel,The bus leaves at noon.,বাসটি দুপুরে ছাড়ে।,Please leave your shoes outside.,দয়া করে আপনার জুতা বাইরে রাখুন।,true
+travel,ভ্রমণ করা,verb,A2,Travel,I like to travel by train.,আমি ট্রেনে ভ্রমণ করতে পছন্দ করি।,They travel to Dhaka every month.,তারা প্রতি মাসে ঢাকায় ভ্রমণ করে।,true
+visit,দেখা করা,verb,A2,Travel,I visit my grandmother often.,আমি প্রায়ই দাদির সাথে দেখা করি।,We visit the museum on Sunday.,আমরা রবিবার জাদুঘর দেখতে যাই।,true
+wait,অপেক্ষা করা,verb,A2,Actions,Please wait here.,দয়া করে এখানে অপেক্ষা করুন।,I wait for the bus every day.,আমি প্রতিদিন বাসের জন্য অপেক্ষা করি।,true
+hospital,হাসপাতাল,noun,A2,Health,He is in the hospital.,সে হাসপাতালে আছে।,The hospital is near the market.,হাসপাতালটি বাজারের কাছে।,true
+doctor,ডাক্তার,noun,A2,Health,I need to see a doctor.,আমাকে ডাক্তার দেখাতে হবে।,The doctor is very kind.,ডাক্তারটি অনেক দয়ালু।,true
+medicine,ওষুধ,noun,A2,Health,Take this medicine twice a day.,এই ওষুধ দিনে দুবার খাও।,Do you have any medicine for a headache?,মাথাব্যথার জন্য কি আপনার কাছে কোনো ওষুধ আছে?,true
+pain,ব্যথা,noun,A2,Health,I have a pain in my back.,আমার পিঠে ব্যথা আছে।,I feel a sharp pain in my leg.,আমি আমার পায়ে তীব্র ব্যথা অনুভব করছি।,true
+fever,জ্বর,noun,A2,Health,She has a fever.,তার জ্বর আছে।,The child has a high fever.,বাচ্চাটির অনেক জ্বর।,true
+cough,কাশি,noun,A2,Health,I have a bad cough.,আমার খারাপ কাশি আছে।,He has a cough and a cold.,তার কাশি ও সর্দি আছে।,true
+healthy,সুস্থ,adjective,A2,Health,He is a healthy boy.,সে একটি সুস্থ ছেলে।,Fruit keeps you healthy.,ফল তোমাকে সুস্থ রাখে।,true
+tired,ক্লান্ত,adjective,A2,Health,I am very tired.,আমি অনেক ক্লান্ত।,He felt tired after work.,কাজের পর সে ক্লান্ত বোধ করল।,true
+sick,অসুস্থ,adjective,A2,Health,My brother is sick today.,আমার ভাই আজ অসুস্থ।,She was sick last week.,সে গত সপ্তাহে অসুস্থ ছিল।,true
+hungry,ক্ষুধার্ত,adjective,A2,Health,The children are hungry.,বাচ্চারা ক্ষুধার্ত।,I am hungry. Let's eat.,আমি ক্ষুধার্ত। চলো খাই।,true
+thirsty,তৃষ্ণার্ত,adjective,A2,Health,I am thirsty after the walk.,হাঁটার পর আমি তৃষ্ণার্ত।,He drank a glass of water because he was thirsty.,"সে তৃষ্ণার্ত ছিল, তাই এক গ্লাস পানি খেল।",true
+exercise,ব্যায়াম,noun,A2,Health,Exercise is good for you.,ব্যায়াম তোমার জন্য ভালো।,I do exercise every morning.,আমি প্রতি সকালে ব্যায়াম করি।,true
+shopping,কেনাকাটা,noun,A2,Shopping,I go shopping on Friday.,আমি শুক্রবার কেনাকাটা করতে যাই।,We went shopping for new clothes.,আমরা নতুন কাপড় কিনতে কেনাকাটায় গিয়েছিলাম।,true
+price,দাম,noun,A2,Shopping,What is the price?,দাম কত?,The price of rice is going up.,চালের দাম বাড়ছে।,true
+cheap,সস্তা,adjective,A2,Shopping,This shirt is cheap.,এই শার্টটি সস্তা।,Vegetables are cheap in this market.,এই বাজারে সবজি সস্তা।,true
+expensive,দামি,adjective,A2,Shopping,The phone is too expensive.,ফোনটি অনেক দামি।,This watch is too expensive for me.,এই ঘড়িটি আমার জন্য অনেক দামি।,true
+shop,দোকান,noun,A2,Shopping,The shop opens at ten.,দোকানটি দশটায় খোলে।,The shop is closed on Friday.,দোকানটি শুক্রবার বন্ধ থাকে।,true
+customer,ক্রেতা,noun,A2,Shopping,The customer wants a bag.,ক্রেতা একটি ব্যাগ চান।,The customer asked about the price.,ক্রেতা দাম জিজ্ঞাসা করলেন।,true
+pay,টাকা দেওয়া,verb,A2,Shopping,I pay by card.,আমি কার্ডে টাকা দিই।,Can I pay in cash?,আমি কি নগদে টাকা দিতে পারি?,true
+cost,খরচ হওয়া,verb,A2,Shopping,It costs ten taka.,এতে দশ টাকা খরচ হয়।,How much does this book cost?,এই বইটির দাম কত?,true
+bank,ব্যাংক,noun,A2,Shopping,I go to the bank on Monday.,আমি সোমবার ব্যাংকে যাই।,I need to go to the bank today.,আজ আমাকে ব্যাংকে যেতে হবে।,true
+change,পরিবর্তন করা,verb,A2,Actions,I want to change my seat.,আমি আমার আসন পরিবর্তন করতে চাই।,I want to change my phone number.,আমি আমার ফোন নম্বর পরিবর্তন করতে চাই।,true
+job,চাকরি,noun,A2,Work,He has a good job.,তার একটি ভালো চাকরি আছে।,She is looking for a new job.,সে একটি নতুন চাকরি খুঁজছে।,true
+office,অফিস,noun,A2,Work,My office is near the park.,আমার অফিস পার্কের কাছে।,I go to the office by bus.,আমি বাসে অফিসে যাই।,true
+manager,ব্যবস্থাপক,noun,A2,Work,The manager is in a meeting.,ব্যবস্থাপক সভায় আছেন।,The manager is a very kind man.,ব্যবস্থাপক একজন অনেক দয়ালু মানুষ।,true
+company,কোম্পানি,noun,A2,Work,She works for a big company.,সে একটি বড় কোম্পানিতে কাজ করে।,My brother works for a software company.,আমার ভাই একটি সফটওয়্যার কোম্পানিতে কাজ করে।,true
+meeting,সভা,noun,A2,Work,The meeting starts at ten.,সভাটি দশটায় শুরু হয়।,We have a meeting every Monday.,আমাদের প্রতি সোমবার একটি সভা হয়।,true
+salary,বেতন,noun,A2,Work,His salary is good.,তার বেতন ভালো।,She gets her salary on the first of the month.,সে মাসের প্রথম তারিখে বেতন পায়।,true
+busy,ব্যস্ত,adjective,A2,Work,I am busy today.,আমি আজ ব্যস্ত।,I am busy with my homework.,আমি আমার হোমওয়ার্কে ব্যস্ত।,true
+boss,বস,noun,A2,Work,My boss is very kind.,আমার বস অনেক দয়ালু।,The boss is in his office.,বস তার অফিসে আছেন।,true
+colleague,সহকর্মী,noun,A2,Work,My colleague helped me.,আমার সহকর্মী আমাকে সাহায্য করেছে।,My colleague sits next to me.,আমার সহকর্মী আমার পাশে বসে।,true
+email,ইমেইল,noun,A2,Technology,I sent you an email.,আমি তোমাকে একটি ইমেইল পাঠিয়েছি।,Please check your email.,দয়া করে আপনার ইমেইল দেখুন।,true
+message,বার্তা,noun,A2,Technology,I got your message.,আমি তোমার বার্তা পেয়েছি।,He sent me a message last night.,সে গত রাতে আমাকে একটি বার্তা পাঠিয়েছে।,true
+computer,কম্পিউটার,noun,A2,Technology,I use a computer at work.,আমি কাজে কম্পিউটার ব্যবহার করি।,My computer is very old.,আমার কম্পিউটারটি অনেক পুরানো।,true
+internet,ইন্টারনেট,noun,A2,Technology,The internet is slow today.,আজ ইন্টারনেট ধীর।,I need the internet for my homework.,হোমওয়ার্কের জন্য আমার ইন্টারনেট দরকার।,true
+website,ওয়েবসাইট,noun,A2,Technology,Visit our website.,আমাদের ওয়েবসাইট দেখুন।,This website is easy to use.,এই ওয়েবসাইটটি ব্যবহার করা সহজ।,true
+password,পাসওয়ার্ড,noun,A2,Technology,I forgot my password.,আমি আমার পাসওয়ার্ড ভুলে গেছি।,Do not share your password.,তোমার পাসওয়ার্ড কাউকে বোলো না।,true
+screen,পর্দা,noun,A2,Technology,The screen is broken.,পর্দাটি ভাঙা।,The phone screen is very big.,ফোনের পর্দাটি অনেক বড়।,true
+camera,ক্যামেরা,noun,A2,Technology,This camera is new.,এই ক্যামেরাটি নতুন।,I take photos with my camera.,আমি আমার ক্যামেরা দিয়ে ছবি তুলি।,true
+video,ভিডিও,noun,A2,Technology,We watched a short video.,আমরা একটি ছোট ভিডিও দেখেছি।,Let's watch a video together.,চলো একসাথে একটি ভিডিও দেখি।,true
+photo,ছবি,noun,A2,Technology,Take a photo of me.,আমার একটি ছবি তোলো।,This is a photo of my family.,এটি আমার পরিবারের একটি ছবি।,true
+music,সংগীত,noun,A2,Hobbies,I listen to music every day.,আমি প্রতিদিন গান শুনি।,She plays soft music at night.,সে রাতে মৃদু সংগীত বাজায়।,true
+movie,চলচ্চিত্র,noun,A2,Hobbies,We saw a good movie.,আমরা একটি ভালো চলচ্চিত্র দেখেছি।,Do you like this movie?,তোমার কি এই চলচ্চিত্রটি ভালো লাগে?,true
+song,গান,noun,A2,Hobbies,This song is old.,এই গানটি পুরানো।,She sings a beautiful song.,সে একটি সুন্দর গান গায়।,true
+game,খেলা,noun,A2,Hobbies,The game was exciting.,খেলাটি উত্তেজনাপূর্ণ ছিল।,The children are playing a game.,বাচ্চারা একটি খেলা খেলছে।,true
+hobby,শখ,noun,A2,Hobbies,Reading is my hobby.,পড়া আমার শখ।,My hobby is drawing.,আমার শখ ছবি আঁকা।,true
+weather,আবহাওয়া,noun,A2,Weather,The weather is nice today.,আজ আবহাওয়া সুন্দর।,How is the weather in your city?,তোমার শহরে আবহাওয়া কেমন?,true
+rain,বৃষ্টি,noun,A2,Weather,I like the rain.,আমি বৃষ্টি পছন্দ করি।,It is going to rain tonight.,আজ রাতে বৃষ্টি হবে।,true
+wind,বাতাস,noun,A2,Weather,The wind is strong.,বাতাস জোরালো।,The wind blew my hat away.,বাতাস আমার টুপি উড়িয়ে নিয়ে গেল।,true
+sunny,রৌদ্রোজ্জ্বল,adjective,A2,Weather,It is sunny today.,আজ রৌদ্রোজ্জ্বল দিন।,It was a sunny morning.,এটি একটি রৌদ্রোজ্জ্বল সকাল ছিল।,true
+cloudy,মেঘলা,adjective,A2,Weather,The sky is cloudy.,আকাশ মেঘলা।,"It is cloudy, so take an umbrella.","আজ মেঘলা, তাই ছাতা নাও।",true
+season,ঋতু,noun,A2,Weather,Winter is my favorite season.,শীত আমার প্রিয় ঋতু।,Which season do you like best?,তোমার কোন ঋতু সবচেয়ে ভালো লাগে?,true
+summer,গ্রীষ্মকাল,noun,A2,Weather,Summer is very hot here.,এখানে গ্রীষ্মকাল অনেক গরম।,We go to the village in summer.,আমরা গ্রীষ্মকালে গ্রামে যাই।,true
+winter,শীতকাল,noun,A2,Weather,It is cold in winter.,শীতকালে ঠান্ডা থাকে।,Winter nights are long.,শীতকালের রাত লম্বা হয়।,true
+autumn,শরৎকাল,noun,A2,Weather,Autumn is a calm season.,শরৎকাল একটি শান্ত ঋতু।,Leaves fall in autumn.,শরৎকালে পাতা ঝরে।,true
+river,নদী,noun,A2,Nature,The river is wide.,নদীটি চওড়া।,We sat by the river.,আমরা নদীর পাশে বসেছিলাম।,true
+mountain,পাহাড়,noun,A2,Nature,We climbed a high mountain.,আমরা একটি উঁচু পাহাড়ে উঠেছি।,The mountain is covered with snow.,পাহাড়টি বরফে ঢাকা।,true
+forest,বন,noun,A2,Nature,The forest is green and quiet.,বনটি সবুজ ও শান্ত।,Many animals live in the forest.,বনে অনেক প্রাণী বাস করে।,true
+beach,সমুদ্রসৈকত,noun,A2,Nature,We walked on the beach.,আমরা সমুদ্রসৈকতে হেঁটেছি।,The children play on the beach.,বাচ্চারা সমুদ্রসৈকতে খেলে।,true
+garden,বাগান,noun,A2,Nature,We have a small garden.,আমাদের একটি ছোট বাগান আছে।,She waters the garden every morning.,সে প্রতি সকালে বাগানে পানি দেয়।,true
+flower,ফুল,noun,A2,Nature,She gave me a flower.,সে আমাকে একটি ফুল দিয়েছে।,This flower smells sweet.,এই ফুলটির সুগন্ধ মিষ্টি।,true
+tree,গাছ,noun,A2,Nature,There is a tree in front of our house.,আমাদের বাড়ির সামনে একটি গাছ আছে।,Birds sit in the tree.,পাখিরা গাছে বসে।,true
+bird,পাখি,noun,A2,Animals,A bird is singing.,একটি পাখি গান গাইছে।,A bird built a nest.,একটি পাখি বাসা বানিয়েছে।,true
+animal,প্রাণী,noun,A2,Animals,A cow is a farm animal.,গরু একটি খামারের প্রাণী।,Dogs are friendly animals.,কুকুর বন্ধুত্বপূর্ণ প্রাণী।,true
+farm,খামার,noun,A2,Places,My uncle has a farm.,আমার মামার একটি খামার আছে।,There are cows and goats on the farm.,খামারে গরু ও ছাগল আছে।,true
+village,গ্রাম,noun,A2,Places,I was born in a small village.,আমি একটি ছোট গ্রামে জন্মেছি।,The village is green and peaceful.,গ্রামটি সবুজ ও শান্তিপূর্ণ।,true
+country,দেশ,noun,A2,Places,Bangladesh is a beautiful country.,বাংলাদেশ একটি সুন্দর দেশ।,I love my country.,আমি আমার দেশকে ভালোবাসি।,true
+neighbor,প্রতিবেশী,noun,A2,People,My neighbor is friendly.,আমার প্রতিবেশী বন্ধুত্বপূর্ণ।,Our neighbor lives next door.,আমাদের প্রতিবেশী পাশের বাড়িতে থাকেন।,true
+stranger,অপরিচিত লোক,noun,A2,People,Do not talk to strangers.,অপরিচিত লোকের সাথে কথা বলো না।,A stranger knocked on the door.,একজন অপরিচিত লোক দরজায় টোকা দিল।,true
+guest,অতিথি,noun,A2,People,We have a guest today.,আজ আমাদের একজন অতিথি আছে।,The guest will arrive at noon.,অতিথি দুপুরে পৌঁছাবেন।,true
+together,একসাথে,adverb,A2,Daily Life,We study together.,আমরা একসাথে পড়াশোনা করি।,Let's go home together.,চলো একসাথে বাড়ি যাই।,true
+alone,একা,adjective,A2,Daily Life,He lives alone.,সে একা থাকে।,She felt alone in the big city.,বড় শহরে সে একা বোধ করল।,true
+important,গুরুত্বপূর্ণ,adjective,A2,Adjectives,This is an important day.,আজ একটি গুরুত্বপূর্ণ দিন।,Health is more important than money.,স্বাস্থ্য টাকার চেয়ে বেশি গুরুত্বপূর্ণ।,true
+difficult,কঠিন,adjective,A2,Adjectives,The test was difficult.,পরীক্ষাটি কঠিন ছিল।,English is difficult for me.,ইংরেজি আমার জন্য কঠিন।,true
+easy,সহজ,adjective,A2,Adjectives,This question is easy.,এই প্রশ্নটি সহজ।,The game is easy to learn.,খেলাটি শেখা সহজ।,true
+dangerous,বিপজ্জনক,adjective,A2,Adjectives,The road is dangerous at night.,রাতে রাস্তাটি বিপজ্জনক।,Fire is dangerous.,আগুন বিপজ্জনক।,true
+safe,নিরাপদ,adjective,A2,Adjectives,The area is safe.,এলাকাটি নিরাপদ।,Is it safe to swim here?,এখানে সাঁতার কাটা কি নিরাপদ?,true
+clean,পরিষ্কার,adjective,A2,Adjectives,The room is clean.,ঘরটি পরিষ্কার।,Please keep your room clean.,দয়া করে তোমার ঘর পরিষ্কার রাখো।,true
+dirty,নোংরা,adjective,A2,Adjectives,My shoes are dirty.,আমার জুতা নোংরা।,The floor is dirty.,মেঝে নোংরা।,true
+empty,খালি,adjective,A2,Adjectives,The glass is empty.,গ্লাসটি খালি।,The fridge is empty.,ফ্রিজ খালি।,true
+full,পূর্ণ,adjective,A2,Adjectives,The bus is full.,বাসটি পূর্ণ।,The bag is full of books.,ব্যাগটি বইয়ে পূর্ণ।,true
+heavy,ভারী,adjective,A2,Adjectives,The box is too heavy.,বাক্সটি অনেক ভারী।,This bag is not heavy.,এই ব্যাগটি ভারী নয়।,true
+quiet,শান্ত,adjective,A2,Adjectives,Please be quiet.,দয়া করে চুপ থাকুন।,The library is very quiet.,লাইব্রেরিটি অনেক শান্ত।,true
+loud,জোরে,adjective,A2,Adjectives,The music is too loud.,গানটি অনেক জোরে।,He speaks in a loud voice.,সে জোরে কথা বলে।,true
+beautiful,সুন্দর,adjective,A2,Adjectives,What a beautiful garden!,কী সুন্দর বাগান!,She has a beautiful smile.,তার হাসিটি সুন্দর।,true
+kind,দয়ালু,adjective,A2,Personality,Our teacher is kind.,আমাদের শিক্ষক দয়ালু।,He is kind to animals.,সে প্রাণীদের প্রতি দয়ালু।,true
+polite,ভদ্র,adjective,A2,Personality,He is a polite boy.,সে একজন ভদ্র ছেলে।,She is always polite to guests.,সে অতিথিদের প্রতি সবসময় ভদ্র।,true
+lazy,অলস,adjective,A2,Personality,I feel lazy today.,আমি আজ অলস বোধ করছি।,He is lazy on Sundays.,সে রবিবারে অলস থাকে।,true
+clever,চালাক,adjective,A2,Personality,She is a clever student.,সে একজন চালাক ছাত্রী।,My brother is very clever.,আমার ভাই অনেক চালাক।,true
+funny,মজার,adjective,A2,Personality,He tells funny stories.,সে মজার গল্প বলে।,That was a funny movie.,ওটা একটি মজার চলচ্চিত্র ছিল।,true
+famous,বিখ্যাত,adjective,A2,Adjectives,He is a famous singer.,সে একজন বিখ্যাত গায়ক।,This city is famous for its food.,এই শহর তার খাবারের জন্য বিখ্যাত।,true
+popular,জনপ্রিয়,adjective,A2,Adjectives,This song is very popular.,এই গানটি অনেক জনপ্রিয়।,Football is popular in my country.,আমার দেশে ফুটবল জনপ্রিয়।,true
+special,বিশেষ,adjective,A2,Adjectives,Today is a special day.,আজ একটি বিশেষ দিন।,This gift is special for me.,এই উপহারটি আমার জন্য বিশেষ।,true
+different,আলাদা,adjective,A2,Adjectives,These two bags are different.,এই দুটি ব্যাগ আলাদা।,My phone is different from yours.,আমার ফোন তোমারটা থেকে আলাদা।,true
+same,একই,adjective,A2,Adjectives,We have the same teacher.,আমাদের একই শিক্ষক।,We live in the same street.,আমরা একই গলিতে থাকি।,true
+ready,প্রস্তুত,adjective,A2,Adjectives,Dinner is ready.,রাতের খাবার প্রস্তুত।,Are you ready to go?,তুমি কি যাওয়ার জন্য প্রস্তুত?,true
+careful,সতর্ক,adjective,A2,Adjectives,Be careful on the road.,রাস্তায় সতর্ক থেকো।,Be careful with the hot tea.,গরম চা নিয়ে সতর্ক থেকো।,true
+angry,রাগান্বিত,adjective,A2,Feelings,He is angry with me.,সে আমার উপর রাগান্বিত।,Why are you angry?,তুমি রাগান্বিত কেন?,true
+afraid,ভীত,adjective,A2,Feelings,I am afraid of dogs.,আমি কুকুরকে ভয় পাই।,She is afraid of the dark.,সে অন্ধকারকে ভয় পায়।,true
+excited,উত্তেজিত,adjective,A2,Feelings,We are excited about the trip.,আমরা ভ্রমণ নিয়ে উত্তেজিত।,The children are excited about the holiday.,বাচ্চারা ছুটি নিয়ে উত্তেজিত।,true
+bored,বিরক্ত,adjective,A2,Feelings,I am bored at home.,আমি বাড়িতে বিরক্ত।,He felt bored during the class.,ক্লাসের সময় সে বিরক্ত বোধ করল।,true
+worried,চিন্তিত,adjective,A2,Feelings,Mother is worried about me.,মা আমার জন্য চিন্তিত।,I am worried about the exam.,আমি পরীক্ষা নিয়ে চিন্তিত।,true
+surprised,অবাক,adjective,A2,Feelings,I was surprised by the news.,আমি খবরটি শুনে অবাক হয়েছিলাম।,She was surprised to see me.,আমাকে দেখে সে অবাক হলো।,true
+decide,সিদ্ধান্ত নেওয়া,verb,A2,Actions,I decide to study more.,আমি আরও পড়ার সিদ্ধান্ত নিই।,We decided to stay at home.,আমরা বাড়িতে থাকার সিদ্ধান্ত নিলাম।,true
+remember,মনে রাখা,verb,A2,Actions,I remember his name.,আমি তার নাম মনে রেখেছি।,Can you remember my phone number?,তুমি কি আমার ফোন নম্বর মনে রাখতে পারো?,true
+forget,ভুলে যাওয়া,verb,A2,Actions,Do not forget your keys.,তোমার চাবি ভুলে যেয়ো না।,I forgot to buy milk.,আমি দুধ কিনতে ভুলে গেছি।,true
+believe,বিশ্বাস করা,verb,A2,Actions,I believe you.,আমি তোমাকে বিশ্বাস করি।,Do you believe in him?,তুমি কি তাকে বিশ্বাস করো?,true
+explain,ব্যাখ্যা করা,verb,A2,Actions,Please explain this word.,দয়া করে এই শব্দটি ব্যাখ্যা করুন।,Can you explain the rule again?,তুমি কি নিয়মটি আবার ব্যাখ্যা করতে পারবে?,true
+answer,উত্তর দেওয়া,verb,A2,Actions,Answer the question.,প্রশ্নটির উত্তর দাও।,She did not answer my call.,সে আমার ফোনের উত্তর দেয়নি।,true
+ask,জিজ্ঞাসা করা,verb,A2,Actions,I ask many questions.,আমি অনেক প্রশ্ন জিজ্ঞাসা করি।,May I ask a question?,আমি কি একটি প্রশ্ন জিজ্ঞাসা করতে পারি?,true
+try,চেষ্টা করা,verb,A2,Actions,Try again.,আবার চেষ্টা করো।,I will try my best.,আমি আমার সর্বোচ্চ চেষ্টা করব।,true
+choose,বেছে নেওয়া,verb,A2,Actions,Choose one color.,একটি রং বেছে নাও।,You can choose a gift.,তুমি একটি উপহার বেছে নিতে পারো।,true
+carry,বহন করা,verb,A2,Actions,Can you carry this bag?,তুমি কি এই ব্যাগটি বহন করতে পারবে?,He carries a heavy bag every day.,সে প্রতিদিন একটি ভারী ব্যাগ বহন করে।,true
+bring,আনা,verb,A2,Actions,Bring your book tomorrow.,কাল তোমার বই আনো।,Please bring some water.,দয়া করে একটু পানি আনুন।,true
+cook,রান্না করা,verb,A2,Actions,My mother cooks rice every day.,আমার মা প্রতিদিন ভাত রান্না করেন।,I cook dinner at seven.,আমি সাতটায় রাতের খাবার রান্না করি।,true
+wash,ধোয়া,verb,A2,Actions,Wash your hands.,তোমার হাত ধোও।,I wash my clothes on Friday.,আমি শুক্রবার আমার কাপড় ধুই।,true
+build,তৈরি করা,verb,A2,Actions,They build a new school.,তারা একটি নতুন স্কুল তৈরি করছে।,Workers build houses here.,এখানে শ্রমিকরা বাড়ি তৈরি করে।,true
+draw,আঁকা,verb,A2,Hobbies,She can draw well.,সে ভালো আঁকতে পারে।,Can you draw a cat?,তুমি কি একটি বিড়াল আঁকতে পারো?,true
+sing,গান গাওয়া,verb,A2,Hobbies,I sing in the bathroom.,আমি বাথরুমে গান গাই।,She sings very well.,সে অনেক ভালো গান গায়।,true
+dance,নাচ করা,verb,A2,Hobbies,They dance at the party.,তারা পার্টিতে নাচে।,We dance at weddings.,আমরা বিয়েতে নাচি।,true

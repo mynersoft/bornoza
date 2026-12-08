@@ -412,8 +412,14 @@ export function CsvImportModal({
             <div className="flex items-center gap-2 font-bold">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
-                Processed {result.inserted} of {result.totalRows} {entityLabel} ({result.duplicates} duplicate
-                {result.duplicates === 1 ? "" : "s"} skipped
+                Processed{" "}
+                {typeof result.updated === "number"
+                  ? result.inserted + result.updated
+                  : result.inserted}{" "}
+                of {result.totalRows} {entityLabel} (
+                {typeof result.updated === "number"
+                  ? `${result.inserted} new, ${result.updated} updated`
+                  : `${result.duplicates} duplicate${result.duplicates === 1 ? "" : "s"} skipped`}
                 {result.createdCategories ? `, ${result.createdCategories} new categories created` : ""}
                 {result.createdCourses ? `, ${result.createdCourses} new course${result.createdCourses === 1 ? "" : "s"}` : ""}
                 {result.updatedCourses ? `, ${result.updatedCourses} course${result.updatedCourses === 1 ? "" : "s"} updated (same ID)` : ""}

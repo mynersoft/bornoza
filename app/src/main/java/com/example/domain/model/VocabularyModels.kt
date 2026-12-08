@@ -260,5 +260,6 @@ data class CsvImportSummary(
     val totalRows: Int,
     val inserted: Int,
     val duplicates: Int,
-    val errors: List<String>
+    val errors: List<String>,
+    val updated: Int = 0
 )

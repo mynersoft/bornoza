@@ -646,7 +646,7 @@ private fun AdminCsvImportTab(
                         color = pal.textPrimary
                     )
                     Text(
-                        text = "Supports UTF-8 CSV files with header row (word, meaning, partOfSpeech, level, category, example1En, example1Bn, example2En, example2Bn, example3En, example3Bn, antonyms). Duplicates are skipped automatically.",
+                        text = "Supports UTF-8 CSV files with header row (word, meaning, partOfSpeech, level, category, example1En, example1Bn, example2En, example2Bn, example3En, example3Bn, antonyms). Existing words are updated automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = pal.textSecondary
                     )
@@ -810,7 +810,7 @@ private fun AdminCsvImportTab(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Import Summary", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text("Total rows: ${s.totalRows} · Inserted: ${s.inserted} · Duplicates skipped: ${s.duplicates}")
+                        Text("Total rows: ${s.totalRows} · Inserted: ${s.inserted} · Updated: ${s.updated}")
                         s.errors.take(10).forEach { err ->
                             Text("Error: $err", style = MaterialTheme.typography.bodySmall, color = pal.danger)
                         }

@@ -186,6 +186,7 @@ class VocabAdminViewModel : ViewModel() {
             _state.update { it.copy(saving = true, message = null, importSummary = null) }
             var totalRows = 0
             var totalInserted = 0
+            var totalUpdated = 0
             var totalDuplicates = 0
             val allErrors = mutableListOf<String>()
 
@@ -194,7 +195,13 @@ class VocabAdminViewModel : ViewModel() {
                 if (res.isFailure) {
                     val err = res.exceptionOrNull()
                     val partial = if (totalRows > 0) {
-                        CsvImportSummary(totalRows, totalInserted, totalDuplicates, allErrors)
+                        CsvImportSummary(
+                            totalRows = totalRows,
+                            inserted = totalInserted,
+                            duplicates = totalDuplicates,
+                            errors = allErrors,
+                            updated = totalUpdated
+                        )
                     } else null
                     _state.update {
                         it.copy(
@@ -204,7 +211,7 @@ class VocabAdminViewModel : ViewModel() {
                             isError = true
                         )
                     }
-                    if (totalInserted > 0) {
+                    if (totalInserted > 0 || totalUpdated > 0) {
                         loadCategories()
                         loadWords(1)
                     }
@@ -213,6 +220,7 @@ class VocabAdminViewModel : ViewModel() {
                 val s = res.getOrThrow()
                 totalRows += s.totalRows
                 totalInserted += s.inserted
+                totalUpdated += s.updated
                 totalDuplicates += s.duplicates
                 allErrors.addAll(s.errors)
             }
@@ -221,13 +229,18 @@ class VocabAdminViewModel : ViewModel() {
                 totalRows = totalRows,
                 inserted = totalInserted,
                 duplicates = totalDuplicates,
-                errors = allErrors
+                errors = allErrors,
+                updated = totalUpdated
             )
             _state.update {
                 it.copy(
                     saving = false,
                     importSummary = summary,
-                    message = "Imported $totalInserted words ($totalDuplicates duplicates skipped).",
+                    message = if (totalUpdated > 0 || totalDuplicates == 0) {
+                        "Imported $totalInserted new, updated $totalUpdated existing."
+                    } else {
+                        "Imported $totalInserted words ($totalDuplicates duplicates skipped)."
+                    },
                     isError = false
                 )
             }

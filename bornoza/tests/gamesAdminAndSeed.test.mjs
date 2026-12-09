@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 
 import { GAME_TYPES } from "../src/lib/games/constants.js";
 import {
+  computeUpdatedStreak,
   gradeQuestionAnswer,
   sanitizeQuestionForClient,
 } from "../src/modules/games/gameScoring.js";
+import { buildVocabWordHeistQuestion } from "../src/modules/games/games.auto.helpers.js";
 import { BORNOZA_GAMES_SEED_QUESTIONS } from "../src/modules/games/seedQuestionsData.js";
 import {
   extractBulkImportRecords,
@@ -147,6 +149,7 @@ test("Stage 5 admin routes, AdminGamesSection wiring, and seed script exist with
     ["src/app/api/admin/games/import/route.js", ["POST"]],
     ["src/app/api/admin/games/daily-challenge/route.js", ["GET", "POST"]],
     ["src/app/api/admin/games/stats/route.js", ["GET"]],
+    ["src/app/api/admin/games/auto-sync/route.js", ["POST"]],
   ];
 
   for (const [rel, methods] of adminRoutes) {
@@ -166,4 +169,49 @@ test("Stage 5 admin routes, AdminGamesSection wiring, and seed script exist with
   assert.match(adminDashSrc, /AdminGamesSection/);
   assert.ok(fs.existsSync(path.join(rootDir, "src/features/admin/AdminGamesSection.jsx")));
   assert.ok(fs.existsSync(path.join(rootDir, "scripts/seed-games.mjs")));
+});
+
+test("Zero-Admin Auto Engine synthesizes Word Heist puzzles from B1-B2 Vocabulary, refills 7-day freezes, and wires service hooks", () => {
+  const vocabBuilt = buildVocabWordHeistQuestion({
+    word: "resilient",
+    meaning: "স্থিতিস্থাপক বা দ্রুত ঘুরে দাঁড়াতে সক্ষম",
+    partOfSpeech: "adjective",
+    level: "B2",
+    examples: [{ en: "Small businesses remained resilient after the storm." }],
+  });
+  assert.ok(vocabBuilt, "Expected valid B2 Vocabulary doc to produce a Word Heist puzzle");
+  assert.equal(vocabBuilt.gameType, "word_heist");
+  assert.equal(vocabBuilt.cefrLevel, "B2");
+  assert.equal(vocabBuilt.correctAnswer, "resilient");
+  assert.equal(sortedLetters(vocabBuilt.promptData?.scrambled), sortedLetters("resilient"));
+  assert.notEqual(
+    vocabBuilt.promptData?.scrambled.replace(/\s+/g, "").toLowerCase(),
+    "resilient"
+  );
+  assert.ok(vocabBuilt.question.includes("____"), "Expected masked example sentence blank");
+
+  // Rejects short words and multi-word phrases cleanly
+  assert.equal(buildVocabWordHeistQuestion({ word: "go", meaning: "যাওয়া", level: "B1" }), null);
+  assert.equal(buildVocabWordHeistQuestion({ word: "two words", meaning: "দুই শব্দ", level: "B1" }), null);
+
+  // Natural 7-day streak refills +1 Streak Freeze (up to MAX_STREAK_FREEZES = 3)
+  const day7 = computeUpdatedStreak(
+    { currentStreak: 6, longestStreak: 6, lastPlayedDate: "2026-12-08", streakFreezes: 0 },
+    "2026-12-09"
+  );
+  assert.equal(day7.currentStreak, 7);
+  assert.equal(day7.freezeConsumedNow, false);
+  assert.equal(day7.streakFreezes, 1);
+
+  const day7Capped = computeUpdatedStreak(
+    { currentStreak: 13, longestStreak: 13, lastPlayedDate: "2026-12-08", streakFreezes: 3 },
+    "2026-12-09"
+  );
+  assert.equal(day7Capped.currentStreak, 14);
+  assert.equal(day7Capped.streakFreezes, 3);
+
+  const gameServiceSrc = fs.readFileSync(path.join(rootDir, "src/modules/games/games.service.js"), "utf8");
+  assert.match(gameServiceSrc, /ensureGamesAutoPopulated/);
+  assert.match(gameServiceSrc, /ensureAutoDailyChallenge/);
+  assert.match(gameServiceSrc, /autoModerateReportedQuestion/);
 });

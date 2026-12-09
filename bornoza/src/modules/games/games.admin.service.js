@@ -17,6 +17,10 @@ import {
   validateAdminDailyChallengePayload,
   validateAdminQuestionPayload,
 } from "../../validators/games.validator.js";
+import {
+  ensureAutoDailyChallenge,
+  ensureGamesAutoPopulated,
+} from "./games.auto.service.js";
 
 function serializeAdminQuestion(doc) {
   return {
@@ -56,6 +60,7 @@ export async function adminListGameQuestions({
   limit = 20,
 }) {
   await connectGameDB();
+  await ensureGamesAutoPopulated();
   const filter = {};
   if (gameType && GAME_TYPES.includes(gameType)) filter.gameType = gameType;
   if (difficulty && GAME_DIFFICULTIES.includes(difficulty)) filter.difficulty = difficulty;
@@ -207,6 +212,7 @@ export async function adminBulkImportGameQuestions(body) {
 
 export async function adminListDailyChallenges({ page = 1, limit = 20 }) {
   await connectGameDB();
+  await ensureAutoDailyChallenge();
   const skip = (page - 1) * limit;
   const [items, total] = await Promise.all([
     GameDailyChallenge.find().sort({ dateKey: -1 }).skip(skip).limit(limit).lean(),
@@ -268,6 +274,8 @@ export async function adminUpsertDailyChallenge(body, adminUid = null) {
 
 export async function adminGetGameStats() {
   await connectGameDB();
+  await ensureGamesAutoPopulated();
+  await ensureAutoDailyChallenge();
   const weekKey = getDhakaWeekKey();
 
   const [
@@ -374,5 +382,17 @@ export async function adminGetGameStats() {
     openReportCount: reportedDocs.length,
     districts: Object.values(byDistrict),
     reportedQuestions: reportedDocs.map(serializeAdminQuestion),
+  };
+}
+
+export async function adminRunAutoSync() {
+  await connectGameDB();
+  const syncResult = await ensureGamesAutoPopulated({ force: true });
+  const daily = await ensureAutoDailyChallenge();
+  const stats = await adminGetGameStats();
+  return {
+    autoSync: syncResult,
+    todayChallengeDate: daily?.dateKey || null,
+    stats,
   };
 }

@@ -13,7 +13,9 @@ import {
   Loader2,
   Plus,
   Power,
+  RefreshCw,
   Search,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -88,8 +90,10 @@ function formatAnswerDisplay(val) {
 }
 
 export function AdminGamesSection() {
-  const [tab, setTab] = useState("questions");
+  const [tab, setTab] = useState("auto");
   const [banner, setBanner] = useState(null);
+  const [syncingAuto, setSyncingAuto] = useState(false);
+  const [lastSyncInfo, setLastSyncInfo] = useState(null);
 
   // Questions state
   const [questions, setQuestions] = useState([]);
@@ -190,9 +194,28 @@ export function AdminGamesSection() {
   }, [loadQuestions]);
 
   useEffect(() => {
-    if (tab === "stats") void loadStats();
-    if (tab === "daily") void loadDailyChallenges();
+    if (tab === "auto" || tab === "stats") void loadStats();
+    if (tab === "daily" || tab === "auto") void loadDailyChallenges();
   }, [tab, loadStats, loadDailyChallenges]);
+
+  const handleRunAutoSync = async () => {
+    setSyncingAuto(true);
+    setBanner(null);
+    try {
+      const res = await adminApi.runGameAutoSync();
+      setLastSyncInfo(res?.autoSync || { coreInserted: 0, vocabSynced: 0 });
+      if (res?.stats) setStats(res.stats);
+      setBanner({
+        tone: "success",
+        message: `Auto-Engine synced (${res?.autoSync?.coreInserted || 0} base + ${res?.autoSync?.vocabSynced || 0} vocabulary puzzles).`,
+      });
+      await Promise.all([loadQuestions(), loadDailyChallenges()]);
+    } catch (err) {
+      setBanner({ tone: "error", message: err?.message || "Auto-sync failed." });
+    } finally {
+      setSyncingAuto(false);
+    }
+  };
 
   const openCreateModal = () => {
     setEditingItem(null);
@@ -376,29 +399,46 @@ export function AdminGamesSection() {
             </div>
             <div>
               <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
-                Bornoza Games Manager
+                Bornoza Games (Auto-Pilot)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Manage questions across 6 districts, bulk CSV/JSON import, daily challenges, and reports.
+                Runs 100% automatically—no manual admin setup needed. Questions, Daily Challenges,
+                Leagues &amp; Moderation self-manage.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0E6B3B] px-4 text-xs font-extrabold text-white hover:bg-[#0B552F]"
-          >
-            <Plus className="h-4 w-4" />
-            Add Question
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={syncingAuto}
+              onClick={handleRunAutoSync}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 text-xs font-extrabold text-[#0E6B3B] hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300"
+            >
+              {syncingAuto ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              Sync Vocabulary Pool
+            </button>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0E6B3B] px-4 text-xs font-extrabold text-white hover:bg-[#0B552F]"
+            >
+              <Plus className="h-4 w-4" />
+              Optional Add
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
           {[
-            { id: "questions", label: `Questions (${totalQuestions})`, icon: Gamepad2 },
-            { id: "import", label: "Bulk CSV / JSON Import", icon: Upload },
+            { id: "auto", label: "Auto-Pilot Status", icon: Sparkles },
+            { id: "questions", label: `Question Bank (${totalQuestions})`, icon: Gamepad2 },
             { id: "daily", label: "Daily Challenges", icon: CalendarCheck2 },
+            { id: "import", label: "Optional Bulk Import", icon: Upload },
             { id: "stats", label: "Stats & Reports", icon: BarChart3 },
           ].map(({ id, label, icon: Icon }) => (
             <button
@@ -420,6 +460,98 @@ export function AdminGamesSection() {
 
       {banner && (
         <StatusBanner tone={banner.tone} message={banner.message} onDismiss={() => setBanner(null)} />
+      )}
+
+      {/* TAB 0: AUTO-PILOT OVERVIEW */}
+      {tab === "auto" && (
+        <section className="space-y-4 rounded-3xl border border-emerald-200/80 bg-white p-5 dark:border-emerald-900/50 dark:bg-[#111827]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                Zero-Admin Automation Active
+              </span>
+              <h3 className="mt-2 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                Everything runs automatically for learners
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                You do not need to create questions, schedule daily challenges, manage leagues, or review reports manually.
+              </p>
+            </div>
+            {lastSyncInfo && (
+              <div className="rounded-2xl bg-emerald-50 px-3.5 py-2 text-xs font-bold text-[#0E6B3B] dark:bg-emerald-950/40 dark:text-emerald-300">
+                Last sync: +{lastSyncInfo.coreInserted} curated, +{lastSyncInfo.vocabSynced} from Vocabulary
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              {
+                title: "Auto Question Seeding",
+                body: "Automatically populates 90+ curated B1–B2 puzzles (15+ per district) whenever any district needs questions.",
+              },
+              {
+                title: "Live Vocabulary Sync",
+                body: "Published B1–B2 Vocabulary entries are deterministically converted into Word Heist scrambled puzzles with Bangla clues.",
+              },
+              {
+                title: "Auto Daily Challenge",
+                body: "Picks & saves today's featured +500 XP Daily Challenge at midnight Asia/Dhaka across all 6 districts.",
+              },
+              {
+                title: "Auto Weekly Leagues & Freezes",
+                body: "Assigns 30-student Bronze/Silver/Gold groups every Monday and refills +1 Streak Freeze every 7 natural streak days.",
+              },
+              {
+                title: "Auto Mistake Review Queue",
+                body: "Missed answers are scheduled into 1-day → 3-day → 7-day spaced repetition and graduate automatically.",
+              },
+              {
+                title: "Self-Healing Moderation",
+                body: "Any question reaching 5+ learner reports is automatically paused while healthy backup questions keep rounds running.",
+              },
+            ].map((item) => (
+              <div
+                key={item.title}
+                className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs dark:border-slate-800 dark:bg-slate-900/60"
+              >
+                <p className="flex items-center gap-1.5 font-extrabold text-slate-900 dark:text-white">
+                  <CheckCircle2 className="h-4 w-4 text-[#0E6B3B] dark:text-emerald-400" />
+                  {item.title}
+                </p>
+                <p className="mt-1.5 leading-relaxed text-slate-600 dark:text-slate-300">
+                  {item.body}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {stats && (
+            <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-4">
+              <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-900">
+                <p className="text-[11px] font-bold text-slate-400">Active Pool</p>
+                <p className="font-display text-xl font-extrabold">{stats.totalActiveQuestions}</p>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-900">
+                <p className="text-[11px] font-bold text-slate-400">B1 / B2 Split</p>
+                <p className="font-display text-xl font-extrabold">
+                  {stats.cefrCounts?.B1 || 0} / {stats.cefrCounts?.B2 || 0}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-900">
+                <p className="text-[11px] font-bold text-slate-400">Players Active</p>
+                <p className="font-display text-xl font-extrabold">{stats.totalPlayers}</p>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-900">
+                <p className="text-[11px] font-bold text-slate-400">Today&apos;s Challenge</p>
+                <p className="font-display text-sm font-extrabold text-[#0E6B3B] dark:text-emerald-400">
+                  {dailyChallenges[0]?.gameName || "Auto Active"}
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {/* TAB 1: QUESTIONS CRUD */}

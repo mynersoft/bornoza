@@ -28,6 +28,11 @@ import {
   sanitizeQuestionForClient,
   scoreGameSession,
 } from "./gameScoring.js";
+import {
+  autoModerateReportedQuestion,
+  ensureAutoDailyChallenge,
+  ensureGamesAutoPopulated,
+} from "./games.auto.service.js";
 
 function shuffleArray(items) {
   const arr = [...items];
@@ -140,6 +145,7 @@ function formatStatsResponse(stats) {
 
 export async function getDailyChallengeSummary({ userId }) {
   await connectGameDB();
+  await ensureGamesAutoPopulated();
   const todayKey = getGameTodayDateKey();
   const stats = await ensureGameStats(userId);
   const completedToday =
@@ -154,10 +160,7 @@ export async function getDailyChallengeSummary({ userId }) {
       })
     );
 
-  const scheduled = await GameDailyChallenge.findOne({
-    dateKey: todayKey,
-    isActive: true,
-  }).lean();
+  const scheduled = await ensureAutoDailyChallenge(todayKey);
 
   if (scheduled) {
     const district = DISTRICT_BY_GAME_TYPE[scheduled.gameType];
@@ -224,6 +227,7 @@ export async function getDailyChallengeSummary({ userId }) {
 
 export async function getCatalog({ userId, cefrLevelOverride = null }) {
   await connectGameDB();
+  await ensureGamesAutoPopulated();
   const [stats, weekKey] = await Promise.all([
     ensureGameStats(userId),
     Promise.resolve(getGameWeekKey()),
@@ -332,6 +336,7 @@ export async function startGameSession({
   count = null,
 }) {
   await connectGameDB();
+  await ensureGamesAutoPopulated();
   const stats = await ensureGameStats(userId);
   const effectiveCefr = cefrLevel || stats.preferredCefrLevel || "ALL";
   const now = new Date();
@@ -1075,17 +1080,24 @@ export async function reportQuestion({ userId, questionId, reason }) {
     },
     { new: true }
   )
-    .select("_id reportCount reportStatus")
+    .select("_id gameType reportCount reportStatus")
     .lean();
 
   if (!updated) {
     throw new GameAppError(404, "QUESTION_NOT_FOUND", "Question not found.");
   }
 
+  const moderation = await autoModerateReportedQuestion({
+    questionId: updated._id,
+    gameType: updated.gameType,
+    reportCount: updated.reportCount,
+  });
+
   return {
     questionId: String(updated._id),
     reportCount: updated.reportCount,
-    reportStatus: updated.reportStatus,
-    message: "Thank you. Your report has been queued for admin review.",
+    reportStatus: moderation.autoPaused ? "reviewed" : updated.reportStatus,
+    autoPaused: moderation.autoPaused,
+    message: "Thank you. Your report has been recorded automatically.",
   };
 }

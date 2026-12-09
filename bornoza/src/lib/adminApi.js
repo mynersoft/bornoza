@@ -530,4 +530,9 @@ export const adminApi = {
     }),
 
   getGameStats: () => apiRequest("/api/admin/games/stats"),
+
+  runGameAutoSync: () =>
+    apiRequest("/api/admin/games/auto-sync", {
+      method: "POST",
+    }),
 };

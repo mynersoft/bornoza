@@ -448,6 +448,12 @@ export function computeUpdatedStreak(stats = {}, todayDateKey = getDhakaDateKey(
     currentStreak = 1;
   }
 
+  if (!freezeConsumedNow && prevDate && prevDate !== todayDateKey && currentStreak > 0 && currentStreak % 7 === 0) {
+    if (streakFreezes < GAME_XP_RULES.MAX_STREAK_FREEZES) {
+      streakFreezes += 1;
+    }
+  }
+
   longestStreak = Math.max(longestStreak, currentStreak);
 
   return {

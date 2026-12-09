@@ -7,6 +7,7 @@ import {
   adminGetGameStats,
   adminListDailyChallenges,
   adminListGameQuestions,
+  adminRunAutoSync,
   adminUpdateGameQuestion,
   adminUpsertDailyChallenge,
 } from "../../modules/games/games.admin.service.js";
@@ -95,5 +96,10 @@ export const postAdminDailyChallengeHandler = withGameAdmin(async (req, ctx) => 
 
 export const getAdminGameStatsHandler = withGameAdmin(async () => {
   const data = await adminGetGameStats();
+  return gameOk(data);
+});
+
+export const postAdminGamesAutoSyncHandler = withGameAdmin(async () => {
+  const data = await adminRunAutoSync();
   return gameOk(data);
 });

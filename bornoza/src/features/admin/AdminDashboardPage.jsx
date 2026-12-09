@@ -11,6 +11,7 @@ import {
   Bot,
   CreditCard,
   FileText,
+  Gamepad2,
   GraduationCap,
   LayoutDashboard,
   Moon,
@@ -89,6 +90,9 @@ const AdminApkSection = lazy(() =>
 const AdminNotificationsSection = lazy(() =>
   import("./AdminNotificationsSection").then((m) => ({ default: m.AdminNotificationsSection }))
 );
+const AdminGamesSection = lazy(() =>
+  import("./AdminGamesSection").then((m) => ({ default: m.AdminGamesSection }))
+);
 
 const ADMIN_NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -96,6 +100,7 @@ const ADMIN_NAV_ITEMS = [
   { id: "vocabulary", label: "Vocabulary Management", icon: BookOpen },
   { id: "reading", label: "Reading Management", icon: FileText },
   { id: "patterns", label: "Sentence Patterns", icon: Puzzle },
+  { id: "games", label: "Bornoza Games", icon: Gamepad2 },
   { id: "users", label: "User Management", icon: Users },
   { id: "payments", label: "Payments & Subscriptions", icon: CreditCard },
   { id: "notifications", label: "Notifications", icon: Bell },
@@ -236,6 +241,7 @@ export function AdminDashboardPage() {
               {section === "vocabulary" && <AdminVocabularySection />}
               {section === "reading" && <AdminReadingSection />}
               {section === "patterns" && <AdminPatternsSection />}
+              {section === "games" && <AdminGamesSection />}
               {section === "users" && <AdminUsersSection />}
               {section === "payments" && <AdminPaymentsSection />}
               {section === "notifications" && <AdminNotificationsSection />}

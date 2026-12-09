@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BookOpen,
   FileText,
+  Gamepad2,
   GraduationCap,
   Laptop,
   Loader2,
@@ -167,6 +168,46 @@ export function HomePage() {
               </div>
             </div>
           </div>
+        </button>
+      </section>
+
+      {/* Bornoza City Games Banner */}
+      <section>
+        <button
+          type="button"
+          disabled={isNavPending}
+          onClick={() => navigateTo("/bornoza-games", "Entering Bornoza City Games...")}
+          className="group flex w-full flex-col justify-between gap-4 rounded-[26px] bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0E6B3B] p-5 text-left text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-85 sm:flex-row sm:items-center"
+        >
+          <div className="flex items-start gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300 ring-1 ring-amber-300/30">
+              <Gamepad2 className="h-6 w-6" />
+            </div>
+            <div>
+              <span className="inline-flex items-center rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
+                B1-B2 English City • 6 Games
+              </span>
+              <h3 className="mt-1.5 font-display text-lg font-extrabold">
+                Bornoza Games — Bornoza City
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-200">
+                Play. Think. Laugh. Improve. Crack word vaults, solve grammar crime files, earn XP &amp; climb weekly leagues.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full bg-white px-4 py-2 text-xs font-extrabold text-[#0F172A] transition group-hover:bg-amber-100 sm:self-center">
+            {isTarget("/bornoza-games") ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Entering City...
+              </>
+            ) : (
+              <>
+                Enter Bornoza City
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </>
+            )}
+          </span>
         </button>
       </section>
 

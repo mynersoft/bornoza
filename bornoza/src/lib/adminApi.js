@@ -491,4 +491,43 @@ export const adminApi = {
     apiRequest(`/api/v1/admin/notifications/${id}`, {
       method: "DELETE",
     }),
+
+  // 13. Bornoza Games
+  listGameQuestions: (params) => apiRequest(`/api/admin/games/questions${qs(params)}`),
+
+  getGameQuestion: (id) => apiRequest(`/api/admin/games/questions/${id}`),
+
+  createGameQuestion: (body) =>
+    apiRequest("/api/admin/games/questions", {
+      method: "POST",
+      body,
+    }),
+
+  updateGameQuestion: (id, body) =>
+    apiRequest(`/api/admin/games/questions/${id}`, {
+      method: "PATCH",
+      body,
+    }),
+
+  deleteGameQuestion: (id, { hard = false } = {}) =>
+    apiRequest(`/api/admin/games/questions/${id}${hard ? "?hard=true" : ""}`, {
+      method: "DELETE",
+    }),
+
+  bulkImportGameQuestions: (body) =>
+    apiRequest("/api/admin/games/import", {
+      method: "POST",
+      body,
+    }),
+
+  listGameDailyChallenges: (params) =>
+    apiRequest(`/api/admin/games/daily-challenge${qs(params)}`),
+
+  upsertGameDailyChallenge: (body) =>
+    apiRequest("/api/admin/games/daily-challenge", {
+      method: "POST",
+      body,
+    }),
+
+  getGameStats: () => apiRequest("/api/admin/games/stats"),
 };

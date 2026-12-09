@@ -6,8 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   BookOpen,
+  CheckCircle2,
   FileText,
-  Gamepad2,
   GraduationCap,
   Laptop,
   Loader2,
@@ -16,13 +16,15 @@ import {
   Puzzle,
   ShieldCheck,
   Shuffle,
+  Sparkles,
+  Target,
   UserCircle2,
   Video,
 } from "lucide-react";
-import { InlineLoadingBar } from "@/components/common/UiPrimitives";
+import { CefrBadge, InlineLoadingBar } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
-import { queryKeys } from "@/lib/queryClient";
+import { queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 
 export function HomePage() {
   const { firebaseUser } = useAuth();
@@ -54,6 +56,13 @@ export function HomePage() {
     refetchInterval: false,
   });
 
+  const { data: dailyPlan } = useQuery({
+    queryKey: queryKeys.studentDailyPlan(uid),
+    queryFn: ({ signal }) => apiRequest("/api/v1/student/daily-plan", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    ...SESSION_CACHE_QUERY_OPTIONS,
+  });
+
   const [showDashboardLoader, setShowDashboardLoader] = useState(false);
 
   useEffect(() => {
@@ -67,6 +76,8 @@ export function HomePage() {
 
   const isNavPending = Boolean(navigatingTo);
   const isTarget = (path) => navigatingTo?.path === path;
+  const completedStrands = dailyPlan?.todayProgress?.completedStrands || [];
+  const planCount = completedStrands.length;
 
   return (
     <div className="space-y-6">
@@ -75,6 +86,85 @@ export function HomePage() {
       ) : dashboardLoading && showDashboardLoader ? (
         <InlineLoadingBar label="Loading your daily progress..." />
       ) : null}
+
+      {/* Research-Backed 20-Min Four Strands Daily Coach Banner */}
+      <section className="relative overflow-hidden rounded-[28px] border border-emerald-200/80 bg-gradient-to-r from-[#ECFDF5] via-white to-[#EFF6FF] p-5 shadow-xs dark:border-emerald-900/50 dark:from-[#0C2920] dark:via-[#111C30] dark:to-[#13223D] sm:p-6">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-3 py-1 text-[11px] font-extrabold text-white">
+                <Sparkles className="h-3.5 w-3.5" />
+                Your 20-Min Daily Plan (Four Strands)
+              </span>
+              {dailyPlan?.placement?.cefrLevel && (
+                <CefrBadge level={dailyPlan.placement.cefrLevel} />
+              )}
+              {dailyPlan && !dailyPlan.placement?.completed && (
+                <button
+                  type="button"
+                  disabled={isNavPending}
+                  onClick={() => navigateTo("/daily-plan", "Opening 3-Min Level Check...")}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                >
+                  <Target className="h-3 w-3" />
+                  Take 3-Min Level Check
+                </button>
+              )}
+            </div>
+            <h1 className="mt-2.5 font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+              {planCount === 4
+                ? "Today's 4-Strand English Routine Complete!"
+                : "Build Real Fluency in 20 Minutes Today"}
+            </h1>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                { id: "strand1", label: "1. Recall & Fixes" },
+                { id: "strand2", label: "2. Audio & Dictation" },
+                { id: "strand3", label: "3. Fluency 4/3/2" },
+                { id: "strand4", label: "4. AI Output" },
+              ].map((s) => {
+                const done = completedStrands.includes(s.id);
+                return (
+                  <span
+                    key={s.id}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
+                      done
+                        ? "border-emerald-300 bg-emerald-100 text-[#064E3B] dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
+                        : "border-slate-200 bg-white/80 text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                    }`}
+                  >
+                    {done && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />}
+                    {s.label}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={isNavPending}
+            onClick={() => navigateTo("/daily-plan", "Opening your 4-Strand Daily Plan...")}
+            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#0E6B3B] to-[#1D4ED8] px-5 text-sm font-extrabold text-white shadow-md transition hover:brightness-105 disabled:opacity-80"
+          >
+            {isTarget("/daily-plan") ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Opening Plan...
+              </>
+            ) : (
+              <>
+                {planCount > 0 && planCount < 4
+                  ? `Continue Plan (${planCount}/4)`
+                  : planCount === 4
+                    ? "Review Today's Plan"
+                    : "Start 20-Min Plan"}
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
+          </button>
+        </div>
+      </section>
 
       {/* Primary Hero Cards Grid (Spoken English & Vocabulary Mastery) */}
       <section className="grid gap-5 lg:grid-cols-2">
@@ -168,46 +258,6 @@ export function HomePage() {
               </div>
             </div>
           </div>
-        </button>
-      </section>
-
-      {/* Bornoza City Games Banner */}
-      <section>
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/bornoza-games", "Entering Bornoza City Games...")}
-          className="group flex w-full flex-col justify-between gap-4 rounded-[26px] bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0E6B3B] p-5 text-left text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-85 sm:flex-row sm:items-center"
-        >
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300 ring-1 ring-amber-300/30">
-              <Gamepad2 className="h-6 w-6" />
-            </div>
-            <div>
-              <span className="inline-flex items-center rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
-                B1-B2 English City • 6 Games
-              </span>
-              <h3 className="mt-1.5 font-display text-lg font-extrabold">
-                Bornoza Games — Bornoza City
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-200">
-                Play. Think. Laugh. Improve. Crack word vaults, solve grammar crime files, earn XP &amp; climb weekly leagues.
-              </p>
-            </div>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full bg-white px-4 py-2 text-xs font-extrabold text-[#0F172A] transition group-hover:bg-amber-100 sm:self-center">
-            {isTarget("/bornoza-games") ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Entering City...
-              </>
-            ) : (
-              <>
-                Enter Bornoza City
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-              </>
-            )}
-          </span>
         </button>
       </section>
 

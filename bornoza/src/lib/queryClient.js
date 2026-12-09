@@ -51,6 +51,9 @@ export const queryKeys = {
   publicSiteSettings: () => ["public", "siteSettings"],
   publicAppRelease: () => ["public", "appRelease"],
   studentDashboard: (uid) => ["user", uid, "student", "dashboard"],
+  studentPlacement: (uid) => ["user", uid, "student", "placement"],
+  studentDailyPlan: (uid) => ["user", uid, "student", "dailyPlan"],
+  speakingMistakes: (uid) => ["user", uid, "student", "mistakes"],
   wordOfTheDay: (uid, dateKey) => ["user", uid, "vocabulary", "wotd", dateKey],
   vocabDashboard: (uid) => ["user", uid, "vocabulary", "dashboard"],
   vocabCategories: (uid) => ["user", uid, "vocabulary", "categories"],
@@ -73,12 +76,6 @@ export const queryKeys = {
   callLobby: (uid) => ["user", uid, "calls", "lobby"],
   callDirectStudents: (uid, q) => ["user", uid, "calls", "students", q],
   notifications: (uid) => ["user", uid, "notifications"],
-  gamesCatalog: (uid, cefr = "ALL") => ["user", uid, "games", "catalog", cefr],
-  gamesDailyChallenge: (uid) => ["user", uid, "games", "dailyChallenge"],
-  gamesLeaderboard: (uid, scope, tier, page) => ["user", uid, "games", "leaderboard", scope, tier, page],
-  gamesMistakes: (uid, gameType, dueOnly, page) => ["user", uid, "games", "mistakes", gameType, dueOnly, page],
-  gamesHistory: (uid, gameType, page) => ["user", uid, "games", "history", gameType, page],
-  gameSession: (uid, sessionId) => ["user", uid, "games", "session", sessionId],
 };
 
 export function clearUserScopedCache() {

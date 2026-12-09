@@ -1,6 +1,7 @@
 import { generateText } from "../../lib/aiProvider.js";
 import { buildSpeakingSystemPrompt, dedupeTrailingUserHistory } from "../../lib/aiConfigUtils.js";
 import { normalizeSpeakingModelOutput } from "../../lib/speakingJson.js";
+import { recordSpeakingMistake } from "../student/fourStrands.service.js";
 import { getEffectiveAiConfig } from "./aiConfig.service.js";
 
 /** One conversation turn: AI reply + grammar correction of the student's message. */
@@ -8,6 +9,8 @@ export async function speakingTurn({
   message,
   level,
   topic,
+  targetWords = [],
+  targetPattern = "",
   history = [],
   userId = "system",
   isPremium = false,
@@ -22,7 +25,12 @@ export async function speakingTurn({
   const effectiveMaxTokens = Math.max(1024, Number.isFinite(configuredMaxTokens) ? configuredMaxTokens : 0);
 
   const raw = await generateText({
-    system: buildSpeakingSystemPrompt(config, { level: resolvedLevel, topic: resolvedTopic }),
+    system: buildSpeakingSystemPrompt(config, {
+      level: resolvedLevel,
+      topic: resolvedTopic,
+      targetWords,
+      targetPattern,
+    }),
     messages: [...dedupedHistory, { role: "user", content: message }],
     json: true,
     maxTokens: effectiveMaxTokens,
@@ -33,9 +41,27 @@ export async function speakingTurn({
   });
 
   const allowCorrection = config?.conversation?.autoCorrectGrammar !== false;
-  return normalizeSpeakingModelOutput({
+  const output = normalizeSpeakingModelOutput({
     raw,
     originalMessage: message,
     allowCorrection,
   });
+
+  if (
+    userId &&
+    userId !== "system" &&
+    output?.correction?.hasMistake &&
+    output?.correction?.corrected
+  ) {
+    void recordSpeakingMistake({
+      userId,
+      original: output.correction.original || message,
+      corrected: output.correction.corrected,
+      explanationBn: output.correction.explanationBn || "",
+      topic: resolvedTopic,
+      source: "ai_speaking",
+    });
+  }
+
+  return output;
 }

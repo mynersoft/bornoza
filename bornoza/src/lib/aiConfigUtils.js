@@ -473,7 +473,10 @@ export function normalizeAiConfigPatch(currentConfig, patch = {}, env = process.
   };
 }
 
-export function buildSpeakingSystemPrompt(config, { level, topic }) {
+export function buildSpeakingSystemPrompt(
+  config,
+  { level, topic, targetWords = [], targetPattern = "" }
+) {
   const effective = config || DEFAULT_AI_CONFIG;
   const instr = effective.instructions || DEFAULT_AI_CONFIG.instructions;
   const conv = effective.conversation || DEFAULT_AI_CONFIG.conversation;
@@ -497,6 +500,13 @@ export function buildSpeakingSystemPrompt(config, { level, topic }) {
 
   if (!promptBody.includes(resolvedTopic)) {
     promptBody += `\nTopic: ${resolvedTopic}. Student level: ${resolvedLevel}.\n${levelRule}`;
+  }
+
+  const cleanTargets = Array.isArray(targetWords) ? targetWords.filter(Boolean).slice(0, 8) : [];
+  if (cleanTargets.length > 0 || targetPattern) {
+    promptBody += `\nLearner's active targets today:${
+      cleanTargets.length > 0 ? ` vocabulary words [${cleanTargets.join(", ")}]` : ""
+    }${targetPattern ? ` | spoken pattern "${targetPattern}"` : ""}. Encourage the learner to try using them naturally in your follow-up question.`;
   }
 
   const explanationInstruction = conv.includeBanglaExplanation !== false

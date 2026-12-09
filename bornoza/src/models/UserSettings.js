@@ -54,6 +54,21 @@ const userSettingsSchema = new mongoose.Schema(
       timezone: { type: String, default: "Asia/Dhaka", trim: true, maxlength: 64 },
       lastSyncedAt: { type: Date, default: null },
     },
+    placement: {
+      cefrLevel: {
+        type: String,
+        enum: ["A1", "A2", "B1", "B2", "C1", "C2", null],
+        default: null,
+      },
+      scorePercent: { type: Number, default: null, min: 0, max: 100 },
+      completedAt: { type: Date, default: null },
+    },
+    dailyRoutine: {
+      lastActiveDate: { type: String, default: null, trim: true, maxlength: 16 },
+      completedStrands: { type: [String], default: [] },
+      totalRoutinesCompleted: { type: Number, default: 0, min: 0 },
+      lastWpm: { type: Number, default: 0, min: 0 },
+    },
   },
   { timestamps: true, collection: "userSettings" }
 );

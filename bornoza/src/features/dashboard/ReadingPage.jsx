@@ -8,13 +8,16 @@ import {
   BookmarkPlus,
   CheckCircle2,
   Clock,
+  Eye,
   FileText,
+  Gauge,
   Headphones,
   HelpCircle,
   Mic,
   MicOff,
   Pause,
   Play,
+  RotateCcw,
   Search,
   Settings,
   Volume2,
@@ -28,6 +31,7 @@ import {
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
+import { evaluateDictationAttempt } from "@/lib/fourStrandsUtils";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import {
   compareSpokenToExpected,
@@ -119,6 +123,14 @@ export function ReadingPage() {
   const [quizAttempt, setQuizAttempt] = useState(null);
   const [submittingAttempt, setSubmittingAttempt] = useState(false);
 
+  // Dictation & Shadowing State
+  const [dictationText, setDictationText] = useState("");
+  const [dictationResult, setDictationResult] = useState(null);
+  const [dictationShowHint, setDictationShowHint] = useState(false);
+  const [shadowingRate, setShadowingRate] = useState(1.0);
+  const [shadowingSprintActive, setShadowingSprintActive] = useState(false);
+  const [shadowingSprintLeft, setShadowingSprintLeft] = useState(45);
+
   // Settings Modal
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState(null);
@@ -128,6 +140,18 @@ export function ReadingPage() {
   useEffect(() => {
     recognizerAbortRef.current = recognizerRef;
   }, [recognizerRef]);
+
+  useEffect(() => {
+    if (!shadowingSprintActive) return undefined;
+    if (shadowingSprintLeft <= 0) {
+      setShadowingSprintActive(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setShadowingSprintLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [shadowingSprintActive, shadowingSprintLeft]);
 
   useEffect(() => {
     return () => {
@@ -230,6 +254,11 @@ export function ReadingPage() {
     setQuizAttempt(null);
     setSpokenText("");
     setAloudResult(null);
+    setDictationText("");
+    setDictationResult(null);
+    setDictationShowHint(false);
+    setShadowingSprintActive(false);
+    setShadowingSprintLeft(45);
     setExpandedBanglaIds({});
     setTranslatingKey(null);
     setTranslationErrors({});
@@ -573,6 +602,8 @@ export function ReadingPage() {
           <div className="flex flex-wrap items-center gap-2">
             {[
               { id: "listen", label: "Listen & Read", icon: Headphones },
+              { id: "dictation", label: "Dictation", icon: FileText },
+              { id: "shadowing", label: "Shadowing", icon: Gauge },
               { id: "aloud", label: "Read Aloud", icon: Mic },
               { id: "quiz", label: `Questions (${activePassage.questions.length})`, icon: HelpCircle },
             ].map(({ id, label, icon: Icon }) => (
@@ -584,7 +615,7 @@ export function ReadingPage() {
                   setIsPlayingAll(false);
                   setReaderMode(id);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition ${
                   readerMode === id
                     ? "bg-[#0F766E] text-white"
                     : "border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
@@ -870,6 +901,264 @@ export function ReadingPage() {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* MODE 2B: DICTATION EAR TRAINING */}
+        {readerMode === "dictation" && (
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-bold uppercase text-teal-700 dark:text-teal-400">
+                  Sentence {activeSentenceIdx + 1} of {activePassage.sentences.length} • Dictation
+                </span>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Listen without looking at the English text, then type what you hear word-for-word.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={activeSentenceIdx === 0}
+                  onClick={() => {
+                    stopSpeaking();
+                    setActiveSentenceIdx((i) => Math.max(0, i - 1));
+                    setDictationText("");
+                    setDictationResult(null);
+                    setDictationShowHint(false);
+                  }}
+                  className="min-h-[40px] rounded-xl border border-slate-200 px-3 text-xs font-bold disabled:opacity-40 dark:border-slate-700"
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={activeSentenceIdx >= activePassage.sentences.length - 1}
+                  onClick={() => {
+                    stopSpeaking();
+                    setActiveSentenceIdx((i) => i + 1);
+                    setDictationText("");
+                    setDictationResult(null);
+                    setDictationShowHint(false);
+                  }}
+                  className="min-h-[40px] rounded-xl bg-[#0F766E] px-3 text-xs font-bold text-white disabled:opacity-40"
+                >
+                  Next Sentence
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  speakText(activePassage.sentences[activeSentenceIdx]?.en || "", {
+                    lang: accent,
+                    rate: 0.85,
+                  })
+                }
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0F766E] px-4 text-xs font-extrabold text-white"
+              >
+                <Volume2 className="h-4 w-4" /> Play Audio (0.85x)
+              </button>
+              <button
+                type="button"
+                onClick={() => setDictationShowHint((v) => !v)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-slate-200 px-4 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+              >
+                <Eye className="h-4 w-4" /> {dictationShowHint ? "Hide Hint" : "Reveal Hint"}
+              </button>
+            </div>
+
+            {dictationShowHint && (
+              <p className="mt-3 rounded-2xl bg-slate-50 p-3.5 text-sm font-semibold text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                {activePassage.sentences[activeSentenceIdx]?.en}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+              <input
+                type="text"
+                value={dictationText}
+                onChange={(e) => setDictationText(e.target.value)}
+                placeholder="Type the exact sentence you heard..."
+                className="min-h-[48px] flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-900 outline-none focus:border-[#0F766E] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                disabled={!dictationText.trim()}
+                onClick={() => {
+                  const target = activePassage.sentences[activeSentenceIdx]?.en || "";
+                  const res = evaluateDictationAttempt(target, dictationText);
+                  setDictationResult(res);
+                  if (res.passed) {
+                    apiRequest("/api/v1/student/daily-plan", {
+                      method: "POST",
+                      body: { strandId: "strand2", dictationCount: 1, minutesAdded: 2 },
+                    })
+                      .then(() => {
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) });
+                      })
+                      .catch(() => {});
+                  }
+                }}
+                className="min-h-[48px] rounded-2xl bg-slate-900 px-5 text-xs font-extrabold text-white disabled:opacity-40 dark:bg-emerald-600"
+              >
+                Check Dictation
+              </button>
+            </div>
+
+            {dictationResult && (
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                    Matched {dictationResult.matchedCount} of {dictationResult.totalWords} words
+                  </span>
+                  <span
+                    className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${
+                      dictationResult.passed
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {dictationResult.accuracyPercent}%
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {dictationResult.tokens.map((tok, i) => (
+                    <span
+                      key={i}
+                      className={`rounded-lg px-2 py-0.5 text-xs font-bold ${
+                        tok.status === "matched"
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                      }`}
+                    >
+                      {tok.text}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* MODE 2C: SHADOWING & FLUENCY SPEED */}
+        {readerMode === "shadowing" && (
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-bold uppercase text-indigo-700 dark:text-indigo-400">
+                  Shadowing Fluency Trainer • Sentence {activeSentenceIdx + 1}/{activePassage.sentences.length}
+                </span>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Speak half a second behind the audio at 0.85x, then step up to 1.0x and 1.15x.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+                {[
+                  { rate: 0.85, label: "0.85x Clear" },
+                  { rate: 1.0, label: "1.0x Natural" },
+                  { rate: 1.15, label: "1.15x Fluent" },
+                ].map((opt) => (
+                  <button
+                    key={opt.rate}
+                    type="button"
+                    onClick={() => setShadowingRate(opt.rate)}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                      shadowingRate === opt.rate
+                        ? "bg-white text-[#0F766E] shadow-2xs dark:bg-slate-800 dark:text-teal-300"
+                        : "text-slate-500"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-2xl bg-slate-50 p-5 dark:bg-slate-900">
+              <p className="font-display text-lg font-bold leading-relaxed text-slate-900 dark:text-white">
+                {activePassage.sentences[activeSentenceIdx]?.en}
+              </p>
+              {activePassage.sentences[activeSentenceIdx]?.bn && (
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  {activePassage.sentences[activeSentenceIdx]?.bn}
+                </p>
+              )}
+
+              <div className="mt-4 flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const chainPlay = (idx) => {
+                      const sentence = activePassage.sentences[idx];
+                      if (!sentence) {
+                        setIsPlayingAll(false);
+                        return;
+                      }
+                      setActiveSentenceIdx(idx);
+                      setIsPlayingAll(true);
+                      speakText(sentence.en, {
+                        lang: accent,
+                        rate: shadowingRate,
+                        onEnd: () => {
+                          if (idx + 1 < activePassage.sentences.length) {
+                            chainPlay(idx + 1);
+                          } else {
+                            setIsPlayingAll(false);
+                          }
+                        },
+                        onError: () => setIsPlayingAll(false),
+                      });
+                    };
+                    if (isPlayingAll) {
+                      stopSpeaking();
+                      setIsPlayingAll(false);
+                    } else {
+                      chainPlay(activeSentenceIdx);
+                    }
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0F766E] px-4 text-xs font-extrabold text-white"
+                >
+                  {isPlayingAll ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  {isPlayingAll ? "Stop Shadow Chain" : `Shadow Chain (${shadowingRate}x)`}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (shadowingSprintActive) {
+                      setShadowingSprintActive(false);
+                    } else {
+                      if (shadowingSprintLeft === 0) setShadowingSprintLeft(45);
+                      setShadowingSprintActive(true);
+                    }
+                  }}
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 text-xs font-extrabold ${
+                    shadowingSprintActive
+                      ? "bg-rose-600 text-white"
+                      : "border border-indigo-200 bg-white text-indigo-800 dark:border-indigo-800 dark:bg-slate-800 dark:text-indigo-200"
+                  }`}
+                >
+                  <Clock className="h-4 w-4" />
+                  {shadowingSprintActive
+                    ? `Sprint Running: ${shadowingSprintLeft}s`
+                    : `45s Fluency Sprint (${shadowingSprintLeft}s)`}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShadowingSprintActive(false);
+                    setShadowingSprintLeft(45);
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-slate-200 px-3 text-xs font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Reset Timer
+                </button>
+              </div>
             </div>
           </div>
         )}

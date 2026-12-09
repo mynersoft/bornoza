@@ -1,21 +1,28 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   AudioLines,
   Bot,
   CheckCircle2,
+  Eye,
+  History,
   Mic,
   MicOff,
   RotateCcw,
   Send,
   Sparkles,
   Square,
+  Target,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { StatusBanner } from "@/components/common/UiPrimitives";
+import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
+import { findUsedTargetWords } from "@/lib/fourStrandsUtils";
+import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import {
   createSpeechRecognizer,
   isSpeechRecognitionSupported,
@@ -49,8 +56,17 @@ const WAVE_BARS = [
 ];
 
 export function SpeakingPage() {
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
+
   const [level, setLevel] = useState("beginner");
   const [topic, setTopic] = useState(TOPICS[0]);
+  const [targetWords, setTargetWords] = useState([]);
+  const [targetPattern, setTargetPattern] = useState("");
+  const [mistakesOpen, setMistakesOpen] = useState(false);
+  const [revealedMistakes, setRevealedMistakes] = useState({});
+  const [reviewingMistakeId, setReviewingMistakeId] = useState(null);
+
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -71,6 +87,61 @@ export function SpeakingPage() {
 
   const recognizerRef = useRef(null);
   const bottomRef = useRef(null);
+  const levelInitializedRef = useRef(false);
+
+  const { data: placementData } = useQuery({
+    queryKey: queryKeys.studentPlacement(uid),
+    queryFn: ({ signal }) => apiRequest("/api/v1/student/placement", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    ...SESSION_CACHE_QUERY_OPTIONS,
+  });
+
+  const mistakesQuery = useQuery({
+    queryKey: queryKeys.speakingMistakes(uid),
+    queryFn: ({ signal }) => apiRequest("/api/v1/student/mistakes?limit=15", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    ...SESSION_CACHE_QUERY_OPTIONS,
+  });
+
+  useEffect(() => {
+    if (placementData?.learningLevel && !levelInitializedRef.current) {
+      levelInitializedRef.current = true;
+      if (LEVELS.some((l) => l.id === placementData.learningLevel)) {
+        setLevel(placementData.learningLevel);
+      }
+    }
+  }, [placementData]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paramTopic = params.get("topic");
+    const paramWords = params.get("words");
+    const paramPattern = params.get("pattern");
+    if (paramTopic && TOPICS.includes(paramTopic)) {
+      setTopic(paramTopic);
+    }
+    if (paramWords) {
+      const list = paramWords
+        .split(",")
+        .map((w) => w.trim())
+        .filter(Boolean)
+        .slice(0, 8);
+      if (list.length > 0) setTargetWords(list);
+    }
+    if (paramPattern) {
+      setTargetPattern(paramPattern.trim().slice(0, 160));
+    }
+  }, []);
+
+  const usedTargetWords = useMemo(() => {
+    if (targetWords.length === 0) return [];
+    const combinedUserSpeech = messages
+      .filter((m) => m.role === "user" && !m.failed)
+      .map((m) => m.content)
+      .join(" ");
+    return findUsedTargetWords(combinedUserSpeech, targetWords);
+  }, [messages, targetWords]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -147,6 +218,8 @@ export function SpeakingPage() {
           message: text,
           level,
           topic,
+          targetWords,
+          targetPattern,
           history: historyPayload,
         },
       });
@@ -158,6 +231,10 @@ export function SpeakingPage() {
         correction: res.correction,
       };
       setMessages((prev) => [...prev, assistantTurn]);
+      if (res.correction?.hasMistake) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.speakingMistakes(uid) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) });
+      }
       if (hadError || isRetry) {
         setNotice("AI Speaking Partner responded!");
       }
@@ -383,6 +460,19 @@ export function SpeakingPage() {
 
             <button
               type="button"
+              onClick={() => setMistakesOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                mistakesOpen
+                  ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
+                  : "border-slate-200 bg-white/80 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+              }`}
+            >
+              <History className="h-3.5 w-3.5" />
+              Mistakes ({mistakesQuery.data?.dueCount ?? 0})
+            </button>
+
+            <button
+              type="button"
               onClick={resetSession}
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
             >
@@ -457,6 +547,144 @@ export function SpeakingPage() {
       {!error && notice && (
         <div className="shrink-0">
           <StatusBanner tone="success" message={notice} onDismiss={() => setNotice(null)} />
+        </div>
+      )}
+
+      {/* Guided Target Words & Pattern Strip */}
+      {(targetWords.length > 0 || targetPattern) && (
+        <div className="shrink-0 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/25">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#064E3B] dark:text-emerald-300">
+              <Target className="h-3.5 w-3.5" />
+              Guided Output Challenge ({usedTargetWords.length}/{targetWords.length} words used)
+            </span>
+            {targetPattern && (
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 dark:bg-slate-900 dark:text-indigo-300">
+                Pattern: {targetPattern}
+              </span>
+            )}
+          </div>
+          {targetWords.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {targetWords.map((w) => {
+                const isUsed = usedTargetWords.includes(w);
+                return (
+                  <span
+                    key={w}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold transition ${
+                      isUsed
+                        ? "bg-[#0E6B3B] text-white"
+                        : "border border-emerald-200 bg-white text-slate-700 dark:border-emerald-800 dark:bg-slate-900 dark:text-slate-200"
+                    }`}
+                  >
+                    {isUsed && <CheckCircle2 className="h-3 w-3" />}
+                    {w}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Mistake Review Queue Drawer */}
+      {mistakesOpen && (
+        <div className="shrink-0 space-y-2.5 rounded-3xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/50 dark:bg-amber-950/25">
+          <div className="flex items-center justify-between">
+            <p className="font-display text-sm font-extrabold text-amber-950 dark:text-amber-200">
+              Your AI-Caught Grammar Fixes ({mistakesQuery.data?.items?.length ?? 0})
+            </p>
+            <button
+              type="button"
+              onClick={() => setMistakesOpen(false)}
+              className="text-xs font-bold text-amber-900 underline dark:text-amber-300"
+            >
+              Close
+            </button>
+          </div>
+
+          {!mistakesQuery.data?.items?.length ? (
+            <p className="rounded-2xl bg-white/80 p-3 text-xs text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
+              No active speaking mistakes saved right now. Keep chatting in English!
+            </p>
+          ) : (
+            <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
+              {mistakesQuery.data.items.map((m) => {
+                const revealed = Boolean(revealedMistakes[m.id]);
+                return (
+                  <div
+                    key={m.id}
+                    className="rounded-2xl border border-amber-200/80 bg-white p-3 text-xs dark:border-amber-900/40 dark:bg-slate-900/80"
+                  >
+                    <p className="font-bold text-rose-600 dark:text-rose-400">
+                      Original: &ldquo;{m.original}&rdquo;
+                    </p>
+                    {!revealed ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRevealedMistakes((prev) => ({ ...prev, [m.id]: true }))
+                        }
+                        className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Reveal Fix
+                      </button>
+                    ) : (
+                      <div className="mt-2 space-y-1.5">
+                        <p className="font-bold text-emerald-700 dark:text-emerald-300">
+                          ✓ {m.corrected}
+                        </p>
+                        {m.explanationBn && (
+                          <p className="text-slate-600 dark:text-slate-300">{m.explanationBn}</p>
+                        )}
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            disabled={reviewingMistakeId === m.id}
+                            onClick={async () => {
+                              setReviewingMistakeId(m.id);
+                              try {
+                                await apiRequest("/api/v1/student/mistakes", {
+                                  method: "POST",
+                                  body: { mistakeId: m.id, wasCorrect: true },
+                                });
+                                void queryClient.invalidateQueries({ queryKey: queryKeys.speakingMistakes(uid) });
+                                void queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) });
+                              } finally {
+                                setReviewingMistakeId(null);
+                              }
+                            }}
+                            className="rounded-lg bg-[#0E6B3B] px-2.5 py-1 font-bold text-white disabled:opacity-50"
+                          >
+                            Got It
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reviewingMistakeId === m.id}
+                            onClick={async () => {
+                              setReviewingMistakeId(m.id);
+                              try {
+                                await apiRequest("/api/v1/student/mistakes", {
+                                  method: "POST",
+                                  body: { mistakeId: m.id, wasCorrect: false },
+                                });
+                                void queryClient.invalidateQueries({ queryKey: queryKeys.speakingMistakes(uid) });
+                              } finally {
+                                setReviewingMistakeId(null);
+                              }
+                            }}
+                            className="rounded-lg border border-amber-300 px-2.5 py-1 font-bold text-amber-900 dark:border-amber-700 dark:text-amber-200"
+                          >
+                            Review Again
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

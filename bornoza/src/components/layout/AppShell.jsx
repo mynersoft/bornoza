@@ -11,7 +11,6 @@ import {
   BookOpen,
   FileText,
   Flame,
-  Gamepad2,
   GraduationCap,
   Home,
   Laptop,
@@ -43,8 +42,8 @@ import { NotificationBellButton } from "@/components/notifications/NotificationB
 
 const NAV_LEARNING_ITEMS = [
   { to: "/", label: "Home", icon: Home },
+  { to: "/daily-plan", label: "Daily 4-Strand Plan", icon: Sparkles },
   { to: "/vocabulary", label: "Vocabulary", icon: BookOpen },
-  { to: "/bornoza-games", label: "Bornoza Games", icon: Gamepad2 },
   { to: "/patterns", label: "Spoken Patterns", icon: Puzzle },
   { to: "/reading", label: "Reading Practice", icon: FileText },
   { to: "/courses", label: "Structured Courses", icon: GraduationCap },

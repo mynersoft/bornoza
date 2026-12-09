@@ -21,6 +21,8 @@ const vocabularyDailyActivitySchema = new mongoose.Schema(
       default: [],
     },
     aiSpeakingTurns: { type: Number, default: 0, min: 0 },
+    dictationCount: { type: Number, default: 0, min: 0 },
+    shadowingMinutes: { type: Number, default: 0, min: 0 },
     isGoalCompleted: { type: Boolean, default: false },
   },
   { timestamps: true }

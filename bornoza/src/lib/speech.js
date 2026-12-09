@@ -1,3 +1,8 @@
+import { apiRequest } from "./apiClient.js";
+
+const SERVER_TTS_CACHE = new Map();
+let activeAudioEl = null;
+
 export function isTtsSupported() {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
@@ -6,23 +11,88 @@ export function stopSpeaking() {
   if (isTtsSupported()) {
     window.speechSynthesis.cancel();
   }
+  if (activeAudioEl) {
+    try {
+      activeAudioEl.pause();
+      activeAudioEl.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    activeAudioEl = null;
+  }
+}
+
+async function playServerTtsFallback(cleanText, options = {}) {
+  const requestedLang = options.lang === "en-BD" ? "en-IN" : options.lang || "en-US";
+  const rate = Math.min(2.0, Math.max(0.5, options.rate ?? 0.95));
+  const cacheKey = `${requestedLang}|${rate.toFixed(2)}|${cleanText}`;
+
+  try {
+    let audioUrl = SERVER_TTS_CACHE.get(cacheKey);
+    if (!audioUrl) {
+      const res = await apiRequest("/api/tts", {
+        method: "POST",
+        body: {
+          text: cleanText.slice(0, 1800),
+          languageCode: requestedLang,
+          speakingRate: rate,
+        },
+      });
+      audioUrl = res?.audioUrl || "";
+      if (audioUrl) {
+        if (SERVER_TTS_CACHE.size >= 60) {
+          const oldest = SERVER_TTS_CACHE.keys().next().value;
+          if (oldest) SERVER_TTS_CACHE.delete(oldest);
+        }
+        SERVER_TTS_CACHE.set(cacheKey, audioUrl);
+      }
+    }
+    if (!audioUrl || typeof Audio === "undefined") {
+      options.onError?.();
+      return;
+    }
+    const audio = new Audio(audioUrl);
+    activeAudioEl = audio;
+    audio.onplay = () => options.onStart?.();
+    audio.onended = () => {
+      if (activeAudioEl === audio) activeAudioEl = null;
+      options.onEnd?.();
+    };
+    audio.onerror = () => {
+      if (activeAudioEl === audio) activeAudioEl = null;
+      options.onError?.();
+    };
+    await audio.play();
+  } catch {
+    options.onError?.();
+  }
 }
 
 export function speakText(text, options = {}) {
-  if (!isTtsSupported() || !String(text || "").trim()) {
+  const cleanText = String(text || "").trim();
+  if (!cleanText) {
     options.onError?.();
     return;
   }
-  window.speechSynthesis.cancel();
+  stopSpeaking();
 
-  const utterance = new SpeechSynthesisUtterance(String(text).trim());
+  const voices = isTtsSupported() ? window.speechSynthesis.getVoices() : [];
   const requestedLang = options.lang || "en-US";
-  const voices = window.speechSynthesis.getVoices();
   const preferredVoice =
     voices.find((v) => v.lang.toLowerCase() === requestedLang.toLowerCase()) ||
     voices.find((v) => v.lang.toLowerCase().startsWith("en-")) ||
     null;
 
+  if (!isTtsSupported() || (voices.length > 0 && !preferredVoice && options.preferNeural)) {
+    if (options.allowServerFallback !== false) {
+      void playServerTtsFallback(cleanText, options);
+      return;
+    }
+    options.onError?.();
+    return;
+  }
+
+  const utterance = new SpeechSynthesisUtterance(cleanText);
   if (preferredVoice) {
     utterance.voice = preferredVoice;
   }
@@ -31,7 +101,13 @@ export function speakText(text, options = {}) {
 
   utterance.onstart = () => options.onStart?.();
   utterance.onend = () => options.onEnd?.();
-  utterance.onerror = () => options.onError?.();
+  utterance.onerror = () => {
+    if (options.allowServerFallback !== false) {
+      void playServerTtsFallback(cleanText, options);
+    } else {
+      options.onError?.();
+    }
+  };
 
   window.speechSynthesis.speak(utterance);
 }

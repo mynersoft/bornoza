@@ -1,3 +1,4 @@
+
 import React from "react";
 import { Hind_Siliguri, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
@@ -50,12 +51,20 @@ export const metadata = {
   applicationName: SITE_NAME,
   authors: [{ name: SITE_NAME }],
   manifest: "/site.webmanifest",
+
+  // Google Search Console Verification
+  verification: {
+    google: "jkcvWTPKRi17hjLnVZKgbpajXnEkfGPFFT127o6bsfU",
+  },
+
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
   },
   alternates: {
     canonical: SITE_URL,
@@ -200,7 +209,9 @@ export default function RootLayout({ children }) {
       <body className="antialiased">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(ROOT_GRAPH_JSON_LD) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(ROOT_GRAPH_JSON_LD),
+          }}
         />
         <AppProviders>
           <AdSenseProvider />

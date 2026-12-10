@@ -291,89 +291,84 @@ export function AdminReadingSection() {
         />
       )}
 
-      {categories.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilter("");
-              setPage(1);
-            }}
-            className={`rounded-full px-3 py-1 text-xs font-bold ${
-              categoryFilter === ""
-                ? "bg-[#0E6B3B] text-white"
-                : "border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-            }`}
-          >
-            All Categories
-          </button>
-          {categories.map((cat) => (
-            <div key={cat.id} className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryFilter(cat.id);
+      <div className="space-y-2.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search passages by title..."
+              className="min-h-[42px] w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-4 text-xs dark:border-slate-800 dark:bg-slate-900"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center">
+            <select
+              value={levelFilter}
+              onChange={(e) => {
+                setLevelFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter by reading level"
+              className="min-h-[42px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900 sm:w-auto"
+            >
+              <option value="ALL">All Levels</option>
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+            {categories.length > 0 && (
+              <select
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
                   setPage(1);
                 }}
-                className={`rounded-full px-3 py-1 text-xs font-bold ${
-                  categoryFilter === cat.id
-                    ? "bg-[#0E6B3B] text-white"
-                    : "border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                }`}
+                aria-label="Filter by reading category"
+                className="min-h-[42px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900 sm:w-auto"
               >
-                {cat.name} ({cat.passageCount})
-              </button>
+                <option value="">All Categories</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name} ({cat.passageCount})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+        {categoryFilter && (() => {
+          const selectedCat = categories.find((c) => c.id === categoryFilter);
+          if (!selectedCat) return null;
+          return (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-semibold text-slate-500 dark:text-slate-400">
+                Selected category: <strong className="text-slate-800 dark:text-slate-200">{selectedCat.name}</strong>
+              </span>
               <button
                 type="button"
                 onClick={() => {
-                  setEditingCat(cat);
+                  setEditingCat(selectedCat);
                   setCatForm({
-                    name: cat.name,
-                    description: cat.description,
-                    isActive: cat.isActive,
+                    name: selectedCat.name,
+                    description: selectedCat.description,
+                    isActive: selectedCat.isActive,
                   });
                   setCatModalOpen(true);
                 }}
-                aria-label={`Edit category ${cat.name}`}
-                className="rounded-full p-1 text-slate-400 hover:text-slate-700"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
               >
-                <Edit3 className="h-3 w-3" />
+                <Edit3 className="h-3 w-3" /> Edit Category
               </button>
             </div>
-          ))}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search passages by title..."
-            className="w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-4 text-xs dark:border-slate-800 dark:bg-slate-900"
-          />
-        </div>
-        <select
-          value={levelFilter}
-          onChange={(e) => {
-            setLevelFilter(e.target.value);
-            setPage(1);
-          }}
-          aria-label="Filter by reading level"
-          className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900"
-        >
-          <option value="ALL">All Levels</option>
-          {LEVELS.map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
+          );
+        })()}
       </div>
 
       {loading ? (

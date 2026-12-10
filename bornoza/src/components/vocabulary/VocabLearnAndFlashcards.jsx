@@ -77,23 +77,23 @@ export function VocabWordDetailDeckView({
       />
 
       {onSelectTempLevel && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          {DECK_CEFR_OPTIONS.map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => onSelectTempLevel(lvl)}
-              className={`shrink-0 rounded-[10px] border px-2.5 py-1 text-[11px] font-bold transition ${
-                activeLevel === lvl
-                  ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
-                  : "border-[#E5E7EB] bg-white text-[#6B7280] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#A7BDB0]"
-              }`}
-            >
-              {lvl}
-            </button>
-          ))}
-          <span className="shrink-0 pl-1 text-[10px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
-            {activeLevel !== profileLevel ? `Temp (Profile: ${profileLevel})` : "Temp switch"}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <select
+            value={activeLevel}
+            onChange={(e) => onSelectTempLevel(e.target.value)}
+            aria-label="Temporary vocabulary CEFR level"
+            className="min-h-[42px] rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+          >
+            {DECK_CEFR_OPTIONS.map((lvl) => (
+              <option key={lvl} value={lvl}>
+                Level: {lvl}
+              </option>
+            ))}
+          </select>
+          <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
+            {activeLevel !== profileLevel
+              ? `Temporary (Profile: ${profileLevel})`
+              : `Profile: ${profileLevel} · Temp switch`}
           </span>
         </div>
       )}
@@ -349,23 +349,23 @@ export function VocabFlashcardsView({
       />
 
       {onSelectTempLevel && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          {DECK_CEFR_OPTIONS.map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => onSelectTempLevel(lvl)}
-              className={`shrink-0 rounded-[10px] border px-2.5 py-1 text-[11px] font-bold transition ${
-                activeLevel === lvl
-                  ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
-                  : "border-[#E5E7EB] bg-white text-[#6B7280] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#A7BDB0]"
-              }`}
-            >
-              {lvl}
-            </button>
-          ))}
-          <span className="shrink-0 pl-1 text-[10px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
-            {activeLevel !== profileLevel ? `Temp (Profile: ${profileLevel})` : "Temp switch"}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <select
+            value={activeLevel}
+            onChange={(e) => onSelectTempLevel(e.target.value)}
+            aria-label="Temporary flashcards CEFR level"
+            className="min-h-[42px] rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+          >
+            {DECK_CEFR_OPTIONS.map((lvl) => (
+              <option key={lvl} value={lvl}>
+                Level: {lvl}
+              </option>
+            ))}
+          </select>
+          <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
+            {activeLevel !== profileLevel
+              ? `Temporary (Profile: ${profileLevel})`
+              : `Profile: ${profileLevel} · Temp switch`}
           </span>
         </div>
       )}

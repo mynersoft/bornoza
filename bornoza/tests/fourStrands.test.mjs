@@ -196,4 +196,31 @@ test("Profile owns permanent CEFR levels while VocabSettingsView does not save p
   assert.match(accountPages, /Vocabulary CEFR/);
   assert.match(accountPages, /Spoken Patterns CEFR/);
   assert.match(accountPages, /Reading Passages CEFR/);
+  assert.match(accountPages, /<select[\s\S]*aria-label=\{grp\.label\}/);
 });
+
+test("Reading omits search box and level/category filters use mobile-responsive dropdowns", () => {
+  const readingPage = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/ReadingPage.jsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(readingPage, /Search reading passages/);
+  assert.match(readingPage, /aria-label="Filter by reading CEFR level"/);
+  assert.match(readingPage, /aria-label="Filter by reading category"/);
+
+  for (const [rel, pattern] of [
+    ["src/features/dashboard/PatternsPage.jsx", /aria-label="Filter patterns by CEFR level"/],
+    ["src/features/dashboard/PatternsPage.jsx", /aria-label="Filter patterns by category"/],
+    ["src/features/dashboard/SpeakingPage.jsx", /aria-label="Speaking level"/],
+    ["src/features/dashboard/SpeakingPage.jsx", /aria-label="Speaking topic"/],
+    ["src/features/website/PublicWebsitePages.jsx", /aria-label="Filter public courses by level"/],
+    ["src/components/vocabulary/VocabDashboardView.jsx", /aria-label="Filter vocabulary CEFR level"/],
+    ["src/components/vocabulary/VocabLearnAndFlashcards.jsx", /aria-label="Temporary vocabulary CEFR level"/],
+    ["src/components/vocabulary/VocabExploreAndStatsViews.jsx", /aria-label="Filter words by CEFR level"/],
+    ["src/components/vocabulary/VocabExploreAndStatsViews.jsx", /aria-label="Filter words by category"/],
+  ]) {
+    const src = fs.readFileSync(path.join(rootDir, rel), "utf8");
+    assert.match(src, pattern, `${rel} should use a responsive <select> dropdown`);
+  }
+});
+

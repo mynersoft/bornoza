@@ -138,16 +138,30 @@ export function VocabWordBrowserView({
   totalPages,
   search,
   level,
+  categories = [],
+  categoryId = "",
   profileLevel = "A1",
   loading,
   error,
   onBack,
   onSearchChange,
   onLevelChange,
+  onCategoryChange,
   onPageChange,
   onRetry,
   onOpenDeck,
 }) {
+  const flatCategories = React.useMemo(() => {
+    const out = [];
+    for (const cat of categories) {
+      out.push(cat);
+      for (const sub of cat.subcategories || []) {
+        out.push({ ...sub, name: `${cat.name} · ${sub.name}` });
+      }
+    }
+    return out;
+  }, [categories]);
+
   return (
     <div className="space-y-2.5">
       <VocabTopBar title={title} onBack={onBack} />
@@ -163,25 +177,44 @@ export function VocabWordBrowserView({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex gap-2 overflow-x-auto py-1">
-          {CEFR_FILTER_LEVELS.map((lvl) => {
-            const active = level === lvl;
-            return (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => onLevelChange(lvl)}
-                className={`shrink-0 rounded-[12px] border px-3.5 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
-                    : "border-[#E5E7EB] bg-white text-[#6B7280] hover:bg-slate-50 dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#A7BDB0]"
-                }`}
-              >
-                {lvl}
-              </button>
-            );
-          })}
+      <div className="space-y-1.5">
+        <div
+          className={`grid gap-2.5 ${
+            flatCategories.length > 0 && onCategoryChange ? "grid-cols-2" : "grid-cols-1"
+          }`}
+        >
+          <select
+            value={level}
+            onChange={(e) => onLevelChange(e.target.value)}
+            aria-label="Filter words by CEFR level"
+            className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+          >
+            {CEFR_FILTER_LEVELS.map((lvl) => (
+              <option key={lvl} value={lvl}>
+                Level: {lvl}
+              </option>
+            ))}
+          </select>
+
+          {flatCategories.length > 0 && onCategoryChange && (
+            <select
+              value={categoryId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                const matched = flatCategories.find((c) => c.id === nextId);
+                onCategoryChange(nextId, matched?.name || "All Words");
+              }}
+              aria-label="Filter words by category"
+              className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+            >
+              <option value="">All Categories</option>
+              {flatCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <p className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
           Profile default: {profileLevel} · Switching levels here is temporary and not saved.
@@ -669,29 +702,51 @@ export function VocabSettingsView({
               <p className="font-display text-sm font-bold text-[#111827] dark:text-[#F0F7F2]">
                 Preferred Categories
               </p>
-              <div className="flex flex-wrap gap-2">
-                {categories.map((cat) => {
-                  const active = selectedCats.includes(cat.id);
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() =>
-                        setSelectedCats((prev) =>
-                          active ? prev.filter((id) => id !== cat.id) : [...prev, cat.id]
-                        )
-                      }
-                      className={`rounded-[12px] border px-3 py-1.5 text-xs font-semibold transition ${
-                        active
-                          ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
-                          : "border-[#E5E7EB] text-[#6B7280] dark:border-[#263B2E] dark:text-[#A7BDB0]"
-                      }`}
-                    >
+              <select
+                value=""
+                onChange={(e) => {
+                  const id = e.target.value;
+                  if (id && !selectedCats.includes(id)) {
+                    setSelectedCats((prev) => [...prev, id]);
+                  }
+                }}
+                aria-label="Add preferred vocabulary category"
+                className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-[#F8FAF9] px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#0D1510] dark:text-[#F0F7F2]"
+              >
+                <option value="">
+                  {selectedCats.length === 0
+                    ? "All Categories (Select to filter)..."
+                    : "Add another preferred category..."}
+                </option>
+                {categories
+                  .filter((cat) => !selectedCats.includes(cat.id))
+                  .map((cat) => (
+                    <option key={cat.id} value={cat.id}>
                       {cat.name}
-                    </button>
-                  );
-                })}
-              </div>
+                    </option>
+                  ))}
+              </select>
+              {selectedCats.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {selectedCats.map((catId) => {
+                    const cat = categories.find((c) => c.id === catId);
+                    if (!cat) return null;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedCats((prev) => prev.filter((id) => id !== cat.id))
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-[12px] border border-[#0E6B3B] bg-[#D1FAE5] px-3 py-1.5 text-xs font-semibold text-[#0E6B3B] transition dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
+                      >
+                        <span>{cat.name}</span>
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

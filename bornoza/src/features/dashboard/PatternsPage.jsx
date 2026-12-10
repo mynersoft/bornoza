@@ -539,58 +539,54 @@ export function PatternsPage() {
 
       {banner && <StatusBanner tone="warning" message={banner} onDismiss={() => setBanner(null)} />}
 
-      {/* Search & Category Filter */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search sentence patterns or Bangla meaning..."
-            className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
-          />
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-bold transition ${
-                category === cat
-                  ? "bg-[#312E81] text-white"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
-              }`}
+      {/* Search, Level & Category Dropdown Filters */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search sentence patterns or Bangla meaning..."
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0">
+            <select
+              value={levelFilter}
+              onChange={(e) =>
+                setTempLevelFilter(
+                  e.target.value === profilePatternsLevel ? null : e.target.value
+                )
+              }
+              aria-label="Filter patterns by CEFR level"
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100 sm:w-auto"
             >
-              {cat}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* CEFR Level Filter Chips */}
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {PATTERN_CEFR_LEVELS.map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => setTempLevelFilter(lvl === profilePatternsLevel ? null : lvl)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                levelFilter === lvl
-                  ? "bg-[#0E6B3B] text-white"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
-              }`}
+              {PATTERN_CEFR_LEVELS.map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl === "ALL" ? "Level: ALL" : `Level: ${lvl}`}
+                </option>
+              ))}
+            </select>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              aria-label="Filter patterns by category"
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100 sm:w-auto"
             >
-              {lvl === "ALL" ? "All Levels" : `Level ${lvl}`}
-            </button>
-          ))}
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat === "All" ? "All Categories" : cat}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
           {levelFilter !== profilePatternsLevel
             ? `Temporary filter: ${levelFilter} (Profile default remains ${profilePatternsLevel})`
-            : `Profile CEFR: ${profilePatternsLevel} · Tap any chip to browse temporarily (permanent changes save in Profile)`}
+            : `Profile CEFR: ${profilePatternsLevel} · Switching level here is temporary (permanent changes save in Profile)`}
         </p>
       </div>
 

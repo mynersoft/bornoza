@@ -260,32 +260,31 @@ export function ProfilePage() {
             </span>
           </div>
 
-          {cefrGroups.map((grp) => (
-            <div key={grp.id}>
-              <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                {grp.label}
-              </label>
-              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-                {CEFR_CHOICES.map((lvl) => {
-                  const active = grp.value === lvl;
-                  return (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => grp.onChange(lvl)}
-                      className={`min-h-[40px] rounded-xl border py-2 text-xs font-bold transition ${
-                        active
-                          ? "border-[#0E6B3B] bg-[#E6F4EC] text-[#0E6B3B] dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                      }`}
-                    >
-                      {lvl}
-                    </button>
-                  );
-                })}
+          <div className="grid gap-3 sm:grid-cols-3">
+            {cefrGroups.map((grp) => (
+              <div key={grp.id}>
+                <label
+                  htmlFor={`profile-cefr-${grp.id}`}
+                  className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300"
+                >
+                  {grp.label}
+                </label>
+                <select
+                  id={`profile-cefr-${grp.id}`}
+                  value={grp.value}
+                  onChange={(e) => grp.onChange(e.target.value)}
+                  aria-label={grp.label}
+                  className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100"
+                >
+                  {CEFR_CHOICES.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      Level: {lvl}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
 
         <div>

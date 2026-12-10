@@ -482,40 +482,32 @@ export function SpeakingPage() {
           </div>
         </div>
 
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="flex w-fit shrink-0 rounded-xl bg-slate-100/90 p-1 dark:bg-slate-900">
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <select
+            value={level}
+            onChange={(e) => setLevel(e.target.value)}
+            aria-label="Speaking level"
+            className="min-h-[42px] w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100"
+          >
             {LEVELS.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                onClick={() => setLevel(l.id)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                  level === l.id
-                    ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white"
-                    : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
-                }`}
-              >
-                {l.label}
-              </button>
+              <option key={l.id} value={l.id}>
+                Level: {l.label}
+              </option>
             ))}
-          </div>
+          </select>
 
-          <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5">
+          <select
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            aria-label="Speaking topic"
+            className="min-h-[42px] w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100"
+          >
             {TOPICS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTopic(t)}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  topic === t
-                    ? "bg-orange-500 text-white shadow-2xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                }`}
-              >
+              <option key={t} value={t}>
                 {t}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
         </div>
       </div>
 

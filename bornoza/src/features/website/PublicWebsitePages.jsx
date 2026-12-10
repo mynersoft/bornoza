@@ -46,6 +46,7 @@ export function PublicCoursesCatalogPage({ initialCatalog = null }) {
   const { firebaseUser } = useAuth();
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
   const {
     data: catalogData,
     isLoading: catalogLoading,
@@ -61,14 +62,23 @@ export function PublicCoursesCatalogPage({ initialCatalog = null }) {
     }));
   }, [catalogData]);
 
-  const courses = useMemo(() => {
+  const allCatalogCourses = useMemo(() => {
     const map = new Map();
     for (const c of STARTER_COURSES) map.set(c.slug, c);
     for (const c of liveCourses) map.set(c.slug, c);
-    const all = Array.from(map.values());
+    return Array.from(map.values());
+  }, [liveCourses]);
+
+  const courseCategories = useMemo(
+    () => Array.from(new Set(allCatalogCourses.map((c) => c.category).filter(Boolean))),
+    [allCatalogCourses]
+  );
+
+  const courses = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return all.filter((c) => {
+    return allCatalogCourses.filter((c) => {
       if (levelFilter !== "ALL" && c.level.toLowerCase() !== levelFilter.toLowerCase()) return false;
+      if (categoryFilter !== "ALL" && c.category !== categoryFilter) return false;
       if (!q) return true;
       return (
         c.title.toLowerCase().includes(q) ||
@@ -76,7 +86,7 @@ export function PublicCoursesCatalogPage({ initialCatalog = null }) {
         c.category.toLowerCase().includes(q)
       );
     });
-  }, [liveCourses, search, levelFilter]);
+  }, [allCatalogCourses, search, levelFilter, categoryFilter]);
 
   return (
     <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
@@ -122,29 +132,46 @@ export function PublicCoursesCatalogPage({ initialCatalog = null }) {
           />
         )}
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search courses (Spoken, IELTS, Career)..."
-            className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-[#131C31] sm:max-w-xs"
+            className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-[#131C31] sm:max-w-xs"
           />
-          <div className="flex flex-wrap gap-2">
-            {["ALL", "Beginner", "Intermediate", "Advanced"].map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => setLevelFilter(lvl)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  levelFilter === lvl
-                    ? "bg-[#0E6B3B] text-white"
-                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
-                }`}
+          <div
+            className={`grid gap-2.5 sm:flex sm:items-center ${
+              courseCategories.length > 0 ? "grid-cols-2" : "grid-cols-1"
+            }`}
+          >
+            <select
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
+              aria-label="Filter public courses by level"
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100 sm:w-auto"
+            >
+              {["ALL", "Beginner", "Intermediate", "Advanced"].map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl === "ALL" ? "Level: ALL" : `Level: ${lvl}`}
+                </option>
+              ))}
+            </select>
+            {courseCategories.length > 0 && (
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                aria-label="Filter public courses by category"
+                className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100 sm:w-auto"
               >
-                {lvl === "ALL" ? "All Levels" : lvl}
-              </button>
-            ))}
+                <option value="ALL">All Categories</option>
+                {courseCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 

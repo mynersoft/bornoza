@@ -308,102 +308,95 @@ export function AdminVocabularySection() {
         />
       )}
 
-      {/* Category Chips */}
-      {categories.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilter("");
-              setPage(1);
-            }}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-              categoryFilter === ""
-                ? "bg-[#0E6B3B] text-white"
-                : "border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-            }`}
-          >
-            All ({total})
-          </button>
-          {categories.map((cat) => (
-            <div key={cat.id} className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryFilter(cat.id);
+      {/* Filters: Search, Level & Category Dropdowns */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search English word or Bangla meaning..."
+              className="min-h-[42px] w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-4 text-xs font-medium outline-none focus:border-[#0E6B3B] dark:border-slate-800 dark:bg-slate-900"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center">
+            <select
+              value={levelFilter}
+              onChange={(e) => {
+                setLevelFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter by CEFR level"
+              className="min-h-[42px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900 sm:w-auto"
+            >
+              <option value="ALL">All Levels</option>
+              {LEVELS.map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl}
+                </option>
+              ))}
+            </select>
+            {categories.length > 0 && (
+              <select
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
                   setPage(1);
                 }}
-                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                  categoryFilter === cat.id
-                    ? "bg-[#0E6B3B] text-white"
-                    : "border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                }`}
+                aria-label="Filter by vocabulary category"
+                className="min-h-[42px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900 sm:w-auto"
               >
-                {cat.name} ({cat.wordCount})
-              </button>
+                <option value="">All Categories ({total})</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name} ({cat.wordCount})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+        {categoryFilter && (() => {
+          const selectedCat = categories.find((c) => c.id === categoryFilter);
+          if (!selectedCat) return null;
+          return (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-semibold text-slate-500 dark:text-slate-400">
+                Selected category: <strong className="text-slate-800 dark:text-slate-200">{selectedCat.name}</strong>
+              </span>
               <button
                 type="button"
                 onClick={() => {
-                  setEditingCat(cat);
+                  setEditingCat(selectedCat);
                   setCatForm({
-                    name: cat.name,
-                    description: cat.description,
-                    sortOrder: cat.sortOrder,
-                    isActive: cat.isActive,
+                    name: selectedCat.name,
+                    description: selectedCat.description,
+                    sortOrder: selectedCat.sortOrder,
+                    isActive: selectedCat.isActive,
                   });
                   setCatModalOpen(true);
                 }}
-                aria-label={`Edit category ${cat.name}`}
-                className="rounded-full p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
               >
-                <Edit3 className="h-3 w-3" />
+                <Edit3 className="h-3 w-3" /> Edit Category
               </button>
-              {cat.wordCount === 0 && (
+              {selectedCat.wordCount === 0 && (
                 <button
                   type="button"
-                  onClick={() => handleDeleteCategory(cat)}
-                  aria-label={`Delete category ${cat.name}`}
-                  className="rounded-full p-1 text-rose-400 hover:text-rose-600"
+                  onClick={() => handleDeleteCategory(selectedCat)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-3 w-3" /> Delete Empty Category
                 </button>
               )}
             </div>
-          ))}
-        </div>
-      )}
-
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search English word or Bangla meaning..."
-            className="w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-4 text-xs font-medium outline-none focus:border-[#0E6B3B] dark:border-slate-800 dark:bg-slate-900"
-          />
-        </div>
-        <select
-          value={levelFilter}
-          onChange={(e) => {
-            setLevelFilter(e.target.value);
-            setPage(1);
-          }}
-          aria-label="Filter by CEFR level"
-          className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900"
-        >
-          <option value="ALL">All Levels</option>
-          {LEVELS.map((lvl) => (
-            <option key={lvl} value={lvl}>
-              {lvl}
-            </option>
-          ))}
-        </select>
+          );
+        })()}
       </div>
 
       {loading ? (

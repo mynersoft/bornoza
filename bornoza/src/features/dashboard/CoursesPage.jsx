@@ -84,6 +84,7 @@ export function CoursesPage() {
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [level, setLevel] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
 
   // Course Detail & Active Lesson IDs
   const [selectedCourseId, setSelectedCourseId] = useState(null);
@@ -125,6 +126,13 @@ export function CoursesPage() {
   });
 
   const courses = coursesQuery.data ?? [];
+  const courseCategories = Array.from(
+    new Set(courses.map((c) => c.category).filter(Boolean))
+  );
+  const visibleCourses =
+    categoryFilter === "ALL"
+      ? courses
+      : courses.filter((c) => c.category === categoryFilter);
   const loading = coursesQuery.isLoading;
   const catalogFetching = coursesQuery.isFetching;
   const error = coursesQuery.isError
@@ -892,41 +900,65 @@ export function CoursesPage() {
         <StatusBanner tone={banner.tone} message={banner.text} onDismiss={() => setBanner(null)} />
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") applySearch();
-            }}
-            placeholder="Search courses..."
-            className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none dark:border-slate-700 dark:bg-[#131C31]"
-          />
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") applySearch();
+              }}
+              placeholder="Search courses..."
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none dark:border-slate-700 dark:bg-[#131C31]"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={catalogFetching}
+            onClick={applySearch}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#1D4ED8] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-800 disabled:opacity-75"
+          >
+            {catalogFetching && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {catalogFetching ? "Fetching..." : "Search"}
+          </button>
         </div>
-        <select
-          value={level}
-          onChange={(e) => setLevel(e.target.value)}
-          disabled={catalogFetching}
-          className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-70 dark:border-slate-700 dark:bg-[#131C31]"
+        <div
+          className={`grid gap-2.5 ${
+            courseCategories.length > 0 ? "grid-cols-2" : "grid-cols-1"
+          }`}
         >
-          {["ALL", "Beginner", "Intermediate", "Advanced"].map((l) => (
-            <option key={l} value={l}>
-              Level: {l}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          disabled={catalogFetching}
-          onClick={applySearch}
-          className="inline-flex items-center gap-1.5 rounded-2xl bg-[#1D4ED8] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-800 disabled:opacity-75"
-        >
-          {catalogFetching && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          {catalogFetching ? "Fetching..." : "Search"}
-        </button>
+          <select
+            value={level}
+            onChange={(e) => setLevel(e.target.value)}
+            disabled={catalogFetching}
+            aria-label="Filter courses by level"
+            className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none disabled:opacity-70 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100"
+          >
+            {["ALL", "Beginner", "Intermediate", "Advanced"].map((l) => (
+              <option key={l} value={l}>
+                Level: {l}
+              </option>
+            ))}
+          </select>
+          {courseCategories.length > 0 && (
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filter courses by category"
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100"
+            >
+              <option value="ALL">All Categories</option>
+              {courseCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
       {catalogFetching && !loading && (
@@ -940,13 +972,13 @@ export function CoursesPage() {
         />
       ) : error ? (
         <ErrorCard message={error} onRetry={() => void coursesQuery.refetch()} />
-      ) : courses.length === 0 ? (
+      ) : visibleCourses.length === 0 ? (
         <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#131C31]">
           No courses found matching your search.
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {courses.map((c) => (
+          {visibleCourses.map((c) => (
             <button
               key={c.id}
               type="button"

@@ -29,9 +29,11 @@ const VOCAB_CEFR_OPTIONS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
 
 export function VocabDashboardView({
   dash,
+  categories = [],
   profileLevel = "A1",
   activeLevel = "A1",
   onSelectTempLevel,
+  onSelectCategory,
   loading,
   error,
   banner,
@@ -47,6 +49,17 @@ export function VocabDashboardView({
   onOpenBookmarks,
   onOpenSettings,
 }) {
+  const categoryOptions = React.useMemo(() => {
+    const src = categories.length > 0 ? categories : dash?.categories || [];
+    const list = [];
+    for (const cat of src) {
+      list.push(cat);
+      for (const sub of cat.subcategories || []) {
+        list.push({ ...sub, name: `${cat.name} · ${sub.name}` });
+      }
+    }
+    return list;
+  }, [categories, dash?.categories]);
   return (
     <div className="space-y-4">
       <VocabTopBar
@@ -149,36 +162,48 @@ export function VocabDashboardView({
             </div>
 
             {onSelectTempLevel && (
-              <div className="space-y-2 rounded-[18px] border border-[#E5E7EB] bg-white p-3.5 dark:border-[#263B2E] dark:bg-[#15221A]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#111827] dark:text-[#F0F7F2]">
-                    Active CEFR Level: {activeLevel}
-                  </span>
-                  <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
-                    {activeLevel !== profileLevel
-                      ? `Temporary override (Profile: ${profileLevel})`
-                      : `From Profile (${profileLevel}) · Switch here without saving`}
-                  </span>
+              <div className="space-y-1.5">
+                <div
+                  className={`grid gap-2.5 ${
+                    categoryOptions.length > 0 && onSelectCategory ? "grid-cols-2" : "grid-cols-1"
+                  }`}
+                >
+                  <select
+                    value={activeLevel}
+                    onChange={(e) => onSelectTempLevel(e.target.value)}
+                    aria-label="Filter vocabulary CEFR level"
+                    className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+                  >
+                    {VOCAB_CEFR_OPTIONS.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        Level: {lvl}
+                      </option>
+                    ))}
+                  </select>
+                  {categoryOptions.length > 0 && onSelectCategory && (
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const chosen = categoryOptions.find((c) => c.id === e.target.value);
+                        if (chosen) onSelectCategory(chosen);
+                      }}
+                      aria-label="Browse vocabulary category"
+                      className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+                    >
+                      <option value="">All Categories</option>
+                      {categoryOptions.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
-                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-                  {VOCAB_CEFR_OPTIONS.map((lvl) => {
-                    const isActive = activeLevel === lvl;
-                    return (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => onSelectTempLevel(lvl)}
-                        className={`shrink-0 rounded-[10px] border px-3 py-1.5 text-xs font-bold transition ${
-                          isActive
-                            ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
-                            : "border-[#E5E7EB] bg-[#F8FAF9] text-[#6B7280] hover:bg-slate-100 dark:border-[#263B2E] dark:bg-[#0D1510] dark:text-[#A7BDB0]"
-                        }`}
-                      >
-                        {lvl}
-                      </button>
-                    );
-                  })}
-                </div>
+                <p className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
+                  {activeLevel !== profileLevel
+                    ? `Temporary level: ${activeLevel} (Profile Vocabulary CEFR stays ${profileLevel})`
+                    : `Profile Vocabulary CEFR: ${profileLevel} · Switching level here is temporary (permanent changes save in Profile)`}
+                </p>
               </div>
             )}
 

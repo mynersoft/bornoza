@@ -151,7 +151,8 @@ export function VocabularyPage() {
     queryKey: queryKeys.vocabCategories(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/categories", { signal }),
     enabled: Boolean(
-      firebaseUser?.uid && (screen === "categories" || screen === "settings")
+      firebaseUser?.uid &&
+        (screen === "categories" || screen === "settings" || screen === "browser")
     ),
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
@@ -788,9 +789,11 @@ export function VocabularyPage() {
       {screen === "dashboard" && (
         <VocabDashboardView
           dash={dash}
+          categories={categories}
           profileLevel={profileVocabLevel}
           activeLevel={effectiveVocabLevel}
           onSelectTempLevel={handleSelectTempCefr}
+          onSelectCategory={openCategoryWords}
           loading={loadingDash}
           error={dashError}
           banner={banner}
@@ -975,6 +978,8 @@ export function VocabularyPage() {
           totalPages={browserTotalPages}
           search={browserSearch}
           level={effectiveBrowserLevel}
+          categories={categories}
+          categoryId={browserCategoryId}
           profileLevel={profileVocabLevel}
           loading={browserLoading}
           error={browserError}
@@ -985,6 +990,11 @@ export function VocabularyPage() {
           }}
           onLevelChange={(lvl) => {
             setTempBrowserLevel(lvl === effectiveVocabLevel ? null : lvl);
+            setBrowserPage(1);
+          }}
+          onCategoryChange={(nextCategoryId, nextTitle) => {
+            setBrowserCategoryId(nextCategoryId);
+            setBrowserTitle(nextTitle || "All Words");
             setBrowserPage(1);
           }}
           onPageChange={(nextPage) => {

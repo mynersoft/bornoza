@@ -18,7 +18,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Search,
   Settings,
   Volume2,
 } from "lucide-react";
@@ -88,8 +87,6 @@ export function ReadingPage() {
   const [banner, setBanner] = useState(null);
 
   // Filters
-  const [search, setSearch] = useState("");
-  const [submittedSearch, setSubmittedSearch] = useState("");
   const [tempLevel, setTempLevel] = useState(null);
   const [categoryId, setCategoryId] = useState("");
 
@@ -171,11 +168,10 @@ export function ReadingPage() {
   const level = tempLevel || profileReadingLevel;
 
   const passagesQuery = useQuery({
-    queryKey: queryKeys.readingPassages(uid, { level, categoryId, search: submittedSearch }),
+    queryKey: queryKeys.readingPassages(uid, { level, categoryId }),
     queryFn: ({ signal }) => {
       const params = new URLSearchParams({ page: "1", limit: "24", level });
       if (categoryId) params.set("categoryId", categoryId);
-      if (submittedSearch) params.set("search", submittedSearch);
       return apiRequest(`/api/v1/reading/passages?${params.toString()}`, { signal });
     },
     enabled: Boolean(firebaseUser?.uid && dashQuery.data),
@@ -239,15 +235,6 @@ export function ReadingPage() {
   const reloadDashboardAndList = () => {
     void dashQuery.refetch();
     void passagesQuery.refetch();
-  };
-
-  const applyFilter = () => {
-    const trimmed = search.trim();
-    if (trimmed === submittedSearch) {
-      void passagesQuery.refetch();
-    } else {
-      setSubmittedSearch(trimmed);
-    }
   };
 
   const openPassage = (passageId) => {
@@ -1366,26 +1353,18 @@ export function ReadingPage() {
 
           {/* Filters */}
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[200px] flex-1">
-                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") applyFilter();
-                  }}
-                  placeholder="Search reading passages..."
-                  className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none dark:border-slate-700 dark:bg-[#131C31]"
-                />
-              </div>
+            <div
+              className={`grid gap-2.5 ${
+                dash && dash.categories.length > 0 ? "grid-cols-2" : "grid-cols-1"
+              }`}
+            >
               <select
                 value={level}
                 onChange={(e) =>
                   setTempLevel(e.target.value === profileReadingLevel ? null : e.target.value)
                 }
-                className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold dark:border-slate-700 dark:bg-[#131C31]"
+                aria-label="Filter by reading CEFR level"
+                className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-[#0F766E] dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100"
               >
                 {["ALL", "A1", "A2", "B1", "B2", "C1", "C2"].map((l) => (
                   <option key={l} value={l}>
@@ -1397,7 +1376,8 @@ export function ReadingPage() {
                 <select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
-                  className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold dark:border-slate-700 dark:bg-[#131C31]"
+                  aria-label="Filter by reading category"
+                  className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-[#0F766E] dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100"
                 >
                   <option value="">All Categories</option>
                   {dash.categories.map((c) => (
@@ -1407,13 +1387,6 @@ export function ReadingPage() {
                   ))}
                 </select>
               )}
-              <button
-                type="button"
-                onClick={applyFilter}
-                className="rounded-2xl bg-[#0F766E] px-4 py-2.5 text-xs font-bold text-white"
-              >
-                Filter
-              </button>
             </div>
             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               {level !== profileReadingLevel

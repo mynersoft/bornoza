@@ -90,7 +90,7 @@ export function ReadingPage() {
   // Filters
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
-  const [level, setLevel] = useState("ALL");
+  const [tempLevel, setTempLevel] = useState(null);
   const [categoryId, setCategoryId] = useState("");
 
   // Reader State
@@ -167,6 +167,9 @@ export function ReadingPage() {
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
+  const profileReadingLevel = dashQuery.data?.settings?.preferredLevel || "A1";
+  const level = tempLevel || profileReadingLevel;
+
   const passagesQuery = useQuery({
     queryKey: queryKeys.readingPassages(uid, { level, categoryId, search: submittedSearch }),
     queryFn: ({ signal }) => {
@@ -175,7 +178,7 @@ export function ReadingPage() {
       if (submittedSearch) params.set("search", submittedSearch);
       return apiRequest(`/api/v1/reading/passages?${params.toString()}`, { signal });
     },
-    enabled: Boolean(firebaseUser?.uid),
+    enabled: Boolean(firebaseUser?.uid && dashQuery.data),
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
@@ -538,10 +541,11 @@ export function ReadingPage() {
   const handleSaveSettings = async () => {
     if (!settings) return;
     try {
+      const { preferredLevel: _ignoreLevel, ...restSettings } = settings;
       const res = await apiRequest("/api/v1/reading/settings", {
         method: "PUT",
         body: {
-          ...settings,
+          ...restSettings,
           showBengali: showBangla,
           defaultSpeed: speed,
           accent,
@@ -1361,52 +1365,61 @@ export function ReadingPage() {
           )}
 
           {/* Filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") applyFilter();
-                }}
-                placeholder="Search reading passages..."
-                className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none dark:border-slate-700 dark:bg-[#131C31]"
-              />
-            </div>
-            <select
-              value={level}
-              onChange={(e) => setLevel(e.target.value)}
-              className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold dark:border-slate-700 dark:bg-[#131C31]"
-            >
-              {["ALL", "A1", "A2", "B1", "B2", "C1", "C2"].map((l) => (
-                <option key={l} value={l}>
-                  Level: {l}
-                </option>
-              ))}
-            </select>
-            {dash && dash.categories.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") applyFilter();
+                  }}
+                  placeholder="Search reading passages..."
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none dark:border-slate-700 dark:bg-[#131C31]"
+                />
+              </div>
               <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
+                value={level}
+                onChange={(e) =>
+                  setTempLevel(e.target.value === profileReadingLevel ? null : e.target.value)
+                }
                 className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold dark:border-slate-700 dark:bg-[#131C31]"
               >
-                <option value="">All Categories</option>
-                {dash.categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
+                {["ALL", "A1", "A2", "B1", "B2", "C1", "C2"].map((l) => (
+                  <option key={l} value={l}>
+                    Level: {l}
                   </option>
                 ))}
               </select>
-            )}
-            <button
-              type="button"
-              onClick={applyFilter}
-              className="rounded-2xl bg-[#0F766E] px-4 py-2.5 text-xs font-bold text-white"
-            >
-              Filter
-            </button>
+              {dash && dash.categories.length > 0 && (
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold dark:border-slate-700 dark:bg-[#131C31]"
+                >
+                  <option value="">All Categories</option>
+                  {dash.categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={applyFilter}
+                className="rounded-2xl bg-[#0F766E] px-4 py-2.5 text-xs font-bold text-white"
+              >
+                Filter
+              </button>
+            </div>
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              {level !== profileReadingLevel
+                ? `Temporary level: ${level} (Profile Reading CEFR stays ${profileReadingLevel})`
+                : `Profile Reading CEFR: ${profileReadingLevel} · Switching level here is temporary (permanent changes save in Profile)`}
+            </p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

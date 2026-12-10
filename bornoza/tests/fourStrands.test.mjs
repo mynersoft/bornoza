@@ -9,10 +9,12 @@ import {
   PLACEMENT_QUESTIONS,
   computeFluencyMetrics,
   computeMistakeNextReview,
+  deriveLearningLevelFromCefrs,
   evaluateDictationAttempt,
   evaluatePlacementAnswers,
   findUsedTargetWords,
   mapCefrToLearningLevel,
+  normalizeCefrChoice,
 } from "../src/lib/fourStrandsUtils.js";
 import { validateSpeakingTurn } from "../src/validators/speaking.validator.js";
 
@@ -136,6 +138,7 @@ test("Speaking validator accepts UI topics, targetWords, and targetPattern", () 
 
 test("New Four Strands files maintain JS-only, Node runtime, and Mongoose index conventions", () => {
   for (const rel of [
+    "src/app/api/v1/student/cefr/route.js",
     "src/app/api/v1/student/placement/route.js",
     "src/app/api/v1/student/daily-plan/route.js",
     "src/app/api/v1/student/mistakes/route.js",
@@ -159,4 +162,38 @@ test("New Four Strands files maintain JS-only, Node runtime, and Mongoose index 
     "utf8"
   );
   assert.doesNotMatch(dailyPlanPage, /useSearchParams/);
+});
+
+test("Profile CEFR normalization & learning-level derivation helpers follow rules", () => {
+  assert.equal(normalizeCefrChoice("b2", "A1"), "B2");
+  assert.equal(normalizeCefrChoice("all", "A1"), "ALL");
+  assert.equal(normalizeCefrChoice("invalid", "B1"), "B1");
+
+  assert.equal(deriveLearningLevelFromCefrs(["A1", "A2", "A1"]), "beginner");
+  assert.equal(deriveLearningLevelFromCefrs(["B1", "B1", "A2"]), "intermediate");
+  assert.equal(deriveLearningLevelFromCefrs(["B2", "B2", "C1"]), "advanced");
+});
+
+test("Profile owns permanent CEFR levels while VocabSettingsView does not save preferredLevel", () => {
+  const userSettingsModel = fs.readFileSync(
+    path.join(rootDir, "src/models/UserSettings.js"),
+    "utf8"
+  );
+  assert.match(userSettingsModel, /patterns\s*:\s*\{[\s\S]*preferredLevel/);
+
+  const vocabViews = fs.readFileSync(
+    path.join(rootDir, "src/components/vocabulary/VocabExploreAndStatsViews.jsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(vocabViews, /Preferred CEFR Level/);
+  assert.match(vocabViews, /Edit in Profile/);
+
+  const accountPages = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/AccountPages.jsx"),
+    "utf8"
+  );
+  assert.match(accountPages, /\/api\/v1\/student\/cefr/);
+  assert.match(accountPages, /Vocabulary CEFR/);
+  assert.match(accountPages, /Spoken Patterns CEFR/);
+  assert.match(accountPages, /Reading Passages CEFR/);
 });

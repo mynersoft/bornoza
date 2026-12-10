@@ -41,7 +41,7 @@ export function PatternsPage() {
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
-  const [levelFilter, setLevelFilter] = useState("ALL");
+  const [tempLevelFilter, setTempLevelFilter] = useState(null);
 
   // Detail & Speaking Drill
   const [selectedPatternId, setSelectedPatternId] = useState(null);
@@ -67,6 +67,16 @@ export function PatternsPage() {
     };
   }, []);
 
+  const cefrQuery = useQuery({
+    queryKey: queryKeys.studentCefr(uid),
+    queryFn: ({ signal }) => apiRequest("/api/v1/student/cefr", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    ...SESSION_CACHE_QUERY_OPTIONS,
+  });
+
+  const profilePatternsLevel = cefrQuery.data?.patternsLevel || "A1";
+  const levelFilter = tempLevelFilter || profilePatternsLevel;
+
   const patternsQuery = useQuery({
     queryKey: queryKeys.patternsList(uid),
     queryFn: async ({ signal }) => {
@@ -81,7 +91,7 @@ export function PatternsPage() {
   });
 
   const patterns = patternsQuery.data ?? [];
-  const loading = patternsQuery.isLoading;
+  const loading = patternsQuery.isLoading || (cefrQuery.isLoading && !cefrQuery.data);
   const error = patternsQuery.isError
     ? patternsQuery.error instanceof Error
       ? patternsQuery.error.message
@@ -560,21 +570,28 @@ export function PatternsPage() {
       </div>
 
       {/* CEFR Level Filter Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {PATTERN_CEFR_LEVELS.map((lvl) => (
-          <button
-            key={lvl}
-            type="button"
-            onClick={() => setLevelFilter(lvl)}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-              levelFilter === lvl
-                ? "bg-[#0E6B3B] text-white"
-                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
-            }`}
-          >
-            {lvl === "ALL" ? "All Levels" : `Level ${lvl}`}
-          </button>
-        ))}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {PATTERN_CEFR_LEVELS.map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => setTempLevelFilter(lvl === profilePatternsLevel ? null : lvl)}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                levelFilter === lvl
+                  ? "bg-[#0E6B3B] text-white"
+                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
+              }`}
+            >
+              {lvl === "ALL" ? "All Levels" : `Level ${lvl}`}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          {levelFilter !== profilePatternsLevel
+            ? `Temporary filter: ${levelFilter} (Profile default remains ${profilePatternsLevel})`
+            : `Profile CEFR: ${profilePatternsLevel} · Tap any chip to browse temporarily (permanent changes save in Profile)`}
+        </p>
       </div>
 
       {loading || detailLoading ? (

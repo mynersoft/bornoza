@@ -23,10 +23,15 @@ import {
   VocabTopBar,
 } from "./VocabUi";
 
+const DECK_CEFR_OPTIONS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
+
 export function VocabWordDetailDeckView({
   deck,
   currentIndex,
   autoPronounce,
+  profileLevel = "A1",
+  activeLevel = "A1",
+  onSelectTempLevel,
   loading,
   error,
   busy,
@@ -70,6 +75,28 @@ export function VocabWordDetailDeckView({
           ) : null
         }
       />
+
+      {onSelectTempLevel && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {DECK_CEFR_OPTIONS.map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => onSelectTempLevel(lvl)}
+              className={`shrink-0 rounded-[10px] border px-2.5 py-1 text-[11px] font-bold transition ${
+                activeLevel === lvl
+                  ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
+                  : "border-[#E5E7EB] bg-white text-[#6B7280] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#A7BDB0]"
+              }`}
+            >
+              {lvl}
+            </button>
+          ))}
+          <span className="shrink-0 pl-1 text-[10px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
+            {activeLevel !== profileLevel ? `Temp (Profile: ${profileLevel})` : "Temp switch"}
+          </span>
+        </div>
+      )}
 
       {banner && (
         <VocabFeedbackBanner
@@ -276,6 +303,9 @@ export function VocabWordDetailDeckView({
 export function VocabFlashcardsView({
   deck,
   currentIndex,
+  profileLevel = "A1",
+  activeLevel = "A1",
+  onSelectTempLevel,
   loading,
   error,
   busy,
@@ -317,6 +347,28 @@ export function VocabFlashcardsView({
           ) : null
         }
       />
+
+      {onSelectTempLevel && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {DECK_CEFR_OPTIONS.map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => onSelectTempLevel(lvl)}
+              className={`shrink-0 rounded-[10px] border px-2.5 py-1 text-[11px] font-bold transition ${
+                activeLevel === lvl
+                  ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
+                  : "border-[#E5E7EB] bg-white text-[#6B7280] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#A7BDB0]"
+              }`}
+            >
+              {lvl}
+            </button>
+          ))}
+          <span className="shrink-0 pl-1 text-[10px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
+            {activeLevel !== profileLevel ? `Temp (Profile: ${profileLevel})` : "Temp switch"}
+          </span>
+        </div>
+      )}
 
       {banner && (
         <VocabFeedbackBanner

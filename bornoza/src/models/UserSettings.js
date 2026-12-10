@@ -26,11 +26,18 @@ const userSettingsSchema = new mongoose.Schema(
       reminderTime: { type: String, default: "20:00", trim: true, maxlength: 10 },
       timezone: { type: String, default: "Asia/Dhaka", trim: true, maxlength: 64 },
     },
+    patterns: {
+      preferredLevel: {
+        type: String,
+        enum: ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"],
+        default: "A1",
+      },
+    },
     reading: {
       preferredLevel: {
         type: String,
         enum: ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"],
-        default: "ALL",
+        default: "A1",
       },
       accent: {
         type: String,

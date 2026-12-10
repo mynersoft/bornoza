@@ -25,8 +25,13 @@ import {
   VocabTopBar,
 } from "./VocabUi";
 
+const VOCAB_CEFR_OPTIONS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
+
 export function VocabDashboardView({
   dash,
+  profileLevel = "A1",
+  activeLevel = "A1",
+  onSelectTempLevel,
   loading,
   error,
   banner,
@@ -142,6 +147,40 @@ export function VocabDashboardView({
                 </button>
               </div>
             </div>
+
+            {onSelectTempLevel && (
+              <div className="space-y-2 rounded-[18px] border border-[#E5E7EB] bg-white p-3.5 dark:border-[#263B2E] dark:bg-[#15221A]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#111827] dark:text-[#F0F7F2]">
+                    Active CEFR Level: {activeLevel}
+                  </span>
+                  <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
+                    {activeLevel !== profileLevel
+                      ? `Temporary override (Profile: ${profileLevel})`
+                      : `From Profile (${profileLevel}) · Switch here without saving`}
+                  </span>
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                  {VOCAB_CEFR_OPTIONS.map((lvl) => {
+                    const isActive = activeLevel === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => onSelectTempLevel(lvl)}
+                        className={`shrink-0 rounded-[10px] border px-3 py-1.5 text-xs font-bold transition ${
+                          isActive
+                            ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
+                            : "border-[#E5E7EB] bg-[#F8FAF9] text-[#6B7280] hover:bg-slate-100 dark:border-[#263B2E] dark:bg-[#0D1510] dark:text-[#A7BDB0]"
+                        }`}
+                      >
+                        {lvl}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div>
               <h2 className="mb-2.5 font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">

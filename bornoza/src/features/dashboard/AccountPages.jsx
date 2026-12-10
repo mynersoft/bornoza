@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { updatePassword } from "firebase/auth";
 import {
   Camera,
@@ -20,34 +21,91 @@ import { DataSyncSettingsCard } from "@/components/common/DataSyncSettingsCard";
 import { auth } from "@/lib/firebase/client";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
+import { CEFR_CHOICES, deriveLearningLevelFromCefrs } from "@/lib/fourStrandsUtils";
+import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
+
+function formatTitleCaseLevel(raw = "beginner") {
+  const clean = String(raw || "beginner").trim().toLowerCase();
+  if (clean === "advanced") return "Advanced";
+  if (clean === "intermediate") return "Intermediate";
+  return "Beginner";
+}
 
 export function ProfilePage() {
   const { backendUser, profileDoc, firebaseUser, updatePreferences, refreshProfile } = useAuth();
+  const uid = firebaseUser?.uid || "anon";
 
   const [displayName, setDisplayName] = useState(
     backendUser?.name || profileDoc?.displayName || firebaseUser?.displayName || ""
   );
-  const [level, setLevel] = useState(profileDoc?.learningLevel || "Beginner");
+  const [vocabularyLevel, setVocabularyLevel] = useState("A1");
+  const [patternsLevel, setPatternsLevel] = useState("A1");
+  const [readingLevel, setReadingLevel] = useState("A1");
   const [dailyGoal, setDailyGoal] = useState(profileDoc?.dailyGoalMinutes || 20);
   const [banglaNotes, setBanglaNotes] = useState(profileDoc?.banglaExplanations ?? true);
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [banner, setBanner] = useState(null);
   const fileRef = useRef(null);
+  const cefrInitializedRef = useRef(false);
+
+  const cefrQuery = useQuery({
+    queryKey: queryKeys.studentCefr(uid),
+    queryFn: ({ signal }) => apiRequest("/api/v1/student/cefr", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    ...SESSION_CACHE_QUERY_OPTIONS,
+  });
+
+  useEffect(() => {
+    if (cefrQuery.data && !cefrInitializedRef.current) {
+      cefrInitializedRef.current = true;
+      setVocabularyLevel(cefrQuery.data.vocabularyLevel || "A1");
+      setPatternsLevel(cefrQuery.data.patternsLevel || "A1");
+      setReadingLevel(cefrQuery.data.readingLevel || "A1");
+    }
+  }, [cefrQuery.data]);
+
+  const derivedLearningLabel = formatTitleCaseLevel(
+    deriveLearningLevelFromCefrs([vocabularyLevel, patternsLevel, readingLevel])
+  );
 
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
     setBanner(null);
     try {
+      const cefrRes = await apiRequest("/api/v1/student/cefr", {
+        method: "PUT",
+        body: {
+          vocabularyLevel,
+          patternsLevel,
+          readingLevel,
+        },
+      });
+      const derivedLevelTitle = formatTitleCaseLevel(cefrRes?.learningLevel || derivedLearningLabel);
       await updatePreferences({
         displayName: displayName.trim() || "Learner",
-        learningLevel: level,
+        learningLevel: derivedLevelTitle,
         dailyGoalMinutes: dailyGoal,
         banglaExplanations: banglaNotes,
       });
       await refreshProfile();
-      setBanner({ tone: "success", text: "Profile & learning goals updated!" });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.studentCefr(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.vocabSettings(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) }),
+        queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "words"] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.readingDashboard(uid) }),
+        queryClient.invalidateQueries({ queryKey: ["user", uid, "reading", "passages"] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.patternsList(uid) }),
+      ]);
+      setBanner({
+        tone: "success",
+        text: "Profile CEFR levels & study goals updated across your 4-Strand Plan!",
+      });
     } catch (err) {
       setBanner({
         tone: "error",
@@ -95,6 +153,27 @@ export function ProfilePage() {
       setAvatarBusy(false);
     }
   };
+
+  const cefrGroups = [
+    {
+      id: "vocabulary",
+      label: "Vocabulary CEFR",
+      value: vocabularyLevel,
+      onChange: setVocabularyLevel,
+    },
+    {
+      id: "patterns",
+      label: "Spoken Patterns CEFR",
+      value: patternsLevel,
+      onChange: setPatternsLevel,
+    },
+    {
+      id: "reading",
+      label: "Reading Passages CEFR",
+      value: readingLevel,
+      onChange: setReadingLevel,
+    },
+  ];
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -152,7 +231,7 @@ export function ProfilePage() {
 
       <form
         onSubmit={handleSave}
-        className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]"
+        className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]"
       >
         <div>
           <label className="mb-1.5 block text-xs font-bold uppercase text-slate-500">
@@ -166,26 +245,47 @@ export function ProfilePage() {
           />
         </div>
 
-        <div>
-          <label className="mb-2 block text-xs font-bold uppercase text-slate-500">
-            Learning Level
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            {["Beginner", "Intermediate", "Advanced"].map((l) => (
-              <button
-                key={l}
-                type="button"
-                onClick={() => setLevel(l)}
-                className={`rounded-xl border py-2.5 text-xs font-bold ${
-                  level === l
-                    ? "border-[#0E6B3B] bg-[#E6F4EC] text-[#0E6B3B] dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300"
-                    : "border-slate-200 dark:border-slate-700"
-                }`}
-              >
-                {l}
-              </button>
-            ))}
+        <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#0E6B3B] dark:text-emerald-400">
+                CEFR Study Levels
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Set your permanent CEFR level per skill. Your 4-Strand Daily Plan and default study pages load from here.
+              </p>
+            </div>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+              Coach Track: {derivedLearningLabel}
+            </span>
           </div>
+
+          {cefrGroups.map((grp) => (
+            <div key={grp.id}>
+              <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                {grp.label}
+              </label>
+              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+                {CEFR_CHOICES.map((lvl) => {
+                  const active = grp.value === lvl;
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => grp.onChange(lvl)}
+                      className={`min-h-[40px] rounded-xl border py-2 text-xs font-bold transition ${
+                        active
+                          ? "border-[#0E6B3B] bg-[#E6F4EC] text-[#0E6B3B] dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         <div>

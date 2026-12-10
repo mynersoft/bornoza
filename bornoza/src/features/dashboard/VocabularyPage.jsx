@@ -57,12 +57,15 @@ export function VocabularyPage() {
   const [reviewSubTab, setReviewSubTab] = useState("due");
   const [reviewBusy, setReviewBusy] = useState(false);
 
+  // Temporary session-only CEFR override (never saved to DB)
+  const [tempCefrLevel, setTempCefrLevel] = useState(null);
+  const [tempBrowserLevel, setTempBrowserLevel] = useState(null);
+
   // Browser state (with 300ms debounced search)
   const [browserTitle, setBrowserTitle] = useState("All Words");
   const [browserCategoryId, setBrowserCategoryId] = useState("");
   const [browserSearch, setBrowserSearch] = useState("");
   const [debouncedBrowserSearch, setDebouncedBrowserSearch] = useState("");
-  const [browserLevel, setBrowserLevel] = useState("ALL");
   const [browserPage, setBrowserPage] = useState(1);
   const [browserWords, setBrowserWords] = useState([]);
 
@@ -120,12 +123,29 @@ export function VocabularyPage() {
     return () => window.clearTimeout(timer);
   }, [browserSearch]);
 
+  const cefrQuery = useQuery({
+    queryKey: queryKeys.studentCefr(uid),
+    queryFn: ({ signal }) => apiRequest("/api/v1/student/cefr", { signal }),
+    enabled: Boolean(firebaseUser?.uid),
+    ...SESSION_CACHE_QUERY_OPTIONS,
+  });
+
   const dashQuery = useQuery({
     queryKey: queryKeys.vocabDashboard(uid),
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/dashboard", { signal }),
     enabled: Boolean(firebaseUser?.uid),
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
+
+  const profileVocabLevel =
+    cefrQuery.data?.vocabularyLevel ||
+    dashQuery.data?.preferredLevel ||
+    settings?.preferredLevel ||
+    "A1";
+  const effectiveVocabLevel = tempCefrLevel || profileVocabLevel;
+  const effectiveBrowserLevel = tempBrowserLevel || effectiveVocabLevel;
+  const activeTempDailyParam =
+    tempCefrLevel && tempCefrLevel !== profileVocabLevel ? tempCefrLevel : null;
 
   const categoriesQuery = useQuery({
     queryKey: queryKeys.vocabCategories(uid),
@@ -160,19 +180,27 @@ export function VocabularyPage() {
   );
 
   const dailyQuery = useQuery({
-    queryKey: queryKeys.vocabDaily(uid),
-    queryFn: ({ signal }) => apiRequest("/api/vocabulary/daily", { signal }),
+    queryKey: queryKeys.vocabDaily(uid, activeTempDailyParam),
+    queryFn: ({ signal }) =>
+      apiRequest(
+        activeTempDailyParam
+          ? `/api/vocabulary/daily?level=${encodeURIComponent(activeTempDailyParam)}`
+          : "/api/vocabulary/daily",
+        { signal }
+      ),
     enabled: dailyEnabled,
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   useEffect(() => {
     if (dailyEnabled && dailyQuery.data) {
-      const mergedDaily = applyPendingVocabCacheToDaily(uid, dailyQuery.data);
+      const mergedDaily = activeTempDailyParam
+        ? dailyQuery.data
+        : applyPendingVocabCacheToDaily(uid, dailyQuery.data);
       setDailySession(mergedDaily);
       setDeck(mergedDaily.words || []);
     }
-  }, [dailyEnabled, dailyQuery.data, uid]);
+  }, [dailyEnabled, dailyQuery.data, activeTempDailyParam, uid]);
 
   const reviewQuery = useQuery({
     queryKey: queryKeys.vocabReview(uid, reviewSubTab),
@@ -185,7 +213,7 @@ export function VocabularyPage() {
   const browserQuery = useQuery({
     queryKey: queryKeys.vocabWords(uid, {
       categoryId: browserCategoryId,
-      level: browserLevel,
+      level: effectiveBrowserLevel,
       search: debouncedBrowserSearch,
       page: browserPage,
     }),
@@ -193,7 +221,7 @@ export function VocabularyPage() {
       const params = new URLSearchParams({
         page: String(browserPage),
         limit: "20",
-        level: browserLevel,
+        level: effectiveBrowserLevel,
       });
       if (browserCategoryId) params.set("categoryId", browserCategoryId);
       if (debouncedBrowserSearch) params.set("search", debouncedBrowserSearch);
@@ -359,7 +387,7 @@ export function VocabularyPage() {
     }
 
     // Optimistically update TanStack Query cache so Dashboard matches right away
-    queryClient.setQueryData(queryKeys.vocabDaily(uid), (old) => {
+    queryClient.setQueryData(queryKeys.vocabDaily(uid, activeTempDailyParam), (old) => {
       if (!old) return old;
       const cap = old.dailyGoal || old.words?.length || 5;
       const nextDone = wasAlreadyLearned
@@ -538,7 +566,9 @@ export function VocabularyPage() {
     setActiveMatchWordId(null);
     setQuizIdx(0);
     try {
-      const res = await apiRequest(`/api/vocabulary/quiz?type=${mode}&count=5`);
+      const res = await apiRequest(
+        `/api/vocabulary/quiz?type=${mode}&count=5&level=${encodeURIComponent(effectiveVocabLevel)}`
+      );
       const questions = res.questions || [];
       setQuizQuestions(questions);
       setQuizStartTime(Date.now());
@@ -647,12 +677,19 @@ export function VocabularyPage() {
     }
   };
 
+  const handleSelectTempCefr = (nextLvl) => {
+    setTempCefrLevel(nextLvl === profileVocabLevel ? null : nextLvl);
+    if (deckSource === "daily") {
+      setDeckIndex(0);
+    }
+  };
+
   const openCategoryWords = (cat) => {
     setBrowserTitle(cat.name);
     setBrowserCategoryId(cat.id);
     setBrowserSearch("");
     setDebouncedBrowserSearch("");
-    setBrowserLevel("ALL");
+    setTempBrowserLevel(null);
     setBrowserPage(1);
     navigateTo("browser");
   };
@@ -751,6 +788,9 @@ export function VocabularyPage() {
       {screen === "dashboard" && (
         <VocabDashboardView
           dash={dash}
+          profileLevel={profileVocabLevel}
+          activeLevel={effectiveVocabLevel}
+          onSelectTempLevel={handleSelectTempCefr}
           loading={loadingDash}
           error={dashError}
           banner={banner}
@@ -779,6 +819,9 @@ export function VocabularyPage() {
           deck={deck}
           currentIndex={deckIndex}
           autoPronounce={autoPronounce}
+          profileLevel={profileVocabLevel}
+          activeLevel={effectiveVocabLevel}
+          onSelectTempLevel={deckSource === "daily" ? handleSelectTempCefr : undefined}
           loading={dailyLoading}
           error={dailyError}
           busy={learnBusy}
@@ -799,6 +842,9 @@ export function VocabularyPage() {
         <VocabFlashcardsView
           deck={deck}
           currentIndex={deckIndex}
+          profileLevel={profileVocabLevel}
+          activeLevel={effectiveVocabLevel}
+          onSelectTempLevel={deckSource === "daily" ? handleSelectTempCefr : undefined}
           loading={dailyLoading}
           error={dailyError}
           busy={learnBusy}
@@ -928,7 +974,8 @@ export function VocabularyPage() {
           page={browserPage}
           totalPages={browserTotalPages}
           search={browserSearch}
-          level={browserLevel}
+          level={effectiveBrowserLevel}
+          profileLevel={profileVocabLevel}
           loading={browserLoading}
           error={browserError}
           onBack={navigateBack}
@@ -937,7 +984,7 @@ export function VocabularyPage() {
             setBrowserPage(1);
           }}
           onLevelChange={(lvl) => {
-            setBrowserLevel(lvl);
+            setTempBrowserLevel(lvl === effectiveVocabLevel ? null : lvl);
             setBrowserPage(1);
           }}
           onPageChange={(nextPage) => {

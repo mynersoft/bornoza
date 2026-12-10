@@ -25,6 +25,7 @@ import {
   generateQuizSession,
   getOrAssignDailyWords,
   getReviewLists,
+  getTemporaryLevelVocabularyDeck,
   getUserVocabSettings,
   getWordOfTheDay,
   recordWordLearned,
@@ -82,8 +83,23 @@ export const getVocabCategories = withAuth(async () => {
   return ok({ categories: parents });
 }, { limit: 60 });
 
-export const getVocabDaily = withAuth(async (_request, { decoded, user }) => {
+export const getVocabDaily = withAuth(async (request, { decoded, user }) => {
   const settings = await getUserVocabSettings(user);
+  const { searchParams } = new URL(request.url);
+  const rawLevel = (searchParams.get("level") || "").trim().toUpperCase();
+  const isValidOverride =
+    rawLevel && (rawLevel === "ALL" || CEFR_LEVELS.includes(rawLevel));
+
+  if (isValidOverride && rawLevel !== settings.preferredLevel) {
+    const data = await getTemporaryLevelVocabularyDeck({
+      userId: decoded.uid,
+      settings,
+      level: rawLevel,
+      now: new Date(),
+    });
+    return ok(data);
+  }
+
   const data = await getOrAssignDailyWords({
     userId: decoded.uid,
     settings,
@@ -350,9 +366,13 @@ export const getVocabQuiz = withAuth(async (request, { decoded, user }) => {
   const { searchParams } = new URL(request.url);
   const quizType = (searchParams.get("type") || "mixed").trim();
   const count = Number(searchParams.get("count")) || 5;
-  const level = (searchParams.get("level") || "ALL").trim();
-  const categoryId = (searchParams.get("categoryId") || "").trim();
   const settings = await getUserVocabSettings(user);
+  const requestedLevel = (searchParams.get("level") || "").trim().toUpperCase();
+  const level =
+    requestedLevel === "ALL" || CEFR_LEVELS.includes(requestedLevel)
+      ? requestedLevel
+      : settings.preferredLevel || "ALL";
+  const categoryId = (searchParams.get("categoryId") || "").trim();
 
   const quiz = await generateQuizSession({
     userId: decoded.uid,

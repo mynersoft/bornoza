@@ -51,6 +51,7 @@ export const queryKeys = {
   publicSiteSettings: () => ["public", "siteSettings"],
   publicAppRelease: () => ["public", "appRelease"],
   studentDashboard: (uid) => ["user", uid, "student", "dashboard"],
+  studentCefr: (uid) => ["user", uid, "student", "cefr"],
   studentPlacement: (uid) => ["user", uid, "student", "placement"],
   studentDailyPlan: (uid) => ["user", uid, "student", "dailyPlan"],
   speakingMistakes: (uid) => ["user", uid, "student", "mistakes"],
@@ -58,7 +59,8 @@ export const queryKeys = {
   vocabDashboard: (uid) => ["user", uid, "vocabulary", "dashboard"],
   vocabCategories: (uid) => ["user", uid, "vocabulary", "categories"],
   vocabSettings: (uid) => ["user", uid, "vocabulary", "settings"],
-  vocabDaily: (uid) => ["user", uid, "vocabulary", "daily"],
+  vocabDaily: (uid, level = null) =>
+    level ? ["user", uid, "vocabulary", "daily", level] : ["user", uid, "vocabulary", "daily"],
   vocabReview: (uid, tab) => ["user", uid, "vocabulary", "review", tab],
   vocabWords: (uid, params) => ["user", uid, "vocabulary", "words", params],
   vocabBookmarks: (uid) => ["user", uid, "vocabulary", "bookmarks"],

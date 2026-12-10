@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Bookmark,
   BookOpen,
@@ -137,6 +138,7 @@ export function VocabWordBrowserView({
   totalPages,
   search,
   level,
+  profileLevel = "A1",
   loading,
   error,
   onBack,
@@ -161,24 +163,29 @@ export function VocabWordBrowserView({
         />
       </div>
 
-      <div className="flex gap-2 overflow-x-auto py-1">
-        {CEFR_FILTER_LEVELS.map((lvl) => {
-          const active = level === lvl;
-          return (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => onLevelChange(lvl)}
-              className={`shrink-0 rounded-[12px] border px-3.5 py-1.5 text-xs font-semibold transition ${
-                active
-                  ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
-                  : "border-[#E5E7EB] bg-white text-[#6B7280] hover:bg-slate-50 dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#A7BDB0]"
-              }`}
-            >
-              {lvl}
-            </button>
-          );
-        })}
+      <div className="space-y-1">
+        <div className="flex gap-2 overflow-x-auto py-1">
+          {CEFR_FILTER_LEVELS.map((lvl) => {
+            const active = level === lvl;
+            return (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => onLevelChange(lvl)}
+                className={`shrink-0 rounded-[12px] border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
+                    : "border-[#E5E7EB] bg-white text-[#6B7280] hover:bg-slate-50 dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#A7BDB0]"
+                }`}
+              >
+                {lvl}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
+          Profile default: {profileLevel} · Switching levels here is temporary and not saved.
+        </p>
       </div>
 
       {loading ? (
@@ -540,7 +547,6 @@ export function VocabSettingsView({
   const [dailyGoalInput, setDailyGoalInput] = useState(
     String(Math.max(5, settings?.dailyGoal ?? 5))
   );
-  const [preferredLevel, setPreferredLevel] = useState(settings?.preferredLevel || "A1");
   const [selectedCats, setSelectedCats] = useState(settings?.preferredCategoryIds || []);
   const [autoPronounce, setAutoPronounce] = useState(settings?.autoPronounce ?? true);
   const [reminderEnabled, setReminderEnabled] = useState(settings?.reminderEnabled ?? false);
@@ -550,7 +556,6 @@ export function VocabSettingsView({
   useEffect(() => {
     if (!settings) return;
     setDailyGoalInput(String(Math.max(5, settings.dailyGoal || 5)));
-    setPreferredLevel(settings.preferredLevel || "A1");
     setSelectedCats(settings.preferredCategoryIds || []);
     setAutoPronounce(settings.autoPronounce ?? true);
     setReminderEnabled(settings.reminderEnabled ?? false);
@@ -641,27 +646,21 @@ export function VocabSettingsView({
               })}
             </div>
 
-            <p className="pt-1 font-display text-sm font-bold text-[#111827] dark:text-[#F0F7F2]">
-              Preferred CEFR Level
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {CEFR_FILTER_LEVELS.map((lvl) => {
-                const active = preferredLevel === lvl;
-                return (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setPreferredLevel(lvl)}
-                    className={`rounded-[12px] border px-3 py-1.5 text-xs font-semibold transition ${
-                      active
-                        ? "border-[#0E6B3B] bg-[#D1FAE5] text-[#0E6B3B] dark:border-[#52B788] dark:bg-[#163D28] dark:text-[#52B788]"
-                        : "border-[#E5E7EB] text-[#6B7280] dark:border-[#263B2E] dark:text-[#A7BDB0]"
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#E5E7EB] bg-[#F8FAF9] px-3.5 py-3 dark:border-[#263B2E] dark:bg-[#0D1510]">
+              <div>
+                <p className="text-xs font-bold text-[#111827] dark:text-[#F0F7F2]">
+                  Vocabulary CEFR Level: {settings?.preferredLevel || "A1"}
+                </p>
+                <p className="text-[11px] text-[#6B7280] dark:text-[#A7BDB0]">
+                  Permanent CEFR levels are managed only from your Profile page.
+                </p>
+              </div>
+              <Link
+                href="/profile"
+                className="rounded-[10px] bg-[#0E6B3B] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#0B552F] dark:bg-[#52B788] dark:text-[#072214]"
+              >
+                Edit in Profile
+              </Link>
             </div>
           </div>
 
@@ -754,7 +753,6 @@ export function VocabSettingsView({
             onClick={() =>
               onSave({
                 dailyGoal: Math.min(500, Math.max(5, parsedDailyGoal || 5)),
-                preferredLevel,
                 preferredCategoryIds: selectedCats,
                 autoPronounce,
                 reminderEnabled,

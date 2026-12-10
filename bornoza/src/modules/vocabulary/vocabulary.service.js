@@ -405,6 +405,110 @@ export async function getOrAssignDailyWords({ userId, settings, now = new Date()
   };
 }
 
+/**
+ * Returns a read-only vocabulary deck for a temporary CEFR level selection
+ * inside the Vocabulary page without modifying UserSettings or VocabularyDailyActivity.
+ */
+export async function getTemporaryLevelVocabularyDeck({
+  userId,
+  settings,
+  level = "A1",
+  now = new Date(),
+}) {
+  const cap = normalizeDailyGoal(settings.dailyGoal);
+  const todayStr = getLocalDateString(now, settings.timezone);
+  const upperLevel = String(level || "A1").trim().toUpperCase();
+  const safeLevel =
+    upperLevel === "ALL" || CEFR_LEVELS.includes(upperLevel) ? upperLevel : "A1";
+
+  const learnedRows = await UserVocabularyProgress.find({
+    userId,
+    learnedAt: { $ne: null },
+  })
+    .select("vocabularyId")
+    .lean();
+  const learnedSet = new Set(learnedRows.map((r) => String(r.vocabularyId)));
+
+  const baseFilter = { isPublished: true };
+  if (safeLevel !== "ALL") {
+    baseFilter.level = safeLevel;
+  }
+
+  const expandedCats = await expandCategoryIds(settings.preferredCategoryIds);
+  if (expandedCats.length > 0) {
+    baseFilter.categoryId = { $in: expandedCats };
+  }
+
+  let selectedDocs = await Vocabulary.find({
+    ...baseFilter,
+    ...(learnedSet.size > 0
+      ? {
+          _id: {
+            $nin: Array.from(learnedSet)
+              .filter((id) => mongoose.Types.ObjectId.isValid(id))
+              .map((id) => new mongoose.Types.ObjectId(id)),
+          },
+        }
+      : {}),
+  })
+    .sort({ sortOrder: 1, _id: 1 })
+    .limit(cap)
+    .populate("categoryId", "name")
+    .lean();
+
+  // If fewer unlearned words match category+level, drop category filter within the exact CEFR level first
+  if (selectedDocs.length < cap && baseFilter.categoryId) {
+    const pickedIds = new Set(selectedDocs.map((w) => String(w._id)));
+    const levelOnlyUnlearned = await Vocabulary.find({
+      isPublished: true,
+      ...(safeLevel !== "ALL" ? { level: safeLevel } : {}),
+      _id: {
+        $nin: Array.from(new Set([...learnedSet, ...pickedIds]))
+          .filter((id) => mongoose.Types.ObjectId.isValid(id))
+          .map((id) => new mongoose.Types.ObjectId(id)),
+      },
+    })
+      .sort({ sortOrder: 1, _id: 1 })
+      .limit(cap - selectedDocs.length)
+      .populate("categoryId", "name")
+      .lean();
+    selectedDocs = [...selectedDocs, ...levelOnlyUnlearned];
+  }
+
+  // If user already learned all words in this exact CEFR level, still show words at that exact level
+  if (selectedDocs.length < cap) {
+    const pickedIds = Array.from(new Set(selectedDocs.map((w) => String(w._id))))
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    const exactLevelExtra = await Vocabulary.find({
+      isPublished: true,
+      ...(safeLevel !== "ALL" ? { level: safeLevel } : {}),
+      ...(pickedIds.length > 0 ? { _id: { $nin: pickedIds } } : {}),
+    })
+      .sort({ sortOrder: 1, _id: 1 })
+      .limit(cap - selectedDocs.length)
+      .populate("categoryId", "name")
+      .lean();
+    selectedDocs = [...selectedDocs, ...exactLevelExtra];
+  }
+
+  const objIds = selectedDocs.map((w) => w._id);
+  const progressRows = objIds.length
+    ? await UserVocabularyProgress.find({ userId, vocabularyId: { $in: objIds } }).lean()
+    : [];
+  const progById = new Map(progressRows.map((p) => [String(p.vocabularyId), p]));
+
+  return {
+    date: todayStr,
+    timezone: settings.timezone,
+    dailyGoal: cap,
+    newWordsDone: 0,
+    isGoalCompleted: false,
+    temporaryLevel: safeLevel,
+    words: selectedDocs.map((w) => serializeWord(w, progById.get(String(w._id)))),
+  };
+}
+
 export async function setWordBookmark({ userId, vocabularyId, isFavorite }) {
   const vocabObjId = assertObjectId(vocabularyId, "vocabularyId");
   const word = await Vocabulary.findOne({ _id: vocabObjId, isPublished: true })
@@ -885,6 +989,7 @@ export async function buildDashboardData({ userId, userDoc, settings, now = new 
     greetingName: userDoc?.name || "Learner",
     date: todayStr,
     timezone: settings.timezone,
+    preferredLevel: settings.preferredLevel || "A1",
     dailyGoal: cap,
     newWordsDone: Math.min(cap, todayActivity?.newWords || 0),
     isGoalCompleted: Boolean(todayActivity?.isGoalCompleted),
@@ -938,10 +1043,19 @@ export async function generateQuizSession({
   }
 
   // Prefer user's learned/assigned words first, then fill with published pool for distractors & variety
-  const [learnedProgress, pool] = await Promise.all([
+  let [learnedProgress, pool] = await Promise.all([
     UserVocabularyProgress.find({ userId }).select("vocabularyId").limit(50).lean(),
     Vocabulary.find(query).limit(120).lean(),
   ]);
+
+  if (pool.length < 4 && query.level) {
+    pool = await Vocabulary.find({
+      isPublished: true,
+      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+    })
+      .limit(120)
+      .lean();
+  }
 
   if (pool.length < 4) {
     throw new AppError(

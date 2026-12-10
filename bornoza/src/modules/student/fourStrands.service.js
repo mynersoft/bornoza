@@ -1,10 +1,13 @@
 import mongoose from "mongoose";
 import { AppError } from "../../lib/errors.js";
 import {
+  CEFR_CHOICES,
   PLACEMENT_QUESTIONS,
   computeMistakeNextReview,
+  deriveLearningLevelFromCefrs,
   evaluatePlacementAnswers,
   mapCefrToLearningLevel,
+  normalizeCefrChoice,
 } from "../../lib/fourStrandsUtils.js";
 import {
   DEFAULT_TIMEZONE,
@@ -23,8 +26,6 @@ import UserVocabularyProgress from "../../models/UserVocabularyProgress.js";
 import Vocabulary from "../../models/Vocabulary.js";
 import VocabularyDailyActivity from "../../models/VocabularyDailyActivity.js";
 
-const CEFR_ORDER = ["A1", "A2", "B1", "B2", "C1", "C2"];
-
 function learningLevelToFallbackCefr(learningLevel) {
   const raw = String(learningLevel || "").trim().toLowerCase();
   if (raw === "advanced") return "B2";
@@ -32,25 +33,93 @@ function learningLevelToFallbackCefr(learningLevel) {
   return "A1";
 }
 
-function getAdjacentLevels(cefr) {
-  const idx = CEFR_ORDER.indexOf(String(cefr || "A1").toUpperCase());
-  if (idx < 0) return ["A1", "A2"];
-  const set = new Set([CEFR_ORDER[idx]]);
-  if (idx + 1 < CEFR_ORDER.length) set.add(CEFR_ORDER[idx + 1]);
-  if (idx - 1 >= 0) set.add(CEFR_ORDER[idx - 1]);
-  return Array.from(set);
+function resolveUserCefrLevels(settings, userDoc) {
+  const fallback = settings?.placement?.cefrLevel || learningLevelToFallbackCefr(userDoc?.learningLevel);
+  return {
+    vocabularyLevel: normalizeCefrChoice(settings?.vocabulary?.preferredLevel, fallback),
+    patternsLevel: normalizeCefrChoice(settings?.patterns?.preferredLevel, fallback),
+    readingLevel: normalizeCefrChoice(settings?.reading?.preferredLevel, fallback),
+  };
+}
+
+export async function getStudentCefrPreferences({ userDoc }) {
+  const settings = await UserSettings.findOne({ user: userDoc._id })
+    .select("placement vocabulary.preferredLevel patterns.preferredLevel reading.preferredLevel")
+    .lean();
+
+  const { vocabularyLevel, patternsLevel, readingLevel } = resolveUserCefrLevels(settings, userDoc);
+  const derivedLearningLevel = deriveLearningLevelFromCefrs([
+    vocabularyLevel,
+    patternsLevel,
+    readingLevel,
+  ]);
+
+  return {
+    vocabularyLevel,
+    patternsLevel,
+    readingLevel,
+    learningLevel: userDoc?.learningLevel || derivedLearningLevel,
+    placement: {
+      completed: Boolean(settings?.placement?.completedAt),
+      cefrLevel: settings?.placement?.cefrLevel || null,
+      scorePercent: settings?.placement?.scorePercent ?? null,
+    },
+  };
+}
+
+export async function updateStudentCefrPreferences({ userDoc, body = {} }) {
+  const current = await getStudentCefrPreferences({ userDoc });
+
+  const parseField = (rawVal, prevVal, label) => {
+    if (rawVal === undefined) return prevVal;
+    const upper = String(rawVal || "").trim().toUpperCase();
+    if (!CEFR_CHOICES.includes(upper)) {
+      throw new AppError(400, "INVALID_CEFR_LEVEL", `${label} must be ALL or A1..C2.`);
+    }
+    return upper;
+  };
+
+  const vocabularyLevel = parseField(body.vocabularyLevel, current.vocabularyLevel, "vocabularyLevel");
+  const patternsLevel = parseField(body.patternsLevel, current.patternsLevel, "patternsLevel");
+  const readingLevel = parseField(body.readingLevel, current.readingLevel, "readingLevel");
+  const learningLevel = deriveLearningLevelFromCefrs([
+    vocabularyLevel,
+    patternsLevel,
+    readingLevel,
+  ]);
+
+  await Promise.all([
+    UserSettings.findOneAndUpdate(
+      { user: userDoc._id },
+      {
+        $set: {
+          "vocabulary.preferredLevel": vocabularyLevel,
+          "patterns.preferredLevel": patternsLevel,
+          "reading.preferredLevel": readingLevel,
+        },
+        $setOnInsert: { user: userDoc._id },
+      },
+      { upsert: true, new: true }
+    ),
+    User.updateOne({ _id: userDoc._id }, { $set: { learningLevel } }),
+  ]);
+
+  return {
+    vocabularyLevel,
+    patternsLevel,
+    readingLevel,
+    learningLevel,
+    placement: current.placement,
+  };
 }
 
 export async function getPlacementState({ userDoc }) {
   const settings = await UserSettings.findOne({ user: userDoc._id })
-    .select("placement vocabulary.preferredLevel reading.preferredLevel")
+    .select("placement vocabulary.preferredLevel patterns.preferredLevel reading.preferredLevel")
     .lean();
 
-  const currentCefr =
-    settings?.placement?.cefrLevel ||
-    (settings?.vocabulary?.preferredLevel && settings.vocabulary.preferredLevel !== "ALL"
-      ? settings.vocabulary.preferredLevel
-      : learningLevelToFallbackCefr(userDoc.learningLevel));
+  const { vocabularyLevel } = resolveUserCefrLevels(settings, userDoc);
+  const currentCefr = settings?.placement?.cefrLevel || vocabularyLevel;
 
   return {
     completed: Boolean(settings?.placement?.completedAt),
@@ -84,6 +153,7 @@ export async function submitPlacementDiagnostic({ userDoc, answers, now = new Da
           "placement.scorePercent": result.scorePercent,
           "placement.completedAt": now,
           "vocabulary.preferredLevel": result.cefrLevel,
+          "patterns.preferredLevel": result.cefrLevel,
           "reading.preferredLevel": result.cefrLevel,
         },
         $setOnInsert: { user: userDoc._id },
@@ -207,13 +277,15 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
   const dailyGoal = normalizeDailyGoal(settings?.vocabulary?.dailyGoal ?? 5);
   const todayStr = getLocalDateString(now, timezone);
 
+  const {
+    vocabularyLevel: vocabCefr,
+    patternsLevel: patternsCefr,
+    readingLevel: readingCefr,
+  } = resolveUserCefrLevels(settings, userDoc);
+
   const diagnosedCefr =
     settings?.placement?.cefrLevel ||
-    (settings?.vocabulary?.preferredLevel && settings.vocabulary.preferredLevel !== "ALL"
-      ? settings.vocabulary.preferredLevel
-      : learningLevelToFallbackCefr(userDoc.learningLevel));
-
-  const targetLevels = getAdjacentLevels(diagnosedCefr);
+    (vocabCefr !== "ALL" ? vocabCefr : learningLevelToFallbackCefr(userDoc.learningLevel));
 
   const [
     dueProgressDocs,
@@ -229,7 +301,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       nextReviewAt: { $lte: now },
     })
       .sort({ nextReviewAt: 1 })
-      .limit(5)
+      .limit(20)
       .populate({
         path: "vocabularyId",
         select: "_id word meaning pronunciation partOfSpeech level examples",
@@ -242,10 +314,15 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     VocabularyDailyActivity.findOne({ userId, date: todayStr }).lean(),
   ]);
 
-  // STRAND 1: Vocabulary Active Recall (due first, then level-matched new words)
+  // STRAND 1: Vocabulary Active Recall (strictly matches Profile Vocabulary CEFR first; widens only if empty)
   const recallWords = [];
   const seenWordIds = new Set();
-  for (const dp of dueProgressDocs) {
+  const matchingDueDocs =
+    vocabCefr === "ALL"
+      ? dueProgressDocs
+      : dueProgressDocs.filter((dp) => dp?.vocabularyId?.level === vocabCefr);
+
+  for (const dp of matchingDueDocs.slice(0, 5)) {
     const v = dp.vocabularyId;
     if (!v || !v.word) continue;
     seenWordIds.add(String(v._id));
@@ -255,7 +332,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       meaning: v.meaning,
       pronunciation: v.pronunciation || "",
       partOfSpeech: v.partOfSpeech || "word",
-      level: v.level || diagnosedCefr,
+      level: v.level || vocabCefr,
       exampleEn: v.examples?.[0]?.en || "",
       exampleBn: v.examples?.[0]?.bn || "",
       isDueReview: true,
@@ -264,24 +341,26 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
 
   if (recallWords.length < 5) {
     const needed = 5 - recallWords.length;
-    const newVocab = await Vocabulary.find({
+    const strictVocabFilter = {
       isPublished: true,
-      level: { $in: targetLevels },
+      ...(vocabCefr !== "ALL" ? { level: vocabCefr } : {}),
       _id: { $nin: [...learnedVocabIds, ...Array.from(seenWordIds)] },
-    })
+    };
+    const newVocab = await Vocabulary.find(strictVocabFilter)
       .sort({ sortOrder: 1, createdAt: 1 })
       .limit(needed)
       .select("_id word meaning pronunciation partOfSpeech level examples")
       .lean();
 
     for (const v of newVocab) {
+      seenWordIds.add(String(v._id));
       recallWords.push({
         id: String(v._id),
         word: v.word,
         meaning: v.meaning,
         pronunciation: v.pronunciation || "",
         partOfSpeech: v.partOfSpeech || "word",
-        level: v.level || diagnosedCefr,
+        level: v.level || vocabCefr,
         exampleEn: v.examples?.[0]?.en || "",
         exampleBn: v.examples?.[0]?.bn || "",
         isDueReview: false,
@@ -289,17 +368,45 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     }
   }
 
-  // Fallback to any published words if level pool was exhausted
-  if (recallWords.length < 3) {
-    const fallbackVocab = await Vocabulary.find({
+  // Fallback within exact level (even if previously learned) before ever widening level
+  if (recallWords.length < 5 && vocabCefr !== "ALL") {
+    const exactLevelFallback = await Vocabulary.find({
       isPublished: true,
-      _id: { $nin: recallWords.map((w) => w.id) },
+      level: vocabCefr,
+      _id: { $nin: Array.from(seenWordIds) },
     })
       .sort({ sortOrder: 1 })
       .limit(5 - recallWords.length)
       .select("_id word meaning pronunciation partOfSpeech level examples")
       .lean();
-    for (const v of fallbackVocab) {
+    for (const v of exactLevelFallback) {
+      seenWordIds.add(String(v._id));
+      recallWords.push({
+        id: String(v._id),
+        word: v.word,
+        meaning: v.meaning,
+        pronunciation: v.pronunciation || "",
+        partOfSpeech: v.partOfSpeech || "word",
+        level: v.level || vocabCefr,
+        exampleEn: v.examples?.[0]?.en || "",
+        exampleBn: v.examples?.[0]?.bn || "",
+        isDueReview: false,
+      });
+    }
+  }
+
+  // Only widen outside exact Vocabulary CEFR if exact level had < 3 published words in DB
+  if (recallWords.length < 3) {
+    const widenVocab = await Vocabulary.find({
+      isPublished: true,
+      _id: { $nin: Array.from(seenWordIds) },
+    })
+      .sort({ sortOrder: 1 })
+      .limit(5 - recallWords.length)
+      .select("_id word meaning pronunciation partOfSpeech level examples")
+      .lean();
+    for (const v of widenVocab) {
+      seenWordIds.add(String(v._id));
       recallWords.push({
         id: String(v._id),
         word: v.word,
@@ -314,42 +421,50 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     }
   }
 
-  // STRAND 1 Pattern: Pick 1 uncompleted pattern at diagnosed level
+  // STRAND 1 Pattern: Strictly match Profile Patterns CEFR first; widen only if empty in DB
   const completedPatternIds = patternProgressDocs.map((p) => p.patternId);
+  const patternLevelFilter = patternsCefr !== "ALL" ? { level: patternsCefr } : {};
   let targetPattern = await Pattern.findOne({
-    level: { $in: targetLevels },
+    ...patternLevelFilter,
     _id: { $nin: completedPatternIds },
   })
     .sort({ order: 1, createdAt: 1 })
     .lean();
 
+  if (!targetPattern && patternsCefr !== "ALL") {
+    targetPattern = await Pattern.findOne(patternLevelFilter).sort({ order: 1 }).lean();
+  }
   if (!targetPattern) {
     targetPattern = await Pattern.findOne({ _id: { $nin: completedPatternIds } })
       .sort({ order: 1, createdAt: 1 })
       .lean();
   }
   if (!targetPattern) {
-    targetPattern = await Pattern.findOne({ level: { $in: targetLevels } })
-      .sort({ order: 1 })
-      .lean();
-  }
-  if (!targetPattern) {
     targetPattern = await Pattern.findOne().sort({ order: 1 }).lean();
   }
 
-  // STRAND 2: Meaning-Focused Input (Unread/in-progress graded passage at CEFR level)
+  // STRAND 2: Meaning-Focused Input (Strictly matches Profile Reading CEFR first; widens only if empty)
   const completedPassageIds = readingProgressDocs
     .filter((r) => r.status === "completed")
     .map((r) => r.passageId);
+  const readingLevelFilter = readingCefr !== "ALL" ? { level: readingCefr } : {};
 
   let inputPassage = await ReadingPassage.findOne({
     isPublished: true,
-    level: { $in: targetLevels },
+    ...readingLevelFilter,
     _id: { $nin: completedPassageIds },
   })
     .sort({ sortOrder: 1, createdAt: 1 })
     .lean();
 
+  if (!inputPassage && readingCefr !== "ALL") {
+    inputPassage = await ReadingPassage.findOne({
+      isPublished: true,
+      ...readingLevelFilter,
+    })
+      .sort({ sortOrder: 1 })
+      .lean();
+  }
   if (!inputPassage) {
     inputPassage = await ReadingPassage.findOne({
       isPublished: true,
@@ -359,26 +474,27 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       .lean();
   }
   if (!inputPassage) {
-    inputPassage = await ReadingPassage.findOne({
-      isPublished: true,
-      level: { $in: targetLevels },
-    })
-      .sort({ sortOrder: 1 })
-      .lean();
-  }
-  if (!inputPassage) {
     inputPassage = await ReadingPassage.findOne({ isPublished: true }).sort({ sortOrder: 1 }).lean();
   }
 
-  // STRAND 3: Fluency Development (Already-familiar passage sentences for Shadowing + 4/3/2 Retell)
+  // STRAND 3: Fluency Development (Completed passage at Reading CEFR, else inputPassage)
   let fluencyPassage = null;
   if (completedPassageIds.length > 0) {
     fluencyPassage = await ReadingPassage.findOne({
       isPublished: true,
+      ...readingLevelFilter,
       _id: { $in: completedPassageIds },
     })
       .sort({ sortOrder: 1 })
       .lean();
+    if (!fluencyPassage && readingCefr === "ALL") {
+      fluencyPassage = await ReadingPassage.findOne({
+        isPublished: true,
+        _id: { $in: completedPassageIds },
+      })
+        .sort({ sortOrder: 1 })
+        .lean();
+    }
   }
   if (!fluencyPassage) {
     fluencyPassage = inputPassage;
@@ -400,11 +516,12 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
 
   // STRAND 4: Forced Output Speaking Prompt using today's target words & pattern
   const targetWords = recallWords.map((w) => w.word).slice(0, 5);
-  const speakingTopic = inputPassage?.title
-    ? "Daily Conversation"
-    : targetPattern?.categoryName && targetPattern.categoryName !== "All"
-      ? "Daily Conversation"
-      : "Daily Conversation";
+  const speakingTopic = "Daily Conversation";
+  const derivedSpeakingLevel = deriveLearningLevelFromCefrs([
+    vocabCefr,
+    patternsCefr,
+    readingCefr,
+  ]);
 
   const routineSameDay = settings?.dailyRoutine?.lastActiveDate === todayStr;
   const completedStrands = routineSameDay
@@ -415,10 +532,15 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     todayDate: todayStr,
     timezone,
     dailyGoalWords: dailyGoal,
+    cefrLevels: {
+      vocabulary: vocabCefr,
+      patterns: patternsCefr,
+      reading: readingCefr,
+    },
     placement: {
       completed: Boolean(settings?.placement?.completedAt),
       cefrLevel: diagnosedCefr,
-      learningLevel: mapCefrToLearningLevel(diagnosedCefr),
+      learningLevel: derivedSpeakingLevel,
       scorePercent: settings?.placement?.scorePercent ?? null,
     },
     todayProgress: {
@@ -437,6 +559,8 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       subtitle: "Bangla → English Active Recall, 1 Pattern & Mistake Fixes",
       estimatedMinutes: 5,
       words: recallWords,
+      vocabularyCefr: vocabCefr,
+      patternsCefr: patternsCefr,
       pattern: targetPattern
         ? {
             id: String(targetPattern._id),
@@ -493,7 +617,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       subtitle: "AI Speaking Challenge using today's target words & pattern",
       estimatedMinutes: 5,
       topic: speakingTopic,
-      level: mapCefrToLearningLevel(diagnosedCefr),
+      level: derivedSpeakingLevel,
       targetWords,
       targetPattern: targetPattern?.title || "",
       speakingPrompt:

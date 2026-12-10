@@ -41,6 +41,7 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/v1/student/activity/route.js", ["POST"]],
   ["src/app/api/v1/student/avatar/route.js", ["POST", "DELETE"]],
   ["src/app/api/v1/student/sync/route.js", ["GET", "PUT", "POST"]],
+  ["src/app/api/v1/student/cefr/route.js", ["GET", "PUT"]],
   ["src/app/api/v1/student/placement/route.js", ["GET", "POST"]],
   ["src/app/api/v1/student/daily-plan/route.js", ["GET", "POST"]],
   ["src/app/api/v1/student/mistakes/route.js", ["GET", "POST"]],

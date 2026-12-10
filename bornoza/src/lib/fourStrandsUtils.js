@@ -7,6 +7,27 @@
  */
 
 export const FOUR_STRAND_IDS = ["strand1", "strand2", "strand3", "strand4"];
+export const CEFR_LEVELS_ONLY = ["A1", "A2", "B1", "B2", "C1", "C2"];
+export const CEFR_CHOICES = ["ALL", ...CEFR_LEVELS_ONLY];
+
+const CEFR_RANK = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
+
+export function normalizeCefrChoice(value, fallback = "A1") {
+  const upper = String(value || "").trim().toUpperCase();
+  if (CEFR_CHOICES.includes(upper)) return upper;
+  return CEFR_CHOICES.includes(fallback) ? fallback : "A1";
+}
+
+export function deriveLearningLevelFromCefrs(levels = []) {
+  const ranks = (Array.isArray(levels) ? levels : [])
+    .map((lvl) => CEFR_RANK[String(lvl || "").trim().toUpperCase()] || 0)
+    .filter((r) => r > 0);
+  if (ranks.length === 0) return "beginner";
+  const avg = ranks.reduce((a, b) => a + b, 0) / ranks.length;
+  if (avg >= 4.0) return "advanced";
+  if (avg >= 2.6) return "intermediate";
+  return "beginner";
+}
 
 export const PLACEMENT_QUESTIONS = [
   {

@@ -214,11 +214,17 @@ export function DailyPlanPage() {
       });
       setPlacementResult(res);
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.studentCefr(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.studentPlacement(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.vocabSettings(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) }),
+        queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "words"] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.readingDashboard(uid) }),
+        queryClient.invalidateQueries({ queryKey: ["user", uid, "reading", "passages"] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.patternsList(uid) }),
       ]);
     } catch (err) {
       setBanner({
@@ -383,6 +389,25 @@ export function DailyPlanPage() {
             <p className="mt-1 text-sm text-emerald-100/90">
               Equal balance of Vocabulary Recall, Comprehensible Input, Fluency Speed, and Active Output.
             </p>
+            {plan?.cefrLevels && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5">
+                  Vocab: {plan.cefrLevels.vocabulary}
+                </span>
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5">
+                  Patterns: {plan.cefrLevels.patterns}
+                </span>
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5">
+                  Reading: {plan.cefrLevels.reading}
+                </span>
+                <Link
+                  href="/profile"
+                  className="rounded-full bg-white/25 px-2.5 py-0.5 underline-offset-2 hover:bg-white/35 hover:underline"
+                >
+                  Edit CEFR in Profile
+                </Link>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col items-start gap-2 sm:items-end">

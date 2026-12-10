@@ -3,12 +3,31 @@ import { withAuth } from "../../middleware/auth.js";
 import {
   buildDailyFourStrandsPlan,
   getPlacementState,
+  getStudentCefrPreferences,
   listDueSpeakingMistakes,
   recordFourStrandProgress,
   reviewSpeakingMistake,
   submitPlacementDiagnostic,
+  updateStudentCefrPreferences,
 } from "../../modules/student/fourStrands.service.js";
 import { readJson } from "../../validators/auth.validator.js";
+
+export const getStudentCefrHandler = withAuth(
+  async (_request, { user }) => {
+    const data = await getStudentCefrPreferences({ userDoc: user });
+    return ok(data);
+  },
+  { limit: 60 }
+);
+
+export const putStudentCefrHandler = withAuth(
+  async (request, { user }) => {
+    const body = await readJson(request);
+    const data = await updateStudentCefrPreferences({ userDoc: user, body });
+    return ok(data);
+  },
+  { limit: 30 }
+);
 
 export const getPlacementHandler = withAuth(
   async (_request, { user }) => {

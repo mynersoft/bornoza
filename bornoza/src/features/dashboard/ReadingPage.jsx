@@ -80,6 +80,12 @@ function alignPassageSentenceBangla(passage) {
   };
 }
 
+function formatLookupWordTitle(rawWord) {
+  const clean = String(rawWord || "").trim();
+  if (!clean) return "";
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
 export function ReadingPage() {
   const { firebaseUser } = useAuth();
   const uid = firebaseUser?.uid || "anon";
@@ -404,6 +410,7 @@ export function ReadingPage() {
       partOfSpeech: "",
       example: "",
       inUserVocabulary: false,
+      isBookmarked: false,
     });
     try {
       const res = await apiRequest(
@@ -425,6 +432,7 @@ export function ReadingPage() {
         method: "POST",
         body: {
           word: lookupWord.word,
+          passageId: activePassage.id,
           meaningBn: lookupWord.meaningBn || lookupWord.word,
           pronunciation: lookupWord.pronunciation,
           partOfSpeech: lookupWord.partOfSpeech,
@@ -432,16 +440,19 @@ export function ReadingPage() {
           level: activePassage.level,
         },
       });
-      setLookupWord({ ...lookupWord, inUserVocabulary: true });
+      setLookupWord({ ...lookupWord, inUserVocabulary: true, isBookmarked: true });
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabBookmarks(uid) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) });
       void queryClient.invalidateQueries({ queryKey: ["user", uid, "vocabulary", "words"] });
-      setBanner({ tone: "success", text: `"${lookupWord.word}" saved to your Vocabulary Hub!` });
+      setBanner({
+        tone: "success",
+        text: `"${formatLookupWordTitle(lookupWord.word)}" added to your bookmarks!`,
+      });
     } catch (err) {
       setBanner({
         tone: "error",
-        text: err instanceof Error ? err.message : "Could not save word.",
+        text: err instanceof Error ? err.message : "Could not add bookmark.",
       });
     } finally {
       setSavingWord(false);
@@ -686,7 +697,7 @@ export function ReadingPage() {
           <div className="space-y-4">
             <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#131C31]">
               <p className="text-xs font-semibold text-slate-500">
-                Tap any word to see Bangla meaning & save to Vocabulary.
+                Tap any word to see Bangla meaning &amp; add to bookmark.
               </p>
               <button
                 type="button"
@@ -1244,53 +1255,57 @@ export function ReadingPage() {
         <ModalWrapper
           open={Boolean(lookupWord)}
           onClose={() => setLookupWord(null)}
-          title={lookupWord ? `Word Lookup: ${lookupWord.word}` : ""}
+          title={lookupWord ? formatLookupWordTitle(lookupWord.word) : ""}
           maxWidth="max-w-md"
         >
-          {lookupWord && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-display text-xl font-extrabold text-[#0F766E] dark:text-teal-400">
-                    {lookupLoading ? "Looking up..." : lookupWord.meaningBn || "Meaning not found"}
-                  </p>
-                  {lookupWord.pronunciation && (
-                    <p className="text-xs text-slate-500">
-                      /{lookupWord.pronunciation}/ {lookupWord.partOfSpeech}
+          {lookupWord && (() => {
+            const isBookmarked = Boolean(lookupWord.isBookmarked ?? lookupWord.inUserVocabulary);
+            const cleanPron = String(lookupWord.pronunciation || "").replace(/^\/+|\/+$/g, "");
+            return (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-display text-xl font-extrabold text-[#0F766E] dark:text-teal-400">
+                      {lookupLoading ? "Looking up..." : lookupWord.meaningBn || "Meaning not found"}
                     </p>
-                  )}
+                    {cleanPron && (
+                      <p className="text-xs text-slate-500">
+                        /{cleanPron}/ {lookupWord.partOfSpeech}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => speakText(lookupWord.word, { lang: accent })}
+                    className="rounded-full bg-teal-50 p-2.5 text-teal-700 dark:bg-teal-950 dark:text-teal-300"
+                  >
+                    <Volume2 className="h-5 w-5" />
+                  </button>
                 </div>
+                {lookupWord.example && (
+                  <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                    {lookupWord.example}
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={() => speakText(lookupWord.word, { lang: accent })}
-                  className="rounded-full bg-teal-50 p-2.5 text-teal-700 dark:bg-teal-950 dark:text-teal-300"
+                  disabled={isBookmarked || savingWord}
+                  onClick={handleSaveWordToVocab}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] py-3 text-xs font-bold text-white disabled:opacity-60"
                 >
-                  <Volume2 className="h-5 w-5" />
+                  {isBookmarked ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4" /> Added to Bookmark
+                    </>
+                  ) : (
+                    <>
+                      <BookmarkPlus className="h-4 w-4" /> Add to Bookmark
+                    </>
+                  )}
                 </button>
               </div>
-              {lookupWord.example && (
-                <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
-                  {lookupWord.example}
-                </p>
-              )}
-              <button
-                type="button"
-                disabled={lookupWord.inUserVocabulary || savingWord}
-                onClick={handleSaveWordToVocab}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] py-3 text-xs font-bold text-white disabled:opacity-60"
-              >
-                {lookupWord.inUserVocabulary ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4" /> Already in Your Vocabulary
-                  </>
-                ) : (
-                  <>
-                    <BookmarkPlus className="h-4 w-4" /> Save to My Vocabulary
-                  </>
-                )}
-              </button>
-            </div>
-          )}
+            );
+          })()}
         </ModalWrapper>
       </div>
     );

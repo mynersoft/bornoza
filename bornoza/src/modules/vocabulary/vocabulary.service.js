@@ -242,6 +242,18 @@ function serializeWord(word, progress = null, categoryName = "") {
   };
 }
 
+function sortSerializedKnownWordsLast(words = []) {
+  if (!Array.isArray(words) || words.length <= 1) return words;
+  const unknown = [];
+  const known = [];
+  for (const w of words) {
+    const status = String(w?.progress?.status || w?.status || "").toLowerCase();
+    if (status === "mastered" || Boolean(w?.progress?.learnedAt)) known.push(w);
+    else unknown.push(w);
+  }
+  return [...unknown, ...known];
+}
+
 /**
  * Atomically assigns up to `cap` (max 5) daily new words for the user's LOCAL day.
  * Concurrent calls cannot exceed the daily cap or assign duplicates.
@@ -390,10 +402,12 @@ export async function getOrAssignDailyWords({ userId, settings, now = new Date()
   const wordById = new Map(words.map((w) => [String(w._id), w]));
   const progById = new Map(progressRows.map((p) => [String(p.vocabularyId), p]));
 
-  const orderedWords = objIds
-    .map((id) => wordById.get(String(id)))
-    .filter(Boolean)
-    .map((w) => serializeWord(w, progById.get(String(w._id))));
+  const orderedWords = sortSerializedKnownWordsLast(
+    objIds
+      .map((id) => wordById.get(String(id)))
+      .filter(Boolean)
+      .map((w) => serializeWord(w, progById.get(String(w._id))))
+  );
 
   return {
     date: todayStr,
@@ -413,6 +427,7 @@ export async function getTemporaryLevelVocabularyDeck({
   userId,
   settings,
   level = "A1",
+  categoryId = "",
   now = new Date(),
 }) {
   const cap = normalizeDailyGoal(settings.dailyGoal);
@@ -420,6 +435,10 @@ export async function getTemporaryLevelVocabularyDeck({
   const upperLevel = String(level || "A1").trim().toUpperCase();
   const safeLevel =
     upperLevel === "ALL" || CEFR_LEVELS.includes(upperLevel) ? upperLevel : "A1";
+  const explicitCategoryId =
+    categoryId && mongoose.Types.ObjectId.isValid(String(categoryId))
+      ? String(categoryId)
+      : "";
 
   const learnedRows = await UserVocabularyProgress.find({
     userId,
@@ -434,7 +453,9 @@ export async function getTemporaryLevelVocabularyDeck({
     baseFilter.level = safeLevel;
   }
 
-  const expandedCats = await expandCategoryIds(settings.preferredCategoryIds);
+  const expandedCats = explicitCategoryId
+    ? await expandCategoryIds([explicitCategoryId])
+    : await expandCategoryIds(settings.preferredCategoryIds);
   if (expandedCats.length > 0) {
     baseFilter.categoryId = { $in: expandedCats };
   }
@@ -456,8 +477,8 @@ export async function getTemporaryLevelVocabularyDeck({
     .populate("categoryId", "name")
     .lean();
 
-  // If fewer unlearned words match category+level, drop category filter within the exact CEFR level first
-  if (selectedDocs.length < cap && baseFilter.categoryId) {
+  // If fewer unlearned words match category+level and user didn't pick an explicit category, drop preferredCategoryIds within the exact CEFR level first
+  if (selectedDocs.length < cap && baseFilter.categoryId && !explicitCategoryId) {
     const pickedIds = new Set(selectedDocs.map((w) => String(w._id)));
     const levelOnlyUnlearned = await Vocabulary.find({
       isPublished: true,
@@ -475,7 +496,7 @@ export async function getTemporaryLevelVocabularyDeck({
     selectedDocs = [...selectedDocs, ...levelOnlyUnlearned];
   }
 
-  // If user already learned all words in this exact CEFR level, still show words at that exact level
+  // If user already learned all words in this exact CEFR level (and optional explicit category), show remaining words at that filter after unlearned ones
   if (selectedDocs.length < cap) {
     const pickedIds = Array.from(new Set(selectedDocs.map((w) => String(w._id))))
       .filter((id) => mongoose.Types.ObjectId.isValid(id))
@@ -483,6 +504,9 @@ export async function getTemporaryLevelVocabularyDeck({
     const exactLevelExtra = await Vocabulary.find({
       isPublished: true,
       ...(safeLevel !== "ALL" ? { level: safeLevel } : {}),
+      ...(explicitCategoryId && expandedCats.length > 0
+        ? { categoryId: { $in: expandedCats } }
+        : {}),
       ...(pickedIds.length > 0 ? { _id: { $nin: pickedIds } } : {}),
     })
       .sort({ sortOrder: 1, _id: 1 })
@@ -505,7 +529,10 @@ export async function getTemporaryLevelVocabularyDeck({
     newWordsDone: 0,
     isGoalCompleted: false,
     temporaryLevel: safeLevel,
-    words: selectedDocs.map((w) => serializeWord(w, progById.get(String(w._id)))),
+    temporaryCategoryId: explicitCategoryId,
+    words: sortSerializedKnownWordsLast(
+      selectedDocs.map((w) => serializeWord(w, progById.get(String(w._id))))
+    ),
   };
 }
 

@@ -747,12 +747,16 @@ export async function lookupReadingWord({ userId, rawWord, passageId = null }) {
   }
 
   let inUserVocabulary = false;
+  let isBookmarked = false;
   if (vocabDoc) {
-    const existingProg = await UserVocabularyProgress.exists({
+    const existingProg = await UserVocabularyProgress.findOne({
       userId,
       vocabularyId: vocabDoc._id,
-    });
+    })
+      .select("isFavorite")
+      .lean();
     inUserVocabulary = Boolean(existingProg);
+    isBookmarked = Boolean(existingProg?.isFavorite);
   }
 
   const meaningBn =
@@ -777,6 +781,7 @@ export async function lookupReadingWord({ userId, rawWord, passageId = null }) {
     example,
     existingVocabularyId: vocabDoc ? String(vocabDoc._id) : null,
     inUserVocabulary,
+    isBookmarked,
   };
 }
 
@@ -879,6 +884,7 @@ export async function saveReadingWordToVocabulary({ userId, body = {} }) {
 
   return {
     saved: true,
+    isBookmarked: true,
     alreadyExisted: Boolean(existingProgress),
     vocabularyId: vocabId,
     word: cleanWord,

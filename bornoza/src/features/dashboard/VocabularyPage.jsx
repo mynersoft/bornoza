@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CelebrationModal } from "@/components/common/UiPrimitives";
 import { VocabDashboardView } from "@/components/vocabulary/VocabDashboardView";
@@ -52,13 +52,15 @@ export function VocabularyPage() {
   const [deckIndex, setDeckIndex] = useState(0);
   const [learnBusy, setLearnBusy] = useState(false);
   const [celebrationOpen, setCelebrationOpen] = useState(false);
+  const skipNextDailyDeckSortRef = useRef(false);
 
   // Review state
   const [reviewSubTab, setReviewSubTab] = useState("due");
   const [reviewBusy, setReviewBusy] = useState(false);
 
-  // Temporary session-only CEFR override (never saved to DB)
+  // Temporary session-only CEFR & category override (never saved to DB)
   const [tempCefrLevel, setTempCefrLevel] = useState(null);
+  const [tempCategoryId, setTempCategoryId] = useState("");
   const [tempBrowserLevel, setTempBrowserLevel] = useState(null);
 
   // Browser state (with 300ms debounced search)
@@ -152,7 +154,11 @@ export function VocabularyPage() {
     queryFn: ({ signal }) => apiRequest("/api/vocabulary/categories", { signal }),
     enabled: Boolean(
       firebaseUser?.uid &&
-        (screen === "categories" || screen === "settings" || screen === "browser")
+        (screen === "categories" ||
+          screen === "settings" ||
+          screen === "browser" ||
+          screen === "word_detail" ||
+          screen === "flashcards")
     ),
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
@@ -181,27 +187,35 @@ export function VocabularyPage() {
   );
 
   const dailyQuery = useQuery({
-    queryKey: queryKeys.vocabDaily(uid, activeTempDailyParam),
-    queryFn: ({ signal }) =>
-      apiRequest(
-        activeTempDailyParam
-          ? `/api/vocabulary/daily?level=${encodeURIComponent(activeTempDailyParam)}`
-          : "/api/vocabulary/daily",
-        { signal }
-      ),
+    queryKey: queryKeys.vocabDaily(uid, activeTempDailyParam, tempCategoryId),
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
+      if (activeTempDailyParam) params.set("level", activeTempDailyParam);
+      if (tempCategoryId) params.set("categoryId", tempCategoryId);
+      const qs = params.toString();
+      return apiRequest(qs ? `/api/vocabulary/daily?${qs}` : "/api/vocabulary/daily", { signal });
+    },
     enabled: dailyEnabled,
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   useEffect(() => {
     if (dailyEnabled && dailyQuery.data) {
-      const mergedDaily = activeTempDailyParam
-        ? dailyQuery.data
-        : applyPendingVocabCacheToDaily(uid, dailyQuery.data);
+      if (skipNextDailyDeckSortRef.current) {
+        skipNextDailyDeckSortRef.current = false;
+        return;
+      }
+      const mergedDaily =
+        activeTempDailyParam || tempCategoryId
+          ? {
+              ...dailyQuery.data,
+              words: applyPendingVocabCacheToWords(uid, dailyQuery.data.words || []),
+            }
+          : applyPendingVocabCacheToDaily(uid, dailyQuery.data);
       setDailySession(mergedDaily);
       setDeck(mergedDaily.words || []);
     }
-  }, [dailyEnabled, dailyQuery.data, activeTempDailyParam, uid]);
+  }, [dailyEnabled, dailyQuery.data, activeTempDailyParam, tempCategoryId, uid]);
 
   const reviewQuery = useQuery({
     queryKey: queryKeys.vocabReview(uid, reviewSubTab),
@@ -309,14 +323,38 @@ export function VocabularyPage() {
   };
 
   const openLearnDeck = () => {
+    skipNextDailyDeckSortRef.current = false;
     setDeckSource("daily");
     setDeckIndex(0);
+    if (dailyQuery.data) {
+      const merged =
+        activeTempDailyParam || tempCategoryId
+          ? {
+              ...dailyQuery.data,
+              words: applyPendingVocabCacheToWords(uid, dailyQuery.data.words || []),
+            }
+          : applyPendingVocabCacheToDaily(uid, dailyQuery.data);
+      setDailySession(merged);
+      setDeck(merged.words || []);
+    }
     navigateTo("word_detail");
   };
 
   const openFlashcards = () => {
+    skipNextDailyDeckSortRef.current = false;
     setDeckSource("daily");
     setDeckIndex(0);
+    if (dailyQuery.data) {
+      const merged =
+        activeTempDailyParam || tempCategoryId
+          ? {
+              ...dailyQuery.data,
+              words: applyPendingVocabCacheToWords(uid, dailyQuery.data.words || []),
+            }
+          : applyPendingVocabCacheToDaily(uid, dailyQuery.data);
+      setDailySession(merged);
+      setDeck(merged.words || []);
+    }
     navigateTo("flashcards");
   };
 
@@ -387,20 +425,24 @@ export function VocabularyPage() {
       setCelebrationOpen(true);
     }
 
-    // Optimistically update TanStack Query cache so Dashboard matches right away
-    queryClient.setQueryData(queryKeys.vocabDaily(uid, activeTempDailyParam), (old) => {
-      if (!old) return old;
-      const cap = old.dailyGoal || old.words?.length || 5;
-      const nextDone = wasAlreadyLearned
-        ? old.newWordsDone || 0
-        : Math.min(cap, (old.newWordsDone || 0) + 1);
-      return {
-        ...old,
-        words: patchDeckWords(old.words),
-        newWordsDone: nextDone,
-        isGoalCompleted: Boolean(old.isGoalCompleted || nextDone >= cap),
-      };
-    });
+    // Optimistically update TanStack Query cache without re-sorting mid-session
+    skipNextDailyDeckSortRef.current = true;
+    queryClient.setQueryData(
+      queryKeys.vocabDaily(uid, activeTempDailyParam, tempCategoryId),
+      (old) => {
+        if (!old) return old;
+        const cap = old.dailyGoal || old.words?.length || 5;
+        const nextDone = wasAlreadyLearned
+          ? old.newWordsDone || 0
+          : Math.min(cap, (old.newWordsDone || 0) + 1);
+        return {
+          ...old,
+          words: patchDeckWords(old.words),
+          newWordsDone: nextDone,
+          isGoalCompleted: Boolean(old.isGoalCompleted || nextDone >= cap),
+        };
+      }
+    );
 
     // 2. Known words are NOT stored in MongoDB or queued for DB sync; keep local-only.
     if (knowsWord !== false) {
@@ -822,9 +864,18 @@ export function VocabularyPage() {
           deck={deck}
           currentIndex={deckIndex}
           autoPronounce={autoPronounce}
-          profileLevel={profileVocabLevel}
           activeLevel={effectiveVocabLevel}
+          categories={categories}
+          activeCategoryId={tempCategoryId}
           onSelectTempLevel={deckSource === "daily" ? handleSelectTempCefr : undefined}
+          onSelectCategory={
+            deckSource === "daily"
+              ? (nextCatId) => {
+                  setTempCategoryId(nextCatId);
+                  setDeckIndex(0);
+                }
+              : undefined
+          }
           loading={dailyLoading}
           error={dailyError}
           busy={learnBusy}
@@ -845,9 +896,18 @@ export function VocabularyPage() {
         <VocabFlashcardsView
           deck={deck}
           currentIndex={deckIndex}
-          profileLevel={profileVocabLevel}
           activeLevel={effectiveVocabLevel}
+          categories={categories}
+          activeCategoryId={tempCategoryId}
           onSelectTempLevel={deckSource === "daily" ? handleSelectTempCefr : undefined}
+          onSelectCategory={
+            deckSource === "daily"
+              ? (nextCatId) => {
+                  setTempCategoryId(nextCatId);
+                  setDeckIndex(0);
+                }
+              : undefined
+          }
           loading={dailyLoading}
           error={dailyError}
           busy={learnBusy}

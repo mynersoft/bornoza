@@ -87,14 +87,16 @@ export const getVocabDaily = withAuth(async (request, { decoded, user }) => {
   const settings = await getUserVocabSettings(user);
   const { searchParams } = new URL(request.url);
   const rawLevel = (searchParams.get("level") || "").trim().toUpperCase();
+  const rawCategoryId = (searchParams.get("categoryId") || "").trim();
   const isValidOverride =
     rawLevel && (rawLevel === "ALL" || CEFR_LEVELS.includes(rawLevel));
 
-  if (isValidOverride && rawLevel !== settings.preferredLevel) {
+  if ((isValidOverride && rawLevel !== settings.preferredLevel) || rawCategoryId) {
     const data = await getTemporaryLevelVocabularyDeck({
       userId: decoded.uid,
       settings,
-      level: rawLevel,
+      level: isValidOverride ? rawLevel : settings.preferredLevel,
+      categoryId: rawCategoryId,
       now: new Date(),
     });
     return ok(data);
@@ -596,8 +598,16 @@ export const getVocabWords = withAuth(async (request, { decoded }) => {
     };
   });
 
+  const unknownItems = [];
+  const knownItems = [];
+  for (const item of items) {
+    const st = String(item?.progress?.status || "").toLowerCase();
+    if (st === "mastered" || Boolean(item?.progress?.learnedAt)) knownItems.push(item);
+    else unknownItems.push(item);
+  }
+
   return ok({
-    items,
+    items: [...unknownItems, ...knownItems],
     page,
     limit,
     total,

@@ -16,6 +16,7 @@ import {
   mapCefrToLearningLevel,
   normalizeCefrChoice,
 } from "../src/lib/fourStrandsUtils.js";
+import { sortKnownWordsLast } from "../src/lib/dailySyncQueue.js";
 import { validateSpeakingTurn } from "../src/validators/speaking.validator.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -205,8 +206,18 @@ test("Reading omits search box and level/category filters use mobile-responsive 
     "utf8"
   );
   assert.doesNotMatch(readingPage, /Search reading passages/);
+  assert.doesNotMatch(readingPage, /Word Lookup:/);
+  assert.doesNotMatch(readingPage, /Save to My Vocabulary/);
+  assert.match(readingPage, /formatLookupWordTitle\(lookupWord\.word\)/);
+  assert.match(readingPage, /Add to Bookmark/);
   assert.match(readingPage, /aria-label="Filter by reading CEFR level"/);
   assert.match(readingPage, /aria-label="Filter by reading category"/);
+
+  const readingService = fs.readFileSync(
+    path.join(rootDir, "src/modules/reading/reading.service.js"),
+    "utf8"
+  );
+  assert.match(readingService, /isBookmarked/);
 
   for (const [rel, pattern] of [
     ["src/features/dashboard/PatternsPage.jsx", /aria-label="Filter patterns by CEFR level"/],
@@ -216,11 +227,36 @@ test("Reading omits search box and level/category filters use mobile-responsive 
     ["src/features/website/PublicWebsitePages.jsx", /aria-label="Filter public courses by level"/],
     ["src/components/vocabulary/VocabDashboardView.jsx", /aria-label="Filter vocabulary CEFR level"/],
     ["src/components/vocabulary/VocabLearnAndFlashcards.jsx", /aria-label="Temporary vocabulary CEFR level"/],
+    ["src/components/vocabulary/VocabLearnAndFlashcards.jsx", /aria-label="Filter learn words by category"/],
     ["src/components/vocabulary/VocabExploreAndStatsViews.jsx", /aria-label="Filter words by CEFR level"/],
     ["src/components/vocabulary/VocabExploreAndStatsViews.jsx", /aria-label="Filter words by category"/],
   ]) {
     const src = fs.readFileSync(path.join(rootDir, rel), "utf8");
     assert.match(src, pattern, `${rel} should use a responsive <select> dropdown`);
   }
+
+  const vocabDeckViews = fs.readFileSync(
+    path.join(rootDir, "src/components/vocabulary/VocabLearnAndFlashcards.jsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(vocabDeckViews, /Profile: \$\{profileLevel\}/);
+
+  const syncQueueSrc = fs.readFileSync(
+    path.join(rootDir, "src/lib/dailySyncQueue.js"),
+    "utf8"
+  );
+  assert.match(syncQueueSrc, /sortKnownWordsLast/);
+
+  const sorted = sortKnownWordsLast([
+    { id: "1", word: "burn", status: "mastered", progress: { status: "mastered" } },
+    { id: "2", word: "beach", status: "new", progress: { status: "new", learnedAt: null } },
+    { id: "3", word: "calm", status: "learning", progress: { status: "learning", learnedAt: "2026-01-01" } },
+    { id: "4", word: "anchor", status: "new", progress: null },
+  ]);
+  assert.deepEqual(
+    sorted.map((w) => w.word),
+    ["beach", "anchor", "burn", "calm"]
+  );
 });
+
 

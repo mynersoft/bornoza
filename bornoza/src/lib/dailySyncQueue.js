@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_SYNC_SETTINGS, normalizeSyncSettings } from "./dailySyncUtils";
+import { DEFAULT_SYNC_SETTINGS, normalizeSyncSettings } from "./dailySyncUtils.js";
 
 const QUEUE_KEY_PREFIX = "bornoza_daily_sync_queue_v1:";
 const SETTINGS_KEY_PREFIX = "bornoza_sync_settings_v1:";
@@ -277,19 +277,37 @@ export function writeSyncMeta(uid, meta) {
   emitSyncChange(id);
 }
 
+export function isLocalOrProgressKnownWord(word) {
+  if (!word) return false;
+  const status = String(word.progress?.status || word.status || "").toLowerCase();
+  return status === "mastered" || Boolean(word.progress?.learnedAt);
+}
+
+export function sortKnownWordsLast(words = []) {
+  if (!Array.isArray(words) || words.length <= 1) return words;
+  const unknown = [];
+  const known = [];
+  for (const w of words) {
+    if (isLocalOrProgressKnownWord(w)) known.push(w);
+    else unknown.push(w);
+  }
+  return [...unknown, ...known];
+}
+
 export function applyPendingVocabCacheToWords(uid, words = []) {
   const id = safeUid(uid);
-  if (!id || !Array.isArray(words) || words.length === 0) return words;
+  if (!Array.isArray(words) || words.length === 0) return words;
+  if (!id) return sortKnownWordsLast(words);
   const q = readSyncQueue(id);
   const localKnownIds = new Set(readLocalKnownWordIds(id));
   if (localKnownIds.size === 0 && q.vocabLearns.length === 0 && q.vocabFavorites.length === 0) {
-    return words;
+    return sortKnownWordsLast(words);
   }
 
   const learnMap = new Map(q.vocabLearns.map((i) => [String(i.vocabularyId), i]));
   const favMap = new Map(q.vocabFavorites.map((i) => [String(i.vocabularyId), i]));
 
-  return words.map((w) => {
+  const patched = words.map((w) => {
     const wid = String(w.id || "");
     const pendingLearn = learnMap.get(wid);
     const pendingFav = favMap.get(wid);
@@ -320,6 +338,8 @@ export function applyPendingVocabCacheToWords(uid, words = []) {
       },
     };
   });
+
+  return sortKnownWordsLast(patched);
 }
 
 export function applyPendingVocabCacheToDaily(uid, dailyData) {

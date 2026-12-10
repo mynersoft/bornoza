@@ -59,8 +59,12 @@ export const queryKeys = {
   vocabDashboard: (uid) => ["user", uid, "vocabulary", "dashboard"],
   vocabCategories: (uid) => ["user", uid, "vocabulary", "categories"],
   vocabSettings: (uid) => ["user", uid, "vocabulary", "settings"],
-  vocabDaily: (uid, level = null) =>
-    level ? ["user", uid, "vocabulary", "daily", level] : ["user", uid, "vocabulary", "daily"],
+  vocabDaily: (uid, level = null, categoryId = "") => {
+    if (level && categoryId) return ["user", uid, "vocabulary", "daily", level, categoryId];
+    if (level) return ["user", uid, "vocabulary", "daily", level];
+    if (categoryId) return ["user", uid, "vocabulary", "daily", "profile", categoryId];
+    return ["user", uid, "vocabulary", "daily"];
+  },
   vocabReview: (uid, tab) => ["user", uid, "vocabulary", "review", tab],
   vocabWords: (uid, params) => ["user", uid, "vocabulary", "words", params],
   vocabBookmarks: (uid) => ["user", uid, "vocabulary", "bookmarks"],

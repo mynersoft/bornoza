@@ -25,13 +25,26 @@ import {
 
 const DECK_CEFR_OPTIONS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
 
+function flattenDeckCategories(categories = []) {
+  const out = [];
+  for (const cat of categories) {
+    out.push(cat);
+    for (const sub of cat.subcategories || []) {
+      out.push({ ...sub, name: `${cat.name} · ${sub.name}` });
+    }
+  }
+  return out;
+}
+
 export function VocabWordDetailDeckView({
   deck,
   currentIndex,
   autoPronounce,
-  profileLevel = "A1",
   activeLevel = "A1",
+  categories = [],
+  activeCategoryId = "",
   onSelectTempLevel,
+  onSelectCategory,
   loading,
   error,
   busy,
@@ -45,6 +58,7 @@ export function VocabWordDetailDeckView({
   onKnowWord,
 }) {
   const currentWord = deck[currentIndex] || null;
+  const flatCategories = React.useMemo(() => flattenDeckCategories(categories), [categories]);
 
   useEffect(() => {
     if (currentWord?.word && autoPronounce) {
@@ -77,12 +91,16 @@ export function VocabWordDetailDeckView({
       />
 
       {onSelectTempLevel && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className={`grid gap-2.5 ${
+            flatCategories.length > 0 && onSelectCategory ? "grid-cols-2" : "grid-cols-1"
+          }`}
+        >
           <select
             value={activeLevel}
             onChange={(e) => onSelectTempLevel(e.target.value)}
             aria-label="Temporary vocabulary CEFR level"
-            className="min-h-[42px] rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+            className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
           >
             {DECK_CEFR_OPTIONS.map((lvl) => (
               <option key={lvl} value={lvl}>
@@ -90,11 +108,22 @@ export function VocabWordDetailDeckView({
               </option>
             ))}
           </select>
-          <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
-            {activeLevel !== profileLevel
-              ? `Temporary (Profile: ${profileLevel})`
-              : `Profile: ${profileLevel} · Temp switch`}
-          </span>
+
+          {flatCategories.length > 0 && onSelectCategory && (
+            <select
+              value={activeCategoryId}
+              onChange={(e) => onSelectCategory(e.target.value)}
+              aria-label="Filter learn words by category"
+              className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+            >
+              <option value="">All Categories</option>
+              {flatCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       )}
 
@@ -303,9 +332,11 @@ export function VocabWordDetailDeckView({
 export function VocabFlashcardsView({
   deck,
   currentIndex,
-  profileLevel = "A1",
   activeLevel = "A1",
+  categories = [],
+  activeCategoryId = "",
   onSelectTempLevel,
+  onSelectCategory,
   loading,
   error,
   busy,
@@ -320,6 +351,7 @@ export function VocabFlashcardsView({
 }) {
   const word = deck[currentIndex] || null;
   const [flipped, setFlipped] = useState(false);
+  const flatCategories = React.useMemo(() => flattenDeckCategories(categories), [categories]);
 
   useEffect(() => {
     setFlipped(false);
@@ -349,12 +381,16 @@ export function VocabFlashcardsView({
       />
 
       {onSelectTempLevel && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className={`grid gap-2.5 ${
+            flatCategories.length > 0 && onSelectCategory ? "grid-cols-2" : "grid-cols-1"
+          }`}
+        >
           <select
             value={activeLevel}
             onChange={(e) => onSelectTempLevel(e.target.value)}
             aria-label="Temporary flashcards CEFR level"
-            className="min-h-[42px] rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+            className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
           >
             {DECK_CEFR_OPTIONS.map((lvl) => (
               <option key={lvl} value={lvl}>
@@ -362,11 +398,22 @@ export function VocabFlashcardsView({
               </option>
             ))}
           </select>
-          <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
-            {activeLevel !== profileLevel
-              ? `Temporary (Profile: ${profileLevel})`
-              : `Profile: ${profileLevel} · Temp switch`}
-          </span>
+
+          {flatCategories.length > 0 && onSelectCategory && (
+            <select
+              value={activeCategoryId}
+              onChange={(e) => onSelectCategory(e.target.value)}
+              aria-label="Filter flashcards by category"
+              className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
+            >
+              <option value="">All Categories</option>
+              {flatCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       )}
 

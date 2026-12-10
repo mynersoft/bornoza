@@ -254,8 +254,8 @@ export function CommunityFeedPage() {
               Student Community
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-              Type directly or scan your English notebook, polish grammar with Writing Assistant, and
-              learn with fellow students.
+              Write in English, polish grammar & meaning with Writing Assistant, and learn with
+              fellow students.
             </p>
           </div>
 
@@ -308,7 +308,7 @@ export function CommunityFeedPage() {
             No writing posts yet
           </h2>
           <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-            Be the first student to write a short English paragraph or scan handwritten notes above!
+            Be the first student to write a short English paragraph above!
           </p>
         </div>
       ) : (

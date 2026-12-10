@@ -3,7 +3,6 @@ import { rateLimit } from "../rateLimit.js";
 import { ok } from "../response.js";
 import { withAuth } from "../../middleware/auth.js";
 import { checkWritingGrammar } from "../writingAssistantService.js";
-import { recognizeHandwritingImage } from "../communityOcrService.js";
 import { readJson } from "../../validators/auth.validator.js";
 import {
   createCommunityPost,
@@ -131,72 +130,6 @@ export const deletePostCommentHandler = withAuth(
     return ok(data);
   },
   { limit: 30 }
-);
-
-export const postCommunityOcrHandler = withAuth(
-  async (request, { user }) => {
-    enforceUserActionRateLimit(user, "ocr", 8);
-
-    const contentType = String(request.headers.get("content-type") || "").toLowerCase();
-    let imageBase64 = "";
-    let mimeType = "image/jpeg";
-
-    if (contentType.includes("multipart/form-data")) {
-      let formData;
-      try {
-        formData = await request.formData();
-      } catch {
-        throw new AppError(400, "INVALID_FORM_DATA", "Could not read uploaded image.");
-      }
-      const file = formData.get("image");
-      if (!file || typeof file.arrayBuffer !== "function") {
-        throw new AppError(400, "IMAGE_REQUIRED", "Please select or capture an image.");
-      }
-      if (file.size > 6 * 1024 * 1024) {
-        throw new AppError(
-          400,
-          "IMAGE_TOO_LARGE",
-          "Image must be 6 MB or smaller."
-        );
-      }
-      let buffer = Buffer.from(await file.arrayBuffer());
-      imageBase64 = buffer.toString("base64");
-      mimeType = file.type || "image/jpeg";
-      buffer.fill(0);
-      buffer = null;
-    } else {
-      const body = await readJson(request);
-      imageBase64 = String(body?.imageBase64 || "");
-      mimeType = String(body?.mimeType || "image/jpeg");
-    }
-
-    const isPremium =
-      user?.subscriptionStatus === "active" || user?.subscriptionStatus === "trial";
-
-    try {
-      const result = await recognizeHandwritingImage({
-        imageBase64,
-        mimeType,
-        userId: user?.firebaseUid || "system",
-        isPremium,
-      });
-
-      if (!result.text) {
-        throw new AppError(
-          422,
-          "NO_TEXT_FOUND",
-          "No readable English handwriting was detected. Please retake the photo in clearer lighting."
-        );
-      }
-
-      return ok({
-        text: result.text,
-      });
-    } finally {
-      imageBase64 = "";
-    }
-  },
-  { limit: 12 }
 );
 
 export const postWritingAssistantCheckHandler = withAuth(

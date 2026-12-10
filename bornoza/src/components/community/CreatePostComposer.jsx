@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Camera, Keyboard, Loader2, Send } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { StatusBanner, StudentAvatar } from "@/components/common/UiPrimitives";
 import { WritingAssistantEditor } from "@/components/writing/WritingAssistantEditor";
 import { MAX_POST_LENGTH } from "@/lib/communityUtils";
-import { HandwritingScannerModal } from "./HandwritingScannerModal";
 
 export function CreatePostComposer({
   displayName,
@@ -15,8 +14,6 @@ export function CreatePostComposer({
 }) {
   const editorRef = useRef(null);
   const [content, setContent] = useState("");
-  const [activeMethod, setActiveMethod] = useState("type");
-  const [scannerOpen, setScannerOpen] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [analysis, setAnalysis] = useState({ meaningCount: 0, totalCount: 0 });
 
@@ -60,41 +57,6 @@ export function CreatePostComposer({
         </div>
       </div>
 
-      {/* Only Two Writing Methods: Type | Scan Handwriting */}
-      <div className="mb-3 grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveMethod("type");
-            editorRef.current?.focus();
-          }}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border px-3 py-2 text-xs font-bold transition sm:text-sm ${
-            activeMethod === "type"
-              ? "border-[#0E6B3B] bg-[#E6F4EC] text-[#0E6B3B] dark:border-emerald-500 dark:bg-[#133A29] dark:text-emerald-300"
-              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-          }`}
-        >
-          <Keyboard className="h-4 w-4 shrink-0" />
-          <span>Type</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveMethod("scan");
-            setScannerOpen(true);
-          }}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border px-3 py-2 text-xs font-bold transition sm:text-sm ${
-            activeMethod === "scan"
-              ? "border-[#0E6B3B] bg-[#E6F4EC] text-[#0E6B3B] dark:border-emerald-500 dark:bg-[#133A29] dark:text-emerald-300"
-              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-          }`}
-        >
-          <Camera className="h-4 w-4 shrink-0" />
-          <span>Scan Handwriting</span>
-        </button>
-      </div>
-
       {feedback && (
         <div className="mb-3">
           <StatusBanner
@@ -117,7 +79,7 @@ export function CreatePostComposer({
         compact={true}
         headerTitle="Writing Assistant"
         minEditorHeightClass="min-h-[150px]"
-        placeholder="Write your daily English paragraph or tap Scan Handwriting...\n(Typing & camera scan only — paste is disabled)"
+        placeholder="Write your daily English paragraph...\n(Direct typing only — paste is disabled)"
       />
 
       {analysis.meaningCount > 0 && (
@@ -150,23 +112,6 @@ export function CreatePostComposer({
           )}
         </button>
       </div>
-
-      <HandwritingScannerModal
-        open={scannerOpen}
-        onClose={() => {
-          setScannerOpen(false);
-          setActiveMethod("type");
-        }}
-        onExtractedText={(extractedText) => {
-          editorRef.current?.insertOrAppendText(extractedText, { autoCheck: true });
-          setActiveMethod("type");
-          setFeedback({
-            tone: "info",
-            message:
-              "Handwriting extracted! Review Writing Assistant suggestions below and tap Post when ready.",
-          });
-        }}
-      />
     </section>
   );
 }

@@ -195,7 +195,6 @@ test("Community & Writing Assistant routes exist, run on nodejs runtime, and use
     ["src/app/api/v1/community/posts/[postId]/like/route.js", ["POST"]],
     ["src/app/api/v1/community/posts/[postId]/comments/route.js", ["GET", "POST"]],
     ["src/app/api/v1/community/posts/[postId]/comments/[commentId]/route.js", ["DELETE"]],
-    ["src/app/api/v1/community/ocr/route.js", ["POST"]],
     ["src/app/api/v1/writing-assistant/check/route.js", ["POST"]],
   ];
 
@@ -212,13 +211,20 @@ test("Community & Writing Assistant routes exist, run on nodejs runtime, and use
     }
   }
 
+  for (const removedPath of [
+    "src/components/community/HandwritingScannerModal.jsx",
+    "src/lib/communityOcrService.js",
+    "src/app/api/v1/community/ocr/route.js",
+  ]) {
+    assert.equal(fs.existsSync(path.join(rootDir, removedPath)), false, `${removedPath} should be removed`);
+  }
+
   const handlersSrc = fs.readFileSync(
     path.join(rootDir, "src/lib/handlers/community.handlers.js"),
     "utf8"
   );
   assert.match(handlersSrc, /withAuth/);
   assert.match(handlersSrc, /rateLimit/);
-  assert.match(handlersSrc, /buffer\.fill\(0\)/);
 });
 
 test("Client bundle never exposes server secrets, disables paste in Community composer, and uses JavaScript only", () => {
@@ -244,7 +250,7 @@ test("Client bundle never exposes server secrets, disables paste in Community co
     "utf8"
   );
   assert.match(composerSrc, /allowPaste=\{false\}/);
-  assert.match(composerSrc, /Scan Handwriting/);
+  assert.doesNotMatch(composerSrc, /Scan Handwriting|HandwritingScannerModal/);
   assert.doesNotMatch(composerSrc, /Follow|Bookmark|Share/);
 
   const editorSrc = fs.readFileSync(
@@ -257,16 +263,8 @@ test("Client bundle never exposes server secrets, disables paste in Community co
   assert.match(editorSrc, /checkNow/);
   assert.doesNotMatch(editorSrc, /insertText\(["']\s["']\)/);
 
-  const ocrSrc = fs.readFileSync(
-    path.join(rootDir, "src/lib/communityOcrService.js"),
-    "utf8"
-  );
-  assert.doesNotMatch(ocrSrc, /cloudinary|vercel\/blob|writeFile/i);
-  assert.match(ocrSrc, /cleanB64\s*=\s*""/);
-
   const envExample = fs.readFileSync(path.join(rootDir, ".env.example"), "utf8");
-  assert.match(envExample, /OCR_PROVIDER=/);
-  assert.match(envExample, /OCR_API_KEY=/);
+  assert.doesNotMatch(envExample, /OCR_PROVIDER=|OCR_API_KEY=/);
   assert.match(envExample, /LANGUAGETOOL_API_URL=/);
 });
 

@@ -227,7 +227,7 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
   onAnalysisChangeRef.current = onAnalysisChange;
 
   const notifyBlockedPaste = useCallback(() => {
-    setPasteNotice("Paste & drag-drop are disabled here. Type directly or scan handwriting.");
+    setPasteNotice("Paste & drag-drop are disabled here. Please type directly.");
     if (pasteNoticeTimerRef.current) clearTimeout(pasteNoticeTimerRef.current);
     pasteNoticeTimerRef.current = setTimeout(() => setPasteNotice(""), 3500);
   }, []);

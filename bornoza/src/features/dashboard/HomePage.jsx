@@ -470,7 +470,7 @@ export function HomePage() {
                 Student Community Feed
               </h3>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                Write English posts, scan handwritten notes & encourage peers
+                Write English posts, check clarity & encourage fellow students
               </p>
             </div>
           </div>

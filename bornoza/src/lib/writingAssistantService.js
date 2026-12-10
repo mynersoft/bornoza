@@ -3,6 +3,11 @@ import {
   getBanglaExplanationForMatch,
   normalizeWritingLanguage,
 } from "./communityUtils.js";
+import {
+  analyzeTextMeaningWithAi,
+  detectLocalMeaningIssues,
+  mergeWritingMatches,
+} from "./meaningChecker.js";
 
 export { getBanglaExplanationForMatch };
 
@@ -74,7 +79,11 @@ export async function checkWritingGrammar({
   text,
   language = "en-US",
   maxChars = MAX_CHECK_TEXT_CHARS,
+  userId = "system",
+  isPremium = false,
+  includeAiMeaning = true,
   fetchImpl = globalThis.fetch,
+  meaningDeps = {},
 }) {
   if (typeof text !== "string") {
     throw new AppError(400, "VALIDATION_ERROR", "Text must be a string.");
@@ -95,7 +104,7 @@ export async function checkWritingGrammar({
   }
 
   const safeLanguage = normalizeWritingLanguage(language);
-  const cacheKey = `${safeLanguage}:${normalizedText}`;
+  const cacheKey = `${safeLanguage}:${includeAiMeaning ? "ai" : "lt"}:${normalizedText}`;
   const cached = readCache(cacheKey);
   if (cached) {
     return { ...cached, cached: true };
@@ -112,18 +121,33 @@ export async function checkWritingGrammar({
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
 
-  try {
-    const response = await fetchImpl(apiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json",
-      },
-      body: body.toString(),
-      ...(controller ? { signal: controller.signal } : {}),
-    });
+  const localMeaningMatches = detectLocalMeaningIssues(normalizedText);
 
-    if (response.status === 429) {
+  const aiMeaningPromise = includeAiMeaning
+    ? analyzeTextMeaningWithAi({
+        text: normalizedText,
+        language: safeLanguage,
+        userId,
+        isPremium,
+        deps: meaningDeps,
+      })
+    : Promise.resolve([]);
+
+  try {
+    const [ltResponse, aiMeaningMatches] = await Promise.all([
+      fetchImpl(apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: body.toString(),
+        ...(controller ? { signal: controller.signal } : {}),
+      }),
+      aiMeaningPromise,
+    ]);
+
+    if (ltResponse.status === 429) {
       throw new AppError(
         429,
         "WRITING_CHECKER_RATE_LIMITED",
@@ -131,7 +155,7 @@ export async function checkWritingGrammar({
       );
     }
 
-    if (!response.ok) {
+    if (!ltResponse.ok) {
       throw new AppError(
         502,
         "WRITING_CHECKER_UNAVAILABLE",
@@ -139,10 +163,16 @@ export async function checkWritingGrammar({
       );
     }
 
-    const data = await response.json();
-    const matches = Array.isArray(data?.matches)
+    const data = await ltResponse.json();
+    const languageToolMatches = Array.isArray(data?.matches)
       ? data.matches.map(sanitizeLanguageToolMatch).filter(Boolean)
       : [];
+
+    const matches = mergeWritingMatches({
+      languageToolMatches,
+      localMeaningMatches,
+      aiMeaningMatches,
+    });
 
     const result = {
       language: safeLanguage,

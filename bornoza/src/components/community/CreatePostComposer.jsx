@@ -18,6 +18,7 @@ export function CreatePostComposer({
   const [activeMethod, setActiveMethod] = useState("type");
   const [scannerOpen, setScannerOpen] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [analysis, setAnalysis] = useState({ meaningCount: 0, totalCount: 0 });
 
   const trimmed = content.trim();
   const isOverLimit = content.length > MAX_POST_LENGTH;
@@ -108,6 +109,7 @@ export function CreatePostComposer({
       <WritingAssistantEditor
         ref={editorRef}
         onChange={setContent}
+        onAnalysisChange={setAnalysis}
         maxChars={MAX_POST_LENGTH}
         allowPaste={false}
         showCopyClear={false}
@@ -117,6 +119,15 @@ export function CreatePostComposer({
         minEditorHeightClass="min-h-[150px]"
         placeholder="Write your daily English paragraph or tap Scan Handwriting...\n(Typing & camera scan only — paste is disabled)"
       />
+
+      {analysis.meaningCount > 0 && (
+        <div className="mt-3">
+          <StatusBanner
+            tone="warning"
+            message={`Writing Assistant found ${analysis.meaningCount} incomplete or unclear sentence${analysis.meaningCount > 1 ? "s" : ""}. Tap the highlighted text above to make it meaningful before posting.`}
+          />
+        </div>
+      )}
 
       {/* Publish Action */}
       <div className="mt-4 flex items-center justify-end">

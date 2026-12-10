@@ -77,10 +77,16 @@ export function normalizeWritingLanguage(rawLanguage) {
 }
 
 export function getBanglaExplanationForMatch(match) {
+  if (typeof match?.explanationBn === "string" && match.explanationBn.trim()) {
+    return match.explanationBn.trim();
+  }
   const rule = match?.rule?.id || "";
   const issue = match?.rule?.issueType || "";
   const category = match?.rule?.category?.name || "";
 
+  if (issue === "meaning" || rule.includes("MEANING")) {
+    return "বাক্যটি সম্পূর্ণ বা অর্থবহ মনে হচ্ছে না। পরিষ্কার অর্থ প্রকাশ করতে সম্পূর্ণ ও স্বাভাবিক ইংরেজি বাক্য লেখো।";
+  }
   if (issue === "misspelling" || rule.includes("MORFOLOGIK")) {
     return "শব্দটির বানান সম্ভবত ভুল হয়েছে। সঠিক বানানটি ব্যবহার করো।";
   }

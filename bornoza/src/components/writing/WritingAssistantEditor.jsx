@@ -123,13 +123,19 @@ function createCheckerExtension(issueClickRef) {
                   const to = textOffsetToDocPos(newState.doc, match.offset + match.length);
 
                   if (from >= 1 && to > from && to <= newState.doc.content.size) {
-                    const spelling = match.rule?.issueType === "misspelling";
+                    const issueType = match.rule?.issueType;
+                    const decorationClass =
+                      issueType === "misspelling"
+                        ? "bz-spelling-error"
+                        : issueType === "meaning"
+                          ? "bz-meaning-error"
+                          : "bz-grammar-error";
                     decorations.push(
                       Decoration.inline(
                         from,
                         to,
                         {
-                          class: spelling ? "bz-spelling-error" : "bz-grammar-error",
+                          class: decorationClass,
                         },
                         { issueIndex: index }
                       )
@@ -192,6 +198,7 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
     showHeaderBar = true,
     compact = false,
     autoCheckDelayMs = 1200,
+    onAnalysisChange,
   },
   ref
 ) {
@@ -212,10 +219,12 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
   const lastCheckedKeyRef = useRef("");
   const allowPasteRef = useRef(allowPaste);
   const onChangeRef = useRef(onChange);
+  const onAnalysisChangeRef = useRef(onAnalysisChange);
   const pasteNoticeTimerRef = useRef(null);
 
   allowPasteRef.current = allowPaste;
   onChangeRef.current = onChange;
+  onAnalysisChangeRef.current = onAnalysisChange;
 
   const notifyBlockedPaste = useCallback(() => {
     setPasteNotice("Paste & drag-drop are disabled here. Type directly or scan handwriting.");
@@ -504,9 +513,30 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
 
   const visibleMatches = matches.filter((match) => !ignored.includes(match.offset));
   const spellingErrors = visibleMatches.filter((match) => match.rule?.issueType === "misspelling");
-  const grammarErrors = visibleMatches.filter((match) => match.rule?.issueType !== "misspelling");
+  const meaningErrors = visibleMatches.filter((match) => match.rule?.issueType === "meaning");
+  const grammarErrors = visibleMatches.filter(
+    (match) => match.rule?.issueType !== "misspelling" && match.rule?.issueType !== "meaning"
+  );
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const overCharLimit = maxChars < 20_000 && text.length > maxChars;
+
+  useEffect(() => {
+    onAnalysisChangeRef.current?.({
+      checked,
+      loading,
+      totalCount: visibleMatches.length,
+      spellingCount: spellingErrors.length,
+      grammarCount: grammarErrors.length,
+      meaningCount: meaningErrors.length,
+    });
+  }, [
+    checked,
+    loading,
+    visibleMatches.length,
+    spellingErrors.length,
+    grammarErrors.length,
+    meaningErrors.length,
+  ]);
 
   const getOriginal = (match) => text.slice(match.offset, match.offset + match.length);
 
@@ -575,6 +605,16 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
           text-decoration-line: underline;
           text-decoration-style: wavy;
           text-decoration-color: #ef4444;
+          text-decoration-thickness: 2px;
+          cursor: pointer;
+          border-radius: 2px;
+        }
+
+        .bz-meaning-error {
+          background: rgba(139, 92, 246, 0.14);
+          text-decoration-line: underline;
+          text-decoration-style: wavy;
+          text-decoration-color: #8b5cf6;
           text-decoration-thickness: 2px;
           cursor: pointer;
           border-radius: 2px;
@@ -742,10 +782,16 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
               className={`text-xs font-extrabold uppercase tracking-wider ${
                 activeMatch.rule?.issueType === "misspelling"
                   ? "text-red-600 dark:text-red-400"
-                  : "text-orange-600 dark:text-orange-400"
+                  : activeMatch.rule?.issueType === "meaning"
+                    ? "text-violet-600 dark:text-violet-400"
+                    : "text-orange-600 dark:text-orange-400"
               }`}
             >
-              {activeMatch.rule?.issueType === "misspelling" ? "SPELLING" : "GRAMMAR"}
+              {activeMatch.rule?.issueType === "misspelling"
+                ? "SPELLING"
+                : activeMatch.rule?.issueType === "meaning"
+                  ? "MEANING & CLARITY"
+                  : "GRAMMAR"}
             </span>
 
             <button
@@ -843,7 +889,7 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-xl bg-slate-50 p-2.5 text-center dark:bg-slate-800/80">
                 <div className="text-xl font-extrabold text-slate-900 dark:text-white">
                   {visibleMatches.length}
@@ -863,6 +909,13 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
                   {grammarErrors.length}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">Grammar</div>
+              </div>
+
+              <div className="rounded-xl bg-violet-50 p-2.5 text-center dark:bg-violet-500/10">
+                <div className="text-xl font-extrabold text-violet-600 dark:text-violet-400">
+                  {meaningErrors.length}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">Meaning</div>
               </div>
             </div>
 
@@ -903,10 +956,16 @@ export const WritingAssistantEditor = forwardRef(function WritingAssistantEditor
                   className={`text-[11px] font-extrabold uppercase tracking-wider ${
                     match.rule?.issueType === "misspelling"
                       ? "text-red-600 dark:text-red-400"
-                      : "text-orange-600 dark:text-orange-400"
+                      : match.rule?.issueType === "meaning"
+                        ? "text-violet-600 dark:text-violet-400"
+                        : "text-orange-600 dark:text-orange-400"
                   }`}
                 >
-                  {match.rule?.issueType === "misspelling" ? "SPELLING" : "GRAMMAR"}
+                  {match.rule?.issueType === "misspelling"
+                    ? "SPELLING"
+                    : match.rule?.issueType === "meaning"
+                      ? "MEANING & CLARITY"
+                      : "GRAMMAR"}
                 </span>
                 <ChevronDown size={16} className="text-slate-400" />
               </div>

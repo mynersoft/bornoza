@@ -17,6 +17,11 @@ import {
   checkWritingGrammar,
   getWritingCheckerConfig,
 } from "../src/lib/writingAssistantService.js";
+import {
+  analyzeTextMeaningWithAi,
+  detectLocalMeaningIssues,
+  mergeWritingMatches,
+} from "../src/lib/meaningChecker.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -264,3 +269,116 @@ test("Client bundle never exposes server secrets, disables paste in Community co
   assert.match(envExample, /OCR_API_KEY=/);
   assert.match(envExample, /LANGUAGETOOL_API_URL=/);
 });
+
+test("detectLocalMeaningIssues catches 'Carry to.' and other incomplete/non-meaningful fragments without false positives", () => {
+  const screenshotSample = "Carry to. I am a student. Keep going.\nI will help you.";
+  const issues = detectLocalMeaningIssues(screenshotSample);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].offset, 0);
+  assert.equal(issues[0].length, 9);
+  assert.equal(screenshotSample.slice(issues[0].offset, issues[0].offset + issues[0].length), "Carry to.");
+  assert.equal(issues[0].rule.issueType, "meaning");
+  assert.ok(issues[0].replacements.length >= 1);
+  assert.match(issues[0].explanationBn, /অসম্পূর্ণ/);
+
+  assert.equal(detectLocalMeaningIssues("Because I was very tired.").length, 1);
+  assert.equal(detectLocalMeaningIssues("My friend happy today.").length, 1);
+  assert.equal(detectLocalMeaningIssues("I carry.").length, 1);
+  assert.equal(detectLocalMeaningIssues("She went to.").length, 1);
+
+  // Valid natural English phrases & WH-questions should NOT trigger false positives
+  const validText =
+    "Who are you talking to? Hold on. Come in. Keep going. Good morning! Thank you. I am learning English.";
+  assert.deepEqual(detectLocalMeaningIssues(validText), []);
+});
+
+test("analyzeTextMeaningWithAi locates valid snippets accurately and ignores hallucinations or disabled AI", async () => {
+  const sample = "I eat water every morning. I study hard.";
+  const aiIssues = await analyzeTextMeaningWithAi({
+    text: sample,
+    language: "en-US",
+    deps: {
+      getEffectiveAiConfig: async () => ({ isEnabled: true, provider: "gemini" }),
+      isAiProviderConfigured: () => true,
+      generateText: async () =>
+        JSON.stringify({
+          issues: [
+            {
+              original: "I eat water every morning.",
+              message: "Use 'drink' instead of 'eat' with liquids like water.",
+              explanationBn: "পানির ক্ষেত্রে 'eat' নয়, 'drink' ব্যবহার করা স্বাভাবিক।",
+              suggestions: ["I drink water every morning."],
+            },
+            {
+              original: "Sentence not in user text",
+              message: "Should be ignored",
+              suggestions: ["Ignored"],
+            },
+          ],
+        }),
+    },
+  });
+
+  assert.equal(aiIssues.length, 1);
+  assert.equal(aiIssues[0].offset, 0);
+  assert.equal(aiIssues[0].length, "I eat water every morning.".length);
+  assert.equal(aiIssues[0].rule.issueType, "meaning");
+  assert.equal(aiIssues[0].replacements[0].value, "I drink water every morning.");
+
+  const disabledIssues = await analyzeTextMeaningWithAi({
+    text: sample,
+    deps: {
+      getEffectiveAiConfig: async () => ({ isEnabled: false, provider: "gemini" }),
+      isAiProviderConfigured: () => true,
+    },
+  });
+  assert.deepEqual(disabledIssues, []);
+});
+
+test("checkWritingGrammar merges LanguageTool, local meaning rules, and AI semantic matches cleanly without duplicates", async () => {
+  const sample = `Carry to. I eat water. Keep going.`;
+  const result = await checkWritingGrammar({
+    text: sample,
+    language: "en-US",
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ matches: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    meaningDeps: {
+      getEffectiveAiConfig: async () => ({ isEnabled: true, provider: "gemini" }),
+      isAiProviderConfigured: () => true,
+      generateText: async () =>
+        JSON.stringify({
+          issues: [
+            {
+              original: "Carry to.",
+              message: "Incomplete phrase; specify what to carry or say 'Carry on.'",
+              explanationBn: "'Carry to.' অসম্পূর্ণ বাক্য। 'Carry on.' বা সম্পূর্ণ বাক্য ব্যবহার করো।",
+              suggestions: ["Carry on.", "Carry this to your desk."],
+            },
+            {
+              original: "I eat water.",
+              message: "Unnatural verb: use 'drink water' instead of 'eat water'.",
+              explanationBn: "পানি পান করার জন্য 'eat' নয়, 'drink' ব্যবহার হয়।",
+              suggestions: ["I drink water."],
+            },
+          ],
+        }),
+    },
+  });
+
+  // Both "Carry to." and "I eat water." caught, and "Carry to." is NOT duplicated between local & AI
+  assert.equal(result.matches.length, 2);
+  assert.equal(result.matches[0].rule.issueType, "meaning");
+  assert.equal(sample.slice(result.matches[0].offset, result.matches[0].offset + result.matches[0].length), "Carry to.");
+  assert.equal(sample.slice(result.matches[1].offset, result.matches[1].offset + result.matches[1].length), "I eat water.");
+
+  const editorSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/writing/WritingAssistantEditor.jsx"),
+    "utf8"
+  );
+  assert.match(editorSrc, /bz-meaning-error/);
+  assert.match(editorSrc, /MEANING & CLARITY/);
+});
+

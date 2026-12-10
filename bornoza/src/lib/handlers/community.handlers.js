@@ -203,10 +203,14 @@ export const postWritingAssistantCheckHandler = withAuth(
   async (request, { user }) => {
     enforceUserActionRateLimit(user, "writing-check", 35);
     const body = await readJson(request);
+    const isPremium =
+      user?.subscriptionStatus === "active" || user?.subscriptionStatus === "trial";
     const data = await checkWritingGrammar({
       text: body?.text,
       language: body?.language,
       maxChars: body?.maxChars,
+      userId: user?.firebaseUid || String(user?._id || "system"),
+      isPremium,
     });
     return ok(data);
   },

@@ -13,10 +13,12 @@ import {
   Loader2,
   MessageSquare,
   Mic,
+  PenSquare,
   Puzzle,
   ShieldCheck,
   Shuffle,
   Sparkles,
+  SpellCheck,
   Target,
   UserCircle2,
   Video,
@@ -447,6 +449,61 @@ export function HomePage() {
             <Loader2 className="h-5 w-5 shrink-0 animate-spin text-cyan-700 dark:text-cyan-400" />
           ) : (
             <ArrowRight className="h-5 w-5 shrink-0 text-cyan-700 transition-transform group-hover:translate-x-1 dark:text-cyan-400" />
+          )}
+        </button>
+      </section>
+
+      {/* 2-Column Writing & Community Practice Strip */}
+      <section className="grid gap-4 sm:grid-cols-2">
+        <button
+          type="button"
+          disabled={isNavPending}
+          onClick={() => navigateTo("/community", "Opening Student Community...")}
+          className="group flex items-center justify-between gap-4 rounded-3xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 p-5 text-left transition hover:border-emerald-300 disabled:opacity-80 dark:border-emerald-900/40 dark:from-emerald-950/30 dark:to-teal-950/20"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0E6B3B] to-teal-600 text-white shadow-md shadow-emerald-600/20">
+              <PenSquare className="h-6 w-6" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                Student Community Feed
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                Write English posts, scan handwritten notes & encourage peers
+              </p>
+            </div>
+          </div>
+          {isTarget("/community") ? (
+            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[#0E6B3B] dark:text-emerald-400" />
+          ) : (
+            <ArrowRight className="h-5 w-5 shrink-0 text-[#0E6B3B] transition-transform group-hover:translate-x-1 dark:text-emerald-400" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          disabled={isNavPending}
+          onClick={() => navigateTo("/writing-assistant", "Opening Writing Assistant...")}
+          className="group flex items-center justify-between gap-4 rounded-3xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50 to-violet-50 p-5 text-left transition hover:border-indigo-300 disabled:opacity-80 dark:border-indigo-900/40 dark:from-indigo-950/30 dark:to-violet-950/20"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/20">
+              <SpellCheck className="h-6 w-6" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                Writing Assistant
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                Check spelling, grammar & punctuation with Bangla explanations
+              </p>
+            </div>
+          </div>
+          {isTarget("/writing-assistant") ? (
+            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-indigo-700 dark:text-indigo-400" />
+          ) : (
+            <ArrowRight className="h-5 w-5 shrink-0 text-indigo-700 transition-transform group-hover:translate-x-1 dark:text-indigo-400" />
           )}
         </button>
       </section>

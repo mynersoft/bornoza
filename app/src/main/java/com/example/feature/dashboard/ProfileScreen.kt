@@ -96,13 +96,18 @@ fun ProfileScreen(
     fallbackEmail: String = "",
     onUploadAvatar: (Uri) -> Unit = {},
     onRemoveAvatar: () -> Unit = {},
-    onSave: (String, LearningLevel, Int, Boolean) -> Unit,
+    onSave: (String, LearningLevel, Int, Boolean, String?) -> Unit,
+    onViewPublicProfile: (String) -> Unit = {},
     onNavigateBack: () -> Unit,
     onClearBanner: () -> Unit
 ) {
     val context = LocalContext.current
     var displayName by rememberSaveable(profile?.displayName) {
         mutableStateOf(profile?.displayName.orEmpty())
+    }
+    val initialUsername = profile?.username?.takeIf { it.isNotBlank() } ?: actionState.backendUsername.orEmpty()
+    var usernameInput by rememberSaveable(initialUsername) {
+        mutableStateOf(initialUsername)
     }
     var level by rememberSaveable(profile?.learningLevel) {
         mutableStateOf(profile?.safeLevel ?: LearningLevel.Beginner)
@@ -434,6 +439,46 @@ fun ProfileScreen(
                                 .testTag("profile_name_input")
                         )
 
+                        val cleanPreviewUsername = usernameInput.trim().removePrefix("@").lowercase()
+                        OutlinedTextField(
+                            value = usernameInput,
+                            onValueChange = {
+                                usernameInput = it.lowercase().filter { ch -> ch in 'a'..'z' || ch in '0'..'9' || ch == '_' }
+                                if (actionState.bannerMessage != null) onClearBanner()
+                            },
+                            label = { Text("Community Username") },
+                            prefix = { Text("@") },
+                            supportingText = {
+                                Text(
+                                    text = if (cleanPreviewUsername.isNotBlank()) {
+                                        "Public URL: bornoza.vercel.app/u/$cleanPreviewUsername"
+                                    } else {
+                                        "3–24 chars: lowercase letters, numbers, single underscores"
+                                    }
+                                )
+                            },
+                            singleLine = true,
+                            enabled = !isBusyOrUploading,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_username_input")
+                        )
+
+                        val savedUsername = initialUsername.trim().removePrefix("@").lowercase()
+                        if (savedUsername.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { onViewPublicProfile(savedUsername) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("profile_view_public_button")
+                            ) {
+                                Text("View Public Profile (@$savedUsername)")
+                            }
+                        }
+
                         Text(
                             text = "Learning Level",
                             style = MaterialTheme.typography.titleMedium
@@ -498,7 +543,7 @@ fun ProfileScreen(
 
                         Button(
                             onClick = {
-                                onSave(displayName, level, goalMinutes, banglaExplanations)
+                                onSave(displayName, level, goalMinutes, banglaExplanations, usernameInput)
                             },
                             enabled = !isBusyOrUploading,
                             shape = RoundedCornerShape(14.dp),

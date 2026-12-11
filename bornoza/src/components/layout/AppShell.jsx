@@ -255,8 +255,18 @@ const SidebarContent = memo(function SidebarContent({
 });
 
 export function AppShell({ children }) {
-  const { backendUser, profileDoc, firebaseUser, isAdmin, syncError, refreshProfile, logout } =
-    useAuth();
+  const {
+    backendUser,
+    profileDoc,
+    firebaseUser,
+    isAdmin,
+    isEmailUnverified,
+    syncError,
+    refreshProfile,
+    resendVerification,
+    checkVerification,
+    logout,
+  } = useAuth();
   const { mode, isDark, setMode, toggleLightDark } = useTheme();
   const router = useRouter();
   const pathname = usePathname() || "/";
@@ -271,6 +281,9 @@ export function AppShell({ children }) {
 
   const [wotd, setWotd] = useState(null);
   const [navigatingTo, setNavigatingTo] = useState(null);
+  const [verifyBannerDismissed, setVerifyBannerDismissed] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyNote, setVerifyNote] = useState(null);
 
   const displayName =
     backendUser?.name || profileDoc?.displayName || firebaseUser?.displayName || "Learner";
@@ -471,6 +484,68 @@ export function AppShell({ children }) {
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10">
+          {isEmailUnverified && !verifyBannerDismissed && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs dark:border-amber-900/50 dark:bg-amber-950/30">
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-amber-900 dark:text-amber-200">
+                  Email verification pending ({firebaseUser?.email})
+                </p>
+                <p className="mt-0.5 text-amber-800/80 dark:text-amber-300/80">
+                  {verifyNote ||
+                    "You can keep learning now and verify your email anytime via the link in your inbox."}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={verifyBusy}
+                  onClick={async () => {
+                    setVerifyBusy(true);
+                    setVerifyNote(null);
+                    try {
+                      const ok = await checkVerification();
+                      if (!ok) {
+                        setVerifyNote("Still unverified — check your inbox or spam folder.");
+                      }
+                    } finally {
+                      setVerifyBusy(false);
+                    }
+                  }}
+                  className="rounded-xl bg-[#0E6B3B] px-3 py-1.5 font-bold text-white transition hover:bg-[#0B552F] disabled:opacity-60"
+                >
+                  I Verified
+                </button>
+                <button
+                  type="button"
+                  disabled={verifyBusy}
+                  onClick={async () => {
+                    setVerifyBusy(true);
+                    try {
+                      await resendVerification();
+                      setVerifyNote("Verification email sent again.");
+                    } catch (err) {
+                      setVerifyNote(
+                        err instanceof Error ? err.message : "Could not resend right now."
+                      );
+                    } finally {
+                      setVerifyBusy(false);
+                    }
+                  }}
+                  className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-900 transition hover:bg-amber-100/60 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+                >
+                  Resend
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVerifyBannerDismissed(true)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-amber-700 hover:bg-amber-200/50 dark:text-amber-300"
+                  aria-label="Dismiss email verification reminder"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           {syncError && (
             <div className="mb-4 flex flex-col gap-2">
               <StatusBanner tone="error" message={syncError} />

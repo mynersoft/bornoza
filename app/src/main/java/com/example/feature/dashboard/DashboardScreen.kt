@@ -29,22 +29,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -120,10 +127,18 @@ fun DashboardScreen(
     bottomBar: @Composable () -> Unit = {},
     isOnline: Boolean = true,
     showMenuButton: Boolean = true,
+    unreadNotificationCount: Int = 0,
+    hasPasswordProvider: Boolean = false,
+    onOpenNotifications: () -> Unit = {},
+    onCheckVerification: () -> Unit = {},
+    onResendVerification: () -> Unit = {},
     onOpenMenu: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
+    onOpenDailyPlan: () -> Unit = {},
+    onOpenCommunity: () -> Unit = {},
+    onOpenWritingAssistant: () -> Unit = {},
     onOpenSpeaking: () -> Unit = {},
     onOpenSentenceLearning: () -> Unit = {},
     onOpenVocabulary: () -> Unit = {},
@@ -155,7 +170,9 @@ fun DashboardScreen(
                 displayName = displayName,
                 avatarUrl = avatarUrl,
                 showMenuButton = showMenuButton,
+                unreadNotificationCount = unreadNotificationCount,
                 onOpenMenu = onOpenMenu,
+                onOpenNotifications = onOpenNotifications,
                 onStreakClick = onOpenProgress,
                 onAvatarClick = onOpenProgress
             )
@@ -210,6 +227,9 @@ fun DashboardScreen(
                             AllHomeFeaturesSection(
                                 level = level,
                                 currentDay = currentDay,
+                                onOpenDailyPlan = onOpenDailyPlan,
+                                onOpenCommunity = onOpenCommunity,
+                                onOpenWritingAssistant = onOpenWritingAssistant,
                                 onOpenSentenceLearning = onOpenSentenceLearning,
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
@@ -254,6 +274,17 @@ fun DashboardScreen(
                             }
                         }
 
+                        if (hasPasswordProvider && !isEmailVerified) {
+                            item {
+                                VerifyEmailPendingBannerCard(
+                                    email = profile?.email?.takeIf { it.isNotBlank() } ?: fallbackEmail,
+                                    isBusy = actionState.isVerificationBusy,
+                                    onCheckVerification = onCheckVerification,
+                                    onResendVerification = onResendVerification
+                                )
+                            }
+                        }
+
                         if (!isOnline) {
                             item {
                                 OfflineStatusCard(
@@ -276,6 +307,9 @@ fun DashboardScreen(
                             AllHomeFeaturesSection(
                                 level = level,
                                 currentDay = currentDay,
+                                onOpenDailyPlan = onOpenDailyPlan,
+                                onOpenCommunity = onOpenCommunity,
+                                onOpenWritingAssistant = onOpenWritingAssistant,
                                 onOpenSentenceLearning = onOpenSentenceLearning,
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
@@ -319,7 +353,9 @@ private fun HomeTopHeader(
     displayName: String,
     avatarUrl: String? = null,
     showMenuButton: Boolean,
+    unreadNotificationCount: Int = 0,
     onOpenMenu: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
     onStreakClick: () -> Unit,
     onAvatarClick: () -> Unit
 ) {
@@ -376,8 +412,32 @@ private fun HomeTopHeader(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                // Notification Bell
+                IconButton(
+                    onClick = onOpenNotifications,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_notifications_button")
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (unreadNotificationCount > 0) {
+                                Badge {
+                                    Text(if (unreadNotificationCount > 9) "9+" else "$unreadNotificationCount")
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Notifications,
+                            contentDescription = "Notifications",
+                            tint = homeTextPrimary()
+                        )
+                    }
+                }
+
                 // Quick Light/Dark Mode Toggle
                 IconButton(
                     onClick = { AppThemeManager.toggleLightDark(context, systemDark) },
@@ -458,6 +518,9 @@ private fun HomeTopHeader(
 private fun AllHomeFeaturesSection(
     level: String,
     currentDay: Int,
+    onOpenDailyPlan: () -> Unit = {},
+    onOpenCommunity: () -> Unit = {},
+    onOpenWritingAssistant: () -> Unit = {},
     onOpenSentenceLearning: () -> Unit,
     onOpenVocabulary: () -> Unit,
     onOpenReading: () -> Unit,
@@ -469,6 +532,124 @@ private fun AllHomeFeaturesSection(
     onOpenProgress: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // 0. 20-Min Daily 4-Strand Plan (Emerald-Cyan Hero Card)
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Color.Transparent,
+            shadowElevation = 3.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(onClick = onOpenDailyPlan)
+                .testTag("nav_daily_plan_card")
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF047857), Color(0xFF0284C7))
+                        )
+                    )
+                    .padding(20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HeroPillBadge(text = "20 Min / Day", bg = Color.White, fg = Color(0xFF047857))
+                            HeroPillBadge(
+                                text = "4 Strands · Level Check",
+                                bg = Color.White.copy(alpha = 0.2f),
+                                fg = Color.White
+                            )
+                        }
+                        Text(
+                            text = "Daily 4-Strand Plan",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Guided Recall, Audio Input, 4/3/2 Fluency Sprint & AI Output personalized to your CEFR level",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.9f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Button(
+                            onClick = onOpenDailyPlan,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF047857)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("quick_nav_daily_plan_button")
+                        ) {
+                            Text("Open Today's Plan", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CalendarToday,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        val isDarkGrid = LocalIsDarkTheme.current
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            HomeFeatureGridCard(
+                icon = Icons.Filled.Groups,
+                title = "Community & XP",
+                subtitle = "Write posts, tap words & climb XP leaderboard",
+                accent = if (isDarkGrid) Color(0xFFFBBF24) else Color(0xFFD97706),
+                accentBg = if (isDarkGrid) Color(0xFF451A03) else Color(0xFFFEF3C7),
+                testTag = "quick_nav_community_button",
+                onClick = onOpenCommunity,
+                modifier = Modifier.weight(1f)
+            )
+            HomeFeatureGridCard(
+                icon = Icons.Filled.AutoFixHigh,
+                title = "Writing Assistant",
+                subtitle = "Grammar, spelling & Bangla explanations",
+                accent = if (isDarkGrid) Color(0xFF34D399) else Color(0xFF059669),
+                accentBg = if (isDarkGrid) Color(0xFF064E3B) else Color(0xFFD1FAE5),
+                testTag = "quick_nav_writing_button",
+                onClick = onOpenWritingAssistant,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
         // 1. Spoken English & Sentence Patterns (Purple-Indigo Hero Card matching Image 3)
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -1309,3 +1490,74 @@ private fun BackendSyncWarningCard(
         }
     }
 }
+
+@Composable
+private fun VerifyEmailPendingBannerCard(
+    email: String,
+    isBusy: Boolean,
+    onCheckVerification: () -> Unit,
+    onResendVerification: () -> Unit
+) {
+    val isDark = LocalIsDarkTheme.current
+    val bg = if (isDark) Color(0xFF1E293B) else Color(0xFFFFFBEB)
+    val border = if (isDark) Color(0xFFD97706).copy(alpha = 0.5f) else Color(0xFFFDE68A)
+    val accent = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_verify_later_banner")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.MarkEmailUnread, contentDescription = null, tint = accent)
+                Text(
+                    text = "Verify your email anytime",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
+                )
+            }
+            Text(
+                text = if (email.isNotBlank()) "We sent a link to $email. You can keep learning while verifying."
+                else "Confirm your email link to keep your account protected.",
+                style = MaterialTheme.typography.bodySmall,
+                color = homeTextMuted()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onCheckVerification,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_verify_check_button")
+                ) {
+                    Text(if (isBusy) "Checking..." else "I Verified")
+                }
+                OutlinedButton(
+                    onClick = onResendVerification,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_verify_resend_button")
+                ) {
+                    Text("Resend Link")
+                }
+            }
+        }
+    }
+}
+

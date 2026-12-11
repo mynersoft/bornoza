@@ -117,7 +117,12 @@ import com.example.feature.call.RandomVideoCallRoute
 import com.example.feature.call.VideoCallRoute
 import com.example.feature.chat.ChatRoute
 import com.example.feature.chat.ChatViewModel
+import com.example.feature.community.CommunityRoute
+import com.example.feature.community.CommunityViewModel
+import com.example.feature.community.StudentPublicProfileRoute
 import com.example.feature.courses.student.CoursesRoute
+import com.example.feature.dailyplan.DailyPlanRoute
+import com.example.feature.dailyplan.DailyPlanViewModel
 import com.example.feature.dashboard.AppMainTab
 import com.example.feature.dashboard.DashboardScreen
 import com.example.feature.dashboard.DashboardViewModel
@@ -129,11 +134,14 @@ import com.example.feature.dashboard.SessionsScreen
 import com.example.feature.dashboard.StudentProfileDashboardScreen
 import com.example.feature.dashboard.StudentProfileDashboardViewModel
 import com.example.feature.dashboard.StudentSidebarContainer
+import com.example.feature.notifications.NotificationsBottomSheet
+import com.example.feature.notifications.NotificationsViewModel
 import com.example.feature.pattern.PatternViewModel
 import com.example.feature.reading.ui.ReadingRoute
 import com.example.feature.speaking.SpeakingRoute
 import com.example.feature.vocabulary.VocabularyRoute
 import com.example.feature.vocabulary.VocabularyViewModel
+import com.example.feature.writing.WritingAssistantRoute
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.EnglishAITheme
 import com.example.ui.theme.resolveIsDarkTheme
@@ -159,6 +167,10 @@ private object AppRoutes {
     const val COURSE_DETAIL = "courses/{courseId}"
     const val VIDEO_CALLS = "video_calls"
     const val RANDOM_VIDEO_CALL = "random_video_call"
+    const val DAILY_PLAN = "daily_plan"
+    const val COMMUNITY = "community"
+    const val STUDENT_PROFILE = "student_profile/{username}"
+    const val WRITING_ASSISTANT = "writing_assistant"
 }
 
 data class ChatDeepLinkTarget(
@@ -284,6 +296,7 @@ fun EnglishAIApp(
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
                 AuthViewModel(
+                    app = app,
                     authRepository = AuthRepository(Firebase.auth),
                     userRepository = UserRepository(db, Firebase.auth)
                 )
@@ -313,9 +326,11 @@ fun EnglishAIApp(
     }
 
     val user = currentUser
+    val deferredUids by AuthPreferences.observeDeferredUids(context).collectAsStateWithLifecycle()
     val isVerifiedCheck = remember(user, verificationRefreshTick) {
         user != null && !authRepository.requiresEmailVerification(user)
     }
+    val isVerificationDeferred = user?.uid?.let { it in deferredUids } == true
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -355,7 +370,7 @@ fun EnglishAIApp(
     if (user == null) {
         SystemBarsAppearance(lightStatusBars = !appDark, lightNavigationBars = !appDark)
         UnauthenticatedNavGraph(authViewModel = authViewModel)
-    } else if (!isVerifiedCheck) {
+    } else if (!isVerifiedCheck && !isVerificationDeferred) {
         SystemBarsAppearance(lightStatusBars = !appDark, lightNavigationBars = !appDark)
         val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
         EmailVerificationScreen(
@@ -367,6 +382,7 @@ fun EnglishAIApp(
                 )
             },
             onResendVerification = { authViewModel.resendVerificationEmail() },
+            onVerifyLater = { AuthPreferences.setVerificationDeferred(context, user.uid, true) },
             onSignOut = { authViewModel.signOut(credentialManager) }
         )
     } else {
@@ -500,6 +516,7 @@ private fun AuthenticatedNavGraph(
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
                 DashboardViewModel(
+                    app = app,
                     userRepository = UserRepository(db, Firebase.auth),
                     authRepository = AuthRepository(Firebase.auth),
                     currentUserId = currentUserId
@@ -513,6 +530,9 @@ private fun AuthenticatedNavGraph(
     val patternViewModel: PatternViewModel = viewModel(key = "pattern_$currentUserId")
     val chatViewModel: ChatViewModel = viewModel(key = "chat_$currentUserId")
     val callViewModel: CallViewModel = viewModel(key = "call_$currentUserId")
+    val notificationsViewModel: NotificationsViewModel = viewModel(key = "notif_$currentUserId")
+    val communityViewModel: CommunityViewModel = viewModel(key = "community_$currentUserId")
+    val dailyPlanViewModel: DailyPlanViewModel = viewModel(key = "daily_plan_$currentUserId")
 
     val profileState by dashboardViewModel.profileState.collectAsStateWithLifecycle()
     val sessionsState by dashboardViewModel.sessionsState.collectAsStateWithLifecycle()
@@ -523,6 +543,8 @@ private fun AuthenticatedNavGraph(
     val callLobbyState by callViewModel.lobby.collectAsStateWithLifecycle()
     val activeCallState by callViewModel.activeCall.collectAsStateWithLifecycle()
     val activeCallEngine by callViewModel.activeEngine.collectAsStateWithLifecycle()
+    val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
+    var showNotificationsSheet by remember { mutableStateOf(false) }
 
     val isOnline by remember(context) {
         NetworkMonitor.observeIsOnline(context)
@@ -545,6 +567,9 @@ private fun AuthenticatedNavGraph(
         dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)
         chatViewModel.loadLobby()
         callViewModel.loadLobby(silent = true)
+        notificationsViewModel.refresh(silent = true)
+        dailyPlanViewModel.refresh(silent = true)
+        communityViewModel.prefetch()
     }
 
     LaunchedEffect(remoteAvatarUrl) {
@@ -594,14 +619,7 @@ private fun AuthenticatedNavGraph(
         }
     }
 
-    if (profileState is UiState.Loading) {
-        SystemBarsAppearance(lightStatusBars = !appDark, lightNavigationBars = !appDark)
-        ProfileLoadingFallbackScreen(
-            isBusy = actionState.isBusy,
-            onSignOut = performSignOut
-        )
-        return
-    }
+    // DashboardViewModel emits cached/fallback profile immediately without blocking startup!
 
     if (loadedProfile?.safeAccountStatus == AccountStatus.DEACTIVATED) {
         SystemBarsAppearance(lightStatusBars = !appDark, lightNavigationBars = !appDark)
@@ -786,6 +804,18 @@ private fun AuthenticatedNavGraph(
                         studentDashboardViewModel.loadDashboard(silent = true)
                     }
                 },
+                onOpenDailyPlan = {
+                    dashboardViewModel.clearBanner()
+                    navController.navigate(AppRoutes.DAILY_PLAN)
+                },
+                onOpenCommunity = {
+                    dashboardViewModel.clearBanner()
+                    navController.navigate(AppRoutes.COMMUNITY)
+                },
+                onOpenWritingAssistant = {
+                    dashboardViewModel.clearBanner()
+                    navController.navigate(AppRoutes.WRITING_ASSISTANT)
+                },
                 onOpenReading = {
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.READING)
@@ -831,6 +861,18 @@ private fun AuthenticatedNavGraph(
                                 bottomBar = effectiveBottomBar,
                                 isOnline = isOnline,
                                 showMenuButton = !isWideScreen,
+                                unreadNotificationCount = notificationsState.unreadCount,
+                                hasPasswordProvider = dashboardViewModel.hasPasswordProvider(),
+                                onOpenNotifications = {
+                                    notificationsViewModel.refresh(silent = false)
+                                    showNotificationsSheet = true
+                                },
+                                onCheckVerification = {
+                                    dashboardViewModel.checkEmailVerificationStatus()
+                                },
+                                onResendVerification = {
+                                    dashboardViewModel.resendVerificationEmail()
+                                },
                                 onOpenMenu = openDrawer,
                                 onOpenProfile = {
                                     dashboardViewModel.clearBanner()
@@ -843,6 +885,18 @@ private fun AuthenticatedNavGraph(
                                 onOpenSecurity = {
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.SECURITY)
+                                },
+                                onOpenDailyPlan = {
+                                    dashboardViewModel.clearBanner()
+                                    navController.navigate(AppRoutes.DAILY_PLAN)
+                                },
+                                onOpenCommunity = {
+                                    dashboardViewModel.clearBanner()
+                                    navController.navigate(AppRoutes.COMMUNITY)
+                                },
+                                onOpenWritingAssistant = {
+                                    dashboardViewModel.clearBanner()
+                                    navController.navigate(AppRoutes.WRITING_ASSISTANT)
                                 },
                                 onOpenSpeaking = {
                                     dashboardViewModel.clearBanner()
@@ -1107,6 +1161,47 @@ private fun AuthenticatedNavGraph(
             }
         }
 
+        composable(AppRoutes.DAILY_PLAN) {
+            DailyPlanRoute(
+                vm = dailyPlanViewModel,
+                onOpenSpeakingTab = {
+                    selectedTab = AppMainTab.SPEAKING
+                    navController.popBackStack(AppRoutes.MAIN_TABS, inclusive = false)
+                },
+                onOpenProfile = { navController.navigate(AppRoutes.PROFILE) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoutes.COMMUNITY) {
+            CommunityRoute(
+                vm = communityViewModel,
+                onOpenPublicProfile = { username ->
+                    val encoded = Uri.encode(username.trim().removePrefix("@").lowercase())
+                    navController.navigate("student_profile/$encoded")
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = AppRoutes.STUDENT_PROFILE,
+            arguments = listOf(navArgument("username") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val username = backStackEntry.arguments?.getString("username").orEmpty()
+            StudentPublicProfileRoute(
+                username = username,
+                vm = communityViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoutes.WRITING_ASSISTANT) {
+            WritingAssistantRoute(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
         composable(AppRoutes.PROFILE) {
             ProfileScreen(
                 profile = loadedProfile,
@@ -1123,8 +1218,12 @@ private fun AuthenticatedNavGraph(
                         studentDashboardViewModel.loadDashboard(silent = true)
                     }
                 },
-                onSave = { name, level, goal, bangla ->
-                    dashboardViewModel.updateProfile(name, level, goal, bangla)
+                onSave = { name, level, goal, bangla, username ->
+                    dashboardViewModel.updateProfile(name, level, goal, bangla, username)
+                },
+                onViewPublicProfile = { username ->
+                    val encoded = Uri.encode(username.trim().removePrefix("@").lowercase())
+                    navController.navigate("student_profile/$encoded")
                 },
                 onNavigateBack = {
                     dashboardViewModel.clearBanner()
@@ -1170,6 +1269,12 @@ private fun AuthenticatedNavGraph(
                     dashboardViewModel.showError(msg)
                 },
                 onSignOut = performSignOut,
+                onCheckVerification = {
+                    dashboardViewModel.checkEmailVerificationStatus()
+                },
+                onResendVerification = {
+                    dashboardViewModel.resendVerificationEmail()
+                },
                 onNavigateBack = {
                     dashboardViewModel.clearBanner()
                     navController.popBackStack()
@@ -1251,61 +1356,62 @@ private fun AuthenticatedNavGraph(
                 onCancel = { showCallPermissionDialog = false }
             )
         }
-    }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ProfileLoadingFallbackScreen(
-    isBusy: Boolean,
-    onSignOut: () -> Unit
-) {
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                title = { Text("Bornoza") },
-                actions = {
-                    IconButton(
-                        onClick = onSignOut,
-                        enabled = !isBusy,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("loading_top_sign_out_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Sign Out"
-                        )
+        NotificationsBottomSheet(
+            visible = showNotificationsSheet,
+            state = notificationsState,
+            onDismiss = { showNotificationsSheet = false },
+            onRefresh = { notificationsViewModel.refresh(silent = false) },
+            onMarkAllRead = { notificationsViewModel.markAllRead() },
+            onDeleteNotification = { id -> notificationsViewModel.deleteNotification(id) },
+            onClickNotification = { item ->
+                if (!item.isRead) notificationsViewModel.markRead(item.id)
+                showNotificationsSheet = false
+                val route = item.actionRoute.trim().lowercase().removePrefix("/")
+                when {
+                    route.startsWith("u/") -> {
+                        val uname = Uri.encode(route.removePrefix("u/"))
+                        navController.navigate("student_profile/$uname")
+                    }
+                    route.contains("daily-plan") || route.contains("daily_plan") -> {
+                        navController.navigate(AppRoutes.DAILY_PLAN)
+                    }
+                    route.contains("community") -> {
+                        navController.navigate(AppRoutes.COMMUNITY)
+                    }
+                    route.contains("writing") -> {
+                        navController.navigate(AppRoutes.WRITING_ASSISTANT)
+                    }
+                    route.contains("vocab") -> {
+                        selectedTab = AppMainTab.VOCABULARY
+                    }
+                    route.contains("pattern") || route.contains("spoken") -> {
+                        selectedTab = AppMainTab.PATTERNS
+                    }
+                    route.contains("speak") -> {
+                        selectedTab = AppMainTab.SPEAKING
+                    }
+                    route.contains("read") -> {
+                        navController.navigate(AppRoutes.READING)
+                    }
+                    route.contains("course") -> {
+                        navController.navigate(AppRoutes.COURSES)
+                    }
+                    route.contains("chat") -> {
+                        selectedTab = AppMainTab.CHAT
+                    }
+                    route.contains("random") -> {
+                        navController.navigate(AppRoutes.RANDOM_VIDEO_CALL)
+                    }
+                    route.contains("call") || route.contains("video") -> {
+                        navController.navigate(AppRoutes.VIDEO_CALLS)
+                    }
+                    route.contains("progress") || route.contains("dashboard") -> {
+                        selectedTab = AppMainTab.PROGRESS
                     }
                 }
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                CircularProgressIndicator()
-                Text("Loading your account...")
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onSignOut,
-                    enabled = !isBusy,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("loading_sign_out_button")
-                ) {
-                    Text("Sign Out")
-                }
             }
-        }
+        )
     }
 }
 

@@ -61,5 +61,6 @@ class UserSessionDataCleaner @Inject constructor(
         database.courseDao().deleteModulesForUser(userId)
         database.courseDao().deleteCoursesForUser(userId)
         syncPrefs.clearAllSyncTimestamps()
+        FastJsonCache.clearUser(context, userId)
     }
 }

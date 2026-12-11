@@ -159,6 +159,20 @@ export function buildPublicMetadata(routeKey, overrides = {}) {
   const keywords = overrides.keywords || meta.keywords || DEFAULT_KEYWORDS;
   const noindex = overrides.noindex ?? meta.noindex ?? false;
   const follow = overrides.follow ?? meta.follow ?? true;
+  const lang = overrides.lang || meta.lang || "en";
+  const ogLocale = lang === "en-BD" ? "bn_BD" : "en_BD";
+  const languageAlternates =
+    canonicalPath === "/" || canonicalPath === "/english-learning-bangladesh"
+      ? {
+          en: `${SITE_URL}/`,
+          "en-BD": `${SITE_URL}/`,
+          "bn-BD": `${SITE_URL}/english-learning-bangladesh`,
+          "x-default": `${SITE_URL}/`,
+        }
+      : {
+          en: canonicalUrl,
+          "x-default": canonicalUrl,
+        };
 
   return {
     title,
@@ -166,6 +180,7 @@ export function buildPublicMetadata(routeKey, overrides = {}) {
     keywords,
     alternates: {
       canonical: canonicalUrl,
+      languages: languageAlternates,
     },
     robots: noindex
       ? { index: false, follow }
@@ -184,6 +199,8 @@ export function buildPublicMetadata(routeKey, overrides = {}) {
       type: "website",
       siteName: SITE_NAME,
       url: canonicalUrl,
+      locale: ogLocale,
+      alternateLocale: ["bn_BD", "en_US", "en_GB"].filter((loc) => loc !== ogLocale),
       title,
       description,
       images: [
@@ -241,6 +258,57 @@ export function buildBreadcrumbJsonLd(routeKey) {
         item: canonicalUrl,
       },
     ],
+  };
+}
+
+export function buildWebPageJsonLd(routeKey, pageType = "WebPage") {
+  const meta = PUBLIC_SEO_MAP[routeKey] || PUBLIC_SEO_MAP["/"];
+  const canonicalPath = meta.canonicalPath || "/";
+  const canonicalUrl =
+    canonicalPath === "/download"
+      ? APP_DOWNLOAD_CONFIG.canonicalUrl
+      : `${SITE_URL}${canonicalPath}`;
+
+  return {
+    "@context": "https://schema.org",
+    "@type": pageType,
+    url: canonicalUrl,
+    name: meta.title,
+    description: meta.description,
+    inLanguage: meta.lang === "en-BD" ? ["bn", "en"] : "en",
+    isPartOf: { "@id": `${SITE_URL}/#website` },
+    publisher: { "@id": `${SITE_URL}/#organization` },
+  };
+}
+
+export function buildCourseJsonLd(course, slug) {
+  if (!course) return null;
+  const courseUrl = `${SITE_URL}/courses/${slug}`;
+  const isPaid = Boolean(course.isPaid && Number(course.priceBdt || 0) > 0);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Course",
+    name: course.title,
+    description: course.subtitle || course.description || "Structured English learning course on Bornoza.",
+    url: courseUrl,
+    inLanguage: ["en", "bn"],
+    educationalLevel: course.level || "Beginner to Intermediate",
+    image: course.thumbnailUrl?.startsWith("http")
+      ? course.thumbnailUrl
+      : DEFAULT_OG_IMAGE,
+    provider: {
+      "@type": "EducationalOrganization",
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+    },
+    offers: {
+      "@type": "Offer",
+      category: isPaid ? "Paid" : "Free",
+      price: isPaid ? String(course.priceBdt) : "0",
+      priceCurrency: "BDT",
+      availability: "https://schema.org/InStock",
+      url: courseUrl,
+    },
   };
 }
 

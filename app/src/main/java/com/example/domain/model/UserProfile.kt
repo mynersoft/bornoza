@@ -34,6 +34,7 @@ data class UserProfile(
     val userId: String = "",
     val email: String = "",
     val displayName: String = "",
+    val username: String = "",
     val authProvider: String = "password",
     val emailVerified: Boolean = false,
     val learningLevel: String = LearningLevel.Beginner.name,

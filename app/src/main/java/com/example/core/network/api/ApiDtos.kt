@@ -803,3 +803,558 @@ data class StudentActivityResponseDto(
 data class RawStudentDashboardEnvelopeDto(
     val user: JsonElement? = null
 )
+
+/* ============================================================================
+ * STUDENT PROFILE & USERNAME SYNC DTOs
+ * ========================================================================== */
+
+@Serializable
+data class BackendPublicUserDto(
+    val id: String = "",
+    val name: String = "",
+    val username: String? = null,
+    val email: String = "",
+    val role: String = "student",
+    val status: String = "active",
+    val learningLevel: String? = null,
+    val photoUrl: String? = null,
+    val subscriptionStatus: String = "free",
+    val communityXp: Int = 0
+)
+
+@Serializable
+data class StudentProfileEnvelopeDto(
+    val user: BackendPublicUserDto = BackendPublicUserDto()
+)
+
+@Serializable
+data class UpdateStudentProfileRequestDto(
+    val name: String? = null,
+    val username: String? = null
+)
+
+/* ============================================================================
+ * COMMUNITY & XP LEADERBOARD DTOs
+ * ========================================================================== */
+
+@Serializable
+data class CommunityLevelDto(
+    val level: Int = 1,
+    val title: String = "Starter Writer",
+    val xp: Int = 0,
+    val currentFloor: Int = 0,
+    val nextThreshold: Int? = null,
+    val nextTitle: String? = null,
+    val xpToNext: Int = 0,
+    val progressPercent: Int = 0
+)
+
+@Serializable
+data class CommunityStatsDto(
+    val postsCount: Int = 0,
+    val commentsCount: Int = 0,
+    val likesGivenCount: Int = 0,
+    val likesReceivedCount: Int = 0
+)
+
+@Serializable
+data class CommunityAuthorDto(
+    val id: String = "",
+    val name: String = "Learner",
+    val username: String? = null,
+    val profileUrl: String? = null,
+    val photoUrl: String? = null,
+    val communityXp: Int = 0,
+    val communityLevel: CommunityLevelDto = CommunityLevelDto()
+)
+
+@Serializable
+data class CommunityProfileSummaryDto(
+    val id: String = "",
+    val name: String = "Learner",
+    val username: String? = null,
+    val profileUrl: String? = null,
+    val photoUrl: String? = null,
+    val communityXp: Int = 0,
+    val communityLevel: CommunityLevelDto = CommunityLevelDto(),
+    val communityStats: CommunityStatsDto = CommunityStatsDto()
+)
+
+@Serializable
+data class CommunityPublicUserProfileDto(
+    val id: String = "",
+    val name: String = "Learner",
+    val username: String? = null,
+    val profileUrl: String? = null,
+    val photoUrl: String? = null,
+    val communityXp: Int = 0,
+    val communityLevel: CommunityLevelDto = CommunityLevelDto(),
+    val communityStats: CommunityStatsDto = CommunityStatsDto(),
+    val learningLevel: String? = null,
+    val joinedAt: String? = null,
+    val isOwnProfile: Boolean = false
+)
+
+@Serializable
+data class CommunityPostDto(
+    val id: String = "",
+    val content: String = "",
+    val likeCount: Int = 0,
+    val commentCount: Int = 0,
+    val likedByMe: Boolean = false,
+    val isOwner: Boolean = false,
+    val edited: Boolean = false,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val author: CommunityAuthorDto = CommunityAuthorDto()
+)
+
+@Serializable
+data class CommunityFeedPageDto(
+    val items: List<CommunityPostDto> = emptyList(),
+    val page: Int = 1,
+    val limit: Int = 10,
+    val total: Int = 0,
+    val hasMore: Boolean = false,
+    val myProfile: CommunityProfileSummaryDto? = null
+)
+
+@Serializable
+data class CreatePostRequestDto(
+    val content: String
+)
+
+@Serializable
+data class CommunityCreatePostResponseDto(
+    val post: CommunityPostDto = CommunityPostDto(),
+    val xpSummary: CommunityProfileSummaryDto? = null
+)
+
+@Serializable
+data class CommunityPostEnvelopeDto(
+    val post: CommunityPostDto = CommunityPostDto()
+)
+
+@Serializable
+data class CommunityDeletePostResponseDto(
+    val deleted: Boolean = true,
+    val postId: String = "",
+    val xpSummary: CommunityProfileSummaryDto? = null
+)
+
+@Serializable
+data class CommunityToggleLikeResponseDto(
+    val postId: String = "",
+    val likedByMe: Boolean = false,
+    val likeCount: Int = 0,
+    val xpSummary: CommunityProfileSummaryDto? = null,
+    val authorXp: Int? = null
+)
+
+@Serializable
+data class CommunityCommentDto(
+    val id: String = "",
+    val postId: String = "",
+    val content: String = "",
+    val isOwner: Boolean = false,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val author: CommunityAuthorDto = CommunityAuthorDto()
+)
+
+@Serializable
+data class CommunityCommentsPageDto(
+    val items: List<CommunityCommentDto> = emptyList(),
+    val page: Int = 1,
+    val limit: Int = 20,
+    val total: Int = 0,
+    val hasMore: Boolean = false
+)
+
+@Serializable
+data class CreateCommentRequestDto(
+    val content: String
+)
+
+@Serializable
+data class CommunityCreateCommentResponseDto(
+    val comment: CommunityCommentDto = CommunityCommentDto(),
+    val commentCount: Int = 0,
+    val xpSummary: CommunityProfileSummaryDto? = null
+)
+
+@Serializable
+data class CommunityDeleteCommentResponseDto(
+    val deleted: Boolean = true,
+    val postId: String = "",
+    val commentId: String = "",
+    val commentCount: Int = 0,
+    val xpSummary: CommunityProfileSummaryDto? = null
+)
+
+@Serializable
+data class CommunityLeaderboardEntryDto(
+    val rank: Int = 1,
+    val id: String = "",
+    val name: String = "Learner",
+    val username: String? = null,
+    val profileUrl: String? = null,
+    val photoUrl: String? = null,
+    val communityXp: Int = 0,
+    val communityLevel: CommunityLevelDto = CommunityLevelDto(),
+    val communityStats: CommunityStatsDto = CommunityStatsDto(),
+    val isMe: Boolean = false
+)
+
+@Serializable
+data class CommunityLeaderboardResponseDto(
+    val items: List<CommunityLeaderboardEntryDto> = emptyList(),
+    val myRank: Int = 1,
+    val myProfile: CommunityProfileSummaryDto? = null
+)
+
+@Serializable
+data class CommunityPublicProfileResponseDto(
+    val profile: CommunityPublicUserProfileDto = CommunityPublicUserProfileDto(),
+    val posts: CommunityFeedPageDto = CommunityFeedPageDto()
+)
+
+/* ============================================================================
+ * WRITING ASSISTANT DTOs
+ * ========================================================================== */
+
+@Serializable
+data class WritingCheckRequestDto(
+    val text: String,
+    val language: String = "en-US",
+    val maxChars: Int? = null
+)
+
+@Serializable
+data class WritingReplacementDto(
+    val value: String = ""
+)
+
+@Serializable
+data class WritingRuleCategoryDto(
+    val id: String = "",
+    val name: String = ""
+)
+
+@Serializable
+data class WritingRuleDto(
+    val id: String = "",
+    val issueType: String = "",
+    val category: WritingRuleCategoryDto = WritingRuleCategoryDto()
+)
+
+@Serializable
+data class WritingMatchDto(
+    val message: String = "",
+    val shortMessage: String = "",
+    val offset: Int = 0,
+    val length: Int = 0,
+    val replacements: List<WritingReplacementDto> = emptyList(),
+    val rule: WritingRuleDto = WritingRuleDto(),
+    val explanationBn: String = ""
+)
+
+@Serializable
+data class WritingCheckResponseDto(
+    val language: String = "en-US",
+    val matches: List<WritingMatchDto> = emptyList(),
+    val checkedAt: String = "",
+    val cached: Boolean = false
+)
+
+/* ============================================================================
+ * 4-STRAND DAILY PLAN, PLACEMENT & SPEAKING MISTAKES DTOs
+ * ========================================================================== */
+
+@Serializable
+data class PlanRecallWordDto(
+    val id: String = "",
+    val word: String = "",
+    val meaning: String = "",
+    val pronunciation: String = "",
+    val partOfSpeech: String = "word",
+    val level: String = "A1",
+    val exampleEn: String = "",
+    val exampleBn: String = "",
+    val isDueReview: Boolean = false
+)
+
+@Serializable
+data class PlanPatternExampleDto(
+    val en: String = "",
+    val bn: String = ""
+)
+
+@Serializable
+data class PlanPatternDto(
+    val id: String = "",
+    val title: String = "",
+    val meaning: String = "",
+    val level: String = "A1",
+    val explanation: String = "",
+    val examples: List<PlanPatternExampleDto> = emptyList()
+)
+
+@Serializable
+data class PlanSpeakingMistakeDto(
+    val id: String = "",
+    val original: String = "",
+    val corrected: String = "",
+    val explanationBn: String = "",
+    val topic: String = "Daily Life",
+    val mistakeCount: Int = 1,
+    val reviewCount: Int = 0,
+    val isDue: Boolean = true,
+    val nextReviewAt: String? = null
+)
+
+@Serializable
+data class PlanSentenceDto(
+    val sentenceId: String = "",
+    val en: String = "",
+    val bn: String = ""
+)
+
+@Serializable
+data class PlanInputPassageDto(
+    val id: String = "",
+    val title: String = "",
+    val level: String = "A1",
+    val estimatedMinutes: Int = 3,
+    val sentences: List<PlanSentenceDto> = emptyList(),
+    val dictationTarget: String = ""
+)
+
+@Serializable
+data class DailyPlanCefrLevelsDto(
+    val vocabulary: String = "A1",
+    val patterns: String = "A1",
+    val reading: String = "A1"
+)
+
+@Serializable
+data class DailyPlanPlacementSummaryDto(
+    val completed: Boolean = false,
+    val cefrLevel: String = "A1",
+    val learningLevel: String = "beginner",
+    val scorePercent: Int? = null
+)
+
+@Serializable
+data class DailyPlanTodayProgressDto(
+    val completedStrands: List<String> = emptyList(),
+    val completedCount: Int = 0,
+    val totalStrands: Int = 4,
+    val percentComplete: Int = 0,
+    val totalRoutinesCompleted: Int = 0,
+    val lastWpm: Int = 0,
+    val todayActiveSpeakingTurns: Int = 0,
+    val todayDictationCount: Int = 0
+)
+
+@Serializable
+data class DailyPlanStrand1Dto(
+    val id: String = "strand1",
+    val title: String = "Language-Focused Learning",
+    val subtitle: String = "",
+    val estimatedMinutes: Int = 5,
+    val words: List<PlanRecallWordDto> = emptyList(),
+    val vocabularyCefr: String = "A1",
+    val patternsCefr: String = "A1",
+    val pattern: PlanPatternDto? = null,
+    val dueMistakes: List<PlanSpeakingMistakeDto> = emptyList(),
+    val dueMistakeCount: Int = 0
+)
+
+@Serializable
+data class DailyPlanStrand2Dto(
+    val id: String = "strand2",
+    val title: String = "Meaning-Focused Input",
+    val subtitle: String = "",
+    val estimatedMinutes: Int = 5,
+    val passage: PlanInputPassageDto? = null
+)
+
+@Serializable
+data class DailyPlanStrand3Dto(
+    val id: String = "strand3",
+    val title: String = "Fluency Development",
+    val subtitle: String = "",
+    val estimatedMinutes: Int = 5,
+    val passageTitle: String = "Familiar Fluency Drill",
+    val sentences: List<PlanSentenceDto> = emptyList(),
+    val retellPrompt: String = ""
+)
+
+@Serializable
+data class DailyPlanStrand4Dto(
+    val id: String = "strand4",
+    val title: String = "Meaning-Focused Output",
+    val subtitle: String = "",
+    val estimatedMinutes: Int = 5,
+    val topic: String = "Daily Conversation",
+    val level: String = "beginner",
+    val targetWords: List<String> = emptyList(),
+    val targetPattern: String = "",
+    val speakingPrompt: String = ""
+)
+
+@Serializable
+data class DailyPlanDto(
+    val todayDate: String = "",
+    val timezone: String = "Asia/Dhaka",
+    val dailyGoalWords: Int = 5,
+    val cefrLevels: DailyPlanCefrLevelsDto = DailyPlanCefrLevelsDto(),
+    val placement: DailyPlanPlacementSummaryDto = DailyPlanPlacementSummaryDto(),
+    val todayProgress: DailyPlanTodayProgressDto = DailyPlanTodayProgressDto(),
+    val strand1: DailyPlanStrand1Dto = DailyPlanStrand1Dto(),
+    val strand2: DailyPlanStrand2Dto = DailyPlanStrand2Dto(),
+    val strand3: DailyPlanStrand3Dto = DailyPlanStrand3Dto(),
+    val strand4: DailyPlanStrand4Dto = DailyPlanStrand4Dto()
+)
+
+@Serializable
+data class DailyPlanProgressRequestDto(
+    val strandId: String,
+    val minutesAdded: Int = 5,
+    val dictationCount: Int = 0,
+    val wpm: Int = 0
+)
+
+@Serializable
+data class DailyPlanProgressResponseDto(
+    val todayDate: String = "",
+    val completedStrands: List<String> = emptyList(),
+    val completedCount: Int = 0,
+    val percentComplete: Int = 0,
+    val routineJustCompleted: Boolean = false
+)
+
+@Serializable
+data class PlacementOptionDto(
+    val id: String = "",
+    val text: String = ""
+)
+
+@Serializable
+data class PlacementQuestionDto(
+    val id: String = "",
+    val level: String = "A1",
+    val skill: String = "",
+    val prompt: String = "",
+    val options: List<PlacementOptionDto> = emptyList()
+)
+
+@Serializable
+data class PlacementStateDto(
+    val completed: Boolean = false,
+    val cefrLevel: String = "A1",
+    val learningLevel: String = "beginner",
+    val scorePercent: Int? = null,
+    val completedAt: String? = null,
+    val questions: List<PlacementQuestionDto> = emptyList()
+)
+
+@Serializable
+data class PlacementAnswerInputDto(
+    val questionId: String,
+    val selectedId: String
+)
+
+@Serializable
+data class PlacementSubmitRequestDto(
+    val answers: List<PlacementAnswerInputDto>
+)
+
+@Serializable
+data class PlacementBreakdownDto(
+    val questionId: String = "",
+    val level: String = "",
+    val skill: String = "",
+    val isCorrect: Boolean = false,
+    val correctId: String = ""
+)
+
+@Serializable
+data class PlacementSubmitResponseDto(
+    val cefrLevel: String = "A1",
+    val learningLevel: String = "beginner",
+    val correctCount: Int = 0,
+    val totalCount: Int = 6,
+    val scorePercent: Int = 0,
+    val summaryBn: String = "",
+    val breakdown: List<PlacementBreakdownDto> = emptyList(),
+    val completed: Boolean = true,
+    val completedAt: String = ""
+)
+
+@Serializable
+data class MistakeReviewRequestDto(
+    val mistakeId: String,
+    val wasCorrect: Boolean
+)
+
+@Serializable
+data class MistakeReviewResponseDto(
+    val id: String = "",
+    val reviewCount: Int = 0,
+    val intervalDays: Int = 1,
+    val resolved: Boolean = false,
+    val nextReviewAt: String? = null
+)
+
+@Serializable
+data class SpeakingMistakesListResponseDto(
+    val dueCount: Int = 0,
+    val totalActive: Int = 0,
+    val items: List<PlanSpeakingMistakeDto> = emptyList()
+)
+
+/* ============================================================================
+ * NOTIFICATIONS DTOs
+ * ========================================================================== */
+
+@Serializable
+data class StudentNotificationDto(
+    val id: String = "",
+    val userId: String = "",
+    val type: String = "info",
+    val title: String = "",
+    val message: String = "",
+    val actionRoute: String = "",
+    val actionLabel: String = "",
+    val isRead: Boolean = false,
+    val readAt: String? = null,
+    val source: String = "system",
+    val createdAt: String? = null
+)
+
+@Serializable
+data class NotificationsListResponseDto(
+    val items: List<StudentNotificationDto> = emptyList(),
+    val unreadCount: Int = 0
+)
+
+@Serializable
+data class NotificationReadAllResponseDto(
+    val modifiedCount: Int = 0,
+    val unreadCount: Int = 0
+)
+
+@Serializable
+data class NotificationSingleResponseDto(
+    val notification: StudentNotificationDto? = null,
+    val unreadCount: Int = 0
+)
+
+@Serializable
+data class NotificationDeleteResponseDto(
+    val deleted: Boolean = true,
+    val unreadCount: Int = 0
+)
+

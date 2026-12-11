@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { AppError } from "../../lib/errors.js";
 import {
+  COMMUNITY_XP_RULES,
   DEFAULT_FEED_LIMIT,
   MAX_FEED_LIMIT,
   buildStudentProfilePath,
@@ -73,22 +74,34 @@ function serializeProfileSummary(userDoc) {
   };
 }
 
-async function backfillMissingUsernamesOnAuthors(docs = [], isUserDocs = false) {
-  const missingMap = new Map();
+async function ensureAuthorsSynced(docs = [], { isUserDocs = false, minExpectedXp = 0 } = {}) {
+  const toSyncMap = new Map();
   for (const item of docs) {
     const userObj = isUserDocs ? item : item?.authorId;
     if (!userObj || typeof userObj !== "object" || !userObj._id) continue;
-    if (!userObj.username) {
-      missingMap.set(String(userObj._id), userObj);
+    const currentXp = Number(userObj.communityXp || 0);
+    const needsXpSync =
+      typeof userObj.communityXp !== "number" ||
+      !userObj.communityStats ||
+      (minExpectedXp > 0 && currentXp < minExpectedXp);
+    const needsUsername = !userObj.username;
+    if (needsXpSync || needsUsername) {
+      const key = String(userObj._id);
+      if (!toSyncMap.has(key)) toSyncMap.set(key, []);
+      toSyncMap.get(key).push(userObj);
     }
   }
-  if (missingMap.size === 0) return;
+  if (toSyncMap.size === 0) return;
 
   await Promise.all(
-    Array.from(missingMap.values()).map(async (uDoc) => {
-      const ensured = await ensureUserUsername(uDoc).catch(() => null);
-      if (ensured) {
-        uDoc.username = ensured;
+    Array.from(toSyncMap.entries()).map(async ([authorId, userRefs]) => {
+      const synced = await syncUserCommunityXp(authorId).catch(() => null);
+      if (!synced) return;
+      for (const ref of userRefs) {
+        ref.name = synced.name || ref.name;
+        ref.username = synced.username || ref.username;
+        ref.communityXp = synced.communityXp;
+        ref.communityStats = synced.communityStats;
       }
     })
   );
@@ -189,25 +202,23 @@ export async function listCommunityFeed({
 
   const filter = { status: "active" };
 
-  const shouldSyncMyProfile =
-    !userDoc.username ||
-    !userDoc.communityStats ||
-    typeof userDoc.communityXp !== "number";
+  // Sync current user first so myProfile and any authored posts on this page reflect exact up-to-date XP.
+  const myProfile = await syncUserCommunityXp(userDoc._id);
 
-  const [posts, total, myProfile] = await Promise.all([
+  const [posts, total] = await Promise.all([
     CommunityPost.find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(safeLimit)
-      .populate("authorId", "name username photoUrl communityXp")
+      .populate("authorId", "name username photoUrl communityXp communityStats")
       .lean(),
     CommunityPost.countDocuments(filter),
-    shouldSyncMyProfile
-      ? syncUserCommunityXp(userDoc._id)
-      : Promise.resolve(serializeProfileSummary(userDoc)),
   ]);
 
-  await backfillMissingUsernamesOnAuthors(posts, false);
+  await ensureAuthorsSynced(posts, {
+    isUserDocs: false,
+    minExpectedXp: COMMUNITY_XP_RULES.POST_CREATED,
+  });
 
   const postIds = posts.map((p) => p._id);
   const likes =
@@ -296,7 +307,10 @@ export async function editCommunityPost({ userDoc, postId, content }) {
     throw new AppError(404, "POST_NOT_FOUND", "Post not found.");
   }
 
-  await backfillMissingUsernamesOnAuthors([updated], false);
+  await ensureAuthorsSynced(
+    [updated],
+    { isUserDocs: false, minExpectedXp: COMMUNITY_XP_RULES.POST_CREATED }
+  );
 
   const liked = await CommunityLike.exists({
     postId: objPostId,
@@ -442,12 +456,15 @@ export async function listPostComments({
       .sort({ createdAt: 1, _id: 1 })
       .skip(skip)
       .limit(safeLimit)
-      .populate("authorId", "name username photoUrl communityXp")
+      .populate("authorId", "name username photoUrl communityXp communityStats")
       .lean(),
     CommunityComment.countDocuments(filter),
   ]);
 
-  await backfillMissingUsernamesOnAuthors(comments, false);
+  await ensureAuthorsSynced(comments, {
+    isUserDocs: false,
+    minExpectedXp: COMMUNITY_XP_RULES.COMMENT_CREATED,
+  });
 
   const items = comments.map((c) =>
     serializeComment(c, { currentUserId: userDoc._id })
@@ -551,13 +568,35 @@ export async function getCommunityLeaderboard({ userDoc, limit = 20 }) {
   const safeLimit = Math.max(1, Math.min(50, Number.parseInt(limit, 10) || 20));
   const myProfile = await syncUserCommunityXp(userDoc._id);
 
+  // Lazily backfill any active community contributors whose XP hasn't been synced yet.
+  const [postAuthorIds, commentAuthorIds] = await Promise.all([
+    CommunityPost.distinct("authorId", { status: "active" }),
+    CommunityComment.distinct("authorId"),
+  ]);
+  const contributorIds = Array.from(
+    new Set([...postAuthorIds, ...commentAuthorIds].map((id) => String(id)))
+  );
+  if (contributorIds.length > 0) {
+    const unsynced = await User.find({
+      _id: { $in: contributorIds },
+      status: "active",
+      $or: [{ communityXp: { $exists: false } }, { communityXp: 0 }],
+    })
+      .select("_id")
+      .limit(40)
+      .lean();
+    if (unsynced.length > 0) {
+      await Promise.all(unsynced.map((u) => syncUserCommunityXp(u._id).catch(() => null)));
+    }
+  }
+
   const topUsers = await User.find({ status: "active" })
     .sort({ communityXp: -1, "communityStats.postsCount": -1, createdAt: 1 })
     .limit(safeLimit)
     .select("_id name username email photoUrl communityXp communityStats createdAt")
     .lean();
 
-  await backfillMissingUsernamesOnAuthors(topUsers, true);
+  await ensureAuthorsSynced(topUsers, { isUserDocs: true, minExpectedXp: 0 });
 
   const items = topUsers.map((u, idx) => ({
     rank: idx + 1,
@@ -604,13 +643,13 @@ export async function getCommunityUserProfile({
 
   const filter = { authorId: targetUser._id, status: "active" };
 
-  const [syncedProfile, posts, total] = await Promise.all([
-    syncUserCommunityXp(targetUser._id),
+  const syncedProfile = await syncUserCommunityXp(targetUser._id);
+  const [posts, total] = await Promise.all([
     CommunityPost.find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(safeLimit)
-      .populate("authorId", "name username photoUrl communityXp")
+      .populate("authorId", "name username photoUrl communityXp communityStats")
       .lean(),
     CommunityPost.countDocuments(filter),
   ]);

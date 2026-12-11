@@ -3,11 +3,15 @@ package com.example.core.network.di
 import android.content.Context
 import com.example.core.network.ApiJson
 import com.example.core.network.BackendUrlConfig
+import com.example.core.network.api.CommunityApi
 import com.example.core.network.api.CourseApi
+import com.example.core.network.api.DailyPlanApi
+import com.example.core.network.api.NotificationApi
 import com.example.core.network.api.PatternApi
 import com.example.core.network.api.ReadingApi
 import com.example.core.network.api.StudentApi
 import com.example.core.network.api.VocabularyApi
+import com.example.core.network.api.WritingAssistantApi
 import com.example.core.network.interceptors.AuthHeaderInterceptor
 import com.example.core.network.interceptors.DebugRedactedLogging
 import com.example.core.network.interceptors.ExponentialBackoffRetryInterceptor
@@ -150,4 +154,24 @@ object NetworkModule {
     @Singleton
     fun provideStudentApi(retrofit: Retrofit): StudentApi =
         retrofit.create(StudentApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideCommunityApi(retrofit: Retrofit): CommunityApi =
+        retrofit.create(CommunityApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideWritingAssistantApi(retrofit: Retrofit): WritingAssistantApi =
+        retrofit.create(WritingAssistantApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideDailyPlanApi(retrofit: Retrofit): DailyPlanApi =
+        retrofit.create(DailyPlanApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideNotificationApi(retrofit: Retrofit): NotificationApi =
+        retrofit.create(NotificationApi::class.java)
 }

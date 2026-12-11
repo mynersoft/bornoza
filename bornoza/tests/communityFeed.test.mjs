@@ -529,4 +529,29 @@ test("Student name/username update fix, XP leaderboard, and unique /u/[username]
   assert.match(cardSrc, /communityXp/);
 });
 
+test("Feed XP stays consistent with Leaderboard by syncing before queries and hydrating post authors", () => {
+  const serviceSrc = fs.readFileSync(
+    path.join(rootDir, "src/modules/community/community.service.js"),
+    "utf8"
+  );
+  // Ensure listCommunityFeed awaits syncUserCommunityXp before querying CommunityPost
+  const listFeedStart = serviceSrc.indexOf("export async function listCommunityFeed");
+  const listFeedEnd = serviceSrc.indexOf("export async function createCommunityPost");
+  const listFeedBody = serviceSrc.slice(listFeedStart, listFeedEnd);
+  const syncIdx = listFeedBody.indexOf("await syncUserCommunityXp(userDoc._id)");
+  const findIdx = listFeedBody.indexOf("CommunityPost.find(filter)");
+  assert.ok(syncIdx !== -1 && findIdx !== -1 && syncIdx < findIdx);
+
+  // Ensure authors on active posts/comments are backfilled when missing or below minimum action XP
+  assert.match(listFeedBody, /ensureAuthorsSynced\(posts,\s*\{[\s\S]*minExpectedXp:\s*COMMUNITY_XP_RULES\.POST_CREATED/);
+  assert.match(serviceSrc, /ensureAuthorsSynced\(comments,\s*\{[\s\S]*minExpectedXp:\s*COMMUNITY_XP_RULES\.COMMENT_CREATED/);
+
+  // Ensure CommunityFeedPage syncs fresh leaderboard XP back into cached feed posts
+  const communityPageSrc = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/CommunityFeedPage.jsx"),
+    "utf8"
+  );
+  assert.match(communityPageSrc, /xpByAuthorId/);
+  assert.match(communityPageSrc, /qc\.setQueryData\(feedKey/);
+});
 

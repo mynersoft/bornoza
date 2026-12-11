@@ -59,6 +59,30 @@ function friendlyAuthError(err) {
   }
 }
 
+const VERIFY_LATER_PREFIX = "bornoza_verify_later_";
+
+function getVerifyLaterStorage(uid) {
+  if (typeof window === "undefined" || !uid) return false;
+  try {
+    return localStorage.getItem(`${VERIFY_LATER_PREFIX}${uid}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setVerifyLaterStorage(uid, deferred) {
+  if (typeof window === "undefined" || !uid) return;
+  try {
+    if (deferred) {
+      localStorage.setItem(`${VERIFY_LATER_PREFIX}${uid}`, "1");
+    } else {
+      localStorage.removeItem(`${VERIFY_LATER_PREFIX}${uid}`);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function AuthProvider({ children }) {
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [backendUser, setBackendUser] = useState(null);
@@ -167,20 +191,20 @@ export function AuthProvider({ children }) {
         localStorage.setItem("bornoza_has_session", "1");
       }
       setInitializing(false);
-
-      const isPasswordProvider = user.providerData.some((p) => p.providerId === "password");
-      if (!isPasswordProvider || user.emailVerified) {
-        void syncWithBackendAndFirestore(user);
-      }
+      void syncWithBackendAndFirestore(user);
     });
     return () => unsub();
   }, [syncWithBackendAndFirestore]);
 
   const isPasswordUser =
     firebaseUser?.providerData.some((p) => p.providerId === "password") ?? false;
-  const requiresVerification = Boolean(
+  const isEmailUnverified = Boolean(
     firebaseUser && isPasswordUser && !firebaseUser.emailVerified && verificationTick >= 0
   );
+  const isVerifyLaterDeferred = Boolean(
+    firebaseUser?.uid && verificationTick >= 0 && getVerifyLaterStorage(firebaseUser.uid)
+  );
+  const requiresVerification = Boolean(isEmailUnverified && !isVerifyLaterDeferred);
   const isDeactivated = Boolean(
     (backendUser && backendUser.status !== "active") ||
       profileDoc?.accountStatus === "DEACTIVATED"
@@ -218,11 +242,13 @@ export function AuthProvider({ children }) {
     if (!auth) throw new Error("Firebase is not configured. Set NEXT_PUBLIC_FIREBASE_* env variables.");
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      setVerifyLaterStorage(cred.user.uid, true);
+      setVerificationTick((t) => t + 1);
       await updateProfile(cred.user, { displayName: name.trim() });
       if (typeof window !== "undefined") {
         localStorage.setItem("english_ai_last_email", email.trim());
       }
-      await sendEmailVerification(cred.user);
+      void sendEmailVerification(cred.user).catch(() => {});
       await syncWithBackendAndFirestore(cred.user, name.trim(), {
         learningLevel,
         dailyGoalMinutes,
@@ -260,11 +286,20 @@ export function AuthProvider({ children }) {
     await sendEmailVerification(auth.currentUser);
   };
 
+  const deferVerification = useCallback(() => {
+    const uid = auth?.currentUser?.uid;
+    if (!uid) return;
+    setVerifyLaterStorage(uid, true);
+    setVerificationTick((t) => t + 1);
+    void syncWithBackendAndFirestore(auth.currentUser);
+  }, [syncWithBackendAndFirestore]);
+
   const checkVerification = async () => {
     if (!auth?.currentUser) return false;
     await reload(auth.currentUser);
     setVerificationTick((t) => t + 1);
     if (auth.currentUser.emailVerified) {
+      setVerifyLaterStorage(auth.currentUser.uid, false);
       await syncWithBackendAndFirestore(auth.currentUser);
       return true;
     }

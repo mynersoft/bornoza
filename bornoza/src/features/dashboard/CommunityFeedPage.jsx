@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   useInfiniteQuery,
@@ -100,6 +100,47 @@ export function CommunityFeedPage() {
     ...SESSION_CACHE_QUERY_OPTIONS,
     refetchOnMount: true,
   });
+
+  useEffect(() => {
+    const lbItems = leaderboardQuery.data?.items;
+    const lbProfile = leaderboardQuery.data?.myProfile;
+    if (!lbItems?.length && !lbProfile) return;
+    const xpByAuthorId = new Map();
+    for (const entry of lbItems || []) {
+      if (entry?.id) {
+        xpByAuthorId.set(entry.id, {
+          xp: Number(entry.communityXp || 0),
+          level: entry.communityLevel,
+        });
+      }
+    }
+    if (lbProfile?.id) {
+      xpByAuthorId.set(lbProfile.id, {
+        xp: Number(lbProfile.communityXp || 0),
+        level: lbProfile.communityLevel,
+      });
+    }
+    if (xpByAuthorId.size === 0) return;
+
+    qc.setQueryData(feedKey, (old) =>
+      mapFeedPages(old, (page, index) => ({
+        ...page,
+        ...(index === 0 && lbProfile ? { myProfile: lbProfile } : {}),
+        items: (page.items || []).map((item) => {
+          const fresh = item?.author?.id ? xpByAuthorId.get(item.author.id) : null;
+          if (!fresh || fresh.xp === Number(item.author.communityXp || 0)) return item;
+          return {
+            ...item,
+            author: {
+              ...item.author,
+              communityXp: fresh.xp,
+              communityLevel: fresh.level || getCommunityLevelInfo(fresh.xp),
+            },
+          };
+        }),
+      }))
+    );
+  }, [feedKey, leaderboardQuery.data, qc]);
 
   const posts = useMemo(() => {
     const pages = data?.pages || [];

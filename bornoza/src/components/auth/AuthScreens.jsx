@@ -436,7 +436,7 @@ export function AuthFormCard({ initialView = "login" }) {
               disabled={loading}
               className="w-full rounded-2xl bg-[#0E6B3B] py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-[#0B552F] disabled:opacity-60"
             >
-              {loading ? "Creating account..." : "Create Account & Verify Email"}
+              {loading ? "Creating account..." : "Create Account & Continue"}
             </button>
           </form>
 
@@ -558,7 +558,8 @@ export function AuthPortal({ initialView = "login" }) {
 }
 
 export function EmailVerificationScreen() {
-  const { firebaseUser, resendVerification, checkVerification, logout } = useAuth();
+  const { firebaseUser, resendVerification, checkVerification, deferVerification, logout } =
+    useAuth();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
@@ -599,7 +600,7 @@ export function EmailVerificationScreen() {
           <span className="font-semibold text-slate-900 dark:text-white">
             {firebaseUser?.email}
           </span>
-          . Open the link, then tap below.
+          . Open the link, or verify later from your dashboard.
         </p>
 
         {msg && (
@@ -617,6 +618,14 @@ export function EmailVerificationScreen() {
           >
             <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
             I Have Verified My Email
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={deferVerification}
+            className="w-full rounded-2xl border border-emerald-200 bg-emerald-50/70 py-3 text-sm font-bold text-[#0E6B3B] transition hover:bg-emerald-100/70 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300"
+          >
+            Verify Later & Go to Home
           </button>
           <button
             type="button"

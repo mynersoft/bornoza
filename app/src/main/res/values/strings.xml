@@ -11,10 +11,11 @@
     <string name="verify_email_subtitle">To protect your learning account, please confirm your email address before entering the dashboard.</string>
     <string name="google_sign_in_cta">Continue with Google</string>
     <string name="sign_in_cta">Sign In</string>
-    <string name="create_account_cta">Create Account</string>
+    <string name="create_account_cta">Create Account &amp; Continue</string>
     <string name="send_reset_link_cta">Send Recovery Link</string>
     <string name="check_verification_cta">I Have Verified My Email</string>
     <string name="resend_verification_cta">Resend Verification Email</string>
+    <string name="verify_later_cta">Verify Later &amp; Go to Home</string>
     <string name="sign_out_cta">Sign Out</string>
     <string name="nav_home">Home</string>
     <string name="nav_pattern">Pattern</string>

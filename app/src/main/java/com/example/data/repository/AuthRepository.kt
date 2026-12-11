@@ -67,11 +67,13 @@ class AuthRepository(
     suspend fun registerWithEmail(
         displayName: String,
         email: String,
-        password: String
+        password: String,
+        onUserCreated: (FirebaseUser) -> Unit = {}
     ): Result<RegistrationOutcome> {
         return try {
             val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
             val user = result.user ?: return Result.failure(IllegalStateException("Registration failed to create user."))
+            onUserCreated(user)
             val profileUpdates = UserProfileChangeRequest.Builder()
                 .setDisplayName(displayName.trim())
                 .build()

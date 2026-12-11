@@ -81,6 +81,8 @@ fun SecuritySettingsScreen(
     onDeleteWithGoogleToken: (String) -> Unit,
     onAuthError: (String) -> Unit,
     onSignOut: () -> Unit,
+    onCheckVerification: () -> Unit = {},
+    onResendVerification: () -> Unit = {},
     onNavigateBack: () -> Unit,
     onClearBanner: () -> Unit
 ) {
@@ -184,6 +186,43 @@ fun SecuritySettingsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (isEmailVerified) SuccessGreen else MaterialTheme.colorScheme.tertiary
                             )
+                        }
+                        if (hasPasswordProvider && !isEmailVerified) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onCheckVerification,
+                                    enabled = !actionState.isVerificationBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("security_check_verification_button")
+                                ) {
+                                    if (actionState.isVerificationBusy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    } else {
+                                        Text("I Have Verified")
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onResendVerification,
+                                    enabled = !actionState.isVerificationBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("security_resend_verification_button")
+                                ) {
+                                    Text("Resend Link")
+                                }
+                            }
                         }
                     }
                 }

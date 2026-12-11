@@ -27,10 +27,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -115,6 +118,9 @@ fun StudentSidebarContainer(
     activeChatRoomsCount: Int,
     gesturesEnabled: Boolean = true,
     onSelectTab: (AppMainTab) -> Unit,
+    onOpenDailyPlan: () -> Unit = {},
+    onOpenCommunity: () -> Unit = {},
+    onOpenWritingAssistant: () -> Unit = {},
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
@@ -164,6 +170,9 @@ fun StudentSidebarContainer(
                 activeSessionsCount = activeSessionsCount,
                 activeChatRoomsCount = activeChatRoomsCount,
                 onSelectTab = { tab -> closeIfModal { onSelectTab(tab) } },
+                onOpenDailyPlan = { closeIfModal(onOpenDailyPlan) },
+                onOpenCommunity = { closeIfModal(onOpenCommunity) },
+                onOpenWritingAssistant = { closeIfModal(onOpenWritingAssistant) },
                 onOpenReading = { closeIfModal(onOpenReading) },
                 onOpenCourses = { closeIfModal(onOpenCourses) },
                 onOpenVideoCalls = { closeIfModal(onOpenVideoCalls) },
@@ -252,6 +261,9 @@ private fun StudentSidebarDrawerContent(
     activeSessionsCount: Int,
     activeChatRoomsCount: Int,
     onSelectTab: (AppMainTab) -> Unit,
+    onOpenDailyPlan: () -> Unit = {},
+    onOpenCommunity: () -> Unit = {},
+    onOpenWritingAssistant: () -> Unit = {},
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
@@ -403,6 +415,14 @@ private fun StudentSidebarDrawerContent(
                     onClick = { onSelectTab(AppMainTab.HOME) }
                 ),
                 StudentSidebarEntry(
+                    label = "20-Min Daily Plan",
+                    icon = Icons.Filled.CalendarToday,
+                    selected = false,
+                    badge = "4 Strands",
+                    tag = "student_drawer_daily_plan",
+                    onClick = onOpenDailyPlan
+                ),
+                StudentSidebarEntry(
                     label = "Vocabulary",
                     icon = Icons.Filled.Style,
                     selected = selectedTab == AppMainTab.VOCABULARY,
@@ -423,6 +443,22 @@ private fun StudentSidebarDrawerContent(
                     badge = "A1–C2",
                     tag = "student_drawer_reading",
                     onClick = onOpenReading
+                ),
+                StudentSidebarEntry(
+                    label = "Writing Assistant",
+                    icon = Icons.Filled.AutoFixHigh,
+                    selected = false,
+                    badge = "Bangla",
+                    tag = "student_drawer_writing_assistant",
+                    onClick = onOpenWritingAssistant
+                ),
+                StudentSidebarEntry(
+                    label = "Community & XP",
+                    icon = Icons.Filled.Groups,
+                    selected = false,
+                    badge = "Feed",
+                    tag = "student_drawer_community",
+                    onClick = onOpenCommunity
                 ),
                 StudentSidebarEntry(
                     label = "Courses",

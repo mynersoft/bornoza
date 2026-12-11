@@ -34,4 +34,9 @@ export const DISALLOWED_CRAWL_ROUTES = [
   "/patterns",
   "/speaking",
   "/reading",
+  "/daily-plan",
+  "/community",
+  "/writing-assistant",
+  "/random-video-call",
+  "/u/",
 ];

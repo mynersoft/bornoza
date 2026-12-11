@@ -50,6 +50,7 @@ fun EmailVerificationScreen(
     uiState: AuthUiState,
     onCheckVerification: () -> Unit,
     onResendVerification: () -> Unit,
+    onVerifyLater: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     Box(
@@ -135,7 +136,7 @@ fun EmailVerificationScreen(
                 ) {
                     StepInstructionRow("1", "Open your email inbox (or spam folder).")
                     StepInstructionRow("2", "Tap the official Firebase verification link inside the email.")
-                    StepInstructionRow("3", "Return here and tap \"I Have Verified My Email\".")
+                    StepInstructionRow("3", "Return here and tap \"I Have Verified My Email\", or verify later.")
 
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -192,6 +193,23 @@ fun EmailVerificationScreen(
                                 stringResource(R.string.resend_verification_cta)
                             },
                             style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onVerifyLater,
+                        enabled = !uiState.isLoading,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .height(50.dp)
+                            .testTag("verify_later_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.verify_later_cta),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

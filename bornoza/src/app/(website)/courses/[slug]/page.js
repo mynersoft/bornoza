@@ -1,32 +1,36 @@
-import React from "react";
+import React, { cache } from "react";
 import { PublicCourseDetailPage } from "@/features/website/PublicWebsitePages";
 import { STARTER_COURSES } from "@/data/starterContent";
 import { SITE_URL } from "@/constants/seo";
 import { connectDB } from "@/lib/db/mongoose";
 import Course from "@/models/Course";
 import { getServerPublicCatalog } from "@/modules/public/publicCatalog.service";
-import { buildPublicMetadata } from "@/lib/seoMetadata";
+import { buildCourseJsonLd, buildPublicMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 300;
 
-export async function generateMetadata({ params }) {
-  const resolved = await params;
-  const slug = String(resolved?.slug || "");
-  let matched = STARTER_COURSES.find((c) => c.slug === slug) || null;
-
+const resolveCourseBySlug = cache(async (slug) => {
+  const starterMatch = STARTER_COURSES.find((c) => c.slug === slug) || null;
   if (process.env.MONGODB_URI && slug) {
     try {
       await connectDB();
       const dbCourse = await Course.findOne({ slug, isPublished: true })
-        .select("title subtitle description thumbnailUrl")
+        .select("title subtitle description thumbnailUrl level isPaid priceBdt")
         .lean();
       if (dbCourse) {
-        matched = dbCourse;
+        return dbCourse;
       }
     } catch {
       // ignore and fall back to starter catalog
     }
   }
+  return starterMatch;
+});
+
+export async function generateMetadata({ params }) {
+  const resolved = await params;
+  const slug = String(resolved?.slug || "");
+  const matched = await resolveCourseBySlug(slug);
 
   if (!matched) {
     return buildPublicMetadata("/courses", {
@@ -45,7 +49,11 @@ export async function generateMetadata({ params }) {
 export default async function Page({ params }) {
   const resolved = await params;
   const slug = String(resolved?.slug || "");
-  const initialCatalog = await getServerPublicCatalog();
+  const [initialCatalog, matchedCourse] = await Promise.all([
+    getServerPublicCatalog(),
+    resolveCourseBySlug(slug),
+  ]);
+  const courseTitle = matchedCourse?.title || slug || "Course Details";
   const breadcrumbLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -65,11 +73,12 @@ export default async function Page({ params }) {
       {
         "@type": "ListItem",
         position: 3,
-        name: slug || "Course Details",
+        name: courseTitle,
         item: `${SITE_URL}/courses/${slug}`,
       },
     ],
   };
+  const courseLd = buildCourseJsonLd(matchedCourse, slug);
 
   return (
     <>
@@ -77,6 +86,12 @@ export default async function Page({ params }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
+      {courseLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(courseLd) }}
+        />
+      )}
       <PublicCourseDetailPage slug={slug} initialCatalog={initialCatalog} />
     </>
   );

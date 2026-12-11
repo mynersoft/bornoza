@@ -10,6 +10,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Headers
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -216,10 +217,134 @@ interface StudentApi {
     @GET("/api/v1/student/dashboard")
     suspend fun getDashboard(): Response<ApiEnvelope<JsonObject>>
 
+    @GET("/api/v1/student/profile")
+    suspend fun getProfile(): Response<ApiEnvelope<StudentProfileEnvelopeDto>>
+
+    @PATCH("/api/v1/student/profile")
+    suspend fun patchProfile(
+        @Body body: UpdateStudentProfileRequestDto
+    ): Response<ApiEnvelope<StudentProfileEnvelopeDto>>
+
     @POST("/api/v1/student/activity")
     suspend fun recordActivity(
         @Body body: StudentActivityRequestDto
     ): Response<ApiEnvelope<StudentActivityResponseDto>>
+}
+
+interface CommunityApi {
+    @GET("/api/v1/community/posts")
+    suspend fun getPosts(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 10
+    ): Response<ApiEnvelope<CommunityFeedPageDto>>
+
+    @POST("/api/v1/community/posts")
+    suspend fun createPost(
+        @Body body: CreatePostRequestDto
+    ): Response<ApiEnvelope<CommunityCreatePostResponseDto>>
+
+    @PATCH("/api/v1/community/posts/{postId}")
+    suspend fun updatePost(
+        @Path("postId") postId: String,
+        @Body body: CreatePostRequestDto
+    ): Response<ApiEnvelope<CommunityPostEnvelopeDto>>
+
+    @DELETE("/api/v1/community/posts/{postId}")
+    suspend fun deletePost(
+        @Path("postId") postId: String
+    ): Response<ApiEnvelope<CommunityDeletePostResponseDto>>
+
+    @POST("/api/v1/community/posts/{postId}/like")
+    suspend fun toggleLike(
+        @Path("postId") postId: String
+    ): Response<ApiEnvelope<CommunityToggleLikeResponseDto>>
+
+    @GET("/api/v1/community/posts/{postId}/comments")
+    suspend fun getComments(
+        @Path("postId") postId: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20
+    ): Response<ApiEnvelope<CommunityCommentsPageDto>>
+
+    @POST("/api/v1/community/posts/{postId}/comments")
+    suspend fun createComment(
+        @Path("postId") postId: String,
+        @Body body: CreateCommentRequestDto
+    ): Response<ApiEnvelope<CommunityCreateCommentResponseDto>>
+
+    @DELETE("/api/v1/community/posts/{postId}/comments/{commentId}")
+    suspend fun deleteComment(
+        @Path("postId") postId: String,
+        @Path("commentId") commentId: String
+    ): Response<ApiEnvelope<CommunityDeleteCommentResponseDto>>
+
+    @GET("/api/v1/community/leaderboard")
+    suspend fun getLeaderboard(
+        @Query("limit") limit: Int = 20
+    ): Response<ApiEnvelope<CommunityLeaderboardResponseDto>>
+
+    @GET("/api/v1/community/users/{username}")
+    suspend fun getUserProfile(
+        @Path("username") username: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 10
+    ): Response<ApiEnvelope<CommunityPublicProfileResponseDto>>
+}
+
+interface WritingAssistantApi {
+    @POST("/api/v1/writing-assistant/check")
+    suspend fun checkWriting(
+        @Body body: WritingCheckRequestDto
+    ): Response<ApiEnvelope<WritingCheckResponseDto>>
+}
+
+interface DailyPlanApi {
+    @GET("/api/v1/student/daily-plan")
+    suspend fun getDailyPlan(): Response<ApiEnvelope<DailyPlanDto>>
+
+    @Headers("$HEADER_IDEMPOTENT: true")
+    @POST("/api/v1/student/daily-plan")
+    suspend fun recordStrandProgress(
+        @Body body: DailyPlanProgressRequestDto
+    ): Response<ApiEnvelope<DailyPlanProgressResponseDto>>
+
+    @GET("/api/v1/student/placement")
+    suspend fun getPlacement(): Response<ApiEnvelope<PlacementStateDto>>
+
+    @POST("/api/v1/student/placement")
+    suspend fun submitPlacement(
+        @Body body: PlacementSubmitRequestDto
+    ): Response<ApiEnvelope<PlacementSubmitResponseDto>>
+
+    @GET("/api/v1/student/mistakes")
+    suspend fun getSpeakingMistakes(
+        @Query("limit") limit: Int = 15
+    ): Response<ApiEnvelope<SpeakingMistakesListResponseDto>>
+
+    @POST("/api/v1/student/mistakes")
+    suspend fun reviewSpeakingMistake(
+        @Body body: MistakeReviewRequestDto
+    ): Response<ApiEnvelope<MistakeReviewResponseDto>>
+}
+
+interface NotificationApi {
+    @GET("/api/v1/notifications")
+    suspend fun getNotifications(
+        @Query("limit") limit: Int = 30
+    ): Response<ApiEnvelope<NotificationsListResponseDto>>
+
+    @PATCH("/api/v1/notifications/read-all")
+    suspend fun markAllRead(): Response<ApiEnvelope<NotificationReadAllResponseDto>>
+
+    @PATCH("/api/v1/notifications/{id}")
+    suspend fun markRead(
+        @Path("id") notificationId: String
+    ): Response<ApiEnvelope<NotificationSingleResponseDto>>
+
+    @DELETE("/api/v1/notifications/{id}")
+    suspend fun deleteNotification(
+        @Path("id") notificationId: String
+    ): Response<ApiEnvelope<NotificationDeleteResponseDto>>
 }
 
 object BackendResponseUnwrapper {

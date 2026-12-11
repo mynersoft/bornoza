@@ -157,7 +157,8 @@ class UserRepository(
         displayName: String,
         learningLevel: LearningLevel,
         dailyGoalMinutes: Int,
-        banglaExplanations: Boolean
+        banglaExplanations: Boolean,
+        username: String? = null
     ): Result<Unit> {
         val docPath = "users/$userId"
         return try {
@@ -175,15 +176,19 @@ class UserRepository(
                 }
             }
 
-            db.collection("users").document(userId).update(
-                mapOf(
-                    "displayName" to trimmedName,
-                    "learningLevel" to learningLevel.name,
-                    "dailyGoalMinutes" to safeMinutes,
-                    "banglaExplanations" to banglaExplanations,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updates = mutableMapOf<String, Any>(
+                "displayName" to trimmedName,
+                "learningLevel" to learningLevel.name,
+                "dailyGoalMinutes" to safeMinutes,
+                "banglaExplanations" to banglaExplanations,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            val cleanUsername = username?.trim()?.removePrefix("@")?.lowercase()
+            if (!cleanUsername.isNullOrBlank()) {
+                updates["username"] = cleanUsername
+            }
+
+            db.collection("users").document(userId).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

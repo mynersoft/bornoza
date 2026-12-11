@@ -1,5 +1,6 @@
 package com.example.feature.auth
 
+import android.app.Application
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,6 +31,7 @@ data class AuthUiState(
 )
 
 class AuthViewModel(
+    private val app: Application,
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository
 ) : ViewModel() {
@@ -137,36 +139,46 @@ class AuthViewModel(
             _uiState.update {
                 it.copy(isLoading = true, bannerMessage = null)
             }
-            val result = authRepository.registerWithEmail(trimmedName, trimmedEmail, password)
+            val result = authRepository.registerWithEmail(
+                displayName = trimmedName,
+                email = trimmedEmail,
+                password = password,
+                onUserCreated = { createdUser ->
+                    AuthPreferences.setVerificationDeferred(app, createdUser.uid, true)
+                }
+            )
             result.onSuccess { outcome ->
                 val user = outcome.user
+                AuthPreferences.setVerificationDeferred(app, user.uid, true)
                 viewModelScope.launch {
                     authRepository.syncCurrentUserToBackend(
                         preferredName = trimmedName,
                         isRegistration = true
                     )
                 }
-                withTimeoutOrNull(4000L) {
-                    userRepository.ensureUserProfile(
-                        user = user,
-                        authProvider = "password",
-                        learningLevel = learningLevel,
-                        dailyGoalMinutes = dailyGoalMinutes,
-                        preferredName = trimmedName
-                    )
-                    userRepository.upsertCurrentSession(
-                        userId = user.uid,
-                        sessionId = ValidationUtils.currentDeviceSessionId(),
-                        deviceName = ValidationUtils.currentDeviceName(),
-                        authProvider = "password"
-                    )
+                viewModelScope.launch {
+                    withTimeoutOrNull(4000L) {
+                        userRepository.ensureUserProfile(
+                            user = user,
+                            authProvider = "password",
+                            learningLevel = learningLevel,
+                            dailyGoalMinutes = dailyGoalMinutes,
+                            preferredName = trimmedName
+                        )
+                        userRepository.upsertCurrentSession(
+                            userId = user.uid,
+                            sessionId = ValidationUtils.currentDeviceSessionId(),
+                            deviceName = ValidationUtils.currentDeviceName(),
+                            authProvider = "password"
+                        )
+                    }
                 }
                 if (outcome.verificationEmailSent) {
                     startVerificationCooldown()
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            bannerMessage = "Verification email sent to $trimmedEmail.",
+                            bannerMessage = "Account created! Verification email sent to $trimmedEmail.",
                             bannerTone = BannerTone.SUCCESS
                         )
                     }
@@ -175,8 +187,8 @@ class AuthViewModel(
                         it.copy(
                             isLoading = false,
                             bannerMessage = outcome.verificationWarning
-                                ?: "Account created. Tap Resend Verification Email to receive your link.",
-                            bannerTone = BannerTone.WARNING
+                                ?: "Account created! You can verify your email anytime from Home.",
+                            bannerTone = BannerTone.INFO
                         )
                     }
                 }
@@ -269,6 +281,7 @@ class AuthViewModel(
             val result = authRepository.reloadCurrentUser()
             result.onSuccess { user ->
                 if (user.isEmailVerified) {
+                    AuthPreferences.setVerificationDeferred(app, user.uid, false)
                     viewModelScope.launch { authRepository.syncCurrentUserToBackend() }
                     val provider = authRepository.resolveAuthProviderLabel(user)
                     withTimeoutOrNull(4000L) {

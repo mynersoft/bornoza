@@ -89,6 +89,9 @@ callRoomSchema.index({ mode: 1, status: 1, createdAt: -1 });
 callRoomSchema.index({ status: 1, updatedAt: -1 });
 callRoomSchema.index({ targetUserId: 1, status: 1, createdAt: -1 });
 callRoomSchema.index({ hostUserId: 1, status: 1, createdAt: -1 });
+callRoomSchema.index({ hostUserId: 1, createdAt: -1 });
+callRoomSchema.index({ "participants.userId": 1, createdAt: -1 });
+callRoomSchema.index({ "participants.userId": 1, status: 1 });
 callRoomSchema.index({ invitedUserIds: 1, status: 1, updatedAt: -1 });
 
 export default mongoose.models.CallRoom || mongoose.model("CallRoom", callRoomSchema);

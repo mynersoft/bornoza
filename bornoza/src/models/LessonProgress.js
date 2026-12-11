@@ -29,6 +29,7 @@ const lessonProgressSchema = new mongoose.Schema(
 );
 
 lessonProgressSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
+lessonProgressSchema.index({ userId: 1, updatedAt: -1 });
 lessonProgressSchema.index({ userId: 1, courseId: 1, updatedAt: -1 });
 lessonProgressSchema.index({ courseId: 1, isCompleted: 1 });
 

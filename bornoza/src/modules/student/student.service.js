@@ -20,6 +20,7 @@ import ChatMessage from "../../models/ChatMessage.js";
 import ChatRoom from "../../models/ChatRoom.js";
 import Course from "../../models/Course.js";
 import CoursePurchase from "../../models/CoursePurchase.js";
+import Lesson from "../../models/Lesson.js";
 import LessonProgress from "../../models/LessonProgress.js";
 import Pattern from "../../models/Pattern.js";
 import ReadingAttempt from "../../models/ReadingAttempt.js";
@@ -250,6 +251,33 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
   return snapshot;
 }
 
+const LEVEL_PROGRESS_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+export async function getCachedOrSyncUserLevelProgress({ userId, now = new Date() }) {
+  const cleanUserId = String(userId || "").trim();
+  if (!cleanUserId) return null;
+
+  const cached = await UserLevelProgress.findOne({ userId: cleanUserId }).lean();
+  const syncedAtMs = cached?.lastSyncedAt ? new Date(cached.lastSyncedAt).getTime() : 0;
+  const isFresh =
+    Boolean(cached?.modules?.vocabulary) &&
+    Number(cached?.version || 0) >= 1 &&
+    Number.isFinite(syncedAtMs) &&
+    now.getTime() - syncedAtMs < LEVEL_PROGRESS_MAX_AGE_MS;
+
+  if (isFresh) {
+    return {
+      version: Number(cached.version || 1),
+      lastSyncedAt: new Date(syncedAtMs).toISOString(),
+      overallRank: cached.overallRank || null,
+      modules: cached.modules,
+      earnedBadges: Array.isArray(cached.earnedBadges) ? cached.earnedBadges : [],
+    };
+  }
+
+  return syncUserLevelProgress({ userId: cleanUserId, now });
+}
+
 export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const userId = userDoc.firebaseUid;
   const settingsDoc = await UserSettings.findOne({ user: userDoc._id }).select("vocabulary reading").lean();
@@ -268,7 +296,6 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     vocabSpeakingSessions,
     totalPatternsCount,
     completedPatterns,
-    recentCompletedPatterns,
     chatMessagesTotal,
     recentChatMessages,
     activeChatRoomsCount,
@@ -279,7 +306,6 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     paidCoursePurchases,
     publishedCourses,
     lessonProgressDocs,
-    recentLessonProgress,
     recentCallRooms,
     levelProgressSnapshot,
   ] = await Promise.all([
@@ -340,12 +366,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       .lean(),
     Pattern.countDocuments(),
     UserPatternProgress.find({ userId, isCompleted: true })
-      .select("patternId completedAt updatedAt")
-      .lean(),
-    UserPatternProgress.find({ userId, isCompleted: true })
       .sort({ completedAt: -1, updatedAt: -1 })
-      .limit(5)
-      .populate("patternId", "title meaning")
       .select("patternId completedAt updatedAt")
       .lean(),
     ChatMessage.countDocuments({ senderId: userDoc._id }),
@@ -382,13 +403,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       .select("_id title subtitle level category price isPremium totalLessons durationDays")
       .lean(),
     LessonProgress.find({ userId })
-      .select("courseId isCompleted")
-      .lean(),
-    LessonProgress.find({ userId })
       .sort({ updatedAt: -1 })
-      .limit(5)
-      .populate("lessonId", "title")
-      .populate("courseId", "title")
       .select("lessonId courseId isCompleted progressPercentage updatedAt completedAt")
       .lean(),
     CallRoom.find({
@@ -399,7 +414,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       .limit(30)
       .select("mode title topic status hostName targetName startedAt endedAt createdAt updatedAt")
       .lean(),
-    syncUserLevelProgress({ userId, now }).catch(() => null),
+    getCachedOrSyncUserLevelProgress({ userId, now }).catch(() => null),
   ]);
 
   const vocabStats = vocabStatsAgg[0] || {};
@@ -588,10 +603,37 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const topPassageIds = Array.from(
     new Set(topAttempts.map((a) => a.passageId).filter(Boolean).map((id) => String(id)))
   );
-  const topPassages = topPassageIds.length
-    ? await ReadingPassage.find({ _id: { $in: topPassageIds } }).select("title level").lean()
-    : [];
+  const topCompletedPatterns = completedPatterns.slice(0, 5);
+  const topPatternIds = Array.from(
+    new Set(topCompletedPatterns.map((p) => p.patternId).filter(Boolean).map((id) => String(id)))
+  );
+  const recentLessonProgress = lessonProgressDocs.slice(0, 5);
+  const topLessonIds = Array.from(
+    new Set(recentLessonProgress.map((lp) => lp.lessonId).filter(Boolean).map((id) => String(id)))
+  );
+  const topLessonCourseIds = Array.from(
+    new Set(recentLessonProgress.map((lp) => lp.courseId).filter(Boolean).map((id) => String(id)))
+  );
+
+  const [topPassages, topPatterns, topLessons, topLessonCourses] = await Promise.all([
+    topPassageIds.length
+      ? ReadingPassage.find({ _id: { $in: topPassageIds } }).select("title level").lean()
+      : Promise.resolve([]),
+    topPatternIds.length
+      ? Pattern.find({ _id: { $in: topPatternIds } }).select("title meaning").lean()
+      : Promise.resolve([]),
+    topLessonIds.length
+      ? Lesson.find({ _id: { $in: topLessonIds } }).select("title").lean()
+      : Promise.resolve([]),
+    topLessonCourseIds.length
+      ? Course.find({ _id: { $in: topLessonCourseIds } }).select("title").lean()
+      : Promise.resolve([]),
+  ]);
+
   const passageMetaMap = new Map(topPassages.map((p) => [String(p._id), p]));
+  const patternMetaMap = new Map(topPatterns.map((p) => [String(p._id), p]));
+  const lessonMetaMap = new Map(topLessons.map((l) => [String(l._id), l]));
+  const lessonCourseMetaMap = new Map(topLessonCourses.map((c) => [String(c._id), c]));
 
   const recentReadingAttempts = topAttempts.slice(0, 3).map((att) => {
     const pid = att.passageId ? String(att.passageId) : "";
@@ -649,14 +691,15 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       createdAt: new Date(ts).toISOString(),
     });
   }
-  for (const cp of recentCompletedPatterns) {
+  for (const cp of topCompletedPatterns) {
     const ts = cp.completedAt || cp.updatedAt;
     if (!ts) continue;
+    const pMeta = cp.patternId ? patternMetaMap.get(String(cp.patternId)) : null;
     timeline.push({
       id: `pattern_${cp._id}`,
       type: "pattern",
-      title: cp.patternId?.title || "Sentence Pattern",
-      subtitle: cp.patternId?.meaning || "Completed pattern drill",
+      title: pMeta?.title || "Sentence Pattern",
+      subtitle: pMeta?.meaning || "Completed pattern drill",
       detail: "Completed",
       route: "patterns",
       createdAt: new Date(ts).toISOString(),
@@ -678,11 +721,13 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   for (const lp of recentLessonProgress) {
     const ts = lp.completedAt || lp.updatedAt;
     if (!ts) continue;
+    const lMeta = lp.lessonId ? lessonMetaMap.get(String(lp.lessonId)) : null;
+    const cMeta = lp.courseId ? lessonCourseMetaMap.get(String(lp.courseId)) : null;
     timeline.push({
       id: `course_${lp._id}`,
       type: "course",
-      title: lp.lessonId?.title || "Course Lesson",
-      subtitle: lp.courseId?.title || "Structured Course",
+      title: lMeta?.title || "Course Lesson",
+      subtitle: cMeta?.title || "Structured Course",
       detail: lp.isCompleted ? "Done" : `${Math.round(Number(lp.progressPercentage || 0))}%`,
       route: "courses",
       createdAt: new Date(ts).toISOString(),

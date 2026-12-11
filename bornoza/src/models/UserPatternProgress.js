@@ -15,7 +15,7 @@ const userPatternProgressSchema = new mongoose.Schema(
 );
 
 userPatternProgressSchema.index({ userId: 1, patternId: 1 }, { unique: true });
-userPatternProgressSchema.index({ userId: 1, isCompleted: 1 });
+userPatternProgressSchema.index({ userId: 1, isCompleted: 1, completedAt: -1, updatedAt: -1 });
 
 export default mongoose.models.UserPatternProgress ||
   mongoose.model("UserPatternProgress", userPatternProgressSchema);

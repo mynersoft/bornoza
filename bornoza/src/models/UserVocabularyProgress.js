@@ -32,7 +32,8 @@ userVocabularyProgressSchema.index({ userId: 1, vocabularyId: 1 }, { unique: tru
 userVocabularyProgressSchema.index({ userId: 1, nextReviewAt: 1 });
 userVocabularyProgressSchema.index({ userId: 1, status: 1, nextReviewAt: 1 });
 userVocabularyProgressSchema.index({ userId: 1, learnedAt: 1 });
-userVocabularyProgressSchema.index({ userId: 1, isFavorite: 1 });
+userVocabularyProgressSchema.index({ userId: 1, isFavorite: 1, updatedAt: -1 });
+userVocabularyProgressSchema.index({ userId: 1, updatedAt: -1 });
 
 export default mongoose.models.UserVocabularyProgress ||
   mongoose.model("UserVocabularyProgress", userVocabularyProgressSchema);

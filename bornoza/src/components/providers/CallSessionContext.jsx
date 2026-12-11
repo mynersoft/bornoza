@@ -192,7 +192,11 @@ export function CallSessionProvider({ children }) {
     };
   }, [uid]);
 
+  const onCallsRoute = pathname.startsWith("/calls") || pathname.startsWith("/random-video-call");
+  const onChatRoute = pathname.startsWith("/chat");
+
   useEffect(() => {
+    if (!onCallsRoute && !activeRoom?.id && !incomingCall?.id) return;
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) return;
     navigator.mediaDevices
       .enumerateDevices()
@@ -201,7 +205,7 @@ export function CallSessionProvider({ children }) {
         setCanSwitchCamera(videoInputs.length > 1);
       })
       .catch(() => {});
-  }, []);
+  }, [onCallsRoute, activeRoom?.id, incomingCall?.id]);
 
   const broadcastIncomingSync = useCallback(
     (payload) => {
@@ -1014,8 +1018,6 @@ export function CallSessionProvider({ children }) {
     skipRandomPartner,
   ]);
 
-  const onCallsRoute = pathname.startsWith("/calls") || pathname.startsWith("/random-video-call");
-  const onChatRoute = pathname.startsWith("/chat");
   const isIncomingPollEligible =
     Boolean(firebaseUser?.uid) &&
     !activeRoom &&
@@ -1035,11 +1037,12 @@ export function CallSessionProvider({ children }) {
     let inFlight = false;
     let timerId;
     const controller = new AbortController();
+    const idleIntervalMs = onCallsRoute || onChatRoute ? 10_000 : 30_000;
 
     const pollInvites = async () => {
       if (cancelled || inFlight) return;
       inFlight = true;
-      let nextDelay = 10_000;
+      let nextDelay = idleIntervalMs;
       try {
         const res = await apiRequest("/api/calls/invites", {
           signal: controller.signal,
@@ -1052,7 +1055,7 @@ export function CallSessionProvider({ children }) {
             ? { type: "incoming_call", invite: first }
             : { type: "clear_incoming" }
         );
-        nextDelay = first ? 2500 : 10_000;
+        nextDelay = first ? 2500 : idleIntervalMs;
       } catch {
         // ignore aborted / transient error
       } finally {
@@ -1065,7 +1068,7 @@ export function CallSessionProvider({ children }) {
       }
     };
 
-    const initialDelay = onCallsRoute ? 10_000 : 3_500;
+    const initialDelay = onCallsRoute ? 10_000 : onChatRoute ? 5_000 : 12_000;
     timerId = window.setTimeout(() => {
       void pollInvites();
     }, initialDelay);

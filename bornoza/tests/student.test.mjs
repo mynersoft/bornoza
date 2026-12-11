@@ -92,5 +92,28 @@ test("Student dashboard service computes readingReport, recentActivities, videoC
   assert.match(src, /ReadingPassage/);
   assert.match(src, /CallRoom/);
   assert.match(src, /LessonProgress/);
+  assert.match(src, /getCachedOrSyncUserLevelProgress/);
 });
 
+test("Performance architecture: non-blocking auth, lazy Firestore, DB reconnect pool, and SSR public views", () => {
+  const dbSrc = fs.readFileSync(path.join(__dirname, "../src/lib/db.js"), "utf8");
+  assert.match(dbSrc, /state !== 1 && state !== 2/);
+  assert.match(dbSrc, /maxPoolSize:\s*15/);
+  assert.match(dbSrc, /family:\s*4/);
+
+  const fbClientSrc = fs.readFileSync(path.join(__dirname, "../src/lib/firebase/client.js"), "utf8");
+  assert.ok(!/^import\s+.*firebase\/firestore/m.test(fbClientSrc), "firebase/client.js must lazy-load Firestore");
+  assert.match(fbClientSrc, /import\("firebase\/firestore"\)/);
+
+  const authCtxSrc = fs.readFileSync(path.join(__dirname, "../src/components/providers/AuthContext.jsx"), "utf8");
+  assert.ok(!/^import\s+.*firebase\/firestore/m.test(authCtxSrc), "AuthContext.jsx must lazy-load Firestore");
+  assert.ok(!/await\s+syncWithBackendAndFirestore\(user\)/.test(authCtxSrc), "onAuthStateChanged must not block initializing on server sync");
+
+  const dualSrc = fs.readFileSync(path.join(__dirname, "../src/features/website/DualRouteViews.jsx"), "utf8");
+  assert.match(dualSrc, /if\s*\(initializing\s*\|\|\s*!firebaseUser\)\s*\{\s*return\s*<PublicHomePage/);
+  assert.match(dualSrc, /if\s*\(initializing\s*\|\|\s*!firebaseUser\)\s*\{\s*return\s*<PublicCoursesCatalogPage/);
+
+  const nextCfgSrc = fs.readFileSync(path.join(__dirname, "../next.config.mjs"), "utf8");
+  assert.match(nextCfgSrc, /compress:\s*true/);
+  assert.match(nextCfgSrc, /optimizePackageImports:\s*\[\s*["']lucide-react["']\s*\]/);
+});

@@ -7,7 +7,6 @@ import {
   getAuth,
   setPersistence,
 } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
 
 function cleanEnv(value) {
   return String(value || "")
@@ -54,9 +53,14 @@ if (googleProvider) {
 }
 
 const firestoreDatabaseId = cleanEnv(process.env.NEXT_PUBLIC_FIRESTORE_DATABASE_ID);
+let cachedFirestoreDb = null;
 
-export const db = app
-  ? firestoreDatabaseId
+export async function getFirestoreDb() {
+  if (!app) return null;
+  if (cachedFirestoreDb) return cachedFirestoreDb;
+  const { getFirestore } = await import("firebase/firestore");
+  cachedFirestoreDb = firestoreDatabaseId
     ? getFirestore(app, firestoreDatabaseId)
-    : getFirestore(app)
-  : null;
+    : getFirestore(app);
+  return cachedFirestoreDb;
+}

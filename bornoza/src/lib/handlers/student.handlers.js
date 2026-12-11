@@ -4,6 +4,11 @@ import { uploadStudentAvatar } from "../cloudinaryMedia.js";
 import { withAuth } from "../../middleware/auth.js";
 import User from "../../models/User.js";
 import {
+  ensureUserUsername,
+  toPublicUser,
+  updateStudentProfile,
+} from "../../modules/auth/auth.service.js";
+import {
   buildStudentDashboardData,
   recordStudentActivity,
 } from "../../modules/student/student.service.js";
@@ -81,4 +86,29 @@ export const deleteStudentAvatar = withAuth(
     return ok({ photoUrl: null });
   },
   { limit: 20 }
+);
+
+export const getStudentProfile = withAuth(
+  async (_request, { user }) => {
+    let resolved = user;
+    if (!resolved.username) {
+      const username = await ensureUserUsername(resolved);
+      if (username) resolved = { ...resolved, username };
+    }
+    return ok({ user: toPublicUser(resolved) });
+  },
+  { limit: 60 }
+);
+
+export const patchStudentProfile = withAuth(
+  async (request, { user }) => {
+    const body = await readJson(request);
+    const updatedUser = await updateStudentProfile({
+      userDoc: user,
+      name: body?.name,
+      username: body?.username,
+    });
+    return ok({ user: updatedUser });
+  },
+  { limit: 25 }
 );

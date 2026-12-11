@@ -1,11 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { updatePassword } from "firebase/auth";
 import {
+  AtSign,
   Camera,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   KeyRound,
   Laptop,
   LogOut,
@@ -21,6 +25,7 @@ import { DataSyncSettingsCard } from "@/components/common/DataSyncSettingsCard";
 import { auth } from "@/lib/firebase/client";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
+import { buildStudentProfilePath, normalizeUsernameInput } from "@/lib/communityUtils";
 import { CEFR_CHOICES, deriveLearningLevelFromCefrs } from "@/lib/fourStrandsUtils";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 
@@ -38,6 +43,8 @@ export function ProfilePage() {
   const [displayName, setDisplayName] = useState(
     backendUser?.name || profileDoc?.displayName || firebaseUser?.displayName || ""
   );
+  const [username, setUsername] = useState(backendUser?.username || "");
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [vocabularyLevel, setVocabularyLevel] = useState("A1");
   const [patternsLevel, setPatternsLevel] = useState("A1");
   const [readingLevel, setReadingLevel] = useState("A1");
@@ -48,6 +55,15 @@ export function ProfilePage() {
   const [banner, setBanner] = useState(null);
   const fileRef = useRef(null);
   const cefrInitializedRef = useRef(false);
+  const identityInitializedRef = useRef(false);
+
+  useEffect(() => {
+    if (backendUser && !identityInitializedRef.current) {
+      identityInitializedRef.current = true;
+      if (backendUser.name) setDisplayName(backendUser.name);
+      if (backendUser.username) setUsername(backendUser.username);
+    }
+  }, [backendUser]);
 
   const cefrQuery = useQuery({
     queryKey: queryKeys.studentCefr(uid),
@@ -68,12 +84,39 @@ export function ProfilePage() {
   const derivedLearningLabel = formatTitleCaseLevel(
     deriveLearningLevelFromCefrs([vocabularyLevel, patternsLevel, readingLevel])
   );
+  const cleanPreviewUsername = normalizeUsernameInput(username || backendUser?.username || "");
+  const savedProfilePath = buildStudentProfilePath(backendUser?.username || cleanPreviewUsername);
+
+  const handleCopyProfileUrl = async () => {
+    const pathToCopy = buildStudentProfilePath(backendUser?.username || cleanPreviewUsername);
+    if (!pathToCopy || typeof window === "undefined") return;
+    const fullUrl = `${window.location.origin}${pathToCopy}`;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      setBanner({ tone: "info", text: `Your profile URL: ${fullUrl}` });
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
+    const cleanName = displayName.trim().replace(/\s+/g, " ");
+    const cleanUsername = normalizeUsernameInput(username);
+    if (!cleanName) {
+      setBanner({ tone: "error", text: "Display name cannot be empty." });
+      return;
+    }
     setSaving(true);
     setBanner(null);
     try {
+      const updatedUser = await updatePreferences({
+        displayName: cleanName,
+        ...(cleanUsername ? { username: cleanUsername } : {}),
+        dailyGoalMinutes: dailyGoal,
+        banglaExplanations: banglaNotes,
+      });
       const cefrRes = await apiRequest("/api/v1/student/cefr", {
         method: "PUT",
         body: {
@@ -84,16 +127,16 @@ export function ProfilePage() {
       });
       const derivedLevelTitle = formatTitleCaseLevel(cefrRes?.learningLevel || derivedLearningLabel);
       await updatePreferences({
-        displayName: displayName.trim() || "Learner",
         learningLevel: derivedLevelTitle,
-        dailyGoalMinutes: dailyGoal,
-        banglaExplanations: banglaNotes,
       });
+      if (updatedUser?.name) setDisplayName(updatedUser.name);
+      if (updatedUser?.username) setUsername(updatedUser.username);
       await refreshProfile();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.studentCefr(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) }),
+        queryClient.invalidateQueries({ queryKey: ["user", uid, "community"] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabSettings(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabDaily(uid) }),
@@ -104,7 +147,7 @@ export function ProfilePage() {
       ]);
       setBanner({
         tone: "success",
-        text: "Profile CEFR levels & study goals updated across your 4-Strand Plan!",
+        text: "Profile name, username, CEFR levels & study goals updated!",
       });
     } catch (err) {
       setBanner({
@@ -196,6 +239,11 @@ export function ProfilePage() {
           />
           <div>
             <p className="font-display text-lg font-extrabold">{displayName || "Learner"}</p>
+            {cleanPreviewUsername && (
+              <p className="text-xs font-bold text-[#0E6B3B] dark:text-emerald-400">
+                @{cleanPreviewUsername}
+              </p>
+            )}
             <p className="text-xs text-slate-500">{firebaseUser?.email}</p>
           </div>
         </div>
@@ -240,9 +288,58 @@ export function ProfilePage() {
           <input
             type="text"
             value={displayName}
+            maxLength={80}
             onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="Your full name"
             className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-900"
           />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-bold uppercase text-slate-500">
+            Username &amp; Unique Profile URL
+          </label>
+          <div className="flex items-center rounded-2xl border border-slate-200 bg-slate-50 px-3.5 focus-within:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-900">
+            <AtSign className="h-4 w-4 shrink-0 text-slate-400" />
+            <input
+              type="text"
+              value={username}
+              maxLength={24}
+              onChange={(e) =>
+                setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
+              }
+              placeholder="your_username"
+              className="w-full bg-transparent px-2 py-2.5 text-sm outline-none"
+            />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-500 dark:text-slate-400">
+              URL:{" "}
+              <strong className="text-slate-800 dark:text-slate-200">
+                {savedProfilePath || "/u/your_username"}
+              </strong>
+            </span>
+            {backendUser?.username && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyProfileUrl}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Copy className="h-3 w-3" />
+                  {copiedUrl ? "Copied!" : "Copy URL"}
+                </button>
+                <Link
+                  href={buildStudentProfilePath(backendUser.username)}
+                  prefetch={false}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#E6F4EC] px-2.5 py-1 text-[11px] font-bold text-[#0E6B3B] hover:brightness-95 dark:bg-[#133A29] dark:text-emerald-300"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  View Profile
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">

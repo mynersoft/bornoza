@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Heart, Loader2, MessageCircle, Pencil, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { Heart, Loader2, MessageCircle, Pencil, Sparkles, Trash2, X } from "lucide-react";
 import { ModalWrapper, StudentAvatar } from "@/components/common/UiPrimitives";
+import { ClickableWordsText } from "@/components/common/WordLookupModal";
 import { WritingAssistantEditor } from "@/components/writing/WritingAssistantEditor";
 import { MAX_POST_LENGTH } from "@/lib/communityUtils";
 import { PostCommentsSection } from "./PostCommentsSection";
@@ -30,6 +32,8 @@ export function FeedPostCard({
   onSaveEdit,
   onDeletePost,
   onCommentCountChange,
+  onXpUpdate,
+  onWordClick,
   likePending = false,
 }) {
   const [commentsOpen, setCommentsOpen] = useState(false);
@@ -77,16 +81,57 @@ export function FeedPostCard({
       {/* Author Row */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <StudentAvatar
-            name={post.author?.name}
-            photoUrl={post.author?.photoUrl}
-            size="md"
-          />
+          {post.author?.profileUrl ? (
+            <Link
+              href={post.author.profileUrl}
+              prefetch={false}
+              aria-label={`View ${post.author?.name || "Learner"} profile`}
+              className="shrink-0 rounded-full transition hover:opacity-90"
+            >
+              <StudentAvatar
+                name={post.author?.name}
+                photoUrl={post.author?.photoUrl}
+                size="md"
+              />
+            </Link>
+          ) : (
+            <StudentAvatar
+              name={post.author?.name}
+              photoUrl={post.author?.photoUrl}
+              size="md"
+            />
+          )}
           <div className="min-w-0">
-            <p className="truncate font-display text-sm font-extrabold text-slate-900 dark:text-white">
-              {post.author?.name || "Learner"}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {post.author?.profileUrl ? (
+                <Link
+                  href={post.author.profileUrl}
+                  prefetch={false}
+                  className="truncate font-display text-sm font-extrabold text-slate-900 transition hover:text-[#0E6B3B] hover:underline dark:text-white dark:hover:text-emerald-300"
+                >
+                  {post.author?.name || "Learner"}
+                </Link>
+              ) : (
+                <p className="truncate font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                  {post.author?.name || "Learner"}
+                </p>
+              )}
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                <Sparkles className="h-2.5 w-2.5" />
+                {Number(post.author?.communityXp || 0)} XP
+              </span>
+            </div>
+            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+              {post.author?.username ? (
+                <Link
+                  href={post.author.profileUrl}
+                  prefetch={false}
+                  className="font-semibold text-[#0E6B3B] hover:underline dark:text-emerald-400"
+                >
+                  @{post.author.username}
+                </Link>
+              ) : null}
+              {post.author?.username ? " · " : ""}
               {formatPostTime(post.createdAt)}
               {post.edited ? " · Edited" : ""}
             </p>
@@ -164,7 +209,7 @@ export function FeedPostCard({
         </div>
       ) : (
         <p className="mt-3.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-slate-800 dark:text-slate-100">
-          {post.content}
+          <ClickableWordsText text={post.content} onWordClick={onWordClick} />
         </p>
       )}
 
@@ -208,6 +253,8 @@ export function FeedPostCard({
           uid={uid}
           postId={post.id}
           onCommentCountChange={onCommentCountChange}
+          onXpUpdate={onXpUpdate}
+          onWordClick={onWordClick}
         />
       )}
 

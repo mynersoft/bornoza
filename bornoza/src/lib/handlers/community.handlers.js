@@ -10,6 +10,8 @@ import {
   deleteCommunityPost,
   deletePostComment,
   editCommunityPost,
+  getCommunityLeaderboard,
+  getCommunityUserProfile,
   listCommunityFeed,
   listPostComments,
   togglePostLike,
@@ -42,11 +44,11 @@ export const postCommunityPostHandler = withAuth(
   async (request, { user }) => {
     enforceUserActionRateLimit(user, "create-post", 8);
     const body = await readJson(request);
-    const post = await createCommunityPost({
+    const data = await createCommunityPost({
       userDoc: user,
       content: body?.content,
     });
-    return ok({ post }, 201);
+    return ok(data, 201);
   },
   { limit: 15 }
 );
@@ -148,4 +150,31 @@ export const postWritingAssistantCheckHandler = withAuth(
     return ok(data);
   },
   { limit: 40 }
+);
+
+export const getCommunityLeaderboardHandler = withAuth(
+  async (request, { user }) => {
+    const { searchParams } = new URL(request.url);
+    const limit = Number(searchParams.get("limit") || 20);
+    const data = await getCommunityLeaderboard({ userDoc: user, limit });
+    return ok(data);
+  },
+  { limit: 40 }
+);
+
+export const getCommunityUserProfileHandler = withAuth(
+  async (request, { user, params }) => {
+    const { username } = await params;
+    const { searchParams } = new URL(request.url);
+    const page = Number(searchParams.get("page") || 1);
+    const limit = Number(searchParams.get("limit") || 10);
+    const data = await getCommunityUserProfile({
+      userDoc: user,
+      usernameRaw: decodeURIComponent(String(username || "")),
+      page,
+      limit,
+    });
+    return ok(data);
+  },
+  { limit: 60 }
 );

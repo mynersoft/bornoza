@@ -104,3 +104,186 @@ export function getBanglaExplanationForMatch(match) {
   }
   return "এই অংশে একটি সম্ভাব্য ভাষাগত ভুল পাওয়া গেছে। Suggestion দেখে সংশোধন করো।";
 }
+
+export const COMMUNITY_XP_RULES = {
+  POST_CREATED: 10,
+  COMMENT_CREATED: 5,
+  LIKE_GIVEN: 2,
+  LIKE_RECEIVED: 3,
+};
+
+export const COMMUNITY_LEVEL_TIERS = [
+  { level: 1, title: "Starter Writer", minXp: 0 },
+  { level: 2, title: "Active Contributor", minXp: 50 },
+  { level: 3, title: "Fluency Builder", minXp: 150 },
+  { level: 4, title: "Grammar Mentor", minXp: 350 },
+  { level: 5, title: "Community Champion", minXp: 700 },
+];
+
+export function computeCommunityXp({
+  postsCount = 0,
+  commentsCount = 0,
+  likesGivenCount = 0,
+  likesReceivedCount = 0,
+} = {}) {
+  const posts = Math.max(0, Number(postsCount || 0));
+  const comments = Math.max(0, Number(commentsCount || 0));
+  const likesGiven = Math.max(0, Number(likesGivenCount || 0));
+  const likesReceived = Math.max(0, Number(likesReceivedCount || 0));
+
+  return Math.max(
+    0,
+    posts * COMMUNITY_XP_RULES.POST_CREATED +
+      comments * COMMUNITY_XP_RULES.COMMENT_CREATED +
+      likesGiven * COMMUNITY_XP_RULES.LIKE_GIVEN +
+      likesReceived * COMMUNITY_XP_RULES.LIKE_RECEIVED
+  );
+}
+
+export function getCommunityLevelInfo(rawXp = 0) {
+  const xp = Math.max(0, Math.floor(Number(rawXp || 0)));
+  let currentIdx = 0;
+  for (let i = 0; i < COMMUNITY_LEVEL_TIERS.length; i += 1) {
+    if (xp >= COMMUNITY_LEVEL_TIERS[i].minXp) {
+      currentIdx = i;
+    }
+  }
+  const currentTier = COMMUNITY_LEVEL_TIERS[currentIdx];
+  const nextTier = COMMUNITY_LEVEL_TIERS[currentIdx + 1] || null;
+  if (!nextTier) {
+    return {
+      level: currentTier.level,
+      title: currentTier.title,
+      xp,
+      currentFloor: currentTier.minXp,
+      nextThreshold: null,
+      nextTitle: null,
+      xpToNext: 0,
+      progressPercent: 100,
+    };
+  }
+  const span = Math.max(1, nextTier.minXp - currentTier.minXp);
+  const progressPercent = Math.min(
+    100,
+    Math.max(0, Math.round(((xp - currentTier.minXp) / span) * 100))
+  );
+  return {
+    level: currentTier.level,
+    title: currentTier.title,
+    xp,
+    currentFloor: currentTier.minXp,
+    nextThreshold: nextTier.minXp,
+    nextTitle: nextTier.title,
+    xpToNext: Math.max(0, nextTier.minXp - xp),
+    progressPercent,
+  };
+}
+
+export const USERNAME_MIN_LENGTH = 3;
+export const USERNAME_MAX_LENGTH = 24;
+
+export const RESERVED_USERNAMES = new Set([
+  "admin",
+  "api",
+  "auth",
+  "community",
+  "profile",
+  "progress",
+  "reading",
+  "vocabulary",
+  "patterns",
+  "courses",
+  "speaking",
+  "chat",
+  "calls",
+  "sessions",
+  "security",
+  "daily-plan",
+  "writing-assistant",
+  "random-video-call",
+  "login",
+  "register",
+  "forgot-password",
+  "download",
+  "pricing",
+  "about",
+  "contact",
+  "terms",
+  "privacy-policy",
+  "u",
+  "user",
+  "users",
+  "student",
+  "students",
+  "settings",
+  "dashboard",
+  "bornoza",
+  "support",
+  "help",
+  "system",
+]);
+
+export function normalizeUsernameInput(raw) {
+  return String(raw || "")
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase();
+}
+
+export function validateUsernameFormat(raw) {
+  const username = normalizeUsernameInput(raw);
+  if (!username) {
+    throw new AppError(400, "INVALID_USERNAME", "Username is required.");
+  }
+  if (username.length < USERNAME_MIN_LENGTH || username.length > USERNAME_MAX_LENGTH) {
+    throw new AppError(
+      400,
+      "INVALID_USERNAME",
+      `Username must be between ${USERNAME_MIN_LENGTH} and ${USERNAME_MAX_LENGTH} characters.`
+    );
+  }
+  if (!/^[a-z0-9][a-z0-9_]*$/.test(username) || /__/.test(username) || username.endsWith("_")) {
+    throw new AppError(
+      400,
+      "INVALID_USERNAME",
+      "Username must start with a letter or number and use only lowercase letters, numbers, or single underscores."
+    );
+  }
+  if (RESERVED_USERNAMES.has(username)) {
+    throw new AppError(400, "INVALID_USERNAME", "This username is reserved. Please choose another.");
+  }
+  return username;
+}
+
+export function buildUsernameBaseCandidate({ name = "", email = "" } = {}) {
+  const fromName = String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/_{2,}/g, "_");
+  const fromEmail = String(email || "")
+    .split("@")[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/_{2,}/g, "_");
+
+  let base = fromName || fromEmail || "learner";
+  if (!/^[a-z0-9]/.test(base)) {
+    base = `u_${base}`;
+  }
+  base = base.slice(0, 18).replace(/_+$/g, "");
+  while (base.length < USERNAME_MIN_LENGTH) {
+    base = `${base}1`;
+  }
+  if (RESERVED_USERNAMES.has(base)) {
+    base = `${base}_learner`.slice(0, 18);
+  }
+  return base;
+}
+
+export function buildStudentProfilePath(username) {
+  const clean = normalizeUsernameInput(username);
+  return clean ? `/u/${encodeURIComponent(clean)}` : null;
+}
+

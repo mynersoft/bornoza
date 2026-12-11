@@ -5,13 +5,20 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  COMMUNITY_XP_RULES,
   MAX_COMMENT_LENGTH,
   MAX_POST_LENGTH,
+  buildStudentProfilePath,
+  buildUsernameBaseCandidate,
+  computeCommunityXp,
   getBanglaExplanationForMatch,
+  getCommunityLevelInfo,
+  normalizeUsernameInput,
   normalizeWritingLanguage,
   sanitizeCommunityPlainText,
   validateCommentContent,
   validatePostContent,
+  validateUsernameFormat,
 } from "../src/lib/communityUtils.js";
 import {
   checkWritingGrammar,
@@ -379,4 +386,147 @@ test("checkWritingGrammar merges LanguageTool, local meaning rules, and AI seman
   assert.match(editorSrc, /bz-meaning-error/);
   assert.match(editorSrc, /MEANING & CLARITY/);
 });
+
+test("Community Feed reuses Reading Word Lookup modal, endpoints, and clickable word tokens", () => {
+  const modalSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/common/WordLookupModal.jsx"),
+    "utf8"
+  );
+  assert.match(modalSrc, /\/api\/v1\/reading\/word-lookup/);
+  assert.match(modalSrc, /\/api\/v1\/reading\/vocabulary\/save/);
+  assert.match(modalSrc, /export function ClickableWordsText/);
+  assert.match(modalSrc, /export function useWordLookup/);
+  assert.match(modalSrc, /export function WordLookupModal/);
+  assert.match(modalSrc, /Add to Bookmark/);
+  assert.match(modalSrc, /Added to Bookmark/);
+
+  const communityPageSrc = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/CommunityFeedPage.jsx"),
+    "utf8"
+  );
+  assert.match(communityPageSrc, /useWordLookup/);
+  assert.match(communityPageSrc, /<WordLookupModal/);
+  assert.match(communityPageSrc, /onWordClick=\{handleWordClick\}/);
+
+  const cardSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/community/FeedPostCard.jsx"),
+    "utf8"
+  );
+  assert.match(cardSrc, /<ClickableWordsText\s+text=\{post\.content\}\s+onWordClick=\{onWordClick\}/);
+
+  const commentsSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/community/PostCommentsSection.jsx"),
+    "utf8"
+  );
+  assert.match(commentsSrc, /<ClickableWordsText\s+text=\{comment\.content\}\s+onWordClick=\{onWordClick\}/);
+
+  // Reading word lookup backend already accepts optional passageId = null
+  const readingServiceSrc = fs.readFileSync(
+    path.join(rootDir, "src/modules/reading/reading.service.js"),
+    "utf8"
+  );
+  assert.match(readingServiceSrc, /lookupReadingWord\(\{\s*userId,\s*rawWord,\s*passageId\s*=\s*null\s*\}\)/);
+});
+
+test("Community XP scoring, level progression, and username/URL helpers behave accurately", () => {
+  assert.equal(COMMUNITY_XP_RULES.POST_CREATED, 10);
+  assert.equal(COMMUNITY_XP_RULES.COMMENT_CREATED, 5);
+  assert.equal(COMMUNITY_XP_RULES.LIKE_GIVEN, 2);
+  assert.equal(COMMUNITY_XP_RULES.LIKE_RECEIVED, 3);
+
+  const xp = computeCommunityXp({
+    postsCount: 3,
+    commentsCount: 4,
+    likesGivenCount: 5,
+    likesReceivedCount: 6,
+  });
+  // 3*10 + 4*5 + 5*2 + 6*3 = 30 + 20 + 10 + 18 = 78
+  assert.equal(xp, 78);
+  assert.equal(computeCommunityXp({ postsCount: -2 }), 0);
+
+  const lvl1 = getCommunityLevelInfo(0);
+  assert.equal(lvl1.level, 1);
+  assert.equal(lvl1.title, "Starter Writer");
+  assert.equal(lvl1.xpToNext, 50);
+
+  const lvl2 = getCommunityLevelInfo(78);
+  assert.equal(lvl2.level, 2);
+  assert.equal(lvl2.title, "Active Contributor");
+  assert.equal(lvl2.xpToNext, 72);
+
+  const maxLvl = getCommunityLevelInfo(950);
+  assert.equal(maxLvl.level, 5);
+  assert.equal(maxLvl.progressPercent, 100);
+  assert.equal(maxLvl.nextThreshold, null);
+
+  assert.equal(normalizeUsernameInput("  @Rafiq_99  "), "rafiq_99");
+  assert.equal(validateUsernameFormat("@rafiq_99"), "rafiq_99");
+  assert.equal(buildStudentProfilePath("@rafiq_99"), "/u/rafiq_99");
+
+  assert.throws(() => validateUsernameFormat("ab"), { status: 400, code: "INVALID_USERNAME" });
+  assert.throws(() => validateUsernameFormat("admin"), { status: 400, code: "INVALID_USERNAME" });
+  assert.throws(() => validateUsernameFormat("bad__name"), { status: 400, code: "INVALID_USERNAME" });
+
+  assert.equal(
+    buildUsernameBaseCandidate({ name: "Md. Mahmudul Hasan!", email: "m@example.com" }),
+    "md_mahmudul_hasan"
+  );
+  assert.equal(
+    buildUsernameBaseCandidate({ name: "বাংলা নাম", email: "tanvir.bd@gmail.com" }),
+    "tanvir_bd"
+  );
+});
+
+test("Student name/username update fix, XP leaderboard, and unique /u/[username] routes are wired cleanly", () => {
+  const routes = [
+    ["src/app/api/v1/student/profile/route.js", ["GET", "PATCH"]],
+    ["src/app/api/v1/community/leaderboard/route.js", ["GET"]],
+    ["src/app/api/v1/community/users/[username]/route.js", ["GET"]],
+  ];
+  for (const [relPath, methods] of routes) {
+    const absPath = path.join(rootDir, relPath);
+    assert.ok(fs.existsSync(absPath), `Missing route file: ${relPath}`);
+    const src = fs.readFileSync(absPath, "utf8");
+    assert.match(src, /export\s+const\s+runtime\s*=\s*["']nodejs["']/);
+    for (const method of methods) {
+      assert.match(src, new RegExp(`\\bas\\s+${method}\\b`), `${relPath} must export ${method}`);
+    }
+  }
+
+  assert.ok(fs.existsSync(path.join(rootDir, "src/app/(dashboard)/u/[username]/page.js")));
+
+  const authServiceSrc = fs.readFileSync(
+    path.join(rootDir, "src/modules/auth/auth.service.js"),
+    "utf8"
+  );
+  assert.match(authServiceSrc, /updateStudentProfile/);
+  assert.match(authServiceSrc, /updateName\s*&&\s*typeof name === "string"/);
+
+  const authContextSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/providers/AuthContext.jsx"),
+    "utf8"
+  );
+  assert.match(authContextSrc, /\/api\/v1\/student\/profile/);
+
+  const accountPagesSrc = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/AccountPages.jsx"),
+    "utf8"
+  );
+  assert.match(accountPagesSrc, /Username &amp; Unique Profile URL/);
+
+  const communityPageSrc = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/CommunityFeedPage.jsx"),
+    "utf8"
+  );
+  assert.match(communityPageSrc, /XP Leaderboard/);
+  assert.match(communityPageSrc, /\/api\/v1\/community\/leaderboard/);
+
+  const cardSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/community/FeedPostCard.jsx"),
+    "utf8"
+  );
+  assert.match(cardSrc, /post\.author\.profileUrl/);
+  assert.match(cardSrc, /communityXp/);
+});
+
 

@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, RefreshCw, Send, Trash2 } from "lucide-react";
 import { StudentAvatar } from "@/components/common/UiPrimitives";
+import { ClickableWordsText } from "@/components/common/WordLookupModal";
 import { apiRequest } from "@/lib/apiClient";
 import { MAX_COMMENT_LENGTH } from "@/lib/communityUtils";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
@@ -19,7 +21,13 @@ function formatShortTime(iso) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export function PostCommentsSection({ uid, postId, onCommentCountChange }) {
+export function PostCommentsSection({
+  uid,
+  postId,
+  onCommentCountChange,
+  onXpUpdate,
+  onWordClick,
+}) {
   const [draft, setDraft] = useState("");
   const [actionError, setActionError] = useState("");
 
@@ -49,6 +57,9 @@ export function PostCommentsSection({ uid, postId, onCommentCountChange }) {
         };
       });
       onCommentCountChange?.(postId, res.commentCount);
+      if (res?.xpSummary) {
+        onXpUpdate?.(res.xpSummary);
+      }
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : "Could not post comment.");
@@ -72,6 +83,9 @@ export function PostCommentsSection({ uid, postId, onCommentCountChange }) {
         };
       });
       onCommentCountChange?.(postId, res.commentCount);
+      if (res?.xpSummary) {
+        onXpUpdate?.(res.xpSummary);
+      }
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : "Could not delete comment.");
@@ -121,16 +135,39 @@ export function PostCommentsSection({ uid, postId, onCommentCountChange }) {
                 key={comment.id}
                 className="flex items-start gap-2.5 rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-slate-900/70"
               >
-                <StudentAvatar
-                  name={comment.author?.name}
-                  photoUrl={comment.author?.photoUrl}
-                  size="xs"
-                />
+                {comment.author?.profileUrl ? (
+                  <Link href={comment.author.profileUrl} prefetch={false} className="shrink-0">
+                    <StudentAvatar
+                      name={comment.author?.name}
+                      photoUrl={comment.author?.photoUrl}
+                      size="xs"
+                    />
+                  </Link>
+                ) : (
+                  <StudentAvatar
+                    name={comment.author?.name}
+                    photoUrl={comment.author?.photoUrl}
+                    size="xs"
+                  />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                        {comment.author?.name || "Learner"}
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      {comment.author?.profileUrl ? (
+                        <Link
+                          href={comment.author.profileUrl}
+                          prefetch={false}
+                          className="truncate text-xs font-bold text-slate-900 hover:text-[#0E6B3B] hover:underline dark:text-white dark:hover:text-emerald-300"
+                        >
+                          {comment.author?.name || "Learner"}
+                        </Link>
+                      ) : (
+                        <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                          {comment.author?.name || "Learner"}
+                        </span>
+                      )}
+                      <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                        {Number(comment.author?.communityXp || 0)} XP
                       </span>
                       <span className="shrink-0 text-[11px] text-slate-400">
                         {formatShortTime(comment.createdAt)}
@@ -153,7 +190,7 @@ export function PostCommentsSection({ uid, postId, onCommentCountChange }) {
                     )}
                   </div>
                   <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700 sm:text-sm dark:text-slate-200">
-                    {comment.content}
+                    <ClickableWordsText text={comment.content} onWordClick={onWordClick} />
                   </p>
                 </div>
               </div>

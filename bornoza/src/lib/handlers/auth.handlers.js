@@ -5,6 +5,7 @@ import { verifyRequestToken, withAuth } from "../../middleware/auth.js";
 import {
   assertProvider,
   deleteAccount,
+  ensureUserUsername,
   toPublicUser,
   upsertUserFromToken,
 } from "../../modules/auth/auth.service.js";
@@ -47,8 +48,9 @@ export const postAuthSync = apiHandler(async (request) => {
     readJson(request),
     connectDB(),
   ]);
-  const name = typeof body?.name === "string" ? body.name.trim().slice(0, 60) : undefined;
-  const { user, isNewUser } = await upsertUserFromToken(decoded, { name });
+  const name = typeof body?.name === "string" ? body.name.trim().slice(0, 80) : undefined;
+  const updateName = Boolean(body?.updateName && name);
+  const { user, isNewUser } = await upsertUserFromToken(decoded, { name, updateName });
   let unreadNotificationsCount = 0;
   try {
     if (isNewUser) {
@@ -77,13 +79,18 @@ export const postAuthSync = apiHandler(async (request) => {
 
 export const getAuthMe = withAuth(
   async (_request, { user }) => {
+    let resolvedUser = user;
+    if (!resolvedUser.username) {
+      const username = await ensureUserUsername(resolvedUser);
+      if (username) resolvedUser = { ...resolvedUser, username };
+    }
     let unreadNotificationsCount = 0;
     try {
-      unreadNotificationsCount = await getUnreadNotificationCount(user.firebaseUid);
+      unreadNotificationsCount = await getUnreadNotificationCount(resolvedUser.firebaseUid);
     } catch {
       unreadNotificationsCount = 0;
     }
-    return ok({ user: { ...toPublicUser(user), unreadNotificationsCount } });
+    return ok({ user: { ...toPublicUser(resolvedUser), unreadNotificationsCount } });
   },
   { limit: 60 }
 );

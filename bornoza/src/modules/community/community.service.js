@@ -3,12 +3,19 @@ import { AppError } from "../../lib/errors.js";
 import {
   DEFAULT_FEED_LIMIT,
   MAX_FEED_LIMIT,
+  buildStudentProfilePath,
+  computeCommunityXp,
+  getCommunityLevelInfo,
+  normalizeUsernameInput,
   validateCommentContent,
   validatePostContent,
+  validateUsernameFormat,
 } from "../../lib/communityUtils.js";
 import CommunityComment from "../../models/CommunityComment.js";
 import CommunityLike from "../../models/CommunityLike.js";
 import CommunityPost from "../../models/CommunityPost.js";
+import User from "../../models/User.js";
+import { ensureUserUsername } from "../auth/auth.service.js";
 
 function assertValidObjectId(id, label = "ID") {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
@@ -17,19 +24,122 @@ function assertValidObjectId(id, label = "ID") {
   return new mongoose.Types.ObjectId(String(id));
 }
 
+function serializeCommunityStats(stats = {}) {
+  return {
+    postsCount: Math.max(0, Number(stats?.postsCount || 0)),
+    commentsCount: Math.max(0, Number(stats?.commentsCount || 0)),
+    likesGivenCount: Math.max(0, Number(stats?.likesGivenCount || 0)),
+    likesReceivedCount: Math.max(0, Number(stats?.likesReceivedCount || 0)),
+  };
+}
+
 function serializeAuthor(authorDoc, fallbackId) {
   if (authorDoc && typeof authorDoc === "object" && authorDoc._id) {
+    const xp = Math.max(0, Number(authorDoc.communityXp || 0));
+    const username = normalizeUsernameInput(authorDoc.username || "") || null;
     return {
       id: String(authorDoc._id),
       name: authorDoc.name || "Learner",
+      username,
+      profileUrl: buildStudentProfilePath(username),
       photoUrl: authorDoc.photoUrl || null,
+      communityXp: xp,
+      communityLevel: getCommunityLevelInfo(xp),
     };
   }
   return {
     id: String(fallbackId || ""),
     name: "Learner",
+    username: null,
+    profileUrl: null,
     photoUrl: null,
+    communityXp: 0,
+    communityLevel: getCommunityLevelInfo(0),
   };
+}
+
+function serializeProfileSummary(userDoc) {
+  const xp = Math.max(0, Number(userDoc?.communityXp || 0));
+  const username = normalizeUsernameInput(userDoc?.username || "") || null;
+  return {
+    id: String(userDoc._id),
+    name: userDoc.name || "Learner",
+    username,
+    profileUrl: buildStudentProfilePath(username),
+    photoUrl: userDoc.photoUrl || null,
+    communityXp: xp,
+    communityLevel: getCommunityLevelInfo(xp),
+    communityStats: serializeCommunityStats(userDoc.communityStats),
+  };
+}
+
+async function backfillMissingUsernamesOnAuthors(docs = [], isUserDocs = false) {
+  const missingMap = new Map();
+  for (const item of docs) {
+    const userObj = isUserDocs ? item : item?.authorId;
+    if (!userObj || typeof userObj !== "object" || !userObj._id) continue;
+    if (!userObj.username) {
+      missingMap.set(String(userObj._id), userObj);
+    }
+  }
+  if (missingMap.size === 0) return;
+
+  await Promise.all(
+    Array.from(missingMap.values()).map(async (uDoc) => {
+      const ensured = await ensureUserUsername(uDoc).catch(() => null);
+      if (ensured) {
+        uDoc.username = ensured;
+      }
+    })
+  );
+}
+
+export async function syncUserCommunityXp(userId) {
+  const objId = assertValidObjectId(userId, "userId");
+
+  const [activePosts, commentsCount, likesGivenCount] = await Promise.all([
+    CommunityPost.find({ authorId: objId, status: "active" }).select("_id").lean(),
+    CommunityComment.countDocuments({ authorId: objId }),
+    CommunityLike.countDocuments({ userId: objId }),
+  ]);
+
+  const activePostIds = activePosts.map((p) => p._id);
+  const likesReceivedCount =
+    activePostIds.length > 0
+      ? await CommunityLike.countDocuments({
+          postId: { $in: activePostIds },
+          userId: { $ne: objId },
+        })
+      : 0;
+
+  const stats = {
+    postsCount: activePosts.length,
+    commentsCount,
+    likesGivenCount,
+    likesReceivedCount,
+  };
+  const xp = computeCommunityXp(stats);
+
+  let updated = await User.findByIdAndUpdate(
+    objId,
+    {
+      $set: {
+        communityXp: xp,
+        communityStats: stats,
+      },
+    },
+    { new: true }
+  )
+    .select("_id name username email photoUrl communityXp communityStats")
+    .lean();
+
+  if (!updated) return null;
+  if (!updated.username) {
+    const username = await ensureUserUsername(updated).catch(() => null);
+    if (username) updated = { ...updated, username };
+  }
+
+  return serializeProfileSummary(updated);
 }
 
 function serializePost(postDoc, { currentUserId, likedSet = new Set() }) {
@@ -79,15 +189,25 @@ export async function listCommunityFeed({
 
   const filter = { status: "active" };
 
-  const [posts, total] = await Promise.all([
+  const shouldSyncMyProfile =
+    !userDoc.username ||
+    !userDoc.communityStats ||
+    typeof userDoc.communityXp !== "number";
+
+  const [posts, total, myProfile] = await Promise.all([
     CommunityPost.find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(safeLimit)
-      .populate("authorId", "name photoUrl")
+      .populate("authorId", "name username photoUrl communityXp")
       .lean(),
     CommunityPost.countDocuments(filter),
+    shouldSyncMyProfile
+      ? syncUserCommunityXp(userDoc._id)
+      : Promise.resolve(serializeProfileSummary(userDoc)),
   ]);
+
+  await backfillMissingUsernamesOnAuthors(posts, false);
 
   const postIds = posts.map((p) => p._id);
   const likes =
@@ -111,6 +231,7 @@ export async function listCommunityFeed({
     limit: safeLimit,
     total,
     hasMore: skip + items.length < total,
+    myProfile,
   };
 }
 
@@ -125,19 +246,26 @@ export async function createCommunityPost({ userDoc, content }) {
     status: "active",
   });
 
+  const xpSummary = await syncUserCommunityXp(userDoc._id);
+
   const hydrated = {
     ...created.toObject(),
     authorId: {
       _id: userDoc._id,
-      name: userDoc.name,
+      name: xpSummary?.name || userDoc.name,
+      username: xpSummary?.username || userDoc.username || null,
       photoUrl: userDoc.photoUrl || null,
+      communityXp: xpSummary?.communityXp ?? Number(userDoc.communityXp || 0),
     },
   };
 
-  return serializePost(hydrated, {
-    currentUserId: userDoc._id,
-    likedSet: new Set(),
-  });
+  return {
+    post: serializePost(hydrated, {
+      currentUserId: userDoc._id,
+      likedSet: new Set(),
+    }),
+    xpSummary,
+  };
 }
 
 export async function editCommunityPost({ userDoc, postId, content }) {
@@ -161,12 +289,14 @@ export async function editCommunityPost({ userDoc, postId, content }) {
     { $set: { content: cleanContent } },
     { new: true }
   )
-    .populate("authorId", "name photoUrl")
+    .populate("authorId", "name username photoUrl communityXp")
     .lean();
 
   if (!updated) {
     throw new AppError(404, "POST_NOT_FOUND", "Post not found.");
   }
+
+  await backfillMissingUsernamesOnAuthors([updated], false);
 
   const liked = await CommunityLike.exists({
     postId: objPostId,
@@ -194,6 +324,11 @@ export async function deleteCommunityPost({ userDoc, postId }) {
     throw new AppError(403, "FORBIDDEN", "You can only delete your own posts.");
   }
 
+  const [likerIds, commenterIds] = await Promise.all([
+    CommunityLike.distinct("userId", { postId: objPostId }),
+    CommunityComment.distinct("authorId", { postId: objPostId }),
+  ]);
+
   await Promise.all([
     CommunityPost.updateOne(
       { _id: objPostId, authorId: userDoc._id },
@@ -203,17 +338,33 @@ export async function deleteCommunityPost({ userDoc, postId }) {
     CommunityComment.deleteMany({ postId: objPostId }),
   ]);
 
-  return { deleted: true, postId: String(objPostId) };
+  const ownerIdStr = String(userDoc._id);
+  const peerIds = new Set();
+  for (const id of [...likerIds, ...commenterIds]) {
+    const str = String(id || "");
+    if (str && str !== ownerIdStr) peerIds.add(str);
+  }
+
+  const [xpSummary] = await Promise.all([
+    syncUserCommunityXp(userDoc._id),
+    ...Array.from(peerIds)
+      .slice(0, 50)
+      .map((peerId) => syncUserCommunityXp(peerId).catch(() => null)),
+  ]);
+
+  return { deleted: true, postId: String(objPostId), xpSummary };
 }
 
 export async function togglePostLike({ userDoc, postId }) {
   const objPostId = assertValidObjectId(postId, "postId");
 
-  const postExists = await CommunityPost.exists({
+  const postDoc = await CommunityPost.findOne({
     _id: objPostId,
     status: "active",
-  });
-  if (!postExists) {
+  })
+    .select("_id authorId")
+    .lean();
+  if (!postDoc) {
     throw new AppError(404, "POST_NOT_FOUND", "Post not found.");
   }
 
@@ -248,10 +399,20 @@ export async function togglePostLike({ userDoc, postId }) {
     { $set: { likeCount: exactLikeCount } }
   );
 
+  const isSameUser = String(postDoc.authorId) === String(userDoc._id);
+  const [xpSummary, authorSummary] = await Promise.all([
+    syncUserCommunityXp(userDoc._id),
+    isSameUser ? Promise.resolve(null) : syncUserCommunityXp(postDoc.authorId).catch(() => null),
+  ]);
+
   return {
     postId: String(objPostId),
     likedByMe,
     likeCount: exactLikeCount,
+    xpSummary,
+    authorXp: isSameUser
+      ? xpSummary?.communityXp ?? null
+      : authorSummary?.communityXp ?? null,
   };
 }
 
@@ -281,10 +442,12 @@ export async function listPostComments({
       .sort({ createdAt: 1, _id: 1 })
       .skip(skip)
       .limit(safeLimit)
-      .populate("authorId", "name photoUrl")
+      .populate("authorId", "name username photoUrl communityXp")
       .lean(),
     CommunityComment.countDocuments(filter),
   ]);
+
+  await backfillMissingUsernamesOnAuthors(comments, false);
 
   const items = comments.map((c) =>
     serializeComment(c, { currentUserId: userDoc._id })
@@ -317,9 +480,10 @@ export async function createPostComment({ userDoc, postId, content }) {
     content: cleanContent,
   });
 
-  const exactCommentCount = await CommunityComment.countDocuments({
-    postId: objPostId,
-  });
+  const [exactCommentCount, xpSummary] = await Promise.all([
+    CommunityComment.countDocuments({ postId: objPostId }),
+    syncUserCommunityXp(userDoc._id),
+  ]);
   await CommunityPost.updateOne(
     { _id: objPostId },
     { $set: { commentCount: exactCommentCount } }
@@ -329,14 +493,17 @@ export async function createPostComment({ userDoc, postId, content }) {
     ...created.toObject(),
     authorId: {
       _id: userDoc._id,
-      name: userDoc.name,
+      name: xpSummary?.name || userDoc.name,
+      username: xpSummary?.username || userDoc.username || null,
       photoUrl: userDoc.photoUrl || null,
+      communityXp: xpSummary?.communityXp ?? Number(userDoc.communityXp || 0),
     },
   };
 
   return {
     comment: serializeComment(hydrated, { currentUserId: userDoc._id }),
     commentCount: exactCommentCount,
+    xpSummary,
   };
 }
 
@@ -362,9 +529,10 @@ export async function deletePostComment({ userDoc, postId, commentId }) {
     authorId: userDoc._id,
   });
 
-  const exactCommentCount = await CommunityComment.countDocuments({
-    postId: objPostId,
-  });
+  const [exactCommentCount, xpSummary] = await Promise.all([
+    CommunityComment.countDocuments({ postId: objPostId }),
+    syncUserCommunityXp(userDoc._id),
+  ]);
   await CommunityPost.updateOne(
     { _id: objPostId },
     { $set: { commentCount: exactCommentCount } }
@@ -375,5 +543,107 @@ export async function deletePostComment({ userDoc, postId, commentId }) {
     postId: String(objPostId),
     commentId: String(objCommentId),
     commentCount: exactCommentCount,
+    xpSummary,
+  };
+}
+
+export async function getCommunityLeaderboard({ userDoc, limit = 20 }) {
+  const safeLimit = Math.max(1, Math.min(50, Number.parseInt(limit, 10) || 20));
+  const myProfile = await syncUserCommunityXp(userDoc._id);
+
+  const topUsers = await User.find({ status: "active" })
+    .sort({ communityXp: -1, "communityStats.postsCount": -1, createdAt: 1 })
+    .limit(safeLimit)
+    .select("_id name username email photoUrl communityXp communityStats createdAt")
+    .lean();
+
+  await backfillMissingUsernamesOnAuthors(topUsers, true);
+
+  const items = topUsers.map((u, idx) => ({
+    rank: idx + 1,
+    ...serializeProfileSummary(u),
+    isMe: String(u._id) === String(userDoc._id),
+  }));
+
+  const higherCount = await User.countDocuments({
+    status: "active",
+    communityXp: { $gt: Number(myProfile?.communityXp || 0) },
+  });
+
+  return {
+    items,
+    myRank: higherCount + 1,
+    myProfile,
+  };
+}
+
+export async function getCommunityUserProfile({
+  userDoc,
+  usernameRaw,
+  page = 1,
+  limit = DEFAULT_FEED_LIMIT,
+}) {
+  const cleanUsername = validateUsernameFormat(usernameRaw);
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.max(
+    1,
+    Math.min(MAX_FEED_LIMIT, Number.parseInt(limit, 10) || DEFAULT_FEED_LIMIT)
+  );
+  const skip = (safePage - 1) * safeLimit;
+
+  const targetUser = await User.findOne({
+    username: cleanUsername,
+    status: "active",
+  })
+    .select("_id name username photoUrl learningLevel communityXp communityStats createdAt")
+    .lean();
+
+  if (!targetUser) {
+    throw new AppError(404, "STUDENT_NOT_FOUND", "Student profile not found.");
+  }
+
+  const filter = { authorId: targetUser._id, status: "active" };
+
+  const [syncedProfile, posts, total] = await Promise.all([
+    syncUserCommunityXp(targetUser._id),
+    CommunityPost.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(safeLimit)
+      .populate("authorId", "name username photoUrl communityXp")
+      .lean(),
+    CommunityPost.countDocuments(filter),
+  ]);
+
+  const postIds = posts.map((p) => p._id);
+  const likes =
+    postIds.length > 0
+      ? await CommunityLike.find({
+          userId: userDoc._id,
+          postId: { $in: postIds },
+        })
+          .select("postId")
+          .lean()
+      : [];
+  const likedSet = new Set(likes.map((l) => String(l.postId)));
+
+  const postItems = posts.map((p) =>
+    serializePost(p, { currentUserId: userDoc._id, likedSet })
+  );
+
+  return {
+    profile: {
+      ...(syncedProfile || serializeProfileSummary(targetUser)),
+      learningLevel: targetUser.learningLevel || null,
+      joinedAt: targetUser.createdAt,
+      isOwnProfile: String(targetUser._id) === String(userDoc._id),
+    },
+    posts: {
+      items: postItems,
+      page: safePage,
+      limit: safeLimit,
+      total,
+      hasMore: skip + postItems.length < total,
+    },
   };
 }

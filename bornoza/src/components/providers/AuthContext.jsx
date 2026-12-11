@@ -288,18 +288,50 @@ export function AuthProvider({ children }) {
   const updatePreferences = async (patch) => {
     if (!auth?.currentUser) return;
     const uid = auth.currentUser.uid;
-    if (patch.displayName && patch.displayName !== auth.currentUser.displayName) {
-      await updateProfile(auth.currentUser, { displayName: patch.displayName });
-      await apiRequest("/api/v1/auth/sync", {
-        method: "POST",
-        body: { name: patch.displayName },
-      }).catch(() => {});
+    let updatedPublicUser = null;
+
+    if (patch.displayName !== undefined || patch.username !== undefined) {
+      const profileRes = await apiRequest("/api/v1/student/profile", {
+        method: "PATCH",
+        body: {
+          ...(patch.displayName !== undefined ? { name: patch.displayName } : {}),
+          ...(patch.username !== undefined ? { username: patch.username } : {}),
+        },
+      });
+      if (profileRes?.user) {
+        updatedPublicUser = profileRes.user;
+        setBackendUser((prev) => ({ ...(prev || {}), ...profileRes.user }));
+      }
+      if (
+        updatedPublicUser?.name &&
+        updatedPublicUser.name !== auth.currentUser.displayName
+      ) {
+        await updateProfile(auth.currentUser, { displayName: updatedPublicUser.name }).catch(
+          () => {}
+        );
+      }
     }
+
     if (db) {
       const ref = doc(db, "users", uid);
-      await setDoc(ref, { ...patch, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+      const firestorePatch = {
+        ...patch,
+        ...(updatedPublicUser?.name ? { displayName: updatedPublicUser.name } : {}),
+        ...(updatedPublicUser?.username ? { username: updatedPublicUser.username } : {}),
+      };
+      await setDoc(ref, { ...firestorePatch, updatedAt: serverTimestamp() }, { merge: true }).catch(
+        () => {}
+      );
     }
-    setProfileDoc((prev) => ({ ...(prev || {}), ...patch }));
+
+    setProfileDoc((prev) => ({
+      ...(prev || {}),
+      ...patch,
+      ...(updatedPublicUser?.name ? { displayName: updatedPublicUser.name } : {}),
+      ...(updatedPublicUser?.username ? { username: updatedPublicUser.username } : {}),
+    }));
+
+    return updatedPublicUser;
   };
 
   const logout = async () => {

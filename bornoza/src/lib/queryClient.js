@@ -84,6 +84,8 @@ export const queryKeys = {
   notifications: (uid) => ["user", uid, "notifications"],
   communityFeed: (uid) => ["user", uid, "community", "feed"],
   communityComments: (uid, postId) => ["user", uid, "community", "comments", postId],
+  communityLeaderboard: (uid) => ["user", uid, "community", "leaderboard"],
+  communityUserProfile: (uid, username) => ["user", uid, "community", "profile", username],
 };
 
 export function clearUserScopedCache() {

@@ -12,11 +12,10 @@ import {
   signOut,
   updateProfile,
 } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import {
   auth,
   configuredFirebaseProjectId,
-  db,
+  getFirestoreDb,
   googleProvider,
   isFirebaseConfigured,
 } from "@/lib/firebase/client";
@@ -124,9 +123,11 @@ export function AuthProvider({ children }) {
       setSyncError(msg);
     }
 
-    if (db) {
+    const firestoreDb = await getFirestoreDb().catch(() => null);
+    if (firestoreDb) {
       try {
-        const ref = doc(db, "users", user.uid);
+        const { doc, getDoc, serverTimestamp, setDoc } = await import("firebase/firestore");
+        const ref = doc(firestoreDb, "users", user.uid);
         const snap = await getDoc(ref);
         if (!snap.exists()) {
           const initial = {
@@ -347,8 +348,10 @@ export function AuthProvider({ children }) {
       }
     }
 
-    if (db) {
-      const ref = doc(db, "users", uid);
+    const firestoreDb = await getFirestoreDb().catch(() => null);
+    if (firestoreDb) {
+      const { doc, serverTimestamp, setDoc } = await import("firebase/firestore");
+      const ref = doc(firestoreDb, "users", uid);
       const firestorePatch = {
         ...patch,
         ...(updatedPublicUser?.name ? { displayName: updatedPublicUser.name } : {}),
@@ -402,6 +405,7 @@ export function AuthProvider({ children }) {
         backendUser,
         profileDoc,
         initializing,
+        isEmailUnverified,
         requiresVerification,
         isDeactivated,
         isAdmin,
@@ -410,6 +414,7 @@ export function AuthProvider({ children }) {
         registerEmail,
         signInWithGoogle,
         resendVerification,
+        deferVerification,
         checkVerification,
         sendResetEmail,
         refreshProfile,

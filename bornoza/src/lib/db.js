@@ -18,53 +18,55 @@ export async function connectDB() {
         }
 
         const cached = globalForMongoose.mongoose;
+        const state = mongoose.connection.readyState;
 
-        // Reuse existing connection
-        if (cached.conn && mongoose.connection.readyState === 1) {
+        // 1. Reuse active connection
+        if (cached.conn && state === 1) {
                 return cached.conn;
         }
 
-        // Reuse ongoing connection attempt
+        // 2. If connection was disconnected,
+        // clear stale cache
+        if (state === 0 || state === 3) {
+                cached.conn = null;
+                cached.promise = null;
+        }
+
+        // 3. Reuse ongoing connection attempt
         if (cached.promise) {
                 cached.conn = await cached.promise;
                 return cached.conn;
         }
 
-        // Reuse already established connection
-        if (mongoose.connection.readyState === 1) {
-                cached.conn = mongoose;
-                return cached.conn;
-        }
-
-        // Create a new connection
+        // 4. Create one new connection attempt
         cached.promise = mongoose.connect(MONGODB_URI, {
                 bufferCommands: false,
 
-                // Connection settings
                 serverSelectionTimeoutMS: 10000,
                 connectTimeoutMS: 10000,
                 socketTimeoutMS: 45000,
 
-                // M0 connection pool optimization
-                maxPoolSize: 5,
+                maxPoolSize: 3,
                 minPoolSize: 0,
-                maxIdleTimeMS: 30000,
                 maxConnecting: 2,
+                maxIdleTimeMS: 30000,
                 waitQueueTimeoutMS: 5000,
 
                 family: 4,
-        })
-        .then((mongooseInstance) => mongooseInstance)
-        .catch((error) => {
+        });
+
+        try {
+                cached.conn = await cached.promise;
+                return cached.conn;
+        } catch (error) {
                 cached.conn = null;
                 cached.promise = null;
 
-                console.error('MongoDB connection failed:', error);
+                console.error(
+                        'MongoDB connection failed:',
+                        error.message
+                );
 
                 throw error;
-        });
-
-        cached.conn = await cached.promise;
-
-        return cached.conn;
+        }
 }

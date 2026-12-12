@@ -1,0 +1,253 @@
+workflows:
+  englishai-android-apk:
+    name: EnglishAI Android APK Build and Release
+    instance_type: linux_x2
+    max_build_duration: 40
+
+    # No `triggering` block = manual start only (same as workflow_dispatch)
+
+    environment:
+      java: 21
+      # Create this group in Codemagic (Team/App > Environment variables), mark as secure:
+      #   GITHUB_TOKEN (PAT with contents:write on the repo)
+      #   RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, KEY_ALIAS
+      #   GOOGLE_SERVICES_JSON_BASE64 (optional)
+      #   BACKEND_BASE_URL, ADMOB_APP_ID, ADMOB_HOME_BANNER_AD_UNIT_ID,
+      #   ADMOB_INLINE_BANNER_AD_UNIT_ID, ADMOB_FIXED_BANNER_AD_UNIT_ID,
+      #   ADMOB_INTERSTITIAL_AD_UNIT_ID, ADMOB_REWARDED_AD_UNIT_ID,
+      #   ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID, ADMOB_NATIVE_AD_UNIT_ID,
+      #   ADMOB_APP_OPEN_AD_UNIT_ID
+      groups:
+        - englishai_secrets
+
+    scripts:
+      - name: Exclude Web/Backend Folders From APK Build
+        script: rm -rf backend bornoza bornoza-website
+
+      - name: Accept Android SDK Licenses
+        script: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Choose Gradle Command
+        script: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$CM_ENV"
+          else
+            echo "GRADLE_CMD=gradle" >> "$CM_ENV"
+          fi
+
+      - name: Generate Automatic App Version
+        script: |
+          git fetch --tags --force
+
+          LATEST_TAG=$(git tag -l 'v*' --sort=-version:refname | head -n 1)
+
+          if [ -z "$LATEST_TAG" ]; then
+            MAJOR=1; MINOR=0; PATCH=0
+          else
+            VERSION=${LATEST_TAG#v}
+
+            if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Invalid version tag: $LATEST_TAG"
+              exit 1
+            fi
+
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+
+            if [ "$PATCH" -lt 10 ]; then
+              PATCH=$((PATCH + 1))
+            else
+              MINOR=$((MINOR + 1))
+              PATCH=0
+            fi
+          fi
+
+          VERSION_NAME="$MAJOR.$MINOR.$PATCH"
+          VERSION_CODE="$BUILD_NUMBER"
+
+          echo "VERSION_NAME=$VERSION_NAME" >> "$CM_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$CM_ENV"
+
+          echo "Version: $VERSION_NAME"
+          echo "Version Code: $VERSION_CODE"
+
+      - name: Restore google-services.json
+        script: |
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          fi
+
+          if [ -f app/google-services.json ] && ! grep -q '"project_info"' app/google-services.json; then
+            echo "WARNING: Invalid Firebase configuration."
+            rm -f app/google-services.json
+          fi
+
+          if [ ! -f app/google-services.json ]; then
+            echo "WARNING: Firebase configuration missing. Using placeholder."
+
+            cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "placeholder-project",
+              "storage_bucket": "placeholder-project.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.bornoza_dev.bornoza"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "placeholder-api-key"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+          fi
+
+      - name: Prepare Debug Keystore
+        script: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 --decode debug.keystore.base64 > debug.keystore
+          fi
+
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Configure Backend URL and AdMob Env
+        script: |
+          : > .env
+          write_env_if_set() {
+            local key="$1"
+            local val="${!1:-}"
+            if [ -n "$val" ]; then
+              printf '%s=%s\n' "$key" "$val" >> .env
+            fi
+          }
+          for k in BACKEND_BASE_URL ADMOB_APP_ID \
+                   ADMOB_HOME_BANNER_AD_UNIT_ID ADMOB_INLINE_BANNER_AD_UNIT_ID \
+                   ADMOB_FIXED_BANNER_AD_UNIT_ID ADMOB_INTERSTITIAL_AD_UNIT_ID \
+                   ADMOB_REWARDED_AD_UNIT_ID ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID \
+                   ADMOB_NATIVE_AD_UNIT_ID ADMOB_APP_OPEN_AD_UNIT_ID; do
+            write_env_if_set "$k"
+          done
+
+      - name: Build Debug APK
+        script: |
+          $GRADLE_CMD assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare Debug APK
+        script: |
+          mkdir -p output
+
+          APK_FILE=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)
+
+          if [ -z "$APK_FILE" ]; then
+            echo "Debug APK not found."
+            exit 1
+          fi
+
+          cp "$APK_FILE" "output/EnglishAI-v${VERSION_NAME}-debug.apk"
+
+      - name: Build Signed Release APK
+        script: |
+          set -euo pipefail
+
+          if [[ -z "${RELEASE_KEYSTORE_BASE64:-}" || -z "${STORE_PASSWORD:-}" ||
+                -z "${KEY_PASSWORD:-}" || -z "${KEY_ALIAS:-}" ]]; then
+            echo "Release signing secrets are missing (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, KEY_ALIAS)."
+            exit 1
+          fi
+
+          KEYSTORE_PATH="$CM_BUILD_DIR/my-upload-key.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "Keystore is empty."
+            exit 1
+          fi
+
+          export KEYSTORE_PATH STORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+
+          # Verify keystore and alias
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS"
+
+          # Build release
+          $GRADLE_CMD assembleRelease --no-daemon --stacktrace
+
+          mkdir -p output-release
+
+          APK_FILE=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)
+
+          if [[ -z "$APK_FILE" ]]; then
+            echo "Release APK not found."
+            exit 1
+          fi
+
+          cp "$APK_FILE" output-release/EnglishAI-latest.apk
+
+          # Verify APK signature
+          BUILD_TOOLS=$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+
+          if [[ -z "$BUILD_TOOLS" || ! -x "$BUILD_TOOLS/apksigner" ]]; then
+            echo "Android apksigner not found."
+            exit 1
+          fi
+
+          "$BUILD_TOOLS/apksigner" verify --verbose output-release/EnglishAI-latest.apk
+
+          # Remove temporary keystore
+          rm -f "$KEYSTORE_PATH"
+
+      - name: Publish Public GitHub Release
+        script: |
+          set -euo pipefail
+
+          API="https://api.github.com/repos/${CM_REPO_SLUG}"
+          TAG="v${VERSION_NAME}"
+
+          RESPONSE=$(curl -sS -X POST "$API/releases" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"EnglishAI $TAG\",\"target_commitish\":\"$CM_COMMIT\",\"generate_release_notes\":true,\"make_latest\":\"true\"}")
+
+          RELEASE_ID=$(echo "$RESPONSE" | jq -r '.id // empty')
+
+          if [ -z "$RELEASE_ID" ]; then
+            echo "Failed to create release:"
+            echo "$RESPONSE"
+            exit 1
+          fi
+
+          curl -sS --fail -X POST \
+            "https://uploads.github.com/repos/${CM_REPO_SLUG}/releases/${RELEASE_ID}/assets?name=EnglishAI-latest.apk" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary @output-release/EnglishAI-latest.apk
+
+    artifacts:
+      - output/*.apk
+      - output-release/*.apk

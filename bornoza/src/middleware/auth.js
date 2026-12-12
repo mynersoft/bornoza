@@ -60,10 +60,8 @@ export async function verifyRequestToken(request, { checkRevoked = false } = {})
  */
 export function withAuth(handler, { roles, limit, checkRevoked = false } = {}) {
   return apiHandler(async (request, context) => {
-    const [decoded] = await Promise.all([
-      verifyRequestToken(request, { checkRevoked }),
-      connectDB(),
-    ]);
+    const decoded = await verifyRequestToken(request, { checkRevoked });
+    await connectDB();
     let user = await User.findOne({ firebaseUid: decoded.uid }).select("-fcmTokens").lean();
     if (!user) {
       ({ user } = await upsertUserFromToken(decoded));
@@ -72,7 +70,7 @@ export function withAuth(handler, { roles, limit, checkRevoked = false } = {}) {
     if (roles && !roles.includes(user.role)) throw new AppError(403, "FORBIDDEN", "You do not have access.");
     const nowMs = Date.now();
     const lastActiveMs = user.lastActiveAt ? new Date(user.lastActiveAt).getTime() : 0;
-    if (!lastActiveMs || nowMs - lastActiveMs > 35_000) {
+    if (!lastActiveMs || nowMs - lastActiveMs > 60_000) {
       void User.updateOne({ _id: user._id }, { $set: { lastActiveAt: new Date(nowMs) } }).catch(() => {});
     }
     const response = await handler(request, { ...context, decoded, user });

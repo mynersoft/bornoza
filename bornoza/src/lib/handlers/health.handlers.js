@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { buildPublicApkDownloadTarget } from "../apkReleaseUtils.js";
-import { connectDB } from "../db.js";
+import { connectDB, getDbDiagnostics } from "../db.js";
 import { sanitizeServerText } from "../errorMapper.js";
 import { adminAuth } from "../firebaseAdmin.js";
 import { getPublicAppRelease, getStoredAndroidAppDoc } from "../../modules/admin/adminApk.service.js";
@@ -14,6 +14,7 @@ export async function getHealth() {
     firebaseProjectId: process.env.FIREBASE_PROJECT_ID?.trim() || null,
     mongodb: "connected",
     mongoPingMs: null,
+    dbDiagnostics: null,
     region: process.env.VERCEL_REGION || "local",
   };
 
@@ -36,6 +37,8 @@ export async function getHealth() {
     status.mongodb = sanitizeServerText(err?.message || "connection failed");
   }
 
+  status.dbDiagnostics = getDbDiagnostics();
+
   return Response.json(status, {
     status: status.ok ? 200 : 503,
     headers: { "Cache-Control": "no-store" },
@@ -46,7 +49,11 @@ export async function getSiteSettingsHandler() {
   const settings = await getPublicSiteSettings();
   return Response.json(
     { success: true, data: settings },
-    { headers: { "Cache-Control": "no-store" } }
+    {
+      headers: {
+        "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=120",
+      },
+    }
   );
 }
 

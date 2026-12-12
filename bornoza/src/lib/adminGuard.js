@@ -77,16 +77,14 @@ export async function isAdmin(req) {
 
 export function withAdmin(handler, { limit = 40 } = {}) {
   return apiHandler(async (request, context) => {
-    const [caller] = await Promise.all([
-      resolveAdminCaller(request, { rethrowServerErrors: true }),
-      connectDB(),
-    ]);
+    const caller = await resolveAdminCaller(request, { rethrowServerErrors: true });
     if (!caller.authenticated) {
       throw new AppError(401, "UNAUTHORIZED", "Missing or invalid authentication token.");
     }
     if (!caller.isAdmin) {
       throw new AppError(403, "FORBIDDEN", "Admin access is required.");
     }
+    await connectDB();
     const response = await handler(request, { ...context, adminUid: caller.uid });
     if (response instanceof Response && !response.headers.has("Cache-Control")) {
       try {

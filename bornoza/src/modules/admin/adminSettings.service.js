@@ -1,4 +1,4 @@
-import { connectDB } from "../../lib/db.js";
+import { connectDB, getOrSetServerCache, invalidateServerCache } from "../../lib/db.js";
 import {
   DEFAULT_SITE_SETTINGS,
   normalizeSiteSettingsPatch,
@@ -48,21 +48,23 @@ async function loadOrCreateSettingsDoc() {
 
 export async function getPublicSiteSettings() {
   try {
-    const settings = await loadOrCreateSettingsDoc();
-    return {
-      siteName: settings.siteName,
-      tagline: settings.tagline,
-      supportEmail: settings.supportEmail,
-      regionLabel: settings.regionLabel,
-      announcementBanner: settings.announcementBanner,
-      seoTitle: settings.seoTitle,
-      seoDescription: settings.seoDescription,
-      seoKeywords: settings.seoKeywords,
-      ogImageUrl: settings.ogImageUrl,
-      maintenanceMode: settings.maintenanceMode,
-      registrationEnabled: settings.registrationEnabled,
-      features: settings.features,
-    };
+    return await getOrSetServerCache("public:site-settings", 60_000, async () => {
+      const settings = await loadOrCreateSettingsDoc();
+      return {
+        siteName: settings.siteName,
+        tagline: settings.tagline,
+        supportEmail: settings.supportEmail,
+        regionLabel: settings.regionLabel,
+        announcementBanner: settings.announcementBanner,
+        seoTitle: settings.seoTitle,
+        seoDescription: settings.seoDescription,
+        seoKeywords: settings.seoKeywords,
+        ogImageUrl: settings.ogImageUrl,
+        maintenanceMode: settings.maintenanceMode,
+        registrationEnabled: settings.registrationEnabled,
+        features: settings.features,
+      };
+    });
   } catch {
     return { ...DEFAULT_SITE_SETTINGS };
   }
@@ -112,5 +114,6 @@ export async function updateAdminSiteSettings({ adminUid = "", body = {} }) {
     { upsert: true, new: true, lean: true }
   );
 
+  invalidateServerCache("public:site-settings");
   return getAdminSiteSettings();
 }

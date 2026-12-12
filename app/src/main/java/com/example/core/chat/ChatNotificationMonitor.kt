@@ -14,7 +14,8 @@ import kotlinx.coroutines.tasks.await
 object ChatNotificationMonitor {
     private const val PREFS_NAME = "english_ai_chat_monitor"
     private const val KEY_LAST_POLL_ISO_PREFIX = "last_poll_iso_"
-    private const val POLL_INTERVAL_MS = 8_000L
+    private const val POLL_INTERVAL_MS = 30_000L
+    private const val MAX_BACKOFF_MS = 60_000L
 
     suspend fun syncCurrentFcmToken(
         context: Context,
@@ -56,9 +57,11 @@ object ChatNotificationMonitor {
         syncCurrentFcmToken(appContext, repo)
 
         var lastPollIso = getOrInitLastPollIso(appContext, userId)
+        var consecutiveFailures = 0
         while (currentCoroutineContext().isActive && runCatching { Firebase.auth.currentUser }.getOrNull() != null) {
             repo.fetchIncomingNotifications(afterIso = lastPollIso)
                 .onSuccess { batch ->
+                    consecutiveFailures = 0
                     batch.notifications.forEach { item ->
                         ChatMessageNotifier.showIncomingMessage(appContext, item)
                     }
@@ -70,7 +73,11 @@ object ChatNotificationMonitor {
                         saveLastPollIso(appContext, userId, nextCursor)
                     }
                 }
-            delay(POLL_INTERVAL_MS)
+                .onFailure {
+                    consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(3)
+                }
+            val nextDelay = if (consecutiveFailures > 0) MAX_BACKOFF_MS else POLL_INTERVAL_MS
+            delay(nextDelay)
         }
     }
 

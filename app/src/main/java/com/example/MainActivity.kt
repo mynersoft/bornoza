@@ -60,8 +60,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -612,13 +615,17 @@ private fun AuthenticatedNavGraph(
         }
     }
 
-    LaunchedEffect(currentUserId, isOnline) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(currentUserId, isOnline, lifecycleOwner) {
         if (isOnline) {
-            ChatNotificationMonitor.runMonitorLoop(
-                context = context,
-                userId = currentUserId,
-                isOnline = true
-            )
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ChatNotificationMonitor.runMonitorLoop(
+                    context = context,
+                    userId = currentUserId,
+                    isOnline = true
+                )
+            }
         }
     }
 
@@ -674,22 +681,6 @@ private fun AuthenticatedNavGraph(
         }
     }
 
-    LaunchedEffect(
-        currentUserId,
-        isOnline,
-        activeCallState.room?.id,
-        activeCallState.isSearchingNextRandom,
-        callLobbyState.incomingInvites.isNotEmpty()
-    ) {
-        if (isOnline && activeCallState.room == null && !activeCallState.isSearchingNextRandom) {
-            val pollInterval = if (callLobbyState.incomingInvites.isNotEmpty()) 2_000L else 5_000L
-            while (isActive) {
-                callViewModel.refreshIncomingInvites()
-                delay(pollInterval)
-            }
-        }
-    }
-
     LaunchedEffect(chatDeepLinkTarget) {
         val target = chatDeepLinkTarget ?: return@LaunchedEffect
         if (navController.currentDestination?.route != AppRoutes.MAIN_TABS) {
@@ -729,6 +720,36 @@ private fun AuthenticatedNavGraph(
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: AppRoutes.MAIN_TABS
+    val isOnCallOrChatRoute = currentRoute == AppRoutes.VIDEO_CALLS ||
+        currentRoute == AppRoutes.RANDOM_VIDEO_CALL ||
+        (currentRoute == AppRoutes.MAIN_TABS && selectedTab == AppMainTab.CHAT)
+
+    LaunchedEffect(
+        currentUserId,
+        isOnline,
+        lifecycleOwner,
+        isOnCallOrChatRoute,
+        activeCallState.room?.id,
+        activeCallState.isSearchingNextRandom,
+        callLobbyState.incomingInvites.isNotEmpty()
+    ) {
+        if (isOnline && activeCallState.room == null && !activeCallState.isSearchingNextRandom) {
+            val pollInterval = when {
+                callLobbyState.incomingInvites.isNotEmpty() -> 3_000L
+                isOnCallOrChatRoute -> 15_000L
+                else -> 45_000L
+            }
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (!isOnCallOrChatRoute && callLobbyState.incomingInvites.isEmpty()) {
+                    delay(8_000L)
+                }
+                while (isActive) {
+                    callViewModel.refreshIncomingInvites()
+                    delay(pollInterval)
+                }
+            }
+        }
+    }
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > WindowInsets.navigationBars.getBottom(density)
 

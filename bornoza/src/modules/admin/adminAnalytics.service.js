@@ -1,4 +1,4 @@
-import { connectDB } from "../../lib/db.js";
+import { connectDB, runBounded } from "../../lib/db.js";
 import {
   buildAnalyticsBuckets,
   formatUtcDateKey,
@@ -47,39 +47,39 @@ export async function getAdminAnalytics({ range = "daily", now = new Date() } = 
     publishedPassages,
     totalPatterns,
     topCoursesAgg,
-  ] = await Promise.all([
-    User.find({ role: "student", createdAt: { $gte: rangeStart } })
+  ] = await runBounded([
+    () => User.find({ role: "student", createdAt: { $gte: rangeStart } })
       .select("createdAt")
       .lean(),
-    CoursePurchase.find({
+    () => CoursePurchase.find({
       status: "paid",
       $or: [{ paidAt: { $gte: rangeStart } }, { createdAt: { $gte: rangeStart } }],
     })
       .select("amount paidAt createdAt")
       .lean(),
-    AiUsageLog.find({ createdAt: { $gte: rangeStart } })
+    () => AiUsageLog.find({ createdAt: { $gte: rangeStart } })
       .select("createdAt totalTokens estimatedCostUsd status")
       .lean(),
-    VocabularyDailyActivity.find({ date: { $gte: rangeStartDateKey } })
+    () => VocabularyDailyActivity.find({ date: { $gte: rangeStartDateKey } })
       .select("userId date newWords reviewedWords quizCount")
       .lean(),
-    ReadingDailyActivity.find({ date: { $gte: rangeStartDateKey } })
+    () => ReadingDailyActivity.find({ date: { $gte: rangeStartDateKey } })
       .select("userId date readingSeconds")
       .lean(),
-    UserPatternProgress.find({ updatedAt: { $gte: rangeStart }, isCompleted: true })
+    () => UserPatternProgress.find({ updatedAt: { $gte: rangeStart }, isCompleted: true })
       .select("userId updatedAt")
       .lean(),
-    VocabularySpeakingSession.find({ createdAt: { $gte: rangeStart } })
+    () => VocabularySpeakingSession.find({ createdAt: { $gte: rangeStart } })
       .select("userId createdAt")
       .lean(),
-    User.countDocuments({ role: "student" }),
-    User.countDocuments({ role: "student", status: "active" }),
-    User.countDocuments({ role: "student", subscriptionStatus: { $in: ["active", "trial"] } }),
-    Course.countDocuments({ isPublished: true }),
-    Vocabulary.countDocuments({ isPublished: true }),
-    ReadingPassage.countDocuments({ isPublished: true }),
-    Pattern.countDocuments(),
-    CoursePurchase.aggregate([
+    () => User.countDocuments({ role: "student" }),
+    () => User.countDocuments({ role: "student", status: "active" }),
+    () => User.countDocuments({ role: "student", subscriptionStatus: { $in: ["active", "trial"] } }),
+    () => Course.countDocuments({ isPublished: true }),
+    () => Vocabulary.countDocuments({ isPublished: true }),
+    () => ReadingPassage.countDocuments({ isPublished: true }),
+    () => Pattern.countDocuments(),
+    () => CoursePurchase.aggregate([
       { $match: { status: "paid" } },
       {
         $group: {
@@ -92,7 +92,7 @@ export async function getAdminAnalytics({ range = "daily", now = new Date() } = 
       { $sort: { revenue: -1, orders: -1 } },
       { $limit: 5 },
     ]),
-  ]);
+  ], 3);
 
   const bucketMap = new Map(
     buckets.map((b) => [

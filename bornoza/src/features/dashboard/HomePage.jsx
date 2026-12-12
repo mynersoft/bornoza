@@ -50,7 +50,7 @@ export function HomePage() {
     queryKey: queryKeys.studentDashboard(uid),
     queryFn: ({ signal }) => apiRequest("/api/v1/student/dashboard", { signal }),
     enabled: Boolean(firebaseUser?.uid),
-    staleTime: Infinity,
+    staleTime: 60_000,
     gcTime: Infinity,
     refetchOnMount: true,
     refetchOnWindowFocus: false,

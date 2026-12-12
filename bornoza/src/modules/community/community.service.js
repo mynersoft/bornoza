@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { runBounded } from "../../lib/db.js";
 import { AppError } from "../../lib/errors.js";
 import {
   COMMUNITY_XP_RULES,
@@ -93,8 +94,8 @@ async function ensureAuthorsSynced(docs = [], { isUserDocs = false, minExpectedX
   }
   if (toSyncMap.size === 0) return;
 
-  await Promise.all(
-    Array.from(toSyncMap.entries()).map(async ([authorId, userRefs]) => {
+  await runBounded(
+    Array.from(toSyncMap.entries()).map(([authorId, userRefs]) => async () => {
       const synced = await syncUserCommunityXp(authorId).catch(() => null);
       if (!synced) return;
       for (const ref of userRefs) {
@@ -103,7 +104,8 @@ async function ensureAuthorsSynced(docs = [], { isUserDocs = false, minExpectedX
         ref.communityXp = synced.communityXp;
         ref.communityStats = synced.communityStats;
       }
-    })
+    }),
+    3
   );
 }
 
@@ -202,8 +204,14 @@ export async function listCommunityFeed({
 
   const filter = { status: "active" };
 
-  // Sync current user first so myProfile and any authored posts on this page reflect exact up-to-date XP.
-  const myProfile = await syncUserCommunityXp(userDoc._id);
+  // Avoid redundant 5-query XP recount on every feed load when userDoc already carries synced stats & username.
+  const hasSyncedProfile =
+    typeof userDoc?.communityXp === "number" &&
+    Boolean(userDoc?.communityStats) &&
+    Boolean(userDoc?.username);
+  const myProfile = hasSyncedProfile
+    ? serializeProfileSummary(userDoc)
+    : await syncUserCommunityXp(userDoc._id);
 
   const [posts, total] = await Promise.all([
     CommunityPost.find(filter)

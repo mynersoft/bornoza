@@ -79,7 +79,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.core.ui.PermissionPromptDialog
 import com.example.core.ui.isPermissionPermanentlyDenied
 import com.example.core.ui.markPermissionRequested
@@ -100,11 +103,15 @@ fun RandomVideoCallRoute(
     val activeEngine by callViewModel.activeEngine.collectAsStateWithLifecycle()
     val availability by callViewModel.randomAvailability.collectAsStateWithLifecycle()
 
-    LaunchedEffect(activeState.room?.id, activeState.isSearchingNextRandom) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(activeState.room?.id, activeState.isSearchingNextRandom, lifecycleOwner) {
         if (activeState.room == null && !activeState.isSearchingNextRandom) {
-            while (isActive) {
-                callViewModel.refreshRandomAvailability(searching = false)
-                delay(4000L)
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    callViewModel.refreshRandomAvailability(searching = false)
+                    delay(10_000L)
+                }
             }
         }
     }

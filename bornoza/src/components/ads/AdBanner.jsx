@@ -3,7 +3,7 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/apiClient";
-import { queryKeys } from "@/lib/queryClient";
+import { queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import { AdUnit } from "./AdUnit";
 import { ADSENSE_CLIENT_ID } from "./AdSenseProvider";
 
@@ -14,7 +14,7 @@ export function AdBanner({
   const { data: siteSettings } = useQuery({
     queryKey: queryKeys.publicSiteSettings(),
     queryFn: () => apiRequest("/api/v1/site-settings", { skipAuth: true }),
-    staleTime: 60_000,
+    ...SESSION_CACHE_QUERY_OPTIONS,
     retry: false,
   });
 

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { getOrSetServerCache, runBounded } from "../../lib/db.js";
 import { AppError } from "../../lib/errors.js";
 import { computeStudentLevelProgress } from "../../lib/levelProgressUtils.js";
 import { normalizeReadingGoalMinutes } from "../../lib/readingUtils.js";
@@ -123,23 +124,41 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
   const cleanUserId = String(userId || "").trim();
   if (!cleanUserId) return null;
 
-  const [
-    vocabTotals,
-    vocabDone,
-    readingTotals,
-    readingDone,
-    patternTotals,
-    patternDone,
-  ] = await Promise.all([
-    Vocabulary.aggregate([
-      { $match: { isPublished: true } },
-      {
-        $group: {
-          _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
-          total: { $sum: 1 },
+  const catalogTotals = await getOrSetServerCache("catalog:level-totals", 300_000, async () => {
+    const [vocabTotals, readingTotals, patternTotals] = await Promise.all([
+      Vocabulary.aggregate([
+        { $match: { isPublished: true } },
+        {
+          $group: {
+            _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
+            total: { $sum: 1 },
+          },
         },
-      },
-    ]),
+      ]),
+      ReadingPassage.aggregate([
+        { $match: { isPublished: true } },
+        {
+          $group: {
+            _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
+            total: { $sum: 1 },
+          },
+        },
+      ]),
+      Pattern.aggregate([
+        {
+          $group: {
+            _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
+            total: { $sum: 1 },
+          },
+        },
+      ]),
+    ]);
+    return { vocabTotals, readingTotals, patternTotals };
+  });
+
+  const { vocabTotals, readingTotals, patternTotals } = catalogTotals;
+
+  const [vocabDone, readingDone, patternDone] = await Promise.all([
     UserVocabularyProgress.aggregate([
       { $match: { userId: cleanUserId, learnedAt: { $ne: null } } },
       {
@@ -160,15 +179,6 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
         },
       },
     ]),
-    ReadingPassage.aggregate([
-      { $match: { isPublished: true } },
-      {
-        $group: {
-          _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
-          total: { $sum: 1 },
-        },
-      },
-    ]),
     UserReadingProgress.aggregate([
       { $match: { userId: cleanUserId, status: "completed" } },
       {
@@ -185,14 +195,6 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
         $group: {
           _id: { $toUpper: { $ifNull: ["$passage.level", "A1"] } },
           completed: { $sum: 1 },
-        },
-      },
-    ]),
-    Pattern.aggregate([
-      {
-        $group: {
-          _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
-          total: { $sum: 1 },
         },
       },
     ]),
@@ -308,14 +310,14 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     lessonProgressDocs,
     recentCallRooms,
     levelProgressSnapshot,
-  ] = await Promise.all([
-    VocabularyDailyActivity.find({
+  ] = await runBounded([
+    () => VocabularyDailyActivity.find({
       userId,
       date: { $gte: sixtyDaysAgoStr, $lte: todayStr },
     })
       .select("date newWords reviewedWords quizCount speakingMinutes patternsPracticed practicedPatternIds aiSpeakingTurns isGoalCompleted")
       .lean(),
-    UserVocabularyProgress.aggregate([
+    () => UserVocabularyProgress.aggregate([
       { $match: { userId } },
       {
         $group: {
@@ -347,66 +349,68 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
         },
       },
     ]),
-    Vocabulary.countDocuments({ isPublished: true }),
-    VocabularyQuizAttempt.countDocuments({ userId }),
-    VocabularyQuizAttempt.find({ userId })
+    () => getOrSetServerCache("catalog:vocab-count", 120_000, () => Vocabulary.countDocuments({ isPublished: true })),
+    () => VocabularyQuizAttempt.countDocuments({ userId }),
+    () => VocabularyQuizAttempt.find({ userId })
       .sort({ completedAt: -1, createdAt: -1 })
       .limit(5)
       .select("quizType score correctAnswers totalQuestions completedAt createdAt")
       .lean(),
-    UserVocabularyProgress.find({ userId })
+    () => UserVocabularyProgress.find({ userId })
       .sort({ updatedAt: -1 })
       .limit(6)
       .populate("vocabularyId", "word meaning level")
       .select("vocabularyId status updatedAt learnedAt lastReviewedAt")
       .lean(),
-    VocabularySpeakingSession.find({ userId, createdAt: { $gte: sixtyDaysAgoDate } })
+    () => VocabularySpeakingSession.find({ userId, createdAt: { $gte: sixtyDaysAgoDate } })
       .sort({ createdAt: -1 })
       .select("createdAt duration grammarScore fluencyScore transcript")
       .lean(),
-    Pattern.countDocuments(),
-    UserPatternProgress.find({ userId, isCompleted: true })
+    () => getOrSetServerCache("catalog:pattern-count", 120_000, () => Pattern.countDocuments()),
+    () => UserPatternProgress.find({ userId, isCompleted: true })
       .sort({ completedAt: -1, updatedAt: -1 })
       .select("patternId completedAt updatedAt")
       .lean(),
-    ChatMessage.countDocuments({ senderId: userDoc._id }),
-    ChatMessage.find({ senderId: userDoc._id, createdAt: { $gte: sixtyDaysAgoDate } })
+    () => ChatMessage.countDocuments({ senderId: userDoc._id }),
+    () => ChatMessage.find({ senderId: userDoc._id, createdAt: { $gte: sixtyDaysAgoDate } })
       .sort({ createdAt: -1 })
       .populate("roomId", "name roomType")
       .select("text roomId createdAt")
       .lean(),
-    ChatRoom.countDocuments({
+    () => ChatRoom.countDocuments({
       $or: [{ roomType: "group" }, { roomType: "direct", memberIds: userDoc._id }],
     }),
-    ReadingPassage.countDocuments({ isPublished: true }),
-    UserReadingProgress.find({ userId })
+    () => getOrSetServerCache("catalog:reading-count", 120_000, () => ReadingPassage.countDocuments({ isPublished: true })),
+    () => UserReadingProgress.find({ userId })
       .select("status totalSeconds lastReadAt completedAt passageId")
       .lean(),
-    ReadingAttempt.find({ userId })
+    () => ReadingAttempt.find({ userId })
       .sort({ createdAt: -1 })
       .limit(50)
       .select("mode scorePercent correctCount totalCount passageId createdAt")
       .lean(),
-    ReadingDailyActivity.find({
+    () => ReadingDailyActivity.find({
       userId,
       date: { $gte: sixtyDaysAgoStr, $lte: todayStr },
     })
       .select("date readingSeconds completedPassageIds")
       .lean(),
-    CoursePurchase.find({ userId, status: "paid" })
+    () => CoursePurchase.find({ userId, status: "paid" })
       .sort({ paidAt: -1, createdAt: -1 })
       .select("courseId courseTitle tranId amount currency paidAt createdAt")
       .lean(),
-    Course.find({ isPublished: true })
-      .sort({ isPremium: -1, updatedAt: -1 })
-      .limit(20)
-      .select("_id title subtitle level category price isPremium totalLessons durationDays")
-      .lean(),
-    LessonProgress.find({ userId })
+    () => getOrSetServerCache("catalog:published-courses-summary", 120_000, () =>
+      Course.find({ isPublished: true })
+        .sort({ isPremium: -1, updatedAt: -1 })
+        .limit(20)
+        .select("_id title subtitle level category price isPremium totalLessons durationDays")
+        .lean()
+    ),
+    () => LessonProgress.find({ userId })
       .sort({ updatedAt: -1 })
       .select("lessonId courseId isCompleted progressPercentage updatedAt completedAt")
       .lean(),
-    CallRoom.find({
+    () => CallRoom.find({
       $or: [{ hostUserId: userDoc._id }, { "participants.userId": userDoc._id }],
       createdAt: { $gte: sixtyDaysAgoDate },
     })
@@ -414,8 +418,8 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       .limit(30)
       .select("mode title topic status hostName targetName startedAt endedAt createdAt updatedAt")
       .lean(),
-    getCachedOrSyncUserLevelProgress({ userId, now }).catch(() => null),
-  ]);
+    () => getCachedOrSyncUserLevelProgress({ userId, now }).catch(() => null),
+  ], 3);
 
   const vocabStats = vocabStatsAgg[0] || {};
   const vocabLearnedCount = Number(vocabStats.learned || 0);

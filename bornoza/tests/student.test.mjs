@@ -97,8 +97,9 @@ test("Student dashboard service computes readingReport, recentActivities, videoC
 
 test("Performance architecture: non-blocking auth, lazy Firestore, DB reconnect pool, and SSR public views", () => {
   const dbSrc = fs.readFileSync(path.join(__dirname, "../src/lib/db.js"), "utf8");
-  assert.match(dbSrc, /state !== 1 && state !== 2/);
-  assert.match(dbSrc, /maxPoolSize:\s*15/);
+  assert.match(dbSrc, /readyState !== 1 && .*readyState !== 2/);
+  assert.match(dbSrc, /maxPoolSize:\s*3/);
+  assert.match(dbSrc, /minPoolSize:\s*0/);
   assert.match(dbSrc, /family:\s*4/);
 
   const fbClientSrc = fs.readFileSync(path.join(__dirname, "../src/lib/firebase/client.js"), "utf8");

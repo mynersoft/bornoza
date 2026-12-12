@@ -1035,9 +1035,10 @@ export function CallSessionProvider({ children }) {
 
     let cancelled = false;
     let inFlight = false;
+    let errorStreak = 0;
     let timerId;
     const controller = new AbortController();
-    const idleIntervalMs = onCallsRoute || onChatRoute ? 10_000 : 30_000;
+    const idleIntervalMs = onCallsRoute ? 15_000 : onChatRoute ? 20_000 : 45_000;
 
     const pollInvites = async () => {
       if (cancelled || inFlight) return;
@@ -1048,6 +1049,7 @@ export function CallSessionProvider({ children }) {
           signal: controller.signal,
         });
         if (cancelled) return;
+        errorStreak = 0;
         const first = res.invites?.find((r) => r.status === "ringing") || null;
         setIncomingCall(first);
         broadcastIncomingSync(
@@ -1055,9 +1057,10 @@ export function CallSessionProvider({ children }) {
             ? { type: "incoming_call", invite: first }
             : { type: "clear_incoming" }
         );
-        nextDelay = first ? 2500 : idleIntervalMs;
+        nextDelay = first ? 3_000 : idleIntervalMs;
       } catch {
-        // ignore aborted / transient error
+        errorStreak = Math.min(errorStreak + 1, 3);
+        nextDelay = Math.min(60_000, idleIntervalMs * (errorStreak + 1));
       } finally {
         inFlight = false;
         if (!cancelled) {
@@ -1068,7 +1071,7 @@ export function CallSessionProvider({ children }) {
       }
     };
 
-    const initialDelay = onCallsRoute ? 10_000 : onChatRoute ? 5_000 : 12_000;
+    const initialDelay = onCallsRoute ? 12_000 : onChatRoute ? 8_000 : 15_000;
     timerId = window.setTimeout(() => {
       void pollInvites();
     }, initialDelay);
@@ -1296,7 +1299,7 @@ export function CallSessionProvider({ children }) {
 
   // When user is actively waiting in random matchmaking queue (no room yet), poll & connect automatically
   useEffect(() => {
-    if (!randomQueueWaiting || !isSearchingRandom || activeRoom || !firebaseUser?.uid) {
+    if (!randomQueueWaiting || !isSearchingRandom || activeRoom || !firebaseUser?.uid || !isVisible) {
       return undefined;
     }
     let cancelled = false;
@@ -1352,12 +1355,12 @@ export function CallSessionProvider({ children }) {
     };
     const interval = window.setInterval(() => {
       void tick();
-    }, 3000);
+    }, 4_000);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [randomQueueWaiting, isSearchingRandom, activeRoom?.id, firebaseUser?.uid, enterCallRoom]);
+  }, [randomQueueWaiting, isSearchingRandom, activeRoom?.id, firebaseUser?.uid, isVisible, enterCallRoom]);
 
   const createGroupRoom = useCallback(
     async (params) => {

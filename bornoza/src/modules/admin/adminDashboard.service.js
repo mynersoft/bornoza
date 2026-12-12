@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { connectDB } from "../../lib/db.js";
+import { connectDB, runBounded } from "../../lib/db.js";
 import { adminAuth, adminMessaging } from "../../lib/firebaseAdmin.js";
 import { DEFAULT_TIMEZONE, getLocalDateString } from "../../lib/vocabSrs.js";
 import {
@@ -194,8 +194,8 @@ export async function getAdminDashboardOverview(now = new Date()) {
     publishedLessonsCount,
     lessonProgressAgg,
     lessonProgress7dRows,
-  ] = await Promise.all([
-    User.aggregate([
+  ] = await runBounded([
+    () => User.aggregate([
       { $match: { role: "student" } },
       {
         $group: {
@@ -221,11 +221,11 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    User.aggregate([
+    () => User.aggregate([
       { $match: { role: "student" } },
       { $group: { _id: "$status", count: { $sum: 1 } } },
     ]),
-    User.aggregate([
+    () => User.aggregate([
       { $match: { role: "student" } },
       {
         $group: {
@@ -234,24 +234,24 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    User.countDocuments({
+    () => User.countDocuments({
       role: "student",
       subscriptionStatus: { $in: ["active", "trial"] },
       subscriptionExpiresAt: { $gte: now, $lte: sevenDaysAheadDate },
     }),
-    User.distinct("firebaseUid", {
+    () => User.distinct("firebaseUid", {
       role: "student",
       lastLoginAt: { $gte: effectiveTodayStart },
     }),
-    VocabularyDailyActivity.aggregate([
+    () => VocabularyDailyActivity.aggregate([
       { $match: { date: { $gte: sevenDaysAgoStr, $lte: todayStr } } },
       { $group: { _id: "$date", users: { $addToSet: "$userId" } } },
     ]),
-    ReadingDailyActivity.aggregate([
+    () => ReadingDailyActivity.aggregate([
       { $match: { date: { $gte: sevenDaysAgoStr, $lte: todayStr } } },
       { $group: { _id: "$date", users: { $addToSet: "$userId" } } },
     ]),
-    VocabularySpeakingSession.aggregate([
+    () => VocabularySpeakingSession.aggregate([
       { $match: { createdAt: { $gte: sevenDaysAgoDate } } },
       {
         $group: {
@@ -266,7 +266,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    UserPatternProgress.aggregate([
+    () => UserPatternProgress.aggregate([
       { $match: { updatedAt: { $gte: sevenDaysAgoDate } } },
       {
         $group: {
@@ -281,7 +281,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    ChatMessage.aggregate([
+    () => ChatMessage.aggregate([
       { $match: { createdAt: { $gte: sevenDaysAgoDate } } },
       {
         $group: {
@@ -296,10 +296,10 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    Vocabulary.countDocuments({ isPublished: true }),
-    Pattern.countDocuments(),
-    ReadingPassage.countDocuments({ isPublished: true }),
-    UserVocabularyProgress.aggregate([
+    () => Vocabulary.countDocuments({ isPublished: true }),
+    () => Pattern.countDocuments(),
+    () => ReadingPassage.countDocuments({ isPublished: true }),
+    () => UserVocabularyProgress.aggregate([
       {
         $group: {
           _id: "$userId",
@@ -318,7 +318,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    UserPatternProgress.aggregate([
+    () => UserPatternProgress.aggregate([
       { $match: { isCompleted: true } },
       {
         $group: {
@@ -334,7 +334,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    UserReadingProgress.aggregate([
+    () => UserReadingProgress.aggregate([
       {
         $group: {
           _id: "$userId",
@@ -351,7 +351,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    ReadingAttempt.aggregate([
+    () => ReadingAttempt.aggregate([
       { $match: { mode: "comprehension" } },
       {
         $group: {
@@ -361,8 +361,8 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    VocabularyQuizAttempt.countDocuments(),
-    VocabularyDailyActivity.aggregate([
+    () => VocabularyQuizAttempt.countDocuments(),
+    () => VocabularyDailyActivity.aggregate([
       {
         $group: {
           _id: null,
@@ -375,7 +375,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    VocabularySpeakingSession.aggregate([
+    () => VocabularySpeakingSession.aggregate([
       {
         $group: {
           _id: null,
@@ -388,7 +388,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    ChatMessage.aggregate([
+    () => ChatMessage.aggregate([
       {
         $match: {
           "aiCorrection.status": { $in: ["corrected", "correct"] },
@@ -407,7 +407,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    AiUsageLog.aggregate([
+    () => AiUsageLog.aggregate([
       {
         $group: {
           _id: null,
@@ -418,7 +418,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    AiUsageLog.aggregate([
+    () => AiUsageLog.aggregate([
       { $match: { createdAt: { $gte: sevenDaysAgoDate }, userId: { $nin: [null, "", "system"] } } },
       {
         $group: {
@@ -433,9 +433,9 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    Course.countDocuments({ isPublished: true }),
-    Lesson.countDocuments({ isPublished: true }),
-    LessonProgress.aggregate([
+    () => Course.countDocuments({ isPublished: true }),
+    () => Lesson.countDocuments({ isPublished: true }),
+    () => LessonProgress.aggregate([
       {
         $group: {
           _id: "$userId",
@@ -450,7 +450,7 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-    LessonProgress.aggregate([
+    () => LessonProgress.aggregate([
       { $match: { updatedAt: { $gte: sevenDaysAgoDate } } },
       {
         $group: {
@@ -465,21 +465,21 @@ export async function getAdminDashboardOverview(now = new Date()) {
         },
       },
     ]),
-  ]);
+  ], 3);
 
-  const [subPlanRows, studentUsersForActivity, purchasesSummary, recentPurchaseDocs] = await Promise.all([
-    User.aggregate([
+  const [subPlanRows, studentUsersForActivity, purchasesSummary, recentPurchaseDocs] = await runBounded([
+    () => User.aggregate([
       { $match: { role: "student" } },
       { $group: { _id: "$subscriptionPlan", count: { $sum: 1 } } },
     ]),
-    User.find({ role: "student" }).select("_id name firebaseUid lastLoginAt").lean(),
-    getAdminPurchasesSummary(now),
-    CoursePurchase.find({})
+    () => User.find({ role: "student" }).select("_id name firebaseUid lastLoginAt").lean(),
+    () => getAdminPurchasesSummary(now),
+    () => CoursePurchase.find({})
       .sort({ createdAt: -1 })
       .limit(5)
       .select("_id userId userObjectId courseId courseTitle tranId status amount currency gateway cardIssuer paidAt createdAt")
       .lean(),
-  ]);
+  ], 3);
 
   // Build exact student ID lookups so DAU/WAU never double-counts or counts admins.
   const studentUidSet = new Set();

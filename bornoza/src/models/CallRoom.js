@@ -93,5 +93,6 @@ callRoomSchema.index({ hostUserId: 1, createdAt: -1 });
 callRoomSchema.index({ "participants.userId": 1, createdAt: -1 });
 callRoomSchema.index({ "participants.userId": 1, status: 1 });
 callRoomSchema.index({ invitedUserIds: 1, status: 1, updatedAt: -1 });
+callRoomSchema.index({ status: 1, "participants.lastHeartbeatAt": 1 });
 
 export default mongoose.models.CallRoom || mongoose.model("CallRoom", callRoomSchema);

@@ -124,7 +124,7 @@ function serializeCallRoom(room, currentUserIdStr) {
   };
 }
 
-const STALE_CLEANUP_COOLDOWN_MS = 15_000;
+const STALE_CLEANUP_COOLDOWN_MS = 30_000;
 let lastStaleCleanupAt = 0;
 let staleCleanupInFlight = null;
 

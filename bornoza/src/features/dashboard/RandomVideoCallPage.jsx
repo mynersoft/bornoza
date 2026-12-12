@@ -23,6 +23,7 @@ import { StatusBanner } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { useCallSession } from "@/components/providers/CallSessionContext";
 import { apiRequest } from "@/lib/apiClient";
+import { useDocumentVisible } from "@/hooks/useDocumentVisible";
 
 export function RandomVideoCallPage() {
   const { firebaseUser } = useAuth();
@@ -93,13 +94,16 @@ export function RandomVideoCallPage() {
     restoreCall,
   ]);
 
+  const isVisible = useDocumentVisible();
+
   // Live availability count of online students NOT in another call
   const statusQuery = useQuery({
     queryKey: ["random-video-call-status", firebaseUser?.uid || "anon"],
     queryFn: ({ signal }) => apiRequest("/api/calls/random?searching=0", { signal }),
-    enabled: Boolean(firebaseUser?.uid && !activeRoom && !isSearchingRandom),
-    refetchInterval: 4000,
-    refetchOnWindowFocus: true,
+    enabled: Boolean(firebaseUser?.uid && !activeRoom && !isSearchingRandom && isVisible),
+    staleTime: 8_000,
+    refetchInterval: isVisible ? 10_000 : false,
+    refetchOnWindowFocus: false,
   });
 
   const onlineFreeCount = statusQuery.data?.onlineFreeCount ?? 0;

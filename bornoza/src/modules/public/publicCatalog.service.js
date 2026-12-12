@@ -1,5 +1,5 @@
 import { STARTER_COURSES } from "../../data/starterContent.js";
-import { connectDB } from "../../lib/db.js";
+import { connectDB, getOrSetServerCache } from "../../lib/db.js";
 import Course from "../../models/Course.js";
 import Pattern from "../../models/Pattern.js";
 import ReadingPassage from "../../models/ReadingPassage.js";
@@ -17,8 +17,9 @@ export async function getServerPublicCatalog() {
   }
 
   try {
-    await connectDB();
-    const [courses, words, passages, patterns] = await Promise.all([
+    return await getOrSetServerCache("public:catalog", 60_000, async () => {
+      await connectDB();
+      const [courses, words, passages, patterns] = await Promise.all([
       Course.find({ isPublished: true })
         .sort({ isPremium: 1, createdAt: -1 })
         .limit(24)
@@ -91,7 +92,8 @@ export async function getServerPublicCatalog() {
         order: Number(p.order || 0),
         examples: (p.examples || []).slice(0, 3).map((e) => ({ en: e.en, bn: e.bn })),
       })),
-    };
+      };
+    });
   } catch {
     return {
       courses: STARTER_COURSES,

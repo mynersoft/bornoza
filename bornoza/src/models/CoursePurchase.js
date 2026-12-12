@@ -35,6 +35,7 @@ const coursePurchaseSchema = new mongoose.Schema(
 coursePurchaseSchema.index({ userId: 1, courseId: 1, status: 1 });
 coursePurchaseSchema.index({ userId: 1, createdAt: -1 });
 coursePurchaseSchema.index({ status: 1, createdAt: -1 });
+coursePurchaseSchema.index({ status: 1, paidAt: -1 });
 coursePurchaseSchema.index({ createdAt: -1 });
 
 export default mongoose.models.CoursePurchase || mongoose.model("CoursePurchase", coursePurchaseSchema);

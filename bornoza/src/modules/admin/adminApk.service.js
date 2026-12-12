@@ -7,7 +7,7 @@ import {
   normalizeAndroidAppInfo,
   validateApkUploadMeta,
 } from "../../lib/apkReleaseUtils.js";
-import { connectDB } from "../../lib/db.js";
+import { connectDB, getOrSetServerCache, invalidateServerCache } from "../../lib/db.js";
 import { AppError } from "../../lib/errors.js";
 import SiteSettings from "../../models/SiteSettings.js";
 
@@ -20,11 +20,13 @@ export function hasVercelBlobConfigured() {
 }
 
 export async function getStoredAndroidAppDoc() {
-  await connectDB();
-  const doc = await SiteSettings.findOne({ key: "default" })
-    .select("androidApp")
-    .lean();
-  return normalizeAndroidAppInfo(doc?.androidApp);
+  return getOrSetServerCache("public:android-app", 60_000, async () => {
+    await connectDB();
+    const doc = await SiteSettings.findOne({ key: "default" })
+      .select("androidApp")
+      .lean();
+    return normalizeAndroidAppInfo(doc?.androidApp);
+  });
 }
 
 export async function getPublicAppRelease() {
@@ -145,6 +147,9 @@ export async function finalizeApkRelease({
     previousUrl,
   });
 
+  invalidateServerCache("public:android-app");
+  invalidateServerCache("public:site-settings");
+
   return {
     deletedOldCount,
     ...(await getAdminApkStatus()),
@@ -208,6 +213,9 @@ export async function deleteAdminApkRelease({ adminUid = "" } = {}) {
     },
     { upsert: true, new: true, lean: true }
   );
+
+  invalidateServerCache("public:android-app");
+  invalidateServerCache("public:site-settings");
 
   return {
     deletedCount,

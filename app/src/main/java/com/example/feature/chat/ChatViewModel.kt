@@ -212,11 +212,18 @@ class ChatViewModel : ViewModel() {
     private fun startPolling(roomId: String) {
         pollingJob?.cancel()
         pollingJob = viewModelScope.launch {
+            var consecutiveFailures = 0
             while (isActive) {
-                delay(3000L)
+                val delayMs = when (consecutiveFailures) {
+                    0 -> 4_000L
+                    1 -> 8_000L
+                    else -> 15_000L
+                }
+                delay(delayMs)
                 val lastIso = _thread.value.messages.lastOrNull()?.createdAt
                 repo.fetchMessages(roomId, afterIso = lastIso)
                     .onSuccess { snap ->
+                        consecutiveFailures = 0
                         _thread.update { cur ->
                             val existingById = cur.messages.associateBy { it.id }
                             val merged = (cur.messages + snap.messages)
@@ -233,6 +240,9 @@ class ChatViewModel : ViewModel() {
                                 error = null
                             )
                         }
+                    }
+                    .onFailure {
+                        consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(3)
                     }
             }
         }

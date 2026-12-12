@@ -87,7 +87,8 @@ test("Backend performance optimizations preserve required indexes and exclude he
   assert.match(readingSrc, /sentenceCount:\s*\{\s*\$size/);
   assert.match(authSrc, /\.select\("-fcmTokens"\)/);
   assert.match(dbSrc, /readyState === 1/);
-  assert.match(dbSrc, /maxPoolSize:\s*5/);
+  assert.match(dbSrc, /maxPoolSize:\s*3/);
+  assert.match(dbSrc, /minPoolSize:\s*0/);
   assert.match(authServiceSrc, /11000/);
   assert.match(chatServiceSrc, /11000/);
   assert.equal(vercelCfg.functions, undefined);

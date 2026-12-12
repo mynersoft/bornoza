@@ -55,13 +55,14 @@ const handleStudentLessonGet = withAuth(async (_req, { params, user }) => {
 }, { limit: 60 });
 
 const handleAdminPreviewLessonGet = apiHandler(async (req, { params }) => {
-  const [caller] = await Promise.all([resolveAdminCaller(req), connectDB()]);
+  const caller = await resolveAdminCaller(req);
   if (!caller.authenticated) {
     throw new AppError(401, "UNAUTHORIZED", "Missing or invalid authentication token.");
   }
   if (!caller.isAdmin) {
     throw new AppError(403, "FORBIDDEN", "Admin access is required to preview unpublished lessons.");
   }
+  await connectDB();
   const { id } = await params;
   const data = await adminGetLesson(id);
   return ok(data);
@@ -80,13 +81,14 @@ const handleStudentPdfGet = withAuth(
 
 const handleAdminPreviewPdfGet = apiHandler(
   async (req, { params }) => {
-    const [caller] = await Promise.all([resolveAdminCaller(req), connectDB()]);
+    const caller = await resolveAdminCaller(req);
     if (!caller.authenticated) {
       throw new AppError(401, "UNAUTHORIZED", "Missing or invalid authentication token.");
     }
     if (!caller.isAdmin) {
       throw new AppError(403, "FORBIDDEN", "Admin access is required to preview unpublished PDFs.");
     }
+    await connectDB();
     const { id } = await params;
     const { searchParams } = new URL(req.url);
     const blockId = searchParams.get("blockId") || "";

@@ -587,9 +587,11 @@ data class PatternSummaryDto(
     val meaning: String = "",
     val categoryName: String = "All",
     val level: String = "A1",
+    val explanation: String = "",
     val isPremium: Boolean = false,
     val order: Int = 0,
-    val sentenceCount: Int = 0
+    val sentenceCount: Int = 0,
+    val examples: List<PatternExampleDto> = emptyList()
 )
 
 @Serializable

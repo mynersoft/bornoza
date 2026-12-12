@@ -28,6 +28,7 @@ import com.example.core.network.api.VocabularyApi
 import com.example.core.network.interceptors.FirebaseTokenProvider
 import com.example.data.local.CourseOfflineDatabase
 import com.example.data.local.LearningProgressEntity
+import com.example.data.local.OfflineEntityMappers.toDetailDomain
 import com.example.data.local.OfflineEntityMappers.toDomain
 import com.example.data.local.OfflineEntityMappers.toEntity
 import com.example.data.local.PendingOperationType
@@ -496,8 +497,13 @@ class RefreshContentWorker @AssistedInject constructor(
                 val patterns = BackendResponseUnwrapper.unwrapDirect(patternApi.getPatterns())
                 val existingMap = database.sentencePatternDao().getAllPatterns(activeUid).associateBy { it.id }
                 val entities = patterns.mapIndexed { idx, dto ->
-                    val domain = dto.toDomain(idx)
-                    domain.toEntity(activeUid, existingMap[domain.id], nowMs)
+                    val resolvedId = dto.id.ifBlank { dto.mongoId.orEmpty() }
+                    val existing = existingMap[resolvedId]
+                    if (dto.examples.isNotEmpty() || dto.explanation.isNotBlank()) {
+                        dto.toDetailDomain(idx).toEntity(activeUid, existing, nowMs)
+                    } else {
+                        dto.toDomain(idx).toEntity(activeUid, existing, nowMs)
+                    }
                 }
                 if (entities.isNotEmpty()) {
                     database.sentencePatternDao().upsertPatterns(entities)

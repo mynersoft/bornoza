@@ -51,24 +51,35 @@ export async function getPatternsList() {
   try {
     await connectDB();
     const patterns = await Pattern.find()
-      .select("title meaning categoryName level isPremium order examples._id")
+      .select("title meaning categoryName level explanation isPremium order examples")
       .sort({ order: 1, createdAt: 1 })
       .lean();
 
     return Response.json(
-      patterns.map((p) => ({
-        id: p._id,
-        title: p.title,
-        meaning: p.meaning,
-        categoryName:
-          typeof p.categoryName === "string" && p.categoryName.trim()
-            ? p.categoryName.trim()
-            : "All",
-        level: normalizeCefrLevel(p.level, "A1"),
-        isPremium: p.isPremium,
-        order: p.order ?? 0,
-        sentenceCount: (p.examples || []).length,
-      })),
+      patterns.map((p) => {
+        const examples = Array.isArray(p.examples)
+          ? p.examples.map((e) => ({
+              id: e._id,
+              en: e.en,
+              bn: e.bn,
+            }))
+          : [];
+        return {
+          id: p._id,
+          title: p.title,
+          meaning: p.meaning,
+          categoryName:
+            typeof p.categoryName === "string" && p.categoryName.trim()
+              ? p.categoryName.trim()
+              : "All",
+          level: normalizeCefrLevel(p.level, "A1"),
+          explanation: p.explanation ?? "",
+          isPremium: p.isPremium,
+          order: p.order ?? 0,
+          sentenceCount: examples.length,
+          examples,
+        };
+      }),
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {

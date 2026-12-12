@@ -171,8 +171,74 @@ class PatternViewModel(
         }
     }
 
+    private fun prefetchAdjacentPatterns(nav: PatternNavInfo) {
+        listOfNotNull(nav.next?.id, nav.previous?.id).forEach { targetId ->
+            if (repository.getImmediateCachedDetail(targetId) == null) {
+                viewModelScope.launch {
+                    repository.fetchPatternDetail(targetId)
+                }
+            }
+        }
+    }
+
+    private fun markPatternDoneInternal(
+        context: Context?,
+        patternId: String,
+        patternTitle: String
+    ) {
+        if (patternId.isBlank()) return
+        val wasAlreadyCompleted = _listState.value.patterns
+            .firstOrNull { it.id == patternId }?.isCompleted == true ||
+            (_detailState.value.pattern?.id == patternId && _detailState.value.pattern?.isCompleted == true)
+
+        _listState.update { state ->
+            state.copy(
+                patterns = state.patterns.map { item ->
+                    if (item.id == patternId) item.copy(isCompleted = true) else item
+                }
+            )
+        }
+        _detailState.update { state ->
+            if (state.pattern?.id == patternId) {
+                state.copy(pattern = state.pattern.copy(isCompleted = true))
+            } else state
+        }
+        viewModelScope.launch {
+            repository.markPatternCompleted(patternId, completed = true)
+            if (context != null) {
+                StudentDashboardRepository(context.applicationContext).recordPatternPractice(patternId)
+            }
+        }
+        if (context != null && !wasAlreadyCompleted) {
+            val alreadyCelebratedDailyGoal = DailyGoalCelebrationTracker.hasCelebratedPatternGoalToday(context)
+            if (!alreadyCelebratedDailyGoal) {
+                DailyGoalCelebrationTracker.markPatternGoalCelebratedToday(context)
+                _celebrationEvent.value = CelebrationRules.resolvePatternCompletionCelebration(
+                    patternTitle = patternTitle,
+                    alreadyCelebratedDailyGoalToday = false
+                )
+            }
+        }
+    }
+
     fun selectPattern(patternId: String) {
         val nav = resolveNavigation(patternId)
+        val immediate = repository.getImmediateCachedDetail(patternId)
+        if (immediate != null) {
+            _detailState.value = PatternDetailUiState(
+                selectedPatternId = patternId,
+                isLoading = false,
+                pattern = immediate,
+                errorMessage = null,
+                previousPattern = nav.previous,
+                nextPattern = nav.next,
+                currentPosition = nav.position,
+                totalPatterns = nav.total
+            )
+            prefetchAdjacentPatterns(nav)
+            return
+        }
+
         viewModelScope.launch {
             _detailState.update {
                 PatternDetailUiState(
@@ -200,6 +266,7 @@ class PatternViewModel(
                             totalPatterns = refreshedNav.total
                         )
                     }
+                    prefetchAdjacentPatterns(refreshedNav)
                 }
                 .onFailure { err ->
                     _detailState.update {
@@ -212,10 +279,27 @@ class PatternViewModel(
         }
     }
 
-    fun selectNextPattern(): Boolean {
-        val next = _detailState.value.nextPattern ?: return false
+    fun selectNextPattern(context: Context? = null): Boolean {
+        val currentState = _detailState.value
+        val next = currentState.nextPattern ?: return false
+        val currentId = currentState.selectedPatternId ?: currentState.pattern?.id.orEmpty()
+        val currentTitle = currentState.pattern?.title
+            ?: _listState.value.patterns.firstOrNull { it.id == currentId }?.title.orEmpty()
+        if (currentId.isNotBlank()) {
+            markPatternDoneInternal(context, currentId, currentTitle)
+        }
         selectPattern(next.id)
         return true
+    }
+
+    fun markCurrentPatternCompleted(context: Context? = null) {
+        val currentState = _detailState.value
+        val currentId = currentState.selectedPatternId ?: currentState.pattern?.id.orEmpty()
+        val currentTitle = currentState.pattern?.title
+            ?: _listState.value.patterns.firstOrNull { it.id == currentId }?.title.orEmpty()
+        if (currentId.isNotBlank()) {
+            markPatternDoneInternal(context, currentId, currentTitle)
+        }
     }
 
     fun selectPreviousPattern(): Boolean {

@@ -723,6 +723,27 @@ object OfflineEntityMappers {
         level = normalizePatternCefr(level)
     )
 
+    fun PatternSummaryDto.hasFullDetailPayload(): Boolean =
+        examples.isNotEmpty() || explanation.isNotBlank()
+
+    fun PatternSummaryDto.toDetailDomain(indexFallback: Int = 0): PatternDetail = PatternDetail(
+        id = id.ifBlank { mongoId.orEmpty() },
+        title = title,
+        meaning = meaning,
+        categoryName = categoryName.trim().ifBlank { "All" },
+        explanation = explanation,
+        isPremium = isPremium,
+        order = if (order != 0) order else indexFallback,
+        examples = examples.mapIndexed { idx, ex ->
+            PatternExample(
+                id = ex.id.ifBlank { ex.mongoId.orEmpty() }.ifBlank { "$idx" },
+                en = ex.en,
+                bn = ex.bn
+            )
+        },
+        level = normalizePatternCefr(level)
+    )
+
     fun PatternDetailDto.toDomain(fallbackId: String = ""): PatternDetail = PatternDetail(
         id = id.ifBlank { mongoId.orEmpty() }.ifBlank { fallbackId },
         title = title,

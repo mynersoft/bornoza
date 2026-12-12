@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lightbulb
@@ -162,8 +163,13 @@ fun SentenceLearningScreen(
                     onRetry = {
                         detailState.selectedPatternId?.let { viewModel.selectPattern(it) }
                     },
-                    onNextPattern = { viewModel.selectNextPattern() },
-                    onPreviousPattern = { viewModel.selectPreviousPattern() }
+                    onNextPattern = { viewModel.selectNextPattern(context) },
+                    onPreviousPattern = { viewModel.selectPreviousPattern() },
+                    onFinishLastPattern = {
+                        viewModel.markCurrentPatternCompleted(context)
+                        viewModel.clearSelectedPattern()
+                        page = LearningPage.LIST
+                    }
                 )
             }
         }
@@ -622,7 +628,8 @@ private fun PatternCard(
             Spacer(Modifier.height(14.dp))
 
             Row(
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
                     Icons.Default.Layers,
@@ -634,8 +641,18 @@ private fun PatternCard(
                 Text(
                     "  ${pattern.sentenceCount}টি Example",
                     color = grayText,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
                 )
+
+                if (pattern.isCompleted) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "Done",
+                        tint = accentGreen,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
             }
         }
     }
@@ -652,7 +669,8 @@ private fun PatternExplanationScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onNextPattern: () -> Unit,
-    onPreviousPattern: () -> Unit
+    onPreviousPattern: () -> Unit,
+    onFinishLastPattern: () -> Unit
 ) {
     val context = LocalContext.current
     val audioPlayer = rememberPatternAudioPlayer(context)
@@ -880,7 +898,7 @@ private fun PatternExplanationScreen(
                                 },
                                 onBackToList = {
                                     audioPlayer.stopAll()
-                                    onBack()
+                                    onFinishLastPattern()
                                 }
                             )
                         }

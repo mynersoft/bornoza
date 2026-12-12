@@ -82,16 +82,35 @@ class PatternRepository(
         }
     }
 
+    fun getImmediateCachedDetail(patternId: String): PatternDetail? = getCachedDetail(patternId)
+
     suspend fun fetchPatterns(forceRefresh: Boolean = false): Result<List<PatternSummary>> = withContext(Dispatchers.IO) {
         val uid = currentUid()
         val localDao = dao()
         try {
             if (!forceRefresh) {
-                getCachedPatterns()?.let { return@withContext Result.success(it) }
+                getCachedPatterns()?.let { cached ->
+                    if (localDao != null) {
+                        val roomRows = localDao.getAllPatterns(uid)
+                        roomRows.forEach { row ->
+                            if (row.hasFullDetail && getCachedDetail(row.id) == null) {
+                                putCachedDetail(row.id, row.toDetailDomain())
+                            }
+                        }
+                    }
+                    return@withContext Result.success(cached)
+                }
                 if (localDao != null) {
                     val roomRows = localDao.getAllPatterns(uid)
-                    if (roomRows.isNotEmpty() && !shouldRefreshPatterns(roomRows.maxOf { it.updatedAtMs })) {
-                        val mapped = roomRows.map { it.toSummaryDomain() }
+                    if (
+                        roomRows.isNotEmpty() &&
+                        roomRows.all { it.hasFullDetail } &&
+                        !shouldRefreshPatterns(roomRows.maxOf { it.updatedAtMs })
+                    ) {
+                        val mapped = roomRows.map { row ->
+                            putCachedDetail(row.id, row.toDetailDomain())
+                            row.toSummaryDomain()
+                        }
                         putCachedPatterns(mapped)
                         return@withContext Result.success(mapped)
                     }
@@ -101,32 +120,82 @@ class PatternRepository(
             val raw = NetworkClient.executePublicGetText("/api/v1/patterns")
             val arr = JSONArray(raw)
             val existingMap = localDao?.getAllPatterns(uid)?.associateBy { it.id }.orEmpty()
+            val now = System.currentTimeMillis()
+            val entitiesToSave = ArrayList<com.example.data.local.SentencePatternEntity>(arr.length())
             val list = List(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
                 val id = o.optString("id").ifBlank { o.optString("_id") }
-                val cat = o.optStringOrNull("categoryName") ?: o.optStringOrNull("category") ?: "All"
-                PatternSummary(
+                val cat = (o.optStringOrNull("categoryName") ?: o.optStringOrNull("category") ?: "All")
+                    .trim()
+                    .ifBlank { "All" }
+                val level = normalizeCefr(o.optStringOrNull("level"))
+                val title = o.optString("title")
+                val meaning = o.optString("meaning")
+                val isPremium = o.optBoolean("isPremium", false)
+                val order = o.optInt("order", i)
+                val existing = existingMap[id]
+                val completed = existing?.isCompleted ?: false
+
+                val hasInlineExamples = o.has("examples") && !o.isNull("examples")
+                val explanation = o.optStringOrNull("explanation").orEmpty()
+                val exArray = if (hasInlineExamples) o.optJSONArray("examples") else null
+                val inlineExamples = if (exArray != null) {
+                    List(exArray.length()) { exIdx ->
+                        val ex = exArray.getJSONObject(exIdx)
+                        PatternExample(
+                            id = ex.optString("id").ifBlank { ex.optString("_id", "$exIdx") },
+                            en = ex.optString("en"),
+                            bn = ex.optString("bn")
+                        )
+                    }
+                } else emptyList()
+
+                val summary = PatternSummary(
                     id = id,
-                    title = o.optString("title"),
-                    meaning = o.optString("meaning"),
-                    categoryName = cat.trim().ifBlank { "All" },
-                    isPremium = o.optBoolean("isPremium", false),
-                    order = o.optInt("order", i),
-                    sentenceCount = o.optInt("sentenceCount", 0),
-                    isCompleted = existingMap[id]?.isCompleted ?: false,
-                    level = normalizeCefr(o.optStringOrNull("level"))
+                    title = title,
+                    meaning = meaning,
+                    categoryName = cat,
+                    isPremium = isPremium,
+                    order = order,
+                    sentenceCount = if (exArray != null) inlineExamples.size else o.optInt("sentenceCount", 0),
+                    isCompleted = completed,
+                    level = level
                 )
+
+                if (exArray != null || explanation.isNotBlank()) {
+                    val detail = PatternDetail(
+                        id = id,
+                        title = title,
+                        meaning = meaning,
+                        categoryName = cat,
+                        explanation = explanation,
+                        isPremium = isPremium,
+                        order = order,
+                        examples = inlineExamples,
+                        isCompleted = completed,
+                        level = level
+                    )
+                    putCachedDetail(id, detail)
+                    entitiesToSave.add(detail.toEntity(uid, existing, now))
+                } else {
+                    entitiesToSave.add(summary.toEntity(uid, existing, now))
+                }
+                summary
             }
-            if (localDao != null && list.isNotEmpty()) {
-                val now = System.currentTimeMillis()
-                localDao.upsertPatterns(list.map { it.toEntity(uid, existingMap[it.id], now) })
+            if (localDao != null && entitiesToSave.isNotEmpty()) {
+                localDao.upsertPatterns(entitiesToSave)
             }
             putCachedPatterns(list)
             Result.success(list)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val cachedRoom = localDao?.getAllPatterns(uid)?.map { it.toSummaryDomain() }.orEmpty()
+            val cachedRoom = localDao?.getAllPatterns(uid)?.map { row ->
+                if (row.hasFullDetail) {
+                    putCachedDetail(row.id, row.toDetailDomain())
+                }
+                row.toSummaryDomain()
+            }.orEmpty()
             if (cachedRoom.isNotEmpty()) {
                 Result.success(cachedRoom)
             } else {
@@ -146,7 +215,7 @@ class PatternRepository(
                 getCachedDetail(patternId)?.let { return@withContext Result.success(it) }
                 if (localDao != null) {
                     val roomEntity = localDao.getPatternById(uid, patternId)
-                    if (roomEntity != null && roomEntity.hasFullDetail && !shouldRefreshPatterns(roomEntity.updatedAtMs)) {
+                    if (roomEntity != null && roomEntity.hasFullDetail) {
                         val mapped = roomEntity.toDetailDomain()
                         putCachedDetail(patternId, mapped)
                         return@withContext Result.success(mapped)
@@ -201,6 +270,7 @@ class PatternRepository(
         withContext(Dispatchers.IO) {
             val uid = currentUid()
             val now = System.currentTimeMillis()
+            markCachedPatternCompleted(patternId, completed)
             dao()?.markPatternCompleted(
                 userId = uid,
                 patternId = patternId,
@@ -263,7 +333,7 @@ class PatternRepository(
 
         private val detailCache = object : LinkedHashMap<String, CachedDetailEntry>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetailEntry>?): Boolean =
-                size > 40
+                size > 400
         }
 
         private fun getCachedPatterns(): List<PatternSummary>? = synchronized(cacheLock) {
@@ -291,6 +361,15 @@ class PatternRepository(
 
         private fun putCachedDetail(id: String, detail: PatternDetail) = synchronized(cacheLock) {
             detailCache[id] = CachedDetailEntry(detail, System.currentTimeMillis())
+        }
+
+        private fun markCachedPatternCompleted(id: String, completed: Boolean) = synchronized(cacheLock) {
+            cachedPatterns = cachedPatterns?.map { item ->
+                if (item.id == id) item.copy(isCompleted = completed) else item
+            }
+            detailCache[id]?.let { entry ->
+                detailCache[id] = entry.copy(detail = entry.detail.copy(isCompleted = completed))
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -13,7 +13,6 @@ import {
   Volume2,
 } from "lucide-react";
 import {
-  CelebrationModal,
   ErrorCard,
   LoadingSkeleton,
   StatusBanner,
@@ -26,6 +25,30 @@ import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/query
 import { speakText } from "@/lib/speech";
 
 const PATTERN_CEFR_LEVELS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
+const COMPLETED_STORAGE_KEY_PREFIX = "bornoza_completed_patterns_";
+
+function readCompletedFromStorage(uid) {
+  if (typeof window === "undefined" || !uid) return new Set();
+  try {
+    const raw = window.localStorage.getItem(`${COMPLETED_STORAGE_KEY_PREFIX}${uid}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeCompletedToStorage(uid, set) {
+  if (typeof window === "undefined" || !uid) return;
+  try {
+    window.localStorage.setItem(
+      `${COMPLETED_STORAGE_KEY_PREFIX}${uid}`,
+      JSON.stringify(Array.from(set))
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export function PatternsPage() {
   const { firebaseUser } = useAuth();
@@ -37,9 +60,12 @@ export function PatternsPage() {
   const [tempLevelFilter, setTempLevelFilter] = useState(null);
 
   const [selectedPatternId, setSelectedPatternId] = useState(null);
-  const [completedIds, setCompletedIds] = useState(() => new Set());
-  const [celebrationOpen, setCelebrationOpen] = useState(false);
+  const [completedIds, setCompletedIds] = useState(() => readCompletedFromStorage(uid));
   const [banner, setBanner] = useState(null);
+
+  useEffect(() => {
+    setCompletedIds(readCompletedFromStorage(uid));
+  }, [uid]);
 
   const cefrQuery = useQuery({
     queryKey: queryKeys.studentCefr(uid),
@@ -72,6 +98,12 @@ export function PatternsPage() {
       : "Could not load sentence patterns."
     : null;
 
+  const listPattern = useMemo(
+    () => (selectedPatternId ? patterns.find((p) => p.id === selectedPatternId) ?? null : null),
+    [patterns, selectedPatternId]
+  );
+  const listPatternHasFullDetail = Boolean(listPattern && Array.isArray(listPattern.examples));
+
   const patternDetailQuery = useQuery({
     queryKey: queryKeys.patternDetail(uid, selectedPatternId || ""),
     queryFn: ({ signal }) =>
@@ -79,15 +111,21 @@ export function PatternsPage() {
         directJson: true,
         signal,
       }),
-    enabled: Boolean(firebaseUser?.uid && selectedPatternId),
+    enabled: Boolean(firebaseUser?.uid && selectedPatternId && !listPatternHasFullDetail),
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
-  const selectedPattern = selectedPatternId ? patternDetailQuery.data ?? null : null;
-  const detailLoading = Boolean(selectedPatternId && patternDetailQuery.isLoading);
+  const selectedPattern = listPatternHasFullDetail
+    ? listPattern
+    : selectedPatternId
+      ? patternDetailQuery.data ?? null
+      : null;
+  const detailLoading = Boolean(
+    selectedPatternId && !listPatternHasFullDetail && patternDetailQuery.isLoading
+  );
 
   useEffect(() => {
-    if (patternDetailQuery.isError) {
+    if (!listPatternHasFullDetail && patternDetailQuery.isError) {
       setBanner(
         patternDetailQuery.error instanceof Error
           ? patternDetailQuery.error.message
@@ -95,7 +133,7 @@ export function PatternsPage() {
       );
       setSelectedPatternId(null);
     }
-  }, [patternDetailQuery.isError, patternDetailQuery.error]);
+  }, [listPatternHasFullDetail, patternDetailQuery.isError, patternDetailQuery.error]);
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(patterns.map((p) => p.categoryName).filter(Boolean)));
@@ -131,38 +169,72 @@ export function PatternsPage() {
       ? navigationPatterns[currentPatternIndex + 1]
       : null;
 
-  const openPattern = (id) => {
+  // Prefetch adjacent patterns only if cached list items don't already include full examples
+  useEffect(() => {
+    if (!firebaseUser?.uid || !selectedPatternId) return;
+    [nextPattern, prevPattern].forEach((pat) => {
+      if (!pat || Array.isArray(pat.examples)) return;
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.patternDetail(uid, pat.id),
+        queryFn: ({ signal }) =>
+          apiRequest(`/api/v1/patterns/${pat.id}`, { directJson: true, signal }),
+        ...SESSION_CACHE_QUERY_OPTIONS,
+      });
+    });
+  }, [firebaseUser?.uid, uid, selectedPatternId, nextPattern, prevPattern]);
+
+  const openPattern = useCallback((id) => {
     setSelectedPatternId(id);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  };
+  }, []);
 
-  const markCompleted = async (patternId) => {
-    setCompletedIds((prev) => new Set(prev).add(patternId));
-    setCelebrationOpen(true);
+  const persistPatternDone = useCallback(
+    (patternId) => {
+      if (!patternId) return;
+      setCompletedIds((prev) => {
+        if (prev.has(patternId)) return prev;
+        const next = new Set(prev);
+        next.add(patternId);
+        writeCompletedToStorage(uid, next);
+        return next;
+      });
 
-    if (syncSettings.mode !== "realtime") {
-      queuePatternProgress(uid, patternId, true);
-      return;
-    }
+      if (syncSettings.mode !== "realtime") {
+        queuePatternProgress(uid, patternId, true);
+        return;
+      }
 
-    try {
-      await apiRequest(`/api/v1/patterns/${patternId}/progress`, {
+      void apiRequest(`/api/v1/patterns/${patternId}/progress`, {
         method: "POST",
         body: { completed: true },
         directJson: true,
-      });
-      await apiRequest("/api/v1/student/activity", {
-        method: "POST",
-        body: { type: "pattern", patternId, durationSeconds: 90 },
-      }).catch(() => {});
-      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.patternsList(uid) });
-    } catch (err) {
-      setBanner(err instanceof Error ? err.message : "Failed to save progress.");
+      })
+        .then(() => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+        })
+        .catch(() => {
+          queuePatternProgress(uid, patternId, true);
+        });
+    },
+    [uid, syncSettings.mode]
+  );
+
+  const handleNextPattern = useCallback(() => {
+    if (!selectedPattern || !nextPattern) return;
+    const currentId = selectedPattern.id;
+    const targetId = nextPattern.id;
+    openPattern(targetId);
+    persistPatternDone(currentId);
+  }, [selectedPattern, nextPattern, openPattern, persistPatternDone]);
+
+  const handleFinishLastPattern = useCallback(() => {
+    if (selectedPattern?.id) {
+      persistPatternDone(selectedPattern.id);
     }
-  };
+    setSelectedPatternId(null);
+  }, [selectedPattern, persistPatternDone]);
 
   if (selectedPatternId && detailLoading && !selectedPattern) {
     return (
@@ -186,39 +258,23 @@ export function PatternsPage() {
   }
 
   if (selectedPattern) {
-    const isCompleted = completedIds.has(selectedPattern.id);
     const examples = Array.isArray(selectedPattern.examples) ? selectedPattern.examples : [];
 
     return (
       <div className="mx-auto max-w-2xl space-y-5 pb-6">
         {/* Top Bar matching Pattern Explanation */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setSelectedPatternId(null)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-              aria-label="Back to Patterns"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-              Pattern Explanation
-            </h1>
-          </div>
-
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => markCompleted(selectedPattern.id)}
-            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-              isCompleted
-                ? "bg-[#0E6B3B] text-white"
-                : "border border-slate-200 bg-white text-slate-700 hover:border-[#0E6B3B]/40 hover:text-[#0E6B3B] dark:border-[#23304A] dark:bg-[#131C31] dark:text-slate-200 dark:hover:border-[#34D399]/50 dark:hover:text-[#34D399]"
-            }`}
+            onClick={() => setSelectedPatternId(null)}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+            aria-label="Back to Patterns"
           >
-            <CheckCircle2 className="h-4 w-4" />
-            {isCompleted ? "Completed" : "Mark Done"}
+            <ArrowLeft className="h-5 w-5" />
           </button>
+          <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+            Pattern Explanation
+          </h1>
         </div>
 
         {banner && <StatusBanner tone="warning" message={banner} onDismiss={() => setBanner(null)} />}
@@ -338,7 +394,7 @@ export function PatternsPage() {
                 {nextPattern ? (
                   <button
                     type="button"
-                    onClick={() => openPattern(nextPattern.id)}
+                    onClick={handleNextPattern}
                     className="inline-flex min-h-[48px] flex-[1.25] items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0B552F]"
                   >
                     <span>Next Pattern</span>
@@ -347,7 +403,7 @@ export function PatternsPage() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setSelectedPatternId(null)}
+                    onClick={handleFinishLastPattern}
                     className="inline-flex min-h-[48px] flex-[1.25] items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-slate-300 bg-transparent px-5 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800/60"
                   >
                     <Layers className="h-4 w-4 shrink-0" />
@@ -363,13 +419,6 @@ export function PatternsPage() {
             মনে রাখুন: এই Pattern দিয়ে নিজের জীবনের বাক্য তৈরি করে অনুশীলন করুন।
           </p>
         </div>
-
-        <CelebrationModal
-          open={celebrationOpen}
-          title="Pattern Mastered!"
-          subtitle={`Great job studying "${selectedPattern.title}". Your progress has been saved.`}
-          onClose={() => setCelebrationOpen(false)}
-        />
       </div>
     );
   }
@@ -450,7 +499,7 @@ export function PatternsPage() {
         </p>
       </div>
 
-      {loading || detailLoading ? (
+      {loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
         <ErrorCard message={error} onRetry={() => void patternsQuery.refetch()} />
@@ -484,9 +533,10 @@ export function PatternsPage() {
                       )}
                     </div>
                     {done && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0E6B3B] dark:text-[#34D399]">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Done
-                      </span>
+                      <CheckCircle2
+                        className="h-4 w-4 text-[#0E6B3B] dark:text-[#34D399]"
+                        aria-label="Completed"
+                      />
                     )}
                   </div>
                   <h3 className="mt-3 font-display text-lg font-extrabold text-slate-900 group-hover:text-[#0E6B3B] dark:text-white dark:group-hover:text-[#34D399]">

@@ -1,6 +1,7 @@
 package com.englishai.feature.speaking
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lightbulb
@@ -47,7 +46,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,7 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,31 +86,26 @@ import com.example.feature.speaking.SpeechHelper
 import com.example.ui.theme.LocalIsDarkTheme
 
 @Composable
-private fun patternBrandBg(): Color =
-    if (LocalIsDarkTheme.current) Color(0xFF0E7A4D) else Color(0xFF087F50)
+private fun patternBrandBg(): Color = Color(0xFF0E6B3B)
 
 @Composable
 private fun patternAccent(): Color =
-    if (LocalIsDarkTheme.current) Color(0xFF34D399) else Color(0xFF087F50)
+    if (LocalIsDarkTheme.current) Color(0xFF34D399) else Color(0xFF0E6B3B)
 
 @Composable
-private fun patternAppBg(): Color =
-    if (LocalIsDarkTheme.current) Color(0xFF0B1310) else Color(0xFFF7F9F7)
+private fun patternAppBg(): Color = MaterialTheme.colorScheme.background
 
 @Composable
-private fun patternCardBg(): Color =
-    if (LocalIsDarkTheme.current) Color(0xFF14201B) else Color.White
+private fun patternCardBg(): Color = MaterialTheme.colorScheme.surface
 
 @Composable
-private fun patternDarkText(): Color =
-    if (LocalIsDarkTheme.current) Color(0xFFECFDF5) else Color(0xFF202820)
+private fun patternDarkText(): Color = MaterialTheme.colorScheme.onSurface
 
 @Composable
-private fun patternGrayText(): Color =
-    if (LocalIsDarkTheme.current) Color(0xFFA7B8B0) else Color(0xFF777777)
+private fun patternGrayText(): Color = MaterialTheme.colorScheme.onSurfaceVariant
 
 private enum class LearningPage {
-    LIST, EXPLANATION, PRACTICE
+    LIST, EXPLANATION
 }
 
 @Composable
@@ -170,26 +162,9 @@ fun SentenceLearningScreen(
                     onRetry = {
                         detailState.selectedPatternId?.let { viewModel.selectPattern(it) }
                     },
-                    onPractice = { page = LearningPage.PRACTICE },
                     onNextPattern = { viewModel.selectNextPattern() },
                     onPreviousPattern = { viewModel.selectPreviousPattern() }
                 )
-            }
-
-            LearningPage.PRACTICE -> {
-                BackHandler { page = LearningPage.EXPLANATION }
-                val loadedPattern = detailState.pattern
-                if (loadedPattern != null && loadedPattern.examples.isNotEmpty()) {
-                    SpeakingPracticeScreen(
-                        pattern = loadedPattern,
-                        onBack = { page = LearningPage.EXPLANATION },
-                        onPatternCompleted = {
-                            viewModel.onPatternPracticeCompleted(context, loadedPattern)
-                        }
-                    )
-                } else {
-                    page = LearningPage.EXPLANATION
-                }
             }
         }
 
@@ -561,11 +536,12 @@ private fun PatternCard(
             .clickable(onClick = onClick)
             .testTag("pattern_card_${pattern.id}"),
         shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(
             containerColor = cardBg
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (isDark) 0.dp else 2.dp
+            defaultElevation = if (isDark) 0.dp else 1.dp
         )
     ) {
         Column(
@@ -675,7 +651,6 @@ private fun PatternExplanationScreen(
     state: PatternDetailUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    onPractice: () -> Unit,
     onNextPattern: () -> Unit,
     onPreviousPattern: () -> Unit
 ) {
@@ -718,50 +693,6 @@ private fun PatternExplanationScreen(
                     containerColor = appBackground
                 )
             )
-        },
-        bottomBar = {
-            if (pattern != null) {
-                Surface(
-                    color = if (isDark) Color(0xFF111B17) else Color.White,
-                    shadowElevation = 8.dp
-                ) {
-                    Button(
-                        onClick = {
-                            audioPlayer.stopAll()
-                            onPractice()
-                        },
-                        enabled = pattern.examples.isNotEmpty(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(16.dp)
-                            .height(54.dp)
-                            .testTag("start_speaking_practice_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = brandBg,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Text(
-                            if (pattern.examples.isNotEmpty()) {
-                                "Speaking Practice শুরু করুন"
-                            } else {
-                                "No Example Sentences Available"
-                            },
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (pattern.examples.isNotEmpty()) {
-                            Spacer(Modifier.width(8.dp))
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null
-                            )
-                        }
-                    }
-                }
-            }
         }
     ) { padding ->
         when {
@@ -825,6 +756,7 @@ private fun PatternExplanationScreen(
                     item {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = cardBg),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             shape = RoundedCornerShape(22.dp)
                         ) {
                             Column(
@@ -981,6 +913,7 @@ private fun ExampleSentenceCard(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1046,6 +979,7 @@ private fun PatternNavigationCard(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1096,6 +1030,7 @@ private fun PatternNavigationCard(
                     OutlinedButton(
                         onClick = onPreviousPattern,
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -1111,7 +1046,10 @@ private fun PatternNavigationCard(
                         Text(
                             text = "Previous",
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1120,12 +1058,13 @@ private fun PatternNavigationCard(
                     Button(
                         onClick = onNextPattern,
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = brandBg,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
-                            .weight(1.3f)
+                            .weight(1.25f)
                             .height(48.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("next_pattern_button")
@@ -1133,7 +1072,10 @@ private fun PatternNavigationCard(
                         Text(
                             text = "Next Pattern",
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.width(6.dp))
                         Icon(
@@ -1146,8 +1088,9 @@ private fun PatternNavigationCard(
                     OutlinedButton(
                         onClick = onBackToList,
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         modifier = Modifier
-                            .weight(1.3f)
+                            .weight(1.25f)
                             .height(48.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("all_patterns_button")
@@ -1161,251 +1104,14 @@ private fun PatternNavigationCard(
                         Text(
                             text = "All Patterns",
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
-        }
-    }
-}
-
-// ------------------------------------
-// SCREEN 3: SPEAKING PRACTICE
-// ------------------------------------
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SpeakingPracticeScreen(
-    pattern: PatternDetail,
-    onBack: () -> Unit,
-    onPatternCompleted: () -> Unit = {}
-) {
-    val context = LocalContext.current
-    val audioPlayer = rememberPatternAudioPlayer(context)
-
-    var currentIndex by remember { mutableIntStateOf(0) }
-    var showAnswer by remember { mutableStateOf(false) }
-
-    val examples = pattern.examples
-    val safeIndex = currentIndex.coerceIn(0, (examples.size - 1).coerceAtLeast(0))
-    val currentExample = examples[safeIndex]
-
-    val isDark = LocalIsDarkTheme.current
-    val appBackground = patternAppBg()
-    val brandBg = patternBrandBg()
-    val accentGreen = patternAccent()
-    val darkText = patternDarkText()
-    val grayText = patternGrayText()
-
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = appBackground,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        pattern.title,
-                        fontSize = 18.sp
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            audioPlayer.stopAll()
-                            onBack()
-                        },
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Close"
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            audioPlayer.stopAll()
-                            showAnswer = false
-                        },
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = "Reset"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = appBackground
-                )
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 18.dp)
-        ) {
-            LinearProgressIndicator(
-                progress = { (safeIndex + 1).toFloat() / examples.size.toFloat() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp),
-                color = accentGreen,
-                trackColor = if (isDark) Color(0xFF273931) else Color.LightGray
-            )
-
-            Text(
-                "${safeIndex + 1} of ${examples.size}",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 18.dp),
-                textAlign = TextAlign.Center,
-                color = grayText
-            )
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isDark) Color(0xFF192620) else Color(0xFFE8E8E8)
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Surface(
-                        color = brandBg,
-                        shape = RoundedCornerShape(30.dp)
-                    ) {
-                        Text(
-                            "এখন ইংরেজিতে বলুন...",
-                            modifier = Modifier.padding(
-                                horizontal = 20.dp,
-                                vertical = 10.dp
-                            ),
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Text(
-                            currentExample.bn,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 36.sp,
-                            color = darkText,
-                            textAlign = TextAlign.Center
-                        )
-
-                        if (showAnswer) {
-                            Text(
-                                currentExample.en,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accentGreen,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(28.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedIconButton(
-                                onClick = {
-                                    audioPlayer.play(currentExample.en)
-                                },
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .testTag("practice_listen_button")
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = "Listen",
-                                    tint = accentGreen
-                                )
-                            }
-
-                            OutlinedIconButton(
-                                onClick = { showAnswer = !showAnswer },
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .testTag("practice_toggle_answer_button")
-                            ) {
-                                Icon(
-                                    Icons.Default.Refresh,
-                                    contentDescription = "Show answer",
-                                    tint = accentGreen
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-
-                        Text(
-                            text = "শুনুন  •  উত্তর দেখুন",
-                            color = grayText,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            Button(
-                onClick = {
-                    audioPlayer.stopAll()
-                    if (safeIndex == examples.lastIndex) {
-                        onPatternCompleted()
-                        currentIndex = 0
-                    } else {
-                        currentIndex = safeIndex + 1
-                    }
-                    showAnswer = false
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("practice_next_button"),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = brandBg,
-                    contentColor = Color.White
-                )
-            ) {
-                Text(
-                    if (safeIndex == examples.lastIndex) "আবার অনুশীলন করুন" else "পরবর্তী বাক্য",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

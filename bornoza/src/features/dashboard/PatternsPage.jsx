@@ -1,17 +1,15 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Mic,
-  MicOff,
-  Play,
+  Layers,
+  Lightbulb,
   Puzzle,
   Search,
-  Sparkles,
   Volume2,
 } from "lucide-react";
 import {
@@ -25,12 +23,7 @@ import { useDailySync } from "@/components/providers/DailySyncProvider";
 import { apiRequest } from "@/lib/apiClient";
 import { queuePatternProgress } from "@/lib/dailySyncQueue";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
-import {
-  compareSpokenToExpected,
-  createSpeechRecognizer,
-  isSpeechRecognitionSupported,
-  speakText,
-} from "@/lib/speech";
+import { speakText } from "@/lib/speech";
 
 const PATTERN_CEFR_LEVELS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -43,29 +36,10 @@ export function PatternsPage() {
   const [category, setCategory] = useState("All");
   const [tempLevelFilter, setTempLevelFilter] = useState(null);
 
-  // Detail & Speaking Drill
   const [selectedPatternId, setSelectedPatternId] = useState(null);
-  const [practiceMode, setPracticeMode] = useState(false);
-  const [drillIndex, setDrillIndex] = useState(0);
-  const [isListening, setIsListening] = useState(false);
-  const [spokenText, setSpokenText] = useState("");
-  const [matchResult, setMatchResult] = useState(null);
-  const [recognizerRef, setRecognizerRef] = useState(null);
-  const recognizerAbortRef = useRef(null);
-
   const [completedIds, setCompletedIds] = useState(() => new Set());
   const [celebrationOpen, setCelebrationOpen] = useState(false);
   const [banner, setBanner] = useState(null);
-
-  useEffect(() => {
-    recognizerAbortRef.current = recognizerRef;
-  }, [recognizerRef]);
-
-  useEffect(() => {
-    return () => {
-      recognizerAbortRef.current?.abort();
-    };
-  }, []);
 
   const cefrQuery = useQuery({
     queryKey: queryKeys.studentCefr(uid),
@@ -158,12 +132,6 @@ export function PatternsPage() {
       : null;
 
   const openPattern = (id) => {
-    recognizerRef?.abort();
-    setIsListening(false);
-    setPracticeMode(false);
-    setSpokenText("");
-    setMatchResult(null);
-    setDrillIndex(0);
     setSelectedPatternId(id);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -196,319 +164,210 @@ export function PatternsPage() {
     }
   };
 
-  const toggleMicForExample = (expected) => {
-    if (isListening && recognizerRef) {
-      recognizerRef.stop();
-      setIsListening(false);
-      return;
-    }
-    if (!isSpeechRecognitionSupported()) {
-      setBanner("Voice recognition is not supported in this browser. Try Chrome or Edge.");
-      return;
-    }
-    setSpokenText("");
-    setMatchResult(null);
-    const rec = createSpeechRecognizer({
-      lang: "en-US",
-      interimResults: true,
-      onTranscript: (text, isFinal) => {
-        setSpokenText(text);
-        if (text.trim()) {
-          setMatchResult(compareSpokenToExpected(expected, text));
-        }
-        if (isFinal) {
-          setIsListening(false);
-        }
-      },
-      onError: () => setIsListening(false),
-      onEnd: () => setIsListening(false),
-    });
-    if (rec) {
-      setRecognizerRef(rec);
-      setIsListening(true);
-      rec.start();
-    }
-  };
-
-  if (selectedPatternId) {
-    if (detailLoading && !selectedPattern) {
-      return (
-        <div className="space-y-5">
+  if (selectedPatternId && detailLoading && !selectedPattern) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              recognizerRef?.abort();
-              setIsListening(false);
-              setSelectedPatternId(null);
-            }}
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            onClick={() => setSelectedPatternId(null)}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            aria-label="Back to Patterns"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Patterns
+            <ArrowLeft className="h-5 w-5" />
           </button>
-          <LoadingSkeleton rows={4} />
+          <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+            Pattern Explanation
+          </h1>
         </div>
-      );
-    }
+        <LoadingSkeleton rows={4} />
+      </div>
+    );
   }
 
   if (selectedPattern) {
-    const currentExample = selectedPattern.examples[drillIndex];
     const isCompleted = completedIds.has(selectedPattern.id);
+    const examples = Array.isArray(selectedPattern.examples) ? selectedPattern.examples : [];
 
     return (
-      <div className="space-y-5">
-        <button
-          type="button"
-          onClick={() => {
-            recognizerRef?.abort();
-            setIsListening(false);
-            setSelectedPatternId(null);
-          }}
-          className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Patterns
-        </button>
+      <div className="mx-auto max-w-2xl space-y-5 pb-6">
+        {/* Top Bar matching Pattern Explanation */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSelectedPatternId(null)}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
+              aria-label="Back to Patterns"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+              Pattern Explanation
+            </h1>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => markCompleted(selectedPattern.id)}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              isCompleted
+                ? "bg-[#0E6B3B] text-white"
+                : "border border-slate-200 bg-white text-slate-700 hover:border-[#0E6B3B]/40 hover:text-[#0E6B3B] dark:border-[#23304A] dark:bg-[#131C31] dark:text-slate-200 dark:hover:border-[#34D399]/50 dark:hover:text-[#34D399]"
+            }`}
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            {isCompleted ? "Completed" : "Mark Done"}
+          </button>
+        </div>
 
         {banner && <StatusBanner tone="warning" message={banner} onDismiss={() => setBanner(null)} />}
 
-        {/* Indigo-Violet Hero Header */}
-        <div className="rounded-3xl bg-gradient-to-br from-[#312E81] via-[#4338CA] to-[#5B21B6] p-6 text-white shadow-lg">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
-                {selectedPattern.categoryName} • {selectedPattern.level || "A1"} • #{selectedPattern.order}
-              </span>
-              <h1 className="mt-3 font-display text-2xl font-extrabold sm:text-3xl">
-                {selectedPattern.title}
-              </h1>
-              <p className="mt-1.5 text-base font-semibold text-indigo-100">
-                {selectedPattern.meaning}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPracticeMode((v) => !v);
-                  setDrillIndex(0);
-                  setSpokenText("");
-                  setMatchResult(null);
-                }}
-                className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#312E81] shadow-sm transition hover:bg-indigo-50"
-              >
-                <Play className="h-4 w-4" />
-                {practiceMode ? "Show All Examples" : "Interactive Speaking Drill"}
-              </button>
-              <button
-                type="button"
-                onClick={() => markCompleted(selectedPattern.id)}
-                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold transition ${
-                  isCompleted
-                    ? "bg-emerald-500 text-white"
-                    : "bg-white/20 text-white hover:bg-white/30"
-                }`}
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                {isCompleted ? "Completed" : "Mark Complete"}
-              </button>
-            </div>
+        {/* Centered Hero Explanation Card */}
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xs dark:border-[#23304A] dark:bg-[#131C31] sm:p-7">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center text-[#0E6B3B] dark:text-[#34D399]">
+            <Lightbulb className="h-11 w-11 fill-current" />
           </div>
+
+          <div className="mt-2.5">
+            <span className="inline-flex rounded-full bg-[#E0F2FE] px-3 py-1 text-xs font-bold text-[#0369A1] dark:bg-[#132E3B] dark:text-[#38BDF8]">
+              Level {selectedPattern.level || "A1"}
+            </span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+            <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+              {selectedPattern.title}
+            </h2>
+            <button
+              type="button"
+              onClick={() => speakText(selectedPattern.title)}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#0E6B3B] transition hover:bg-emerald-50 dark:text-[#34D399] dark:hover:bg-emerald-950/40"
+              aria-label="Listen to pattern title"
+            >
+              <Volume2 className="h-6 w-6" />
+            </button>
+          </div>
+
+          {selectedPattern.meaning && (
+            <p className="mt-2 text-lg font-medium text-slate-600 dark:text-slate-300">
+              {selectedPattern.meaning}
+            </p>
+          )}
+
           {selectedPattern.explanation && (
-            <div className="mt-4 rounded-2xl bg-white/10 p-4 text-sm leading-relaxed text-indigo-50">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-200">
-                Grammar & Usage Note
-              </p>
-              <p className="mt-1">{selectedPattern.explanation}</p>
-            </div>
+            <p className="mt-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100 sm:text-base">
+              {selectedPattern.explanation}
+            </p>
           )}
         </div>
 
-        {practiceMode && currentExample ? (
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#131C31]">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                Speaking Drill {drillIndex + 1} of {selectedPattern.examples.length}
-              </span>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  disabled={drillIndex === 0}
-                  onClick={() => {
-                    setDrillIndex((i) => Math.max(0, i - 1));
-                    setSpokenText("");
-                    setMatchResult(null);
-                  }}
-                  className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold disabled:opacity-40 dark:border-slate-700"
+        {/* Example Sentences Section */}
+        <div className="space-y-3.5">
+          <h3 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+            Example Sentences ({examples.length})
+          </h3>
+
+          {examples.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              No example sentences have been added for this pattern yet.
+            </p>
+          ) : (
+            <div className="space-y-3.5">
+              {examples.map((ex, idx) => (
+                <div
+                  key={ex.id || idx}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-[#23304A] dark:bg-[#131C31] sm:p-5"
                 >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  disabled={drillIndex >= selectedPattern.examples.length - 1}
-                  onClick={() => {
-                    setDrillIndex((i) => i + 1);
-                    setSpokenText("");
-                    setMatchResult(null);
-                  }}
-                  className="rounded-xl bg-[#312E81] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
-                >
-                  Next Sentence
-                </button>
+                  <p className="text-xs font-bold text-[#0E6B3B] dark:text-[#34D399]">
+                    Example {idx + 1}
+                  </p>
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <p className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
+                      {ex.en}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => speakText(ex.en)}
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#0E6B3B] transition hover:bg-emerald-50 dark:text-[#34D399] dark:hover:bg-emerald-950/40"
+                      aria-label="Listen to English sentence"
+                    >
+                      <Volume2 className="h-5 w-5" />
+                    </button>
+                  </div>
+                  {ex.bn && (
+                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{ex.bn}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Pattern Navigation Card */}
+          {navigationPatterns.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-[#23304A] dark:bg-[#131C31] sm:p-5">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#0E6B3B] dark:text-[#34D399]">
+                  {nextPattern && currentPatternIndex >= 0
+                    ? `UP NEXT · PATTERN ${currentPatternIndex + 2} OF ${navigationPatterns.length}`
+                    : currentPatternIndex >= 0
+                      ? `PATTERN ${currentPatternIndex + 1} OF ${navigationPatterns.length}`
+                      : "PATTERN NAVIGATION"}
+                </p>
+                <p className="mt-1 truncate text-base font-semibold text-slate-900 dark:text-white">
+                  {nextPattern ? nextPattern.title : "You reached the last pattern in this list."}
+                </p>
+                {nextPattern?.meaning && (
+                  <p className="mt-0.5 truncate text-sm text-slate-600 dark:text-slate-400">
+                    {nextPattern.meaning}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4 flex items-center gap-3">
+                {prevPattern && (
+                  <button
+                    type="button"
+                    onClick={() => openPattern(prevPattern.id)}
+                    className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-slate-300 bg-transparent px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800/60"
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0" />
+                    <span>Previous</span>
+                  </button>
+                )}
+                {nextPattern ? (
+                  <button
+                    type="button"
+                    onClick={() => openPattern(nextPattern.id)}
+                    className="inline-flex min-h-[48px] flex-[1.25] items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0B552F]"
+                  >
+                    <span>Next Pattern</span>
+                    <ArrowRight className="h-4 w-4 shrink-0" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPatternId(null)}
+                    className="inline-flex min-h-[48px] flex-[1.25] items-center justify-center gap-2 whitespace-nowrap rounded-2xl border border-slate-300 bg-transparent px-5 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800/60"
+                  >
+                    <Layers className="h-4 w-4 shrink-0" />
+                    <span>All Patterns</span>
+                  </button>
+                )}
               </div>
             </div>
+          )}
 
-            <div className="mt-6 rounded-2xl bg-slate-50 p-6 text-center dark:bg-slate-900">
-              <p className="font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-                {currentExample.en}
-              </p>
-              <p className="mt-2 text-sm font-medium text-slate-600 dark:text-slate-300">
-                {currentExample.bn}
-              </p>
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => speakText(currentExample.en)}
-                  className="inline-flex items-center gap-2 rounded-2xl border border-indigo-200 bg-white px-5 py-3 text-sm font-bold text-indigo-700 transition hover:bg-indigo-50 dark:border-indigo-900 dark:bg-slate-800 dark:text-indigo-300"
-                >
-                  <Volume2 className="h-4 w-4" />
-                  Listen
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleMicForExample(currentExample.en)}
-                  className={`inline-flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-bold text-white shadow-md transition ${
-                    isListening
-                      ? "animate-pulse bg-rose-600 hover:bg-rose-700"
-                      : "bg-[#0E6B3B] hover:bg-[#0B552F]"
-                  }`}
-                >
-                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                  {isListening ? "Stop Recording" : "Speak Now"}
-                </button>
-              </div>
-
-              {spokenText && (
-                <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 text-left dark:border-slate-700 dark:bg-slate-800/70">
-                  <p className="text-xs font-bold uppercase text-slate-400">You Said</p>
-                  <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                    "{spokenText}"
-                  </p>
-                  {matchResult && (
-                    <div className="mt-3">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-extrabold ${
-                          matchResult.matchPercent >= 80
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        Accuracy: {matchResult.matchPercent}%
-                      </span>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {matchResult.expectedTokens.map((tok, i) => (
-                          <span
-                            key={i}
-                            className={`rounded-lg px-2 py-0.5 text-xs font-semibold ${
-                              tok.status === "matched"
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                            }`}
-                          >
-                            {tok.text}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              Example Sentences ({selectedPattern.examples.length})
-            </h3>
-            {selectedPattern.examples.map((ex, idx) => (
-              <div
-                key={ex.id || idx}
-                className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-[#131C31]"
-              >
-                <div>
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    {idx + 1}. {ex.en}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{ex.bn}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => speakText(ex.en)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300"
-                  aria-label="Listen to example"
-                >
-                  <Volume2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-
-            {navigationPatterns.length > 0 && (
-              <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-[#131C31] sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    {nextPattern
-                      ? `Up Next • Pattern ${currentPatternIndex + 2} of ${navigationPatterns.length}`
-                      : `Pattern ${currentPatternIndex + 1} of ${navigationPatterns.length}`}
-                  </p>
-                  <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                    {nextPattern ? nextPattern.title : "You reached the last pattern in this list."}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                  {prevPattern && (
-                    <button
-                      type="button"
-                      onClick={() => openPattern(prevPattern.id)}
-                      className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                    >
-                      <ArrowLeft className="h-4 w-4" />
-                      Previous
-                    </button>
-                  )}
-                  {nextPattern ? (
-                    <button
-                      type="button"
-                      onClick={() => openPattern(nextPattern.id)}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#312E81] to-[#5B21B6] px-5 py-3 text-xs font-extrabold text-white shadow-sm transition hover:opacity-95 sm:flex-none"
-                    >
-                      Next Pattern
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        recognizerRef?.abort();
-                        setIsListening(false);
-                        setSelectedPatternId(null);
-                      }}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#312E81] to-[#5B21B6] px-5 py-3 text-xs font-extrabold text-white shadow-sm transition hover:opacity-95 sm:flex-none"
-                    >
-                      <Puzzle className="h-4 w-4" />
-                      All Patterns
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+          {/* Bottom Bangla Tip */}
+          <p className="pt-1 text-sm leading-relaxed text-[#0E6B3B] dark:text-[#34D399]">
+            মনে রাখুন: এই Pattern দিয়ে নিজের জীবনের বাক্য তৈরি করে অনুশীলন করুন।
+          </p>
+        </div>
 
         <CelebrationModal
           open={celebrationOpen}
           title="Pattern Mastered!"
-          subtitle={`Great job practicing "${selectedPattern.title}". Your progress has been saved.`}
+          subtitle={`Great job studying "${selectedPattern.title}". Your progress has been saved.`}
           onClose={() => setCelebrationOpen(false)}
         />
       </div>
@@ -517,7 +376,8 @@ export function PatternsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-4 rounded-3xl bg-gradient-to-br from-[#312E81] via-[#4338CA] to-[#5B21B6] p-6 text-white shadow-lg sm:flex-row sm:items-center">
+      {/* Default Brand Emerald Hero Banner */}
+      <div className="flex flex-col justify-between gap-4 rounded-3xl bg-gradient-to-br from-[#0E6B3B] to-[#0A522D] p-6 text-white shadow-lg sm:flex-row sm:items-center">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
             <Puzzle className="h-3.5 w-3.5" /> Spoken English Sentence Patterns
@@ -525,13 +385,13 @@ export function PatternsPage() {
           <h1 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
             Speak Naturally with Patterns
           </h1>
-          <p className="mt-1 text-sm text-indigo-100/90">
-            Learn real-life English structures with Bangla meanings and voice drills.
+          <p className="mt-1 text-sm text-emerald-100/90">
+            বাক্য গঠনের প্যাটার্ন ({filtered.length}) — প্রতিদিন অনুশীলন করুন।
           </p>
         </div>
         <div className="rounded-2xl bg-white/15 px-4 py-3 text-center backdrop-blur-xs">
           <p className="font-display text-2xl font-extrabold">{patterns.length}</p>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-100">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-100">
             Patterns
           </p>
         </div>
@@ -549,7 +409,7 @@ export function PatternsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search sentence patterns or Bangla meaning..."
-              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-white"
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#0E6B3B] dark:border-[#23304A] dark:bg-[#131C31] dark:text-white dark:focus:border-[#34D399]"
             />
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0">
@@ -561,7 +421,7 @@ export function PatternsPage() {
                 )
               }
               aria-label="Filter patterns by CEFR level"
-              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100 sm:w-auto"
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-[#0E6B3B] dark:border-[#23304A] dark:bg-[#131C31] dark:text-slate-100 dark:focus:border-[#34D399] sm:w-auto"
             >
               {PATTERN_CEFR_LEVELS.map((lvl) => (
                 <option key={lvl} value={lvl}>
@@ -573,7 +433,7 @@ export function PatternsPage() {
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               aria-label="Filter patterns by category"
-              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-100 sm:w-auto"
+              className="min-h-[44px] w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-[#0E6B3B] dark:border-[#23304A] dark:bg-[#131C31] dark:text-slate-100 dark:focus:border-[#34D399] sm:w-auto"
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
@@ -595,8 +455,8 @@ export function PatternsPage() {
       ) : error ? (
         <ErrorCard message={error} onRetry={() => void patternsQuery.refetch()} />
       ) : filtered.length === 0 ? (
-        <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-[#131C31]">
-          <p className="text-sm font-semibold text-slate-500">
+        <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center dark:border-[#23304A] dark:bg-[#131C31]">
+          <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
             No patterns matched your filter.
           </p>
         </div>
@@ -609,37 +469,37 @@ export function PatternsPage() {
                 key={pat.id}
                 type="button"
                 onClick={() => openPattern(pat.id)}
-                className="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31] dark:hover:border-indigo-700"
+                className="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-2xs transition hover:-translate-y-0.5 hover:border-[#0E6B3B]/40 hover:shadow-md dark:border-[#23304A] dark:bg-[#131C31] dark:hover:border-[#34D399]/50"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                        {pat.categoryName}
-                      </span>
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[11px] font-bold text-[#0369A1] dark:bg-[#132E3B] dark:text-[#38BDF8]">
                         {pat.level || "A1"}
                       </span>
+                      {pat.categoryName && pat.categoryName.toLowerCase() !== "all" && (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-[#34D399]">
+                          {pat.categoryName}
+                        </span>
+                      )}
                     </div>
                     {done && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0E6B3B] dark:text-[#34D399]">
                         <CheckCircle2 className="h-3.5 w-3.5" /> Done
                       </span>
                     )}
                   </div>
-                  <h3 className="mt-3 font-display text-base font-extrabold text-slate-900 group-hover:text-indigo-700 dark:text-white dark:group-hover:text-indigo-300">
+                  <h3 className="mt-3 font-display text-lg font-extrabold text-slate-900 group-hover:text-[#0E6B3B] dark:text-white dark:group-hover:text-[#34D399]">
                     {pat.title}
                   </h3>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
                     {pat.meaning}
                   </p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-bold text-slate-500 dark:border-slate-800">
-                  <span>{pat.sentenceCount} examples</span>
-                  <span className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400">
-                    <Sparkles className="h-3.5 w-3.5" /> Practice
-                  </span>
+                <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-3 text-xs font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <Layers className="h-4 w-4 shrink-0" />
+                  <span>{pat.sentenceCount}টি Example</span>
                 </div>
               </button>
             );

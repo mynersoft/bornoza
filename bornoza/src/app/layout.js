@@ -7,6 +7,10 @@ import { AdSenseProvider } from "@/components/ads/AdSenseProvider";
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/constants/seo";
 import { DEFAULT_KEYWORDS, PUBLIC_SEO_MAP } from "@/lib/seoMetadata";
 
+import GoogleAnalytics from "@/components/GoogleAnalytics";
+
+
+
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["500", "600", "700", "800"],
@@ -217,6 +221,32 @@ export default function RootLayout({ children }) {
           <AdSenseProvider />
           {children}
         </AppProviders>
+
+
+<GoogleAnalytics />
+
+<Script
+  src={`https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID}`}
+  strategy="afterInteractive"
+/>
+
+<Script
+  id="google-analytics"
+  strategy="afterInteractive"
+>
+  {`
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    window.gtag = gtag;
+    gtag('js', new Date());
+    gtag('config', '${process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID}', {
+      send_page_view: false
+    });
+  `}
+</Script>
+
+
+
       </body>
     </html>
   );

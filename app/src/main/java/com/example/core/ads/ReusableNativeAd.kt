@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.LocalIsDarkTheme
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdLoader
@@ -65,7 +66,8 @@ fun ReusableNativeAdCard(
     showMedia: Boolean = true,
     cardTestTag: String = "reusable_admob_native_card"
 ) {
-    if (!isOnline) return
+    val adsEnabled by AdMobManager.adsEnabled.collectAsStateWithLifecycle()
+    if (!isOnline || !adsEnabled) return
 
     val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current

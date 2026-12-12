@@ -20,6 +20,7 @@ class EnglishAiApplication : Application(), Configuration.Provider, ImageLoaderF
     override fun onCreate() {
         super.onCreate()
         com.example.data.local.OfflineCoreProvider.init(this)
+        com.example.core.ads.AdMobManager.hydrateCachedAdsEnabled(this)
         com.example.core.ads.AdMobManager.ensureInitialized(this)
     }
 

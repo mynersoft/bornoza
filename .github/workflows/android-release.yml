@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 concurrency:
   group: apk-${{ github.ref }}
@@ -182,18 +183,33 @@ jobs:
           BACKEND_BASE_URL_SECRET: ${{ secrets.BACKEND_BASE_URL }}
           ADMOB_APP_ID_SECRET: ${{ secrets.ADMOB_APP_ID }}
           ADMOB_HOME_BANNER_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_HOME_BANNER_AD_UNIT_ID }}
+          ADMOB_INLINE_BANNER_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_INLINE_BANNER_AD_UNIT_ID }}
+          ADMOB_FIXED_BANNER_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_FIXED_BANNER_AD_UNIT_ID }}
+          ADMOB_INTERSTITIAL_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_INTERSTITIAL_AD_UNIT_ID }}
+          ADMOB_REWARDED_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
+          ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID }}
+          ADMOB_NATIVE_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_NATIVE_AD_UNIT_ID }}
+          ADMOB_APP_OPEN_AD_UNIT_ID_SECRET: ${{ secrets.ADMOB_APP_OPEN_AD_UNIT_ID }}
         shell: bash
         run: |
           : > .env
-          if [ -n "$BACKEND_BASE_URL_SECRET" ]; then
-            printf 'BACKEND_BASE_URL=%s\n' "$BACKEND_BASE_URL_SECRET" >> .env
-          fi
-          if [ -n "$ADMOB_APP_ID_SECRET" ]; then
-            printf 'ADMOB_APP_ID=%s\n' "$ADMOB_APP_ID_SECRET" >> .env
-          fi
-          if [ -n "$ADMOB_HOME_BANNER_AD_UNIT_ID_SECRET" ]; then
-            printf 'ADMOB_HOME_BANNER_AD_UNIT_ID=%s\n' "$ADMOB_HOME_BANNER_AD_UNIT_ID_SECRET" >> .env
-          fi
+          write_env_if_set() {
+            local key="$1"
+            local val="$2"
+            if [ -n "$val" ]; then
+              printf '%s=%s\n' "$key" "$val" >> .env
+            fi
+          }
+          write_env_if_set "BACKEND_BASE_URL" "$BACKEND_BASE_URL_SECRET"
+          write_env_if_set "ADMOB_APP_ID" "$ADMOB_APP_ID_SECRET"
+          write_env_if_set "ADMOB_HOME_BANNER_AD_UNIT_ID" "$ADMOB_HOME_BANNER_AD_UNIT_ID_SECRET"
+          write_env_if_set "ADMOB_INLINE_BANNER_AD_UNIT_ID" "$ADMOB_INLINE_BANNER_AD_UNIT_ID_SECRET"
+          write_env_if_set "ADMOB_FIXED_BANNER_AD_UNIT_ID" "$ADMOB_FIXED_BANNER_AD_UNIT_ID_SECRET"
+          write_env_if_set "ADMOB_INTERSTITIAL_AD_UNIT_ID" "$ADMOB_INTERSTITIAL_AD_UNIT_ID_SECRET"
+          write_env_if_set "ADMOB_REWARDED_AD_UNIT_ID" "$ADMOB_REWARDED_AD_UNIT_ID_SECRET"
+          write_env_if_set "ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID" "$ADMOB_REWARDED_INTERSTITIAL_AD_UNIT_ID_SECRET"
+          write_env_if_set "ADMOB_NATIVE_AD_UNIT_ID" "$ADMOB_NATIVE_AD_UNIT_ID_SECRET"
+          write_env_if_set "ADMOB_APP_OPEN_AD_UNIT_ID" "$ADMOB_APP_OPEN_AD_UNIT_ID_SECRET"
 
       # 10. Debug build
       - name: Build Debug APK
@@ -217,14 +233,26 @@ jobs:
           cp "$APK_FILE" \
             "output/EnglishAI-v${VERSION_NAME}-debug.apk"
 
-      # 12. Upload debug artifact
+      # 12. Prune old APK artifacts & optionally upload debug artifact
+      - name: Prune Old APK Artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name == "EnglishAI-Debug-APK" or .name == "EnglishAI-Release-APK") | .id' \
+            | while read -r artifact_id; do
+                [ -n "$artifact_id" ] && gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}" || true
+              done || true
+
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: EnglishAI-Debug-APK
           path: output/*.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
 
       # 13. Signed release build
       - name: Build Signed Release APK
@@ -308,59 +336,30 @@ jobs:
           # Remove temporary keystore
           rm -f "$KEYSTORE_PATH"
 
-      # 14. Upload signed release artifact
+      # 14. Optionally upload signed release artifact (non-blocking if quota is cooling down)
       - name: Upload Releases APK Artifact
         if: steps.release_build.outputs.built == 'true'
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: EnglishAI-Release-APK
           path: output-release/*.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
 
-  # 15. Publish public GitHub release
-  publish-release:
-    name: Publish Signed APK
-    needs: build-apk
-
-    if: >-
-      github.event_name != 'pull_request' &&
-      needs.build-apk.outputs.release_built == 'true'
-
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: write
-
-    steps:
-      # Download signed APK
-      - name: Download Release APK
-        uses: actions/download-artifact@v4
-        with:
-          name: EnglishAI-Release-APK
-          path: release-files
-
-      # Verify release files exist
-      - name: Prepare Release Files
-        shell: bash
-        run: |
-          if [ -z "$(find release-files -type f -name '*.apk' -print -quit)" ]; then
-            echo "::error::No signed APK found."
-            exit 1
-          fi
-
-          ls -lh release-files
-
-      # Publish GitHub release
+      # 15. Publish public GitHub release directly from output-release
       - name: Publish Public GitHub Release
+        if: >-
+          github.event_name != 'pull_request' &&
+          steps.release_build.outputs.built == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ needs.build-apk.outputs.version_name }}
-          name: EnglishAI v${{ needs.build-apk.outputs.version_name }}
+          tag_name: v${{ steps.version.outputs.version_name }}
+          name: EnglishAI v${{ steps.version.outputs.version_name }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
           fail_on_unmatched_files: true
-          files: release-files/*.apk
+          files: output-release/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

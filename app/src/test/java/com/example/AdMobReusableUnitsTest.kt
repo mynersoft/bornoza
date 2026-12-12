@@ -224,4 +224,63 @@ class AdMobReusableUnitsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("fixed_online_card").assertIsDisplayed()
     }
+
+    @Test
+    fun adminKillSwitch_hidesBannersNativeAndBlocksFullscreenControllers() {
+        try {
+            AdMobManager.setAdsEnabledForTest(false)
+            assertFalse(AdMobManager.isAdsEnabled())
+
+            val interstitial = InterstitialAdController()
+            assertFalse(interstitial.canShowNow(isOnline = true))
+            var interstitialFinished = false
+            assertFalse(
+                interstitial.showIfReady(
+                    activity = null,
+                    isOnline = true,
+                    onFinished = { interstitialFinished = true }
+                )
+            )
+            assertTrue(interstitialFinished)
+
+            val appOpen = AppOpenAdController()
+            assertFalse(appOpen.isAdAvailable())
+            var appOpenCompleted = false
+            assertFalse(
+                appOpen.showIfAvailable(
+                    activity = null,
+                    isOnline = true,
+                    onComplete = { appOpenCompleted = true }
+                )
+            )
+            assertTrue(appOpenCompleted)
+
+            composeRule.setContent {
+                EnglishAITheme(darkTheme = false) {
+                    CompositionLocalProvider(LocalIsDarkTheme provides false) {
+                        ReusableBannerAd(
+                            isOnline = true,
+                            mode = BannerAdMode.AnchoredAdaptive,
+                            cardTestTag = "kill_switch_banner"
+                        )
+                        SafeAreaBottomBannerAd(
+                            isOnline = true,
+                            visible = true,
+                            cardTestTag = "kill_switch_safe_banner"
+                        )
+                        ReusableNativeAdCard(
+                            isOnline = true,
+                            cardTestTag = "kill_switch_native"
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("kill_switch_banner").assertDoesNotExist()
+            composeRule.onNodeWithTag("kill_switch_safe_banner").assertDoesNotExist()
+            composeRule.onNodeWithTag("kill_switch_native").assertDoesNotExist()
+        } finally {
+            AdMobManager.setAdsEnabledForTest(true)
+        }
+    }
 }

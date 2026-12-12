@@ -44,6 +44,7 @@ const siteSettingsSchema = new mongoose.Schema(
       aiSpeakingEnabled: { type: Boolean, default: true },
       communityEnabled: { type: Boolean, default: true },
       paymentsEnabled: { type: Boolean, default: true },
+      adsEnabled: { type: Boolean, default: true },
     },
     androidApp: {
       fileName: { type: String, default: "bornoza.apk", trim: true, maxlength: 80 },

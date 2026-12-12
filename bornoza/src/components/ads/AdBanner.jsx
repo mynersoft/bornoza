@@ -1,6 +1,9 @@
 "use client";
 
 import React from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/apiClient";
+import { queryKeys } from "@/lib/queryClient";
 import { AdUnit } from "./AdUnit";
 import { ADSENSE_CLIENT_ID } from "./AdSenseProvider";
 
@@ -8,7 +11,15 @@ export function AdBanner({
   slot = process.env.NEXT_PUBLIC_ADSENSE_BANNER_SLOT || "",
   className = "",
 }) {
-  if (!ADSENSE_CLIENT_ID || !slot) return null;
+  const { data: siteSettings } = useQuery({
+    queryKey: queryKeys.publicSiteSettings(),
+    queryFn: () => apiRequest("/api/v1/site-settings", { skipAuth: true }),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const adsEnabled = siteSettings?.features?.adsEnabled !== false;
+  if (!ADSENSE_CLIENT_ID || !slot || !adsEnabled) return null;
 
   return (
     <aside

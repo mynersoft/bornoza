@@ -6,8 +6,10 @@ import android.content.ContextWrapper
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
@@ -58,14 +60,18 @@ class InterstitialAdController(
     }
 
     fun canShowNow(isOnline: Boolean = true, nowMs: Long = nowMsProvider()): Boolean =
-        isOnline && interstitialAd != null && !_isShowing.value && isCooldownElapsed(nowMs)
+        AdMobManager.isAdsEnabled() &&
+            isOnline &&
+            interstitialAd != null &&
+            !_isShowing.value &&
+            isCooldownElapsed(nowMs)
 
     internal fun recordShownForTest(atMs: Long = nowMsProvider()) {
         lastShownAtMs = atMs
     }
 
     fun preload(context: Context, isOnline: Boolean = true) {
-        if (!isOnline || interstitialAd != null || _isLoading.value) return
+        if (!AdMobManager.isAdsEnabled() || !isOnline || interstitialAd != null || _isLoading.value) return
         val appContext = context.applicationContext ?: context
         AdMobManager.ensureInitialized(appContext)
         _isLoading.value = true
@@ -105,8 +111,8 @@ class InterstitialAdController(
         val ad = interstitialAd
         val nowMs = nowMsProvider()
         val allowed = !respectCooldown || isCooldownElapsed(nowMs)
-        if (!isOnline || activity == null || ad == null || _isShowing.value || !allowed) {
-            if (isOnline && activity != null && ad == null && preloadNext) {
+        if (!AdMobManager.isAdsEnabled() || !isOnline || activity == null || ad == null || _isShowing.value || !allowed) {
+            if (AdMobManager.isAdsEnabled() && isOnline && activity != null && ad == null && preloadNext) {
                 preload(activity, isOnline = true)
             }
             onFinished()
@@ -123,7 +129,7 @@ class InterstitialAdController(
                 interstitialAd = null
                 _isLoaded.value = false
                 _isShowing.value = false
-                if (preloadNext) preload(activity, isOnline = true)
+                if (preloadNext && AdMobManager.isAdsEnabled()) preload(activity, isOnline = true)
                 onFinished()
             }
 
@@ -131,7 +137,7 @@ class InterstitialAdController(
                 interstitialAd = null
                 _isLoaded.value = false
                 _isShowing.value = false
-                if (preloadNext) preload(activity, isOnline = true)
+                if (preloadNext && AdMobManager.isAdsEnabled()) preload(activity, isOnline = true)
                 onFinished()
             }
         }
@@ -175,7 +181,7 @@ class RewardedAdController(
     val isShowing: StateFlow<Boolean> = _isShowing.asStateFlow()
 
     fun preload(context: Context, isOnline: Boolean = true) {
-        if (!isOnline || rewardedAd != null || _isLoading.value) return
+        if (!AdMobManager.isAdsEnabled() || !isOnline || rewardedAd != null || _isLoading.value) return
         val appContext = context.applicationContext ?: context
         AdMobManager.ensureInitialized(appContext)
         _isLoading.value = true
@@ -214,8 +220,8 @@ class RewardedAdController(
         onUnavailable: () -> Unit = {}
     ): Boolean {
         val ad = rewardedAd
-        if (!isOnline || activity == null || ad == null || _isShowing.value) {
-            if (isOnline && activity != null && ad == null && preloadNext) {
+        if (!AdMobManager.isAdsEnabled() || !isOnline || activity == null || ad == null || _isShowing.value) {
+            if (AdMobManager.isAdsEnabled() && isOnline && activity != null && ad == null && preloadNext) {
                 preload(activity, isOnline = true)
             }
             onUnavailable()
@@ -228,7 +234,7 @@ class RewardedAdController(
                 rewardedAd = null
                 _isLoaded.value = false
                 _isShowing.value = false
-                if (preloadNext) preload(activity, isOnline = true)
+                if (preloadNext && AdMobManager.isAdsEnabled()) preload(activity, isOnline = true)
                 onClosed()
             }
 
@@ -236,7 +242,7 @@ class RewardedAdController(
                 rewardedAd = null
                 _isLoaded.value = false
                 _isShowing.value = false
-                if (preloadNext) preload(activity, isOnline = true)
+                if (preloadNext && AdMobManager.isAdsEnabled()) preload(activity, isOnline = true)
                 onUnavailable()
             }
         }
@@ -274,7 +280,7 @@ class RewardedInterstitialAdController(
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     fun preload(context: Context, isOnline: Boolean = true) {
-        if (!isOnline || rewardedInterstitialAd != null || _isLoading.value) return
+        if (!AdMobManager.isAdsEnabled() || !isOnline || rewardedInterstitialAd != null || _isLoading.value) return
         val appContext = context.applicationContext ?: context
         AdMobManager.ensureInitialized(appContext)
         _isLoading.value = true
@@ -313,8 +319,8 @@ class RewardedInterstitialAdController(
         onUnavailable: () -> Unit = {}
     ): Boolean {
         val ad = rewardedInterstitialAd
-        if (!isOnline || activity == null || ad == null) {
-            if (isOnline && activity != null && ad == null && preloadNext) {
+        if (!AdMobManager.isAdsEnabled() || !isOnline || activity == null || ad == null) {
+            if (AdMobManager.isAdsEnabled() && isOnline && activity != null && ad == null && preloadNext) {
                 preload(activity, isOnline = true)
             }
             onUnavailable()
@@ -325,14 +331,14 @@ class RewardedInterstitialAdController(
             override fun onAdDismissedFullScreenContent() {
                 rewardedInterstitialAd = null
                 _isLoaded.value = false
-                if (preloadNext) preload(activity, isOnline = true)
+                if (preloadNext && AdMobManager.isAdsEnabled()) preload(activity, isOnline = true)
                 onClosed()
             }
 
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                 rewardedInterstitialAd = null
                 _isLoaded.value = false
-                if (preloadNext) preload(activity, isOnline = true)
+                if (preloadNext && AdMobManager.isAdsEnabled()) preload(activity, isOnline = true)
                 onUnavailable()
             }
         }
@@ -371,10 +377,10 @@ class AppOpenAdController(
         return (nowMs - loadedTimestampMs) < maxAdAgeMs
     }
 
-    fun isAdAvailable(): Boolean = appOpenAd != null && isAdFresh()
+    fun isAdAvailable(): Boolean = AdMobManager.isAdsEnabled() && appOpenAd != null && isAdFresh()
 
     fun load(context: Context, isOnline: Boolean = true) {
-        if (!isOnline || isLoadingAd || isAdAvailable()) return
+        if (!AdMobManager.isAdsEnabled() || !isOnline || isLoadingAd || isAdAvailable()) return
         val appContext = context.applicationContext ?: context
         AdMobManager.ensureInitialized(appContext)
         isLoadingAd = true
@@ -407,7 +413,7 @@ class AppOpenAdController(
         isOnline: Boolean = true,
         onComplete: () -> Unit = {}
     ): Boolean {
-        if (!isOnline || activity == null || isShowingAd) {
+        if (!AdMobManager.isAdsEnabled() || !isOnline || activity == null || isShowingAd) {
             onComplete()
             return false
         }
@@ -427,14 +433,14 @@ class AppOpenAdController(
             override fun onAdDismissedFullScreenContent() {
                 appOpenAd = null
                 isShowingAd = false
-                load(activity, isOnline = true)
+                if (AdMobManager.isAdsEnabled()) load(activity, isOnline = true)
                 onComplete()
             }
 
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                 appOpenAd = null
                 isShowingAd = false
-                load(activity, isOnline = true)
+                if (AdMobManager.isAdsEnabled()) load(activity, isOnline = true)
                 onComplete()
             }
         }
@@ -462,11 +468,12 @@ fun rememberInterstitialAdController(
     preloadOnStart: Boolean = true
 ): InterstitialAdController {
     val context = LocalContext.current
+    val adsEnabled by AdMobManager.adsEnabled.collectAsStateWithLifecycle()
     val controller = remember(customAdUnitId, minCooldownMs) {
         InterstitialAdController(customAdUnitId = customAdUnitId, minCooldownMs = minCooldownMs)
     }
-    LaunchedEffect(context, isOnline, preloadOnStart) {
-        if (preloadOnStart && isOnline) {
+    LaunchedEffect(context, isOnline, adsEnabled, preloadOnStart) {
+        if (preloadOnStart && isOnline && adsEnabled) {
             controller.preload(context, isOnline = true)
         }
     }
@@ -480,11 +487,12 @@ fun rememberRewardedAdController(
     preloadOnStart: Boolean = true
 ): RewardedAdController {
     val context = LocalContext.current
+    val adsEnabled by AdMobManager.adsEnabled.collectAsStateWithLifecycle()
     val controller = remember(customAdUnitId) {
         RewardedAdController(customAdUnitId = customAdUnitId)
     }
-    LaunchedEffect(context, isOnline, preloadOnStart) {
-        if (preloadOnStart && isOnline) {
+    LaunchedEffect(context, isOnline, adsEnabled, preloadOnStart) {
+        if (preloadOnStart && isOnline && adsEnabled) {
             controller.preload(context, isOnline = true)
         }
     }
@@ -498,11 +506,12 @@ fun rememberRewardedInterstitialAdController(
     preloadOnStart: Boolean = true
 ): RewardedInterstitialAdController {
     val context = LocalContext.current
+    val adsEnabled by AdMobManager.adsEnabled.collectAsStateWithLifecycle()
     val controller = remember(customAdUnitId) {
         RewardedInterstitialAdController(customAdUnitId = customAdUnitId)
     }
-    LaunchedEffect(context, isOnline, preloadOnStart) {
-        if (preloadOnStart && isOnline) {
+    LaunchedEffect(context, isOnline, adsEnabled, preloadOnStart) {
+        if (preloadOnStart && isOnline && adsEnabled) {
             controller.preload(context, isOnline = true)
         }
     }

@@ -63,7 +63,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ads.findActivity
+import com.example.core.ads.rememberInterstitialAdController
 import com.example.core.audio.VocabAudioPlayer
+import com.example.core.network.NetworkMonitor
 import com.example.domain.model.QuizQuestionItem
 import com.example.domain.model.QuizResultData
 
@@ -91,8 +95,31 @@ fun VocabQuizScreen(
 ) {
     val pal = vocabPalette()
     val context = LocalContext.current
+    val isOnline by remember(context) {
+        NetworkMonitor.observeIsOnline(context)
+    }.collectAsStateWithLifecycle(initialValue = NetworkMonitor.isDeviceOnline(context))
+    val interstitialController = rememberInterstitialAdController(
+        isOnline = isOnline,
+        minCooldownMs = 120_000L,
+        preloadOnStart = true
+    )
+    var previousHadResult by remember { mutableStateOf(quizState.result != null) }
     val player = remember { VocabAudioPlayer(context) }
     DisposableEffect(Unit) { onDispose { player.release() } }
+
+    LaunchedEffect(quizState.result) {
+        val hasResult = quizState.result != null
+        if (!previousHadResult && hasResult) {
+            interstitialController.showIfReady(
+                activity = context.findActivity(),
+                isOnline = isOnline,
+                respectCooldown = true,
+                preloadNext = true,
+                onFinished = {}
+            )
+        }
+        previousHadResult = hasResult
+    }
 
     var selectedMode by rememberSaveable { mutableStateOf("mixed") }
     var activeMatchingWordId by rememberSaveable { mutableStateOf<String?>(null) }

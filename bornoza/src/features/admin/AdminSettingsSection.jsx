@@ -17,6 +17,7 @@ const FEATURE_LABELS = [
   { key: "coursesEnabled", label: "Guided 60-Day Courses" },
   { key: "communityEnabled", label: "Community Chat & Live Calls" },
   { key: "paymentsEnabled", label: "SSLCOMMERZ Payments" },
+  { key: "adsEnabled", label: "Run Ads (App & Website)" },
 ];
 
 export function AdminSettingsSection() {

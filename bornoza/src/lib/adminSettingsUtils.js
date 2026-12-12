@@ -23,6 +23,7 @@ export const DEFAULT_SITE_SETTINGS = {
     aiSpeakingEnabled: true,
     communityEnabled: true,
     paymentsEnabled: true,
+    adsEnabled: true,
   },
 };
 

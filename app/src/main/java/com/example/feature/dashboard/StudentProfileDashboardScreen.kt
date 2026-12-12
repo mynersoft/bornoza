@@ -99,6 +99,8 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.ads.BannerAdMode
+import com.example.core.ads.ReusableBannerAd
 import com.example.core.common.UiState
 import com.example.core.ui.OfflineStatusCard
 import com.example.core.ui.StudentAvatarImage
@@ -484,6 +486,16 @@ fun StudentProfileDashboardScreen(
                                     .fillMaxWidth()
                                     .height(10.dp)
                                     .background(dashBandBg())
+                            )
+                        }
+
+                        item(key = "progress_dashboard_ad_banner") {
+                            ReusableBannerAd(
+                                isOnline = isOnline,
+                                mode = BannerAdMode.InlineAdaptive(maxHeightDp = 120),
+                                sponsoredLabel = "Sponsored",
+                                cardTestTag = "progress_dashboard_ad_card",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             )
                         }
 

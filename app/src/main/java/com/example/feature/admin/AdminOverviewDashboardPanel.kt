@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HealthAndSafety
@@ -36,9 +37,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.core.ads.AdMobManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +72,8 @@ fun AdminDashboardAnalyticsSection(
     onRetry: () -> Unit,
     onOpenStudents: () -> Unit,
     onOpenAiManagement: () -> Unit,
-    onOpenPurchases: () -> Unit = {}
+    onOpenPurchases: () -> Unit = {},
+    onToggleAdsEnabled: (Boolean) -> Unit = {}
 ) {
     val overview = state.data
 
@@ -77,6 +81,13 @@ fun AdminDashboardAnalyticsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        AdminAdMobControlCard(
+            adsEnabled = state.adsEnabled,
+            isSaving = state.adsControlSaving,
+            statusMessage = state.adsControlMessage,
+            onToggle = onToggleAdsEnabled
+        )
+
         if (state.loading && overview == null) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -1094,6 +1105,121 @@ private fun BigKpiBox(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminAdMobControlCard(
+    adsEnabled: Boolean,
+    isSaving: Boolean,
+    statusMessage: String?,
+    onToggle: (Boolean) -> Unit
+) {
+    val usingTestAds = AdMobManager.isUsingTestAds()
+    val statusColor = if (adsEnabled) EmeraldSuccess else MaterialTheme.colorScheme.error
+    val statusContainer = if (adsEnabled) EmeraldContainer else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_ads_control_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(statusContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Campaign,
+                        contentDescription = null,
+                        tint = statusColor
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "AdMob & Website Ads",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (adsEnabled) {
+                            "Ads are running across eligible app & web screens"
+                        } else {
+                            "All ads are paused across Android app & website"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+                Switch(
+                    checked = adsEnabled,
+                    onCheckedChange = onToggle,
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("admin_ads_toggle_switch")
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = statusContainer
+                ) {
+                    Text(
+                        text = if (adsEnabled) "Status: Active" else "Status: Stopped by Admin",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (usingTestAds) AmberContainer else IndigoContainer
+                ) {
+                    Text(
+                        text = if (usingTestAds) "Ad Unit Mode: Google Test IDs" else "Ad Unit Mode: Live Production IDs",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (usingTestAds) AmberWarning else IndigoAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                Text(
+                    text = statusMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }

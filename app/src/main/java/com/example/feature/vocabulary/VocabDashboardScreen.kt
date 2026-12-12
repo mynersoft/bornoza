@@ -75,6 +75,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.ads.BannerAdMode
+import com.example.core.ads.ReusableBannerAd
 import com.example.core.common.UiState
 import com.example.core.ui.OfflineSyncBanner
 import com.example.data.sync.OfflineSyncUiState
@@ -487,6 +489,15 @@ fun VocabularyDashboardScreen(
                                     }
                                 }
                             }
+                        }
+
+                        item(key = "vocab_dashboard_ad_banner") {
+                            ReusableBannerAd(
+                                isOnline = syncState.isOnline,
+                                mode = BannerAdMode.InlineAdaptive(maxHeightDp = 120),
+                                sponsoredLabel = "Sponsored",
+                                cardTestTag = "vocab_dashboard_ad_card"
+                            )
                         }
 
                         item { Spacer(Modifier.height(16.dp)) }

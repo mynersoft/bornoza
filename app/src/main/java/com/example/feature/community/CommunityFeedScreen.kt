@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -80,12 +81,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.ads.ReusableNativeAdCard
+import com.example.core.network.NetworkMonitor
 import com.example.core.network.api.CommunityCommentDto
 import com.example.core.network.api.CommunityLeaderboardEntryDto
 import com.example.core.network.api.CommunityPostDto
@@ -183,6 +187,10 @@ fun CommunityFeedScreen(
     onClearBanner: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val isOnline by remember(context) {
+        NetworkMonitor.observeIsOnline(context)
+    }.collectAsStateWithLifecycle(initialValue = NetworkMonitor.isDeviceOnline(context))
     var pendingDeletePostId by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -358,7 +366,7 @@ fun CommunityFeedScreen(
                                 }
                             }
                         } else {
-                            items(state.posts, key = { it.id }) { post ->
+                            itemsIndexed(state.posts, key = { _, post -> post.id }) { index, post ->
                                 CommunityPostCard(
                                     post = post,
                                     isEditing = state.editingPostId == post.id,
@@ -376,6 +384,24 @@ fun CommunityFeedScreen(
                                         post.author.username?.takeIf { it.isNotBlank() }?.let(onOpenPublicProfile)
                                     }
                                 )
+                                if (index == 2 && state.posts.size >= 3) {
+                                    Spacer(Modifier.height(14.dp))
+                                    ReusableNativeAdCard(
+                                        isOnline = isOnline,
+                                        showMedia = true,
+                                        cardTestTag = "community_feed_native_ad"
+                                    )
+                                }
+                            }
+
+                            if (state.posts.size in 1..2) {
+                                item(key = "community_feed_native_ad_footer") {
+                                    ReusableNativeAdCard(
+                                        isOnline = isOnline,
+                                        showMedia = false,
+                                        cardTestTag = "community_feed_native_ad"
+                                    )
+                                }
                             }
 
                             if (state.hasMore) {

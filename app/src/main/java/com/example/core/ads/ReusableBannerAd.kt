@@ -46,6 +46,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.LocalIsDarkTheme
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdSize
@@ -94,7 +95,8 @@ fun ReusableBannerAd(
     maxWidthDp: Int = 560,
     minHeight: Dp = 50.dp
 ) {
-    if (!isOnline) return
+    val adsEnabled by AdMobManager.adsEnabled.collectAsStateWithLifecycle()
+    if (!isOnline || !adsEnabled) return
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -240,6 +242,7 @@ fun SafeAreaBottomBannerAd(
     cardTestTag: String = "reusable_admob_banner_card",
     adViewTestTag: String = "reusable_admob_adview"
 ) {
+    val adsEnabled by AdMobManager.adsEnabled.collectAsStateWithLifecycle()
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -251,7 +254,7 @@ fun SafeAreaBottomBannerAd(
             .testTag(containerTestTag),
         contentAlignment = Alignment.Center
     ) {
-        if (visible) {
+        if (visible && adsEnabled) {
             ReusableBannerAd(
                 isOnline = isOnline,
                 mode = mode,

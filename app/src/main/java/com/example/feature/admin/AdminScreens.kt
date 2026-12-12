@@ -147,6 +147,7 @@ fun AdminRoute(
     aiAdminVm: AdminAiManagementViewModel = viewModel(),
     purchasesAdminVm: AdminPurchasesViewModel = viewModel()
 ) {
+    val context = LocalContext.current
     val access by vm.access.collectAsStateWithLifecycle()
     val dashboardState by dashboardVm.state.collectAsStateWithLifecycle()
     val patternListState by vm.list.collectAsStateWithLifecycle()
@@ -382,6 +383,12 @@ fun AdminRoute(
                         onQuickManagePurchases = {
                             activeSectionTab = 7
                         },
+                        onToggleAdsEnabled = { enabled ->
+                            dashboardVm.toggleAdsEnabled(context, enabled)
+                        },
+                        onClearAdsControlMessage = {
+                            dashboardVm.clearAdsControlMessage()
+                        },
                         onClearReadingMessage = { readingAdminVm.clearBanner() },
                         onChatStudent = onChatStudent,
                         onCallStudent = onCallStudent,
@@ -510,6 +517,8 @@ private fun AdminDashboardHub(
     onQuickCreateCourse: () -> Unit,
     onQuickManageAi: () -> Unit,
     onQuickManagePurchases: () -> Unit,
+    onToggleAdsEnabled: (Boolean) -> Unit,
+    onClearAdsControlMessage: () -> Unit,
     onClearReadingMessage: () -> Unit,
     onChatStudent: (AdminStudentSummary) -> Unit,
     onCallStudent: (AdminStudentSummary) -> Unit,
@@ -574,6 +583,13 @@ private fun AdminDashboardHub(
         if (!msg.isNullOrBlank()) {
             snackbar.showSnackbar(msg)
             purchasesAdminVm.clearBanner()
+        }
+    }
+
+    LaunchedEffect(dashboardState.adsControlMessage) {
+        dashboardState.adsControlMessage?.let { msg ->
+            snackbar.showSnackbar(msg)
+            onClearAdsControlMessage()
         }
     }
 
@@ -788,7 +804,8 @@ private fun AdminDashboardHub(
                             onCreateCourse = onQuickCreateCourse,
                             onManageCourses = onQuickManageCourses,
                             onManageAi = onQuickManageAi,
-                            onManagePurchases = onQuickManagePurchases
+                            onManagePurchases = onQuickManagePurchases,
+                            onToggleAdsEnabled = onToggleAdsEnabled
                         )
                         1 -> AdminPatternsListTab(
                             state = patternState,
@@ -1241,7 +1258,8 @@ private fun AdminOverviewTab(
     onCreateCourse: () -> Unit,
     onManageCourses: () -> Unit,
     onManageAi: () -> Unit,
-    onManagePurchases: () -> Unit
+    onManagePurchases: () -> Unit,
+    onToggleAdsEnabled: (Boolean) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -1260,7 +1278,8 @@ private fun AdminOverviewTab(
                 onRetry = onRefreshDashboard,
                 onOpenStudents = onManageStudents,
                 onOpenAiManagement = onManageAi,
-                onOpenPurchases = onManagePurchases
+                onOpenPurchases = onManagePurchases,
+                onToggleAdsEnabled = onToggleAdsEnabled
             )
         }
 

@@ -72,6 +72,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.englishai.feature.speaking.SentenceLearningScreen
+import com.example.core.ads.AdMobManager
 import com.example.core.call.CallInviteNotifier
 import com.example.core.call.CallNotificationConstants
 import com.example.core.chat.ChatMessageNotifier
@@ -570,6 +571,7 @@ private fun AuthenticatedNavGraph(
         notificationsViewModel.refresh(silent = true)
         dailyPlanViewModel.refresh(silent = true)
         communityViewModel.prefetch()
+        launch { AdMobManager.refreshRemoteAdConfig(context) }
     }
 
     LaunchedEffect(remoteAvatarUrl) {
@@ -591,6 +593,7 @@ private fun AuthenticatedNavGraph(
             chatViewModel.loadLobby()
             callViewModel.loadLobby(silent = true)
             studentDashboardViewModel.loadDashboard(silent = true)
+            launch { AdMobManager.refreshRemoteAdConfig(context) }
         }
         wasOffline = !isOnline
     }

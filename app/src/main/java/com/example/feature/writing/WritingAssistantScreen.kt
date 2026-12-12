@@ -46,16 +46,21 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.ads.BannerAdMode
+import com.example.core.ads.ReusableBannerAd
+import com.example.core.network.NetworkMonitor
 import com.example.core.network.api.WritingMatchDto
 import com.example.core.ui.BannerTone
 import com.example.core.ui.StatusBanner
@@ -92,6 +97,10 @@ fun WritingAssistantScreen(
     onBack: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
+    val context = LocalContext.current
+    val isOnline by remember(context) {
+        NetworkMonitor.observeIsOnline(context)
+    }.collectAsStateWithLifecycle(initialValue = NetworkMonitor.isDeviceOnline(context))
     val clipboard = LocalClipboardManager.current
     val wordCount = state.text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
     val (spellingCount, grammarCount) = WritingMatchUtils.countIssues(state.matches)
@@ -399,6 +408,14 @@ fun WritingAssistantScreen(
                         }
                     }
                 }
+
+                Spacer(Modifier.height(6.dp))
+                ReusableBannerAd(
+                    isOnline = isOnline,
+                    mode = BannerAdMode.AnchoredAdaptive,
+                    sponsoredLabel = "Sponsored",
+                    cardTestTag = "writing_assistant_ad_card"
+                )
 
                 Spacer(Modifier.height(16.dp))
             }

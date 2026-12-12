@@ -55,6 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.ads.BannerAdMode
+import com.example.core.ads.ReusableBannerAd
+import com.example.core.network.NetworkMonitor
 import com.example.core.ui.BannerTone
 import com.example.core.ui.StatusBanner
 import com.example.core.ui.StudentAvatarImage
@@ -69,6 +72,9 @@ fun StudentPublicProfileRoute(
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val isOnline by remember(context) {
+        NetworkMonitor.observeIsOnline(context)
+    }.collectAsStateWithLifecycle(initialValue = NetworkMonitor.isDeviceOnline(context))
     val clipboard = LocalClipboardManager.current
     var copiedMessage by remember { mutableStateOf<String?>(null) }
 
@@ -294,6 +300,17 @@ fun StudentPublicProfileRoute(
                                     onOpenComments = { vm.openComments(post) },
                                     onWordTapped = vm::onWordTapped,
                                     onOpenAuthorProfile = {}
+                                )
+                            }
+                        }
+
+                        if (profile != null) {
+                            item(key = "public_profile_ad_banner") {
+                                ReusableBannerAd(
+                                    isOnline = isOnline,
+                                    mode = BannerAdMode.AnchoredAdaptive,
+                                    sponsoredLabel = "Sponsored",
+                                    cardTestTag = "public_profile_ad_card"
                                 )
                             }
                         }

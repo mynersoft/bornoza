@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -71,6 +72,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ads.BannerAdMode
+import com.example.core.ads.ReusableBannerAd
+import com.example.core.network.NetworkMonitor
 import com.example.core.ui.CelebrationOverlay
 import com.example.domain.model.ReadingPassageDetail
 import com.example.domain.model.ReadingPracticeMode
@@ -371,6 +375,11 @@ internal fun ListenAndReadContent(
         ReadingSentenceSplitter.alignSentenceTranslations(passage.sentences, passage.bengaliTranslation)
     }
 
+    val context = LocalContext.current
+    val isOnline by remember(context) {
+        NetworkMonitor.observeIsOnline(context)
+    }.collectAsStateWithLifecycle(initialValue = NetworkMonitor.isDeviceOnline(context))
+
     val highlightedWords = remember(passage.vocabulary) {
         passage.vocabulary.map { TextMatchComparator.normalizeWord(it.word) }.filter { it.isNotBlank() }.toSet()
     }
@@ -524,6 +533,16 @@ internal fun ListenAndReadContent(
                     Text("Mark Passage as Completed")
                 }
             }
+        }
+
+        item(key = "passage_reader_ad_banner") {
+            Spacer(Modifier.height(6.dp))
+            ReusableBannerAd(
+                isOnline = isOnline,
+                mode = BannerAdMode.InlineAdaptive(maxHeightDp = 120),
+                sponsoredLabel = "Sponsored",
+                cardTestTag = "passage_reader_ad_card"
+            )
         }
     }
 }

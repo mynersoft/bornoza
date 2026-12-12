@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.ads.BannerAdMode
+import com.example.core.ads.ReusableBannerAd
 import com.example.core.ui.CelebrationOverlay
 import com.example.core.ui.OfflineSyncBanner
 import com.example.data.repository.PatternDetail
@@ -522,6 +524,16 @@ private fun PatternListScreen(
                                     pattern = pattern,
                                     onClick = { onPatternClick(pattern.id) }
                                 )
+                            }
+                            if (filteredPatterns.isNotEmpty()) {
+                                item(key = "patterns_list_ad_banner") {
+                                    ReusableBannerAd(
+                                        isOnline = syncState.isOnline,
+                                        mode = BannerAdMode.AnchoredAdaptive,
+                                        sponsoredLabel = "Sponsored",
+                                        cardTestTag = "patterns_list_ad_card"
+                                    )
+                                }
                             }
                         }
                     }

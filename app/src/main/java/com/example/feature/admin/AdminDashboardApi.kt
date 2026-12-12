@@ -175,6 +175,51 @@ object AdminDashboardApi {
             }
         }
 
+    suspend fun fetchAdsEnabled(): Result<Boolean> =
+        withContext(Dispatchers.IO) {
+            try {
+                val data = NetworkClient.executeAuthorizedJson(
+                    method = "GET",
+                    path = "/api/v1/admin/settings",
+                    client = NetworkClient.admin,
+                    notFoundHint = "Admin Settings API not found on server (404)."
+                )
+                val settings = data.optJSONObject("settings") ?: data
+                val features = settings.optJSONObject("features")
+                val enabled = features?.optBoolean("adsEnabled", true) ?: true
+                Result.success(enabled)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e.sanitizeForBackendFailure())
+            }
+        }
+
+    suspend fun updateAdsEnabled(enabled: Boolean): Result<Boolean> =
+        withContext(Dispatchers.IO) {
+            try {
+                val payload = JSONObject().put(
+                    "features",
+                    JSONObject().put("adsEnabled", enabled)
+                )
+                val data = NetworkClient.executeAuthorizedJson(
+                    method = "PATCH",
+                    path = "/api/v1/admin/settings",
+                    body = payload,
+                    client = NetworkClient.admin,
+                    notFoundHint = "Admin Settings API not found on server (404)."
+                )
+                val settings = data.optJSONObject("settings") ?: data
+                val features = settings.optJSONObject("features")
+                val saved = features?.optBoolean("adsEnabled", enabled) ?: enabled
+                Result.success(saved)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e.sanitizeForBackendFailure())
+            }
+        }
+
     private fun parseDashboard(data: JSONObject): AdminDashboardOverview {
         val studentsObj = data.optJSONObject("students") ?: JSONObject()
         val trendArr = studentsObj.optJSONArray("dailyActiveTrend") ?: JSONArray()

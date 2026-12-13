@@ -149,10 +149,15 @@ test("Patterns and Reading keep temporary level/category browsing read-only with
   const readingSrc = readSrc("src/features/dashboard/ReadingPage.jsx");
   assert.match(readingSrc, /isTempReadingFilter\s*=\s*Boolean/);
   assert.match(readingSrc, /if\s*\(readOnlyReader\)\s*return;/);
-  assert.match(readingSrc, /if\s*\(!readOnlyReader\)/);
-  assert.match(readingSrc, /if\s*\(res\.passed\s*&&\s*!readOnlyReader\)/);
+  assert.match(readingSrc, /if\s*\(!readOnlyReader\s*&&\s*activePassage\.sentences\.length\s*>\s*0\)/);
   assert.doesNotMatch(readingSrc, /handleSubmitComprehension/);
   assert.doesNotMatch(readingSrc, /evaluateComprehensionLocally/);
+  assert.doesNotMatch(readingSrc, /Read-only mode \(selected level\/category\)/);
+  assert.doesNotMatch(readingSrc, />Dictation</);
+  assert.doesNotMatch(readingSrc, />Shadowing</);
+  assert.doesNotMatch(readingSrc, />Read Aloud</);
+  assert.doesNotMatch(readingSrc, />All Bangla</);
+  assert.match(readingSrc, /Next Passage/);
   assert.match(readingSrc, /openPassage\(p\.id,\s*\{\s*readOnly:\s*isTempReadingFilter\s*\}\)/);
   assert.match(readingSrc, /openPassage\(dash\.continueReading\.id,\s*\{\s*readOnly:\s*false\s*\}\)/);
 

@@ -147,7 +147,10 @@ class ReadingSentenceBnRobolectricTest {
     }
 
     @Test
-    fun listenAndReadContent_readOnlyModeHidesCompletionButtonAndShowsNotice() {
+    fun listenAndReadContent_nextPassageButton_respectsReadOnlyGuard() {
+        var markedCount = 0
+        var nextClicks = 0
+        var readOnly by mutableStateOf(true)
         composeRule.setContent {
             EnglishAITheme(darkTheme = false) {
                 CompositionLocalProvider(LocalIsDarkTheme provides false) {
@@ -158,11 +161,13 @@ class ReadingSentenceBnRobolectricTest {
                         expandedBengaliSentenceIds = emptySet(),
                         showBengali = true,
                         isCompleted = false,
-                        isReadOnlyMode = true,
+                        isReadOnlyMode = readOnly,
+                        nextPassageTitle = "A Walk in the Park",
                         onPlaySentence = {},
                         onToggleSentenceBengali = {},
                         onWordTap = {},
-                        onMarkCompleted = {}
+                        onMarkCompleted = { markedCount++ },
+                        onNextPassage = { nextClicks++ }
                     )
                 }
             }
@@ -170,9 +175,25 @@ class ReadingSentenceBnRobolectricTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("mark_passage_completed_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("reading_listen_readonly_notice").assertDoesNotExist()
         composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag("reading_listen_readonly_notice"))
+            .performScrollToNode(hasTestTag("next_passage_button"))
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("reading_listen_readonly_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("next_passage_button").assertIsDisplayed()
+        composeRule.onNodeWithText("A Walk in the Park").assertIsDisplayed()
+
+        // In read-only mode, Next Passage navigates without marking completed
+        composeRule.onNodeWithTag("next_passage_button").performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, nextClicks)
+        org.junit.Assert.assertEquals(0, markedCount)
+
+        // In normal mode, Next Passage marks completed and navigates
+        readOnly = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("next_passage_button").performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(2, nextClicks)
+        org.junit.Assert.assertEquals(1, markedCount)
     }
 }

@@ -29,8 +29,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Translate
@@ -64,7 +64,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,7 +76,6 @@ import com.example.core.ads.ReusableBannerAd
 import com.example.core.network.NetworkMonitor
 import com.example.core.ui.CelebrationOverlay
 import com.example.domain.model.ReadingPassageDetail
-import com.example.domain.model.ReadingPracticeMode
 import com.example.domain.model.ReadingSentence
 import com.example.feature.reading.PassageReaderViewModel
 import com.example.feature.reading.ReadingSentenceSplitter
@@ -88,6 +86,8 @@ fun PassageReaderScreen(
     passageId: String,
     readOnly: Boolean = false,
     viewModel: PassageReaderViewModel,
+    nextPassageTitle: String? = null,
+    onNextPassage: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -135,20 +135,6 @@ fun PassageReaderScreen(
                 onBack = {
                     viewModel.flushProgress(markCompleted = false)
                     onBack()
-                },
-                actions = {
-                    IconButton(
-                        onClick = viewModel::toggleBengali,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("toggle_bengali_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Translate,
-                            contentDescription = if (uiState.showBengali) "Hide Bengali translation" else "Show Bengali translation",
-                            tint = if (uiState.showBengali) pal.primary else pal.textSecondary
-                        )
-                    }
                 }
             )
         }
@@ -228,25 +214,6 @@ fun PassageReaderScreen(
                             )
                         }
 
-                        if (uiState.isReadOnlyMode) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = pal.amberContainer.copy(alpha = 0.55f),
-                                border = BorderStroke(1.dp, pal.amber.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("reading_read_only_banner")
-                            ) {
-                                Text(
-                                    text = "Read-only preview (selected filter) — progress & completion are not counted.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = pal.textPrimary,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-
                         // Provider-Independent Audio Player
                         AudioPlayerBar(
                             audioState = audioState,
@@ -257,91 +224,29 @@ fun PassageReaderScreen(
                             onStop = viewModel::stopAudio,
                             onReplay = viewModel::replayAudio,
                             onPrevious = viewModel::previousSentence,
-                            onNext = viewModel::nextSentence,
-                            onSelectSpeed = viewModel::setSpeed,
-                            onSelectAccent = viewModel::setAccent,
-                            onSelectVoice = viewModel::selectVoice,
-                            onPreviewVoice = viewModel::previewVoice
+                            onNext = viewModel::nextSentence
                         )
 
-                        // Mode Switcher (segmented pill tabs so full labels never clip)
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = pal.card,
-                            border = BorderStroke(1.dp, pal.border),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                ReadingPracticeMode.entries.forEach { mode ->
-                                    val selected = uiState.mode == mode
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (selected) pal.primary else pal.card,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .minimumInteractiveComponentSize()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { viewModel.selectMode(mode) }
-                                            .testTag("reading_mode_${mode.name.lowercase()}")
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
-                                        ) {
-                                            Text(
-                                                text = mode.label,
-                                                fontSize = 12.sp,
-                                                lineHeight = 14.sp,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) pal.onPrimary else pal.textSecondary,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Mode Content
+                        // Passage Reader Content
                         Box(modifier = Modifier.weight(1f)) {
-                            when (uiState.mode) {
-                                ReadingPracticeMode.LISTEN_AND_READ -> {
-                                    ListenAndReadContent(
-                                        passage = passage,
-                                        activeSentenceIndex = audioState.activeSentenceIndex,
-                                        readSentenceIds = uiState.readSentenceIds,
-                                        expandedBengaliSentenceIds = uiState.expandedBengaliSentenceIds,
-                                        showBengali = uiState.showBengali,
-                                        isCompleted = uiState.progress?.status == "completed",
-                                        isReadOnlyMode = uiState.isReadOnlyMode,
-                                        onPlaySentence = viewModel::playSentence,
-                                        onToggleSentenceBengali = viewModel::toggleSentenceBengali,
-                                        onWordTap = viewModel::onWordTapped,
-                                        onMarkCompleted = viewModel::markPassageCompleted
-                                    )
+                            ListenAndReadContent(
+                                passage = passage,
+                                activeSentenceIndex = audioState.activeSentenceIndex,
+                                readSentenceIds = uiState.readSentenceIds,
+                                expandedBengaliSentenceIds = uiState.expandedBengaliSentenceIds,
+                                showBengali = uiState.showBengali,
+                                isReadOnlyMode = uiState.isReadOnlyMode,
+                                nextPassageTitle = nextPassageTitle,
+                                onPlaySentence = viewModel::playSentence,
+                                onToggleSentenceBengali = viewModel::toggleSentenceBengali,
+                                onWordTap = viewModel::onWordTapped,
+                                onMarkCompleted = viewModel::markPassageCompleted,
+                                onNextPassage = onNextPassage,
+                                onBackToPassages = {
+                                    viewModel.flushProgress(markCompleted = false)
+                                    onBack()
                                 }
-
-                                ReadingPracticeMode.READ_ALOUD -> {
-                                    ReadAloudModeContent(
-                                        passage = passage,
-                                        audioState = audioState,
-                                        readAloudState = uiState.readAloud,
-                                        onStartMic = viewModel::startReadAloudMic,
-                                        onStopMic = viewModel::stopReadAloudMic,
-                                        onMicPermissionDenied = viewModel::onMicPermissionDenied,
-                                        onPlayActiveSentence = { viewModel.playSentence(audioState.activeSentenceIndex) },
-                                        onPreviousSentence = viewModel::previousSentence,
-                                        onNextSentence = viewModel::nextSentence
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -370,12 +275,15 @@ internal fun ListenAndReadContent(
     readSentenceIds: Set<String>,
     expandedBengaliSentenceIds: Set<String>,
     showBengali: Boolean,
-    isCompleted: Boolean,
+    isCompleted: Boolean = false,
     isReadOnlyMode: Boolean = false,
+    nextPassageTitle: String? = null,
     onPlaySentence: (Int) -> Unit,
     onToggleSentenceBengali: (String) -> Unit,
     onWordTap: (String) -> Unit,
-    onMarkCompleted: () -> Unit
+    onMarkCompleted: () -> Unit = {},
+    onNextPassage: (() -> Unit)? = null,
+    onBackToPassages: (() -> Unit)? = null
 ) {
     val pal = readingPalette()
     val listState = rememberLazyListState()
@@ -511,57 +419,84 @@ internal fun ListenAndReadContent(
             }
         }
 
-        item {
-            when {
-                isReadOnlyMode -> {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = pal.amberContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, pal.amber.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("reading_listen_readonly_notice")
-                    ) {
-                        Text(
-                            text = "Read-only preview · Reading here will not mark passage completed",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = pal.textPrimary,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-                isCompleted -> {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = pal.matchedBg,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = pal.matched)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Passage Completed", fontWeight = FontWeight.Bold, color = pal.matched)
+        item(key = "passage_bottom_next") {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = pal.card,
+                border = BorderStroke(1.dp, pal.border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (onNextPassage != null) {
+                        if (!nextPassageTitle.isNullOrBlank()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "UP NEXT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = pal.primary
+                                )
+                                Text(
+                                    text = nextPassageTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = pal.textPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    }
-                }
-                else -> {
-                    OutlinedButton(
-                        onClick = onMarkCompleted,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("mark_passage_completed_button")
-                    ) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Mark Passage as Completed")
+                        Button(
+                            onClick = {
+                                if (!isReadOnlyMode) {
+                                    onMarkCompleted()
+                                }
+                                onNextPassage()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = pal.primary,
+                                contentColor = pal.onPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("next_passage_button")
+                        ) {
+                            Text("Next Passage", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else if (onBackToPassages != null) {
+                        Text(
+                            text = "You have reached the end of this passage list.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = pal.textSecondary
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (!isReadOnlyMode) {
+                                    onMarkCompleted()
+                                }
+                                onBackToPassages()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("back_to_passages_button")
+                        ) {
+                            Text("Back to Passages", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

@@ -266,7 +266,7 @@ fun ReadingSettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Show Bengali Translation", fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
-                                    Text("Displays sentence & quiz Bengali explanations by default", style = MaterialTheme.typography.bodySmall, color = pal.textSecondary)
+                                    Text("Displays sentence Bengali translations by default", style = MaterialTheme.typography.bodySmall, color = pal.textSecondary)
                                 }
                                 Switch(
                                     checked = s.showBengali,

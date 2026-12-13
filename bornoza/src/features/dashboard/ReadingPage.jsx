@@ -4,19 +4,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpenCheck,
   BookmarkPlus,
   CheckCircle2,
   Clock,
-  Eye,
   FileText,
-  Gauge,
-  Headphones,
-  Mic,
-  MicOff,
   Pause,
   Play,
-  RotateCcw,
   Settings,
   Volume2,
 } from "lucide-react";
@@ -29,12 +24,8 @@ import {
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
-import { evaluateDictationAttempt } from "@/lib/fourStrandsUtils";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import {
-  compareSpokenToExpected,
-  createSpeechRecognizer,
-  isSpeechRecognitionSupported,
   speakText,
   stopSpeaking,
 } from "@/lib/speech";
@@ -98,7 +89,6 @@ export function ReadingPage() {
   // Reader State
   const [activePassageId, setActivePassageId] = useState(null);
   const [readOnlyReader, setReadOnlyReader] = useState(false);
-  const [readerMode, setReaderMode] = useState("listen");
   const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
   const [isPlayingAll, setIsPlayingAll] = useState(false);
   const [showBangla, setShowBangla] = useState(true);
@@ -114,21 +104,6 @@ export function ReadingPage() {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [savingWord, setSavingWord] = useState(false);
 
-  // Read Aloud State
-  const [listening, setListening] = useState(false);
-  const [spokenText, setSpokenText] = useState("");
-  const [aloudResult, setAloudResult] = useState(null);
-  const [recognizerRef, setRecognizerRef] = useState(null);
-  const recognizerAbortRef = useRef(null);
-
-  // Dictation & Shadowing State
-  const [dictationText, setDictationText] = useState("");
-  const [dictationResult, setDictationResult] = useState(null);
-  const [dictationShowHint, setDictationShowHint] = useState(false);
-  const [shadowingRate, setShadowingRate] = useState(1.0);
-  const [shadowingSprintActive, setShadowingSprintActive] = useState(false);
-  const [shadowingSprintLeft, setShadowingSprintLeft] = useState(45);
-
   // Settings Modal
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState(null);
@@ -136,25 +111,8 @@ export function ReadingPage() {
   const lastInitPassageIdRef = useRef(null);
 
   useEffect(() => {
-    recognizerAbortRef.current = recognizerRef;
-  }, [recognizerRef]);
-
-  useEffect(() => {
-    if (!shadowingSprintActive) return undefined;
-    if (shadowingSprintLeft <= 0) {
-      setShadowingSprintActive(false);
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      setShadowingSprintLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [shadowingSprintActive, shadowingSprintLeft]);
-
-  useEffect(() => {
     return () => {
       stopSpeaking();
-      recognizerAbortRef.current?.abort();
     };
   }, []);
 
@@ -244,38 +202,12 @@ export function ReadingPage() {
   const openPassage = (passageId, { readOnly = false } = {}) => {
     stopSpeaking();
     setIsPlayingAll(false);
-    setSpokenText("");
-    setAloudResult(null);
-    setDictationText("");
-    setDictationResult(null);
-    setDictationShowHint(false);
-    setShadowingSprintActive(false);
-    setShadowingSprintLeft(45);
     setExpandedBanglaIds({});
     setTranslatingKey(null);
     setTranslationErrors({});
-    setReaderMode("listen");
     setReadOnlyReader(Boolean(readOnly));
     lastInitPassageIdRef.current = null;
     setActivePassageId(passageId);
-  };
-
-  const handleToggleAllBangla = () => {
-    if (!activePassage) return;
-    const allOpen =
-      activePassage.sentences.length > 0 &&
-      activePassage.sentences.every((s, idx) => Boolean(expandedBanglaIds[s.sentenceId || String(idx)]));
-    if (allOpen) {
-      setExpandedBanglaIds({});
-      setShowBangla(false);
-    } else {
-      const next = {};
-      activePassage.sentences.forEach((s, idx) => {
-        next[s.sentenceId || String(idx)] = true;
-      });
-      setExpandedBanglaIds(next);
-      setShowBangla(true);
-    }
   };
 
   const handleToggleSentenceBangla = async (idx) => {
@@ -457,56 +389,6 @@ export function ReadingPage() {
     }
   };
 
-  const toggleReadAloudMic = () => {
-    if (!activePassage) return;
-    if (listening && recognizerRef) {
-      recognizerRef.stop();
-      setListening(false);
-      return;
-    }
-    if (!isSpeechRecognitionSupported()) {
-      setBanner({ tone: "error", text: "Speech recognition requires Chrome or Edge browser." });
-      return;
-    }
-    const targetText =
-      activePassage.sentences[activeSentenceIdx]?.en || activePassage.englishText;
-    setSpokenText("");
-    setAloudResult(null);
-
-    const rec = createSpeechRecognizer({
-      lang: accent,
-      continuous: true,
-      interimResults: true,
-      onTranscript: (text, isFinal) => {
-        setSpokenText(text);
-        const match = compareSpokenToExpected(targetText, text);
-        setAloudResult(match);
-        if (isFinal) {
-          setListening(false);
-          if (!readOnlyReader) {
-            apiRequest(`/api/v1/reading/passages/${activePassage.id}/attempt`, {
-              method: "POST",
-              body: {
-                mode: "read_aloud",
-                matchedWords: match.matchedCount,
-                missingWords: match.missingWords.length,
-                extraWords: match.extraWords.length,
-                mismatchedWords: match.mismatchedCount,
-              },
-            }).catch(() => {});
-          }
-        }
-      },
-      onError: () => setListening(false),
-      onEnd: () => setListening(false),
-    });
-    if (rec) {
-      setRecognizerRef(rec);
-      setListening(true);
-      rec.start();
-    }
-  };
-
   const handleSaveSettings = async () => {
     if (!settings) return;
     try {
@@ -539,7 +421,6 @@ export function ReadingPage() {
           type="button"
           onClick={() => {
             stopSpeaking();
-            recognizerRef?.abort();
             setIsPlayingAll(false);
             setActivePassageId(null);
           }}
@@ -555,6 +436,14 @@ export function ReadingPage() {
 
   // PASSAGE READER VIEW
   if (activePassage) {
+    const currentPassageIdx = passages.findIndex((p) => p.id === activePassage.id);
+    const nextPassage =
+      currentPassageIdx >= 0 && currentPassageIdx + 1 < passages.length
+        ? passages[currentPassageIdx + 1]
+        : currentPassageIdx === -1
+          ? passages.find((p) => p.id !== activePassage.id) || null
+          : null;
+
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -562,7 +451,6 @@ export function ReadingPage() {
             type="button"
             onClick={() => {
               stopSpeaking();
-              recognizerRef?.abort();
               setIsPlayingAll(false);
               setActivePassageId(null);
             }}
@@ -571,108 +459,29 @@ export function ReadingPage() {
             <ArrowLeft className="h-4 w-4" />
             All Passages
           </button>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: "listen", label: "Listen & Read", icon: Headphones },
-              { id: "dictation", label: "Dictation", icon: FileText },
-              { id: "shadowing", label: "Shadowing", icon: Gauge },
-              { id: "aloud", label: "Read Aloud", icon: Mic },
-            ].map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  stopSpeaking();
-                  setIsPlayingAll(false);
-                  setReaderMode(id);
-                }}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition ${
-                  readerMode === id
-                    ? "bg-[#0F766E] text-white"
-                    : "border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-300"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
 
         {banner && (
           <StatusBanner tone={banner.tone} message={banner.text} onDismiss={() => setBanner(null)} />
         )}
 
-        {readOnlyReader && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
-            Read-only mode (selected level/category) — reading time, progress, and completion are not counted.
-          </div>
-        )}
-
         {/* Reader Header Card */}
         <div className="rounded-3xl bg-gradient-to-br from-[#0F766E] to-[#0D9488] p-6 text-white shadow-lg">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <CefrBadge level={activePassage.level} />
-                <span className="text-xs font-bold text-teal-100">
-                  {activePassage.categoryName} • ~{activePassage.estimatedMinutes} min
-                </span>
-              </div>
-              <h1 className="mt-2 font-display text-2xl font-extrabold">{activePassage.title}</h1>
+          <div>
+            <div className="flex items-center gap-2">
+              <CefrBadge level={activePassage.level} />
+              <span className="text-xs font-bold text-teal-100">
+                {activePassage.categoryName} • ~{activePassage.estimatedMinutes} min
+              </span>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={accent}
-                onChange={(e) => setAccent(e.target.value)}
-                className="rounded-xl bg-white/15 px-3 py-1.5 text-xs font-bold text-white outline-none"
-              >
-                <option value="en-US" className="text-slate-900">
-                  US Accent
-                </option>
-                <option value="en-GB" className="text-slate-900">
-                  UK Accent
-                </option>
-                <option value="en-BD" className="text-slate-900">
-                  South Asian
-                </option>
-              </select>
-              <select
-                value={speed}
-                onChange={(e) => setSpeed(Number(e.target.value))}
-                className="rounded-xl bg-white/15 px-3 py-1.5 text-xs font-bold text-white outline-none"
-              >
-                <option value={0.75} className="text-slate-900">
-                  0.75x Slow
-                </option>
-                <option value={0.95} className="text-slate-900">
-                  1.0x Normal
-                </option>
-                <option value={1.2} className="text-slate-900">
-                  1.2x Fast
-                </option>
-              </select>
-              <button
-                type="button"
-                onClick={handleToggleAllBangla}
-                className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-bold hover:bg-white/30"
-              >
-                {activePassage.sentences.length > 0 &&
-                activePassage.sentences.every((s, idx) => Boolean(expandedBanglaIds[s.sentenceId || String(idx)]))
-                  ? "Bangla: All ON"
-                  : "All Bangla"}
-              </button>
-            </div>
+            <h1 className="mt-2 font-display text-2xl font-extrabold">{activePassage.title}</h1>
           </div>
         </div>
 
-        {/* MODE 1: LISTEN & READ + TAP ANY WORD LOOKUP */}
-        {readerMode === "listen" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#131C31]">
-              <p className="text-xs font-semibold text-slate-500">
+        {/* LISTEN & READ + TAP ANY WORD LOOKUP */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#131C31]">
+            <p className="text-xs font-semibold text-slate-500">
                 Tap any word to see Bangla meaning &amp; add to bookmark.
               </p>
               <button
@@ -762,384 +571,63 @@ export function ReadingPage() {
                 );
               })}
             </div>
-          </div>
-        )}
 
-        {/* MODE 2: READ ALOUD */}
-        {readerMode === "aloud" && (
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-teal-700 dark:text-teal-400">
-                Sentence {activeSentenceIdx + 1} of {activePassage.sentences.length}
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={activeSentenceIdx === 0}
-                  onClick={() => {
-                    setActiveSentenceIdx((i) => Math.max(0, i - 1));
-                    setSpokenText("");
-                    setAloudResult(null);
-                  }}
-                  className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold disabled:opacity-40 dark:border-slate-700"
-                >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  disabled={activeSentenceIdx >= activePassage.sentences.length - 1}
-                  onClick={() => {
-                    setActiveSentenceIdx((i) => i + 1);
-                    setSpokenText("");
-                    setAloudResult(null);
-                  }}
-                  className="rounded-xl bg-[#0F766E] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
-                >
-                  Next Sentence
-                </button>
+            {/* Bottom Next Passage Navigation */}
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#131C31] sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                {nextPassage ? (
+                  <>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                      Up Next
+                    </p>
+                    <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                      {nextPassage.title}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    You have reached the end of this passage list.
+                  </p>
+                )}
               </div>
-            </div>
-
-            <div className="mt-5 rounded-2xl bg-slate-50 p-5 dark:bg-slate-900">
-              <div className="flex items-start justify-between gap-3">
-                <p className="flex-1 font-display text-lg font-bold leading-relaxed text-slate-900 dark:text-white">
-                  {activePassage.sentences[activeSentenceIdx]?.en}
-                </p>
+              {nextPassage ? (
                 <button
                   type="button"
-                  onClick={() => void handleToggleSentenceBangla(activeSentenceIdx)}
-                  className={`inline-flex h-8 shrink-0 items-center justify-center rounded-full border px-2.5 text-xs font-extrabold tracking-wide transition ${
-                    expandedBanglaIds[
-                      activePassage.sentences[activeSentenceIdx]?.sentenceId || String(activeSentenceIdx)
-                    ]
-                      ? "border-[#0F766E] bg-[#0F766E] text-white"
-                      : "border-teal-200 bg-white text-teal-800 dark:border-teal-800 dark:bg-slate-800 dark:text-teal-200"
-                  }`}
-                >
-                  BN
-                </button>
-              </div>
-              {expandedBanglaIds[
-                activePassage.sentences[activeSentenceIdx]?.sentenceId || String(activeSentenceIdx)
-              ] && (
-                <p className="mt-2.5 rounded-xl border border-teal-200/70 bg-teal-50/70 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-100">
-                  {activePassage.sentences[activeSentenceIdx]?.bn ||
-                    (translatingKey ===
-                    (activePassage.sentences[activeSentenceIdx]?.sentenceId || String(activeSentenceIdx))
-                      ? "Translating to Bangla..."
-                      : "Bangla translation unavailable for this sentence.")}
-                </p>
-              )}
-              <div className="mt-5 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    speakText(activePassage.sentences[activeSentenceIdx]?.en || "", {
-                      lang: accent,
-                      rate: speed,
-                    })
-                  }
-                  className="inline-flex items-center gap-2 rounded-2xl border border-teal-200 bg-white px-4 py-2.5 text-xs font-bold text-teal-800 dark:border-teal-800 dark:bg-slate-800 dark:text-teal-300"
-                >
-                  <Volume2 className="h-4 w-4" /> Hear Model Voice
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleReadAloudMic}
-                  className={`inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold text-white ${
-                    listening ? "animate-pulse bg-rose-600" : "bg-[#0F766E]"
-                  }`}
-                >
-                  {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                  {listening ? "Stop Mic" : "Read Aloud Now"}
-                </button>
-              </div>
-
-              {spokenText && aloudResult && (
-                <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500">Match Accuracy</span>
-                    <span className="rounded-full bg-teal-100 px-3 py-0.5 text-xs font-extrabold text-teal-800">
-                      {aloudResult.matchPercent}%
-                    </span>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {aloudResult.expectedTokens.map((tok, i) => (
-                      <span
-                        key={i}
-                        className={`rounded-lg px-2 py-0.5 text-xs font-semibold ${
-                          tok.status === "matched"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-rose-100 text-rose-800"
-                        }`}
-                      >
-                        {tok.text}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* MODE 2B: DICTATION EAR TRAINING */}
-        {readerMode === "dictation" && (
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="text-xs font-bold uppercase text-teal-700 dark:text-teal-400">
-                  Sentence {activeSentenceIdx + 1} of {activePassage.sentences.length} • Dictation
-                </span>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Listen without looking at the English text, then type what you hear word-for-word.
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={activeSentenceIdx === 0}
                   onClick={() => {
                     stopSpeaking();
-                    setActiveSentenceIdx((i) => Math.max(0, i - 1));
-                    setDictationText("");
-                    setDictationResult(null);
-                    setDictationShowHint(false);
-                  }}
-                  className="min-h-[40px] rounded-xl border border-slate-200 px-3 text-xs font-bold disabled:opacity-40 dark:border-slate-700"
-                >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  disabled={activeSentenceIdx >= activePassage.sentences.length - 1}
-                  onClick={() => {
-                    stopSpeaking();
-                    setActiveSentenceIdx((i) => i + 1);
-                    setDictationText("");
-                    setDictationResult(null);
-                    setDictationShowHint(false);
-                  }}
-                  className="min-h-[40px] rounded-xl bg-[#0F766E] px-3 text-xs font-bold text-white disabled:opacity-40"
-                >
-                  Next Sentence
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={() =>
-                  speakText(activePassage.sentences[activeSentenceIdx]?.en || "", {
-                    lang: accent,
-                    rate: 0.85,
-                  })
-                }
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0F766E] px-4 text-xs font-extrabold text-white"
-              >
-                <Volume2 className="h-4 w-4" /> Play Audio (0.85x)
-              </button>
-              <button
-                type="button"
-                onClick={() => setDictationShowHint((v) => !v)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-slate-200 px-4 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
-              >
-                <Eye className="h-4 w-4" /> {dictationShowHint ? "Hide Hint" : "Reveal Hint"}
-              </button>
-            </div>
-
-            {dictationShowHint && (
-              <p className="mt-3 rounded-2xl bg-slate-50 p-3.5 text-sm font-semibold text-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                {activePassage.sentences[activeSentenceIdx]?.en}
-              </p>
-            )}
-
-            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-              <input
-                type="text"
-                value={dictationText}
-                onChange={(e) => setDictationText(e.target.value)}
-                placeholder="Type the exact sentence you heard..."
-                className="min-h-[48px] flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-900 outline-none focus:border-[#0F766E] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-              />
-              <button
-                type="button"
-                disabled={!dictationText.trim()}
-                onClick={() => {
-                  const target = activePassage.sentences[activeSentenceIdx]?.en || "";
-                  const res = evaluateDictationAttempt(target, dictationText);
-                  setDictationResult(res);
-                  if (res.passed && !readOnlyReader) {
-                    apiRequest("/api/v1/student/daily-plan", {
-                      method: "POST",
-                      body: { strandId: "strand2", dictationCount: 1, minutesAdded: 2 },
-                    })
-                      .then(() => {
-                        void queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) });
-                      })
-                      .catch(() => {});
-                  }
-                }}
-                className="min-h-[48px] rounded-2xl bg-slate-900 px-5 text-xs font-extrabold text-white disabled:opacity-40 dark:bg-emerald-600"
-              >
-                Check Dictation
-              </button>
-            </div>
-
-            {dictationResult && (
-              <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                    Matched {dictationResult.matchedCount} of {dictationResult.totalWords} words
-                  </span>
-                  <span
-                    className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${
-                      dictationResult.passed
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {dictationResult.accuracyPercent}%
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {dictationResult.tokens.map((tok, i) => (
-                    <span
-                      key={i}
-                      className={`rounded-lg px-2 py-0.5 text-xs font-bold ${
-                        tok.status === "matched"
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                          : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                      }`}
-                    >
-                      {tok.text}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* MODE 2C: SHADOWING & FLUENCY SPEED */}
-        {readerMode === "shadowing" && (
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="text-xs font-bold uppercase text-indigo-700 dark:text-indigo-400">
-                  Shadowing Fluency Trainer • Sentence {activeSentenceIdx + 1}/{activePassage.sentences.length}
-                </span>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Speak half a second behind the audio at 0.85x, then step up to 1.0x and 1.15x.
-                </p>
-              </div>
-              <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
-                {[
-                  { rate: 0.85, label: "0.85x Clear" },
-                  { rate: 1.0, label: "1.0x Natural" },
-                  { rate: 1.15, label: "1.15x Fluent" },
-                ].map((opt) => (
-                  <button
-                    key={opt.rate}
-                    type="button"
-                    onClick={() => setShadowingRate(opt.rate)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
-                      shadowingRate === opt.rate
-                        ? "bg-white text-[#0F766E] shadow-2xs dark:bg-slate-800 dark:text-teal-300"
-                        : "text-slate-500"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-4 rounded-2xl bg-slate-50 p-5 dark:bg-slate-900">
-              <p className="font-display text-lg font-bold leading-relaxed text-slate-900 dark:text-white">
-                {activePassage.sentences[activeSentenceIdx]?.en}
-              </p>
-              {activePassage.sentences[activeSentenceIdx]?.bn && (
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  {activePassage.sentences[activeSentenceIdx]?.bn}
-                </p>
-              )}
-
-              <div className="mt-4 flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const chainPlay = (idx) => {
-                      const sentence = activePassage.sentences[idx];
-                      if (!sentence) {
-                        setIsPlayingAll(false);
-                        return;
-                      }
-                      setActiveSentenceIdx(idx);
-                      setIsPlayingAll(true);
-                      speakText(sentence.en, {
-                        lang: accent,
-                        rate: shadowingRate,
-                        onEnd: () => {
-                          if (idx + 1 < activePassage.sentences.length) {
-                            chainPlay(idx + 1);
-                          } else {
-                            setIsPlayingAll(false);
-                          }
-                        },
-                        onError: () => setIsPlayingAll(false),
-                      });
-                    };
-                    if (isPlayingAll) {
-                      stopSpeaking();
-                      setIsPlayingAll(false);
-                    } else {
-                      chainPlay(activeSentenceIdx);
+                    setIsPlayingAll(false);
+                    if (!readOnlyReader && activePassage.sentences.length > 0) {
+                      void syncSentenceProgress(
+                        activePassage,
+                        activePassage.sentences.length - 1,
+                        true
+                      );
+                    }
+                    openPassage(nextPassage.id, { readOnly: isTempReadingFilter });
+                    if (typeof window !== "undefined") {
+                      window.scrollTo({ top: 0, behavior: "smooth" });
                     }
                   }}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0F766E] px-4 text-xs font-extrabold text-white"
+                  className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0F766E] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#0D9488]"
                 >
-                  {isPlayingAll ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  {isPlayingAll ? "Stop Shadow Chain" : `Shadow Chain (${shadowingRate}x)`}
+                  Next Passage
+                  <ArrowRight className="h-4 w-4" />
                 </button>
-
+              ) : (
                 <button
                   type="button"
                   onClick={() => {
-                    if (shadowingSprintActive) {
-                      setShadowingSprintActive(false);
-                    } else {
-                      if (shadowingSprintLeft === 0) setShadowingSprintLeft(45);
-                      setShadowingSprintActive(true);
-                    }
+                    stopSpeaking();
+                    setIsPlayingAll(false);
+                    setActivePassageId(null);
                   }}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 text-xs font-extrabold ${
-                    shadowingSprintActive
-                      ? "bg-rose-600 text-white"
-                      : "border border-indigo-200 bg-white text-indigo-800 dark:border-indigo-800 dark:bg-slate-800 dark:text-indigo-200"
-                  }`}
+                  className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-teal-300 dark:border-slate-700 dark:text-slate-200"
                 >
-                  <Clock className="h-4 w-4" />
-                  {shadowingSprintActive
-                    ? `Sprint Running: ${shadowingSprintLeft}s`
-                    : `45s Fluency Sprint (${shadowingSprintLeft}s)`}
+                  Back to Passages
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShadowingSprintActive(false);
-                    setShadowingSprintLeft(45);
-                  }}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-slate-200 px-3 text-xs font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" /> Reset Timer
-                </button>
-              </div>
+              )}
             </div>
           </div>
-        )}
 
         {/* Word Lookup Modal */}
         <ModalWrapper

@@ -730,7 +730,7 @@ export function PublicHomePage({ initialAuthView = "login", initialCatalog = nul
               </h2>
               <ul className="mt-4 space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
                 {[
-                  "CEFR A1 to C1 graded reading passages with comprehension quizzes",
+                  "CEFR A1 to C1 graded reading passages with Bangla translations",
                   "US & UK speech synthesis with adjustable playback speeds",
                   "Real-time 1-on-1 random speaking partner matching & group topic rooms",
                   "Handwriting OCR image scanning inside student study chat rooms",

@@ -7,8 +7,6 @@ import com.example.domain.model.ReadingCategory
 import com.example.domain.model.ReadingCsvImportSummary
 import com.example.domain.model.ReadingPassageDetail
 import com.example.domain.model.ReadingPassageSummary
-import com.example.domain.model.ReadingQuestion
-import com.example.domain.model.ReadingQuestionType
 import com.example.domain.model.ReadingSentence
 import com.example.domain.model.ReadingVocabItem
 import kotlinx.coroutines.Job
@@ -51,7 +49,6 @@ data class ReadingPassageEditorState(
     val isPublished: Boolean = true,
     val previewSentences: List<ReadingSentence> = emptyList(),
     val vocabulary: List<ReadingVocabItem> = emptyList(),
-    val questions: List<ReadingQuestion> = emptyList(),
     val validationError: String? = null
 )
 
@@ -162,8 +159,7 @@ class ReadingAdminViewModel(
                         estimatedMinutes = d.summary.estimatedMinutes,
                         isPublished = d.summary.isPublished,
                         previewSentences = d.sentences,
-                        vocabulary = d.vocabulary,
-                        questions = d.questions
+                        vocabulary = d.vocabulary
                     )
                 },
                 onFailure = { err ->
@@ -209,20 +205,6 @@ class ReadingAdminViewModel(
         }
     }
 
-    fun addQuestion(question: ReadingQuestion) {
-        if (question.prompt.isBlank()) return
-        val qid = question.questionId.ifBlank { "q_${_editorState.value.questions.size + 1}_${System.currentTimeMillis() % 1000}" }
-        _editorState.update { state ->
-            state.copy(questions = state.questions + question.copy(questionId = qid))
-        }
-    }
-
-    fun removeQuestionAt(index: Int) {
-        _editorState.update { state ->
-            state.copy(questions = state.questions.filterIndexed { i, _ -> i != index })
-        }
-    }
-
     fun savePassage(onSaved: () -> Unit = {}) {
         val ed = _editorState.value
         if (ed.title.trim().isEmpty()) {
@@ -247,7 +229,7 @@ class ReadingAdminViewModel(
             bengaliTranslation = ed.bengaliTranslation.trim(),
             sentences = ReadingSentenceSplitter.splitEnglishText(ed.englishText),
             vocabulary = ed.vocabulary,
-            questions = ed.questions
+            questions = emptyList()
         )
 
         viewModelScope.launch {

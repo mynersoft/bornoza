@@ -354,9 +354,71 @@ class VocabularyRepository(
         }
     }
 
-    suspend fun fetchDailyWords(): Result<DailyWordsData> = safeCall {
+    suspend fun fetchDailyWords(
+        level: String? = null,
+        categoryId: String? = null
+    ): Result<DailyWordsData> = safeCall {
         val uid = currentUidOrDefault()
         val cachedGoal = resolveEffectiveDailyGoal(MIN_DAILY_GOAL)
+        val cleanLevel = level?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        val cleanCategoryId = categoryId?.trim()?.takeIf { it.isNotBlank() }
+        val isTemporaryFilter = cleanLevel != null || cleanCategoryId != null
+
+        if (isTemporaryFilter) {
+            try {
+                val queryParts = buildList {
+                    if (cleanLevel != null) add("level=${urlEnc(cleanLevel)}")
+                    if (cleanCategoryId != null) add("categoryId=${urlEnc(cleanCategoryId)}")
+                }
+                val endpoint = if (queryParts.isEmpty()) {
+                    "/api/vocabulary/daily"
+                } else {
+                    "/api/vocabulary/daily?${queryParts.joinToString("&")}"
+                }
+                val data = requestJson("GET", endpoint)
+                val timezone = data.optString("timezone", "Asia/Dhaka")
+                val dateKey = resolveTodayDateKey(data.optString("date"), timezone)
+                val remoteGoal = data.optInt("dailyGoal", cachedGoal).coerceIn(MIN_DAILY_GOAL, MAX_DAILY_GOAL)
+                val words = parseWordArray(data.optJSONArray("words"))
+                persistWordsInRoom(uid, words)
+                val sorted = words.sortedBy { isWordKnownOrLearned(it) }
+                return@safeCall DailyWordsData(
+                    date = dateKey,
+                    timezone = timezone,
+                    dailyGoal = remoteGoal,
+                    newWordsDone = 0,
+                    isGoalCompleted = false,
+                    words = sorted
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val dao = vocabDao()
+                if (!isAuthOrMissingFailure(e) && dao != null) {
+                    val rows = dao.getWordsPage(
+                        userId = uid,
+                        level = cleanLevel ?: "ALL",
+                        topic = cleanCategoryId.orEmpty(),
+                        favoritesOnly = 0,
+                        search = "",
+                        limit = cachedGoal.coerceAtLeast(MIN_DAILY_GOAL),
+                        offset = 0
+                    ).map { it.toDomain() }
+                    if (rows.isNotEmpty()) {
+                        return@safeCall DailyWordsData(
+                            date = resolveTodayDateKey(null),
+                            timezone = getCachedSettingsLocally()?.timezone ?: "Asia/Dhaka",
+                            dailyGoal = cachedGoal,
+                            newWordsDone = 0,
+                            isGoalCompleted = false,
+                            words = rows.sortedBy { isWordKnownOrLearned(it) }
+                        )
+                    }
+                }
+                throw e
+            }
+        }
+
         try {
             val data = requestJson("GET", "/api/vocabulary/daily")
             val remoteGoal = data.optInt("dailyGoal", MIN_DAILY_GOAL)
@@ -1855,7 +1917,8 @@ class VocabularyRepository(
     private fun saveKnownWordLocally(wordId: String, knowsWord: Boolean) {
         if (prefs == null || wordId.isBlank()) return
         val uid = currentUidOrDefault()
-        val knownSet = prefs.getStringSet(KEY_KNOWN_WORD_IDS, emptySet()).orEmpty().toMutableSet()
+        val knownKey = "${KEY_KNOWN_WORD_IDS_PREFIX}$uid"
+        val knownSet = prefs.getStringSet(knownKey, emptySet()).orEmpty().toMutableSet()
         val learningKey = "${KEY_LEARNING_WORD_IDS_PREFIX}$uid"
         val learningSet = prefs.getStringSet(learningKey, emptySet()).orEmpty().toMutableSet()
         if (knowsWord) {
@@ -1866,13 +1929,16 @@ class VocabularyRepository(
             learningSet.add(wordId)
         }
         prefs.edit()
-            .putStringSet(KEY_KNOWN_WORD_IDS, knownSet)
+            .putStringSet(knownKey, knownSet)
             .putStringSet(learningKey, learningSet)
             .apply()
     }
 
     private fun isLocallyMarkedKnown(wordId: String): Boolean {
         if (prefs == null || wordId.isBlank()) return false
+        val uid = currentUidOrDefault()
+        val uidSet = prefs.getStringSet("${KEY_KNOWN_WORD_IDS_PREFIX}$uid", null)
+        if (uidSet != null) return uidSet.contains(wordId)
         return prefs.getStringSet(KEY_KNOWN_WORD_IDS, emptySet()).orEmpty().contains(wordId)
     }
 
@@ -1909,6 +1975,7 @@ class VocabularyRepository(
             masteredCount = data.optInt("masteredCount", 0),
             bookmarksCount = data.optInt("bookmarksCount", 0),
             streak = data.optInt("streak", 0),
+            preferredLevel = data.optString("preferredLevel", "A1").ifBlank { "A1" }.uppercase(),
             categories = parseCategoryArray(data.optJSONArray("categories")),
             recentActivity = List(actArr.length()) { i ->
                 val a = actArr.getJSONObject(i)
@@ -2066,6 +2133,7 @@ class VocabularyRepository(
         private const val KEY_ROOM_DASHBOARD = "vocab_dashboard"
         private const val KEY_ROOM_PROGRESS_ANALYTICS = "vocab_progress_analytics"
         private const val KEY_KNOWN_WORD_IDS = "known_word_ids"
+        private const val KEY_KNOWN_WORD_IDS_PREFIX = "known_word_ids_"
         private const val KEY_LEARNING_WORD_IDS_PREFIX = "learning_word_ids_"
         private const val KEY_SETTINGS_PREFIX = "vocab_settings_"
         private const val KEY_LAST_DATE_PREFIX = "vocab_last_date_"

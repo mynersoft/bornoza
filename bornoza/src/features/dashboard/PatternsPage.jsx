@@ -76,6 +76,9 @@ export function PatternsPage() {
 
   const profilePatternsLevel = cefrQuery.data?.patternsLevel || "A1";
   const levelFilter = tempLevelFilter || profilePatternsLevel;
+  const isReadOnlyPatternMode = Boolean(
+    (tempLevelFilter && tempLevelFilter !== profilePatternsLevel) || category !== "All"
+  );
 
   const patternsQuery = useQuery({
     queryKey: queryKeys.patternsList(uid),
@@ -226,15 +229,17 @@ export function PatternsPage() {
     const currentId = selectedPattern.id;
     const targetId = nextPattern.id;
     openPattern(targetId);
-    persistPatternDone(currentId);
-  }, [selectedPattern, nextPattern, openPattern, persistPatternDone]);
+    if (!isReadOnlyPatternMode) {
+      persistPatternDone(currentId);
+    }
+  }, [selectedPattern, nextPattern, openPattern, persistPatternDone, isReadOnlyPatternMode]);
 
   const handleFinishLastPattern = useCallback(() => {
-    if (selectedPattern?.id) {
+    if (!isReadOnlyPatternMode && selectedPattern?.id) {
       persistPatternDone(selectedPattern.id);
     }
     setSelectedPatternId(null);
-  }, [selectedPattern, persistPatternDone]);
+  }, [selectedPattern, persistPatternDone, isReadOnlyPatternMode]);
 
   if (selectedPatternId && detailLoading && !selectedPattern) {
     return (
@@ -275,6 +280,11 @@ export function PatternsPage() {
           <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
             Pattern Explanation
           </h1>
+          {isReadOnlyPatternMode && (
+            <span className="ml-auto rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-200">
+              Read-only
+            </span>
+          )}
         </div>
 
         {banner && <StatusBanner tone="warning" message={banner} onDismiss={() => setBanner(null)} />}
@@ -376,6 +386,11 @@ export function PatternsPage() {
                 {nextPattern?.meaning && (
                   <p className="mt-0.5 truncate text-sm text-slate-600 dark:text-slate-400">
                     {nextPattern.meaning}
+                  </p>
+                )}
+                {isReadOnlyPatternMode && (
+                  <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                    Reading by selected level/category — Next Pattern will not mark as completed.
                   </p>
                 )}
               </div>
@@ -493,9 +508,9 @@ export function PatternsPage() {
           </div>
         </div>
         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-          {levelFilter !== profilePatternsLevel
-            ? `Temporary filter: ${levelFilter} (Profile default remains ${profilePatternsLevel})`
-            : `Profile CEFR: ${profilePatternsLevel} · Switching level here is temporary (permanent changes save in Profile)`}
+          {isReadOnlyPatternMode
+            ? `Read-only filter: ${levelFilter}${category !== "All" ? ` · ${category}` : ""} (Won't mark completed · Profile default remains ${profilePatternsLevel})`
+            : `Profile CEFR: ${profilePatternsLevel} · Switching level or category here is read-only`}
         </p>
       </div>
 

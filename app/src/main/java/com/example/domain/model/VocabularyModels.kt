@@ -74,6 +74,7 @@ data class VocabDashboardData(
     val masteredCount: Int = 0,
     val bookmarksCount: Int = 0,
     val streak: Int = 0,
+    val preferredLevel: String = "A1",
     val categories: List<VocabCategorySummary> = emptyList(),
     val recentActivity: List<VocabRecentActivity> = emptyList(),
     val isFromOfflineCache: Boolean = false

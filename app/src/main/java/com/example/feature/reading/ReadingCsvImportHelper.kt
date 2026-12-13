@@ -12,12 +12,12 @@ import java.nio.charset.StandardCharsets
 object ReadingCsvImportHelper {
     const val MAX_FILE_BYTES = 2_500_000L
     const val DEFAULT_HEADER =
-        "title,level,category,englishText,bengaliTranslation,estimatedMinutes,isPublished,vocabulary,questions"
+        "title,level,category,englishText,bengaliTranslation,estimatedMinutes,isPublished,vocabulary"
 
     val SAMPLE_CSV =
         "$DEFAULT_HEADER\n" +
-            "\"Morning Walk in the Park\",A1,Daily Life,\"Rina wakes up early every morning. She walks in the green park with her father. Fresh air makes her feel happy and energetic.\",\"রিনা প্রতিদিন সকালে তাড়াতাড়ি ঘুম থেকে ওঠে। সে তার বাবার সাথে সবুজ পার্কে হাঁটে। তাজা বাতাস তাকে আনন্দিত ও প্রাণবন্ত রাখে।\",2,true,\"energetic:প্রাণবন্ত|adjective|Fresh air keeps us energetic.;;park:পার্ক|noun|She walks in the park.\",\"mcq|Who does Rina walk with?|Her friend;Her father;Her teacher|Her father|সে তার বাবার সাথে হাঁটে।;;true_false|Rina wakes up late.||False|রিনা প্রতিদিন সকালে তাড়াতাড়ি ওঠে।\"\n" +
-            "\"Smart Study Habits\",A2,Education,\"Reading for fifteen minutes a day builds strong vocabulary. Always highlight new words and try to use them in a sentence. Practice helps you speak with confidence.\",\"প্রতিদিন পনেরো মিনিট পড়লে শব্দভান্ডার সমৃদ্ধ হয়। সবসময় নতুন শব্দ চিহ্নিত করো এবং বাক্যে ব্যবহার করার চেষ্টা করো। অনুশীলন তোমাকে আত্মবিশ্বাসের সাথে কথা বলতে সাহায্য করে।\",3,true,\"confidence:আত্মবিশ্বাস|noun|Practice builds confidence.\",\"mcq|How many minutes of daily reading are suggested?|5;15;45|15|প্রতিদিন পনেরো মিনিট পড়ার পরামর্শ দেওয়া হয়েছে।\""
+            "\"Morning Walk in the Park\",A1,Daily Life,\"Rina wakes up early every morning. She walks in the green park with her father. Fresh air makes her feel happy and energetic.\",\"রিনা প্রতিদিন সকালে তাড়াতাড়ি ঘুম থেকে ওঠে। সে তার বাবার সাথে সবুজ পার্কে হাঁটে। তাজা বাতাস তাকে আনন্দিত ও প্রাণবন্ত রাখে।\",2,true,\"energetic:প্রাণবন্ত|adjective|Fresh air keeps us energetic.;;park:পার্ক|noun|She walks in the park.\"\n" +
+            "\"Smart Study Habits\",A2,Education,\"Reading for fifteen minutes a day builds strong vocabulary. Always highlight new words and try to use them in a sentence. Practice helps you speak with confidence.\",\"প্রতিদিন পনেরো মিনিট পড়লে শব্দভান্ডার সমৃদ্ধ হয়। সবসময় নতুন শব্দ চিহ্নিত করো এবং বাক্যে ব্যবহার করার চেষ্টা করো। অনুশীলন তোমাকে আত্মবিশ্বাসের সাথে কথা বলতে সাহায্য করে।\",3,true,\"confidence:আত্মবিশ্বাস|noun|Practice builds confidence.\""
 
     fun countDataRows(csvText: String): Int = CsvImportHelper.countDataRows(csvText)
 

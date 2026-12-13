@@ -38,6 +38,7 @@ enum class ReadingDashboardSection(val label: String) {
 
 data class ReadingDashboardFilterState(
     val selectedLevel: String = "ALL",
+    val profileLevel: String = "ALL",
     val selectedCategoryId: String = "",
     val searchQuery: String = "",
     val selectedSection: ReadingDashboardSection = ReadingDashboardSection.DISCOVER,
@@ -48,7 +49,12 @@ data class ReadingDashboardFilterState(
     val isLoadingPassages: Boolean = false,
     val isLoadingMore: Boolean = false,
     val passagesError: String? = null
-)
+) {
+    val isTemporaryFilterActive: Boolean
+        get() = !selectedLevel.equals(profileLevel, ignoreCase = true) ||
+            selectedCategoryId.isNotBlank() ||
+            searchQuery.isNotBlank()
+}
 
 class ReadingDashboardViewModel(
     private val repository: ReadingRepository = ReadingRepository(OfflineCoreProvider.getAppContext())
@@ -128,13 +134,16 @@ class ReadingDashboardViewModel(
             result.fold(
                 onSuccess = { data ->
                     _dashboardState.value = UiState.Success(data)
-                    if (!initialLevelApplied) {
-                        initialLevelApplied = true
-                        val pref = data.settings.preferredLevel
-                        if (pref.isNotBlank() && pref != "ALL" && _filterState.value.selectedLevel == "ALL") {
-                            _filterState.update { it.copy(selectedLevel = pref) }
+                    val pref = data.settings.preferredLevel.takeIf { it.isNotBlank() } ?: "ALL"
+                    _filterState.update { state ->
+                        val nextSelected = if (!initialLevelApplied && pref != "ALL" && state.selectedLevel == "ALL") {
+                            pref
+                        } else {
+                            state.selectedLevel
                         }
+                        state.copy(profileLevel = pref, selectedLevel = nextSelected)
                     }
+                    initialLevelApplied = true
                     loadPassages(page = 1, append = false)
                 },
                 onFailure = { err ->
@@ -178,7 +187,7 @@ class ReadingDashboardViewModel(
 
     fun clearFilters() {
         _filterState.update {
-            it.copy(selectedLevel = "ALL", selectedCategoryId = "", searchQuery = "")
+            it.copy(selectedLevel = it.profileLevel, selectedCategoryId = "", searchQuery = "")
         }
         loadPassages(page = 1, append = false)
     }

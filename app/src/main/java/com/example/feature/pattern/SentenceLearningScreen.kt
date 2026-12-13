@@ -491,6 +491,23 @@ private fun PatternListScreen(
                                 )
                             }
                         }
+                        val filterHint = when {
+                            state.isReadOnlyMode ->
+                                "Read-only filter active${state.profileLevel?.let { " (Profile CEFR: $it)" }.orEmpty()} · Won't mark patterns completed"
+                            state.profileLevel != null ->
+                                "Profile CEFR: ${state.profileLevel} · Switching level or category here is read-only"
+                            else -> null
+                        }
+                        if (filterHint != null) {
+                            Text(
+                                text = filterHint,
+                                color = if (state.isReadOnlyMode) accentGreen else grayText,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .padding(horizontal = 18.dp, vertical = 2.dp)
+                                    .testTag("pattern_filter_mode_hint")
+                            )
+                        }
                         LazyColumn(
                             contentPadding = PaddingValues(
                                 start = 16.dp,
@@ -707,6 +724,29 @@ private fun PatternExplanationScreen(
                         )
                     }
                 },
+                actions = {
+                    if (state.isReadOnlyMode) {
+                        Surface(
+                            color = if (isDark) Color(0xFF3D2A0C) else Color(0xFFFEF3C7),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDark) Color(0xFFF59E0B).copy(alpha = 0.5f) else Color(0xFFF59E0B)
+                            ),
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .testTag("pattern_readonly_badge")
+                        ) {
+                            Text(
+                                text = "Read-only",
+                                color = if (isDark) Color(0xFFFCD34D) else Color(0xFF92400E),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = appBackground
                 )
@@ -888,6 +928,7 @@ private fun PatternExplanationScreen(
                                 totalPatterns = state.totalPatterns,
                                 previousPattern = state.previousPattern,
                                 nextPattern = state.nextPattern,
+                                isReadOnlyMode = state.isReadOnlyMode,
                                 onPreviousPattern = {
                                     audioPlayer.stopAll()
                                     onPreviousPattern()
@@ -985,10 +1026,12 @@ private fun PatternNavigationCard(
     totalPatterns: Int,
     previousPattern: PatternSummary?,
     nextPattern: PatternSummary?,
+    isReadOnlyMode: Boolean = false,
     onPreviousPattern: () -> Unit,
     onNextPattern: () -> Unit,
     onBackToList: () -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
     val accentGreen = patternAccent()
     val brandBg = patternBrandBg()
     val cardBg = patternCardBg()
@@ -1035,6 +1078,17 @@ private fun PatternNavigationCard(
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (isReadOnlyMode) {
+                    Text(
+                        text = "Reading by selected filter · Next Pattern won't mark as completed",
+                        color = if (isDark) Color(0xFFFCD34D) else Color(0xFF92400E),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("pattern_nav_readonly_note")
                     )
                 }
             }

@@ -1001,7 +1001,7 @@ fun StudentAccountFeaturesSection(
             icon = Icons.Filled.AutoStories,
             iconTint = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
             title = "Reading Passages & Read-Aloud",
-            subtitle = "Comprehension quizzes and pronunciation reading",
+            subtitle = "Guided passages and pronunciation reading",
             cardBg = cardBg,
             border = border,
             textPrimary = textPrimary,

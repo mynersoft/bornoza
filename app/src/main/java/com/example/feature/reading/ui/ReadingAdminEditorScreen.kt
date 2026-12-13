@@ -55,8 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.ReadingCategory
 import com.example.domain.model.ReadingCefrLevel
-import com.example.domain.model.ReadingQuestion
-import com.example.domain.model.ReadingQuestionType
 import com.example.domain.model.ReadingVocabItem
 import com.example.feature.reading.ReadingPassageEditorState
 
@@ -113,8 +111,6 @@ fun ReadingAdminEditorScreen(
     onTogglePreview: () -> Unit,
     onAddVocab: (ReadingVocabItem) -> Unit,
     onRemoveVocab: (Int) -> Unit,
-    onAddQuestion: (ReadingQuestion) -> Unit,
-    onRemoveQuestion: (Int) -> Unit,
     onSave: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -122,7 +118,6 @@ fun ReadingAdminEditorScreen(
     val fieldColors = editorFieldColors()
     val chipColors = editorChipColors()
     var showAddVocabDialog by remember { mutableStateOf(false) }
-    var showAddQuestionDialog by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -271,7 +266,7 @@ fun ReadingAdminEditorScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Vocabulary: ${editorState.vocabulary.size} · Questions: ${editorState.questions.size}",
+                                    text = "Vocabulary: ${editorState.vocabulary.size}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant
                                 )
@@ -460,70 +455,6 @@ fun ReadingAdminEditorScreen(
                             }
                         }
                     }
-
-                    // Questions section
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Comprehension Questions (${editorState.questions.size})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onBackground
-                            )
-                            OutlinedButton(
-                                onClick = { showAddQuestionDialog = true },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary)
-                            ) {
-                                Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Add Question")
-                            }
-                        }
-                    }
-
-                    items(editorState.questions.size) { idx ->
-                        val q = editorState.questions[idx]
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.surface,
-                            contentColor = colors.onSurface,
-                            border = BorderStroke(1.dp, colors.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${idx + 1}. [${q.type.displayLabel}] ${q.prompt}",
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.onSurface
-                                    )
-                                    Text(
-                                        text = "Answer: ${q.correctAnswer}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.primary
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onRemoveQuestion(idx) },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Delete,
-                                        contentDescription = "Remove question",
-                                        tint = colors.error
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
 
                 item {
@@ -568,16 +499,6 @@ fun ReadingAdminEditorScreen(
             }
         )
     }
-
-    if (showAddQuestionDialog) {
-        AddReadingQuestionDialog(
-            onDismiss = { showAddQuestionDialog = false },
-            onAdd = {
-                onAddQuestion(it)
-                showAddQuestionDialog = false
-            }
-        )
-    }
 }
 
 @Composable
@@ -612,85 +533,6 @@ private fun AddVocabItemDialog(
             Button(
                 onClick = { onAdd(ReadingVocabItem(word.trim(), meaningBn.trim(), pronunciation.trim(), pos.trim(), example.trim())) },
                 enabled = word.isNotBlank()
-            ) { Text("Add") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-@Composable
-private fun AddReadingQuestionDialog(
-    onDismiss: () -> Unit,
-    onAdd: (ReadingQuestion) -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val fieldColors = editorFieldColors()
-    val chipColors = editorChipColors()
-    var type by remember { mutableStateOf(ReadingQuestionType.MCQ) }
-    var prompt by remember { mutableStateOf("") }
-    var optionsCsv by remember { mutableStateOf("") }
-    var correct by remember { mutableStateOf("") }
-    var explanationBn by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        titleContentColor = colors.onSurface,
-        textContentColor = colors.onSurface,
-        title = { Text("Add Comprehension Question") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    ReadingQuestionType.entries.forEach { qt ->
-                        FilterChip(
-                            selected = type == qt,
-                            onClick = { type = qt },
-                            label = { Text(qt.displayLabel) },
-                            colors = chipColors
-                        )
-                    }
-                }
-                OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text("Question Prompt *") }, colors = fieldColors)
-                if (type == ReadingQuestionType.MCQ) {
-                    OutlinedTextField(value = optionsCsv, onValueChange = { optionsCsv = it }, label = { Text("Options (comma-separated)") }, colors = fieldColors)
-                }
-                if (type == ReadingQuestionType.TRUE_FALSE) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("True", "False").forEach { tf ->
-                            FilterChip(
-                                selected = correct == tf,
-                                onClick = { correct = tf },
-                                label = { Text(tf) },
-                                colors = chipColors
-                            )
-                        }
-                    }
-                } else {
-                    OutlinedTextField(value = correct, onValueChange = { correct = it }, label = { Text("Correct Answer *") }, singleLine = true, colors = fieldColors)
-                }
-                OutlinedTextField(value = explanationBn, onValueChange = { explanationBn = it }, label = { Text("Bengali Explanation") }, colors = fieldColors)
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val opts = when (type) {
-                        ReadingQuestionType.MCQ -> optionsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                        ReadingQuestionType.TRUE_FALSE -> listOf("True", "False")
-                        ReadingQuestionType.SHORT_ANSWER -> emptyList()
-                    }
-                    onAdd(
-                        ReadingQuestion(
-                            questionId = "",
-                            type = type,
-                            prompt = prompt.trim(),
-                            options = opts,
-                            correctAnswer = correct.trim(),
-                            explanationBn = explanationBn.trim()
-                        )
-                    )
-                },
-                enabled = prompt.isNotBlank() && correct.isNotBlank()
             ) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

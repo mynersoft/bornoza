@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +22,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +44,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,8 +55,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+import com.example.domain.model.VocabCategorySummary
 import com.example.ui.theme.LocalIsDarkTheme
 
 val BrandGreen = Color(0xFF0E6B3B)
@@ -341,3 +350,161 @@ fun VocabFeedbackBanner(
         }
     }
 }
+
+private val VOCAB_FILTER_LEVELS = listOf("ALL", "A1", "A2", "B1", "B2", "C1", "C2")
+
+@Composable
+fun VocabLevelAndCategoryFilterBar(
+    activeLevel: String,
+    categories: List<VocabCategorySummary> = emptyList(),
+    activeCategoryId: String = "",
+    onSelectLevel: (String) -> Unit,
+    onSelectCategory: ((String) -> Unit)? = null,
+    hintText: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val pal = vocabPalette()
+    val flatCategories = remember(categories) {
+        buildList {
+            for (cat in categories) {
+                add(cat.id to cat.name)
+                for (sub in cat.subcategories) {
+                    add(sub.id to "${cat.name} · ${sub.name}")
+                }
+            }
+        }
+    }
+    var levelMenuOpen by remember { mutableStateOf(false) }
+    var categoryMenuOpen by remember { mutableStateOf(false) }
+    val selectedCategoryLabel = remember(activeCategoryId, flatCategories) {
+        flatCategories.firstOrNull { it.first == activeCategoryId }?.second ?: "All Categories"
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = pal.card,
+                    border = BorderStroke(1.dp, pal.border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { levelMenuOpen = true }
+                        .testTag("vocab_level_selector")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Level: $activeLevel",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = pal.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.ArrowDropDown,
+                            contentDescription = "Select CEFR level",
+                            tint = pal.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = levelMenuOpen,
+                    onDismissRequest = { levelMenuOpen = false }
+                ) {
+                    VOCAB_FILTER_LEVELS.forEach { lvl ->
+                        DropdownMenuItem(
+                            text = { Text("Level: $lvl") },
+                            onClick = {
+                                levelMenuOpen = false
+                                onSelectLevel(lvl)
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (flatCategories.isNotEmpty() && onSelectCategory != null) {
+                Box(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = pal.card,
+                        border = BorderStroke(1.dp, pal.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { categoryMenuOpen = true }
+                            .testTag("vocab_category_selector")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = selectedCategoryLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = pal.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.ArrowDropDown,
+                                contentDescription = "Select category",
+                                tint = pal.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = categoryMenuOpen,
+                        onDismissRequest = { categoryMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All Categories") },
+                            onClick = {
+                                categoryMenuOpen = false
+                                onSelectCategory("")
+                            }
+                        )
+                        flatCategories.forEach { (catId, catName) ->
+                            DropdownMenuItem(
+                                text = { Text(catName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                onClick = {
+                                    categoryMenuOpen = false
+                                    onSelectCategory(catId)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!hintText.isNullOrBlank()) {
+            Text(
+                text = hintText,
+                style = MaterialTheme.typography.labelSmall,
+                color = pal.textSecondary
+            )
+        }
+    }
+}
+

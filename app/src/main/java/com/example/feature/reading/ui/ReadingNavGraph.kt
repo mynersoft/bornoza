@@ -39,8 +39,8 @@ fun ReadingRoute(
             ReadingDashboardScreen(
                 viewModel = dashboardVm,
                 onBack = onBack,
-                onOpenPassage = { passageId ->
-                    navController.navigate("${ReadingRoutes.READER}/${Uri.encode(passageId)}")
+                onOpenPassage = { passageId, readOnly ->
+                    navController.navigate("${ReadingRoutes.READER}/${Uri.encode(passageId)}?readOnly=$readOnly")
                 },
                 onOpenSettings = {
                     navController.navigate(ReadingRoutes.SETTINGS)
@@ -49,18 +49,28 @@ fun ReadingRoute(
         }
 
         composable(
-            route = "${ReadingRoutes.READER}/{passageId}",
-            arguments = listOf(navArgument("passageId") { type = NavType.StringType })
+            route = "${ReadingRoutes.READER}/{passageId}?readOnly={readOnly}",
+            arguments = listOf(
+                navArgument("passageId") { type = NavType.StringType },
+                navArgument("readOnly") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                }
+            )
         ) { entry ->
             val passageId = entry.arguments?.getString("passageId").orEmpty()
-            val readerVm: PassageReaderViewModel = viewModel(key = "reader_$passageId")
+            val readOnly = entry.arguments?.getBoolean("readOnly") ?: false
+            val readerVm: PassageReaderViewModel = viewModel(key = "reader_${passageId}_$readOnly")
             val dashState by dashboardVm.dashboardState.collectAsStateWithLifecycle()
             val stats = (dashState as? UiState.Success)?.data?.stats
-            LaunchedEffect(passageId, stats?.todayMinutes, stats?.dailyGoalMinutes) {
-                stats?.let { readerVm.setDailyGoalContext(it.todayMinutes, it.dailyGoalMinutes) }
+            LaunchedEffect(passageId, readOnly, stats?.todayMinutes, stats?.dailyGoalMinutes) {
+                if (!readOnly) {
+                    stats?.let { readerVm.setDailyGoalContext(it.todayMinutes, it.dailyGoalMinutes) }
+                }
             }
             PassageReaderScreen(
                 passageId = passageId,
+                readOnly = readOnly,
                 viewModel = readerVm,
                 onBack = {
                     navController.popBackStack()

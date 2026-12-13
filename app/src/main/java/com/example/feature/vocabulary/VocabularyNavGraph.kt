@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,8 +60,21 @@ fun VocabularyRoute(
     val feedback by vm.feedback.collectAsStateWithLifecycle()
     val celebration by vm.celebrationEvent.collectAsStateWithLifecycle()
     val syncState by vm.syncState.collectAsStateWithLifecycle()
+    val effectiveVocabLevel by vm.effectiveVocabLevel.collectAsStateWithLifecycle()
+    val tempCategoryId by vm.tempCategoryId.collectAsStateWithLifecycle()
+    val deckSource by vm.deckSource.collectAsStateWithLifecycle()
+    val isReadOnlyDeck by vm.isReadOnlyDeck.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        vm.ensureCategoriesLoaded()
+    }
 
     val autoPronounce = (settingsState as? UiState.Success)?.data?.autoPronounce ?: true
+    val resolvedCategories = (categoriesState as? UiState.Success)?.data?.takeIf { it.isNotEmpty() }
+        ?: (dashboardState as? UiState.Success)?.data?.categories.orEmpty()
+    val profileVocabLevel = (settingsState as? UiState.Success)?.data?.preferredLevel?.takeIf { it.isNotBlank() }
+        ?: (dashboardState as? UiState.Success)?.data?.preferredLevel?.takeIf { it.isNotBlank() }
+        ?: "A1"
     val isDark = LocalIsDarkTheme.current
 
     CompositionLocalProvider(LocalVocabDarkTheme provides isDark) {
@@ -74,12 +88,17 @@ fun VocabularyRoute(
                 dashboardState = dashboardState,
                 feedback = feedback,
                 syncState = syncState,
+                profileLevel = profileVocabLevel,
+                activeLevel = effectiveVocabLevel,
+                categories = resolvedCategories,
+                onSelectTempLevel = { lvl -> vm.selectTempCefrLevel(lvl) },
                 bottomBar = bottomBar,
                 onBack = onBack,
                 onRetry = { vm.loadDashboard() },
                 onSyncNow = { vm.triggerManualSync() },
                 onContinueLearning = {
                     vm.clearFeedback()
+                    vm.ensureCategoriesLoaded()
                     vm.loadDailyWords(openDeck = true)
                     nav.navigate(VocabRoutes.WORD_DETAIL)
                 },
@@ -90,6 +109,7 @@ fun VocabularyRoute(
                 },
                 onOpenFlashcards = {
                     vm.clearFeedback()
+                    vm.ensureCategoriesLoaded()
                     vm.loadDailyWords(openDeck = true)
                     nav.navigate(VocabRoutes.FLASHCARDS)
                 },
@@ -162,13 +182,14 @@ fun VocabularyRoute(
                 },
                 onOpenDeck = { words, idx ->
                     vm.clearFeedback()
-                    vm.setDeckWords(words, idx)
+                    vm.setDeckWords(words, idx, VocabDeckSource.CUSTOM_BROWSER)
                     nav.navigate(VocabRoutes.WORD_DETAIL)
                 }
             )
         }
 
         composable(VocabRoutes.WORD_DETAIL) {
+            val showDeckFilters = deckSource != VocabDeckSource.CUSTOM_BROWSER
             WordDetailDeckScreen(
                 dailyState = dailyState,
                 deck = deck,
@@ -180,7 +201,17 @@ fun VocabularyRoute(
                 onMove = { delta -> vm.moveDeck(delta) },
                 onToggleBookmark = { id -> vm.toggleBookmark(id) },
                 onKnowWord = { id, knows -> vm.markWordLearned(id, knows) },
-                onWordShown = { id -> vm.refreshDeckWord(id) }
+                onWordShown = { id -> vm.refreshDeckWord(id) },
+                readOnlyMode = isReadOnlyDeck,
+                activeLevel = effectiveVocabLevel,
+                categories = resolvedCategories,
+                activeCategoryId = tempCategoryId,
+                onSelectTempLevel = if (showDeckFilters) {
+                    { lvl -> vm.selectTempCefrLevel(lvl, reloadDeck = true) }
+                } else null,
+                onSelectCategory = if (showDeckFilters) {
+                    { catId -> vm.selectTempCategory(catId, reloadDeck = true) }
+                } else null
             )
         }
 
@@ -195,7 +226,12 @@ fun VocabularyRoute(
                 onMove = { delta -> vm.moveDeck(delta) },
                 onKnowWord = { id, knows -> vm.markWordLearned(id, knows) },
                 onToggleBookmark = { id -> vm.toggleBookmark(id) },
-                onWordShown = { id -> vm.refreshDeckWord(id) }
+                onWordShown = { id -> vm.refreshDeckWord(id) },
+                activeLevel = effectiveVocabLevel,
+                categories = resolvedCategories,
+                activeCategoryId = tempCategoryId,
+                onSelectTempLevel = { lvl -> vm.selectTempCefrLevel(lvl, reloadDeck = true) },
+                onSelectCategory = { catId -> vm.selectTempCategory(catId, reloadDeck = true) }
             )
         }
 
@@ -203,7 +239,14 @@ fun VocabularyRoute(
             VocabQuizScreen(
                 quizState = quizState,
                 onBack = { nav.popBackStack() },
-                onStartQuiz = { type, count -> vm.startQuiz(quizType = type, count = count) },
+                onStartQuiz = { type, count ->
+                    vm.startQuiz(
+                        quizType = type,
+                        count = count,
+                        level = effectiveVocabLevel,
+                        categoryId = tempCategoryId
+                    )
+                },
                 onSelectAnswer = { vid, opt -> vm.selectQuizAnswer(vid, opt) },
                 onPairMatching = { vid, meaning -> vm.pairMatchingWord(vid, meaning) },
                 onMoveQuestion = { delta -> vm.moveQuizQuestion(delta) },
@@ -267,7 +310,7 @@ fun VocabularyRoute(
                 onRetry = { vm.loadFavorites() },
                 onOpenDeck = { words, idx ->
                     vm.clearFeedback()
-                    vm.setDeckWords(words, idx)
+                    vm.setDeckWords(words, idx, VocabDeckSource.CUSTOM_BROWSER)
                     nav.navigate(VocabRoutes.WORD_DETAIL)
                 },
                 onToggleBookmark = { id -> vm.toggleBookmark(id) },

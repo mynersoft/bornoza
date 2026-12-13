@@ -40,6 +40,7 @@ export function VocabWordDetailDeckView({
   deck,
   currentIndex,
   autoPronounce,
+  readOnlyMode = false,
   activeLevel = "A1",
   categories = [],
   activeCategoryId = "",
@@ -69,12 +70,18 @@ export function VocabWordDetailDeckView({
   const isKnown = currentWord ? isVocabWordMasteredOrKnown(currentWord) : false;
   const isFav = currentWord ? isVocabWordFavorite(currentWord) : false;
   const isLastWord = currentIndex >= deck.length - 1;
+  const deckSubtitle =
+    deck.length > 0
+      ? readOnlyMode
+        ? `Word ${currentIndex + 1} of ${deck.length} · Read-only`
+        : `Word ${currentIndex + 1} of ${deck.length}`
+      : null;
 
   return (
     <div className="space-y-3.5">
       <VocabTopBar
         title="Learn Word"
-        subtitle={deck.length > 0 ? `Word ${currentIndex + 1} of ${deck.length}` : null}
+        subtitle={deckSubtitle}
         onBack={onBack}
         actions={
           currentWord ? (
@@ -125,6 +132,12 @@ export function VocabWordDetailDeckView({
             </select>
           )}
         </div>
+      )}
+
+      {readOnlyMode && (
+        <p className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
+          Reading by selected level/category — clicking Next will not mark words as known.
+        </p>
       )}
 
       {banner && (
@@ -292,14 +305,25 @@ export function VocabWordDetailDeckView({
               <ArrowLeft className="h-4 w-4" />
               Previous
             </button>
-            <button
-              type="button"
-              onClick={() => onKnowWord(currentWord.id, true)}
-              className="inline-flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] bg-[#0E6B3B] text-sm font-semibold text-white transition hover:bg-[#0B552F] dark:bg-[#52B788] dark:text-[#072214]"
-            >
-              <span>{isLastWord ? "Finish" : "Next"}</span>
-              {isLastWord ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
-            </button>
+            {readOnlyMode ? (
+              <button
+                type="button"
+                onClick={() => (isLastWord ? onBack() : onMove(1))}
+                className="inline-flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] bg-[#0E6B3B] text-sm font-semibold text-white transition hover:bg-[#0B552F] dark:bg-[#52B788] dark:text-[#072214]"
+              >
+                <span>{isLastWord ? "Done" : "Next"}</span>
+                {isLastWord ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onKnowWord(currentWord.id, true)}
+                className="inline-flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] bg-[#0E6B3B] text-sm font-semibold text-white transition hover:bg-[#0B552F] dark:bg-[#52B788] dark:text-[#072214]"
+              >
+                <span>{isLastWord ? "Finish" : "Next"}</span>
+                {isLastWord ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
+              </button>
+            )}
           </div>
 
           {syncStatus && syncStatus.pendingCount > 0 && (

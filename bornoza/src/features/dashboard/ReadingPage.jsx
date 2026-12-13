@@ -12,7 +12,6 @@ import {
   FileText,
   Gauge,
   Headphones,
-  HelpCircle,
   Mic,
   MicOff,
   Pause,
@@ -98,6 +97,7 @@ export function ReadingPage() {
 
   // Reader State
   const [activePassageId, setActivePassageId] = useState(null);
+  const [readOnlyReader, setReadOnlyReader] = useState(false);
   const [readerMode, setReaderMode] = useState("listen");
   const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
   const [isPlayingAll, setIsPlayingAll] = useState(false);
@@ -120,11 +120,6 @@ export function ReadingPage() {
   const [aloudResult, setAloudResult] = useState(null);
   const [recognizerRef, setRecognizerRef] = useState(null);
   const recognizerAbortRef = useRef(null);
-
-  // Quiz State
-  const [quizAnswers, setQuizAnswers] = useState({});
-  const [quizAttempt, setQuizAttempt] = useState(null);
-  const [submittingAttempt, setSubmittingAttempt] = useState(false);
 
   // Dictation & Shadowing State
   const [dictationText, setDictationText] = useState("");
@@ -172,6 +167,9 @@ export function ReadingPage() {
 
   const profileReadingLevel = dashQuery.data?.settings?.preferredLevel || "A1";
   const level = tempLevel || profileReadingLevel;
+  const isTempReadingFilter = Boolean(
+    (tempLevel && tempLevel !== profileReadingLevel) || Boolean(categoryId)
+  );
 
   const passagesQuery = useQuery({
     queryKey: queryKeys.readingPassages(uid, { level, categoryId }),
@@ -243,11 +241,9 @@ export function ReadingPage() {
     void passagesQuery.refetch();
   };
 
-  const openPassage = (passageId) => {
+  const openPassage = (passageId, { readOnly = false } = {}) => {
     stopSpeaking();
     setIsPlayingAll(false);
-    setQuizAnswers({});
-    setQuizAttempt(null);
     setSpokenText("");
     setAloudResult(null);
     setDictationText("");
@@ -259,6 +255,7 @@ export function ReadingPage() {
     setTranslatingKey(null);
     setTranslationErrors({});
     setReaderMode("listen");
+    setReadOnlyReader(Boolean(readOnly));
     lastInitPassageIdRef.current = null;
     setActivePassageId(passageId);
   };
@@ -341,6 +338,7 @@ export function ReadingPage() {
   };
 
   const syncSentenceProgress = async (passage, idx, markCompleted = false) => {
+    if (readOnlyReader) return;
     const sentence = passage.sentences[idx];
     const nextSeq = clientSeq + 1;
     setClientSeq(nextSeq);
@@ -485,16 +483,18 @@ export function ReadingPage() {
         setAloudResult(match);
         if (isFinal) {
           setListening(false);
-          apiRequest(`/api/v1/reading/passages/${activePassage.id}/attempt`, {
-            method: "POST",
-            body: {
-              mode: "read_aloud",
-              matchedWords: match.matchedCount,
-              missingWords: match.missingWords.length,
-              extraWords: match.extraWords.length,
-              mismatchedWords: match.mismatchedCount,
-            },
-          }).catch(() => {});
+          if (!readOnlyReader) {
+            apiRequest(`/api/v1/reading/passages/${activePassage.id}/attempt`, {
+              method: "POST",
+              body: {
+                mode: "read_aloud",
+                matchedWords: match.matchedCount,
+                missingWords: match.missingWords.length,
+                extraWords: match.extraWords.length,
+                mismatchedWords: match.mismatchedCount,
+              },
+            }).catch(() => {});
+          }
         }
       },
       onError: () => setListening(false),
@@ -504,35 +504,6 @@ export function ReadingPage() {
       setRecognizerRef(rec);
       setListening(true);
       rec.start();
-    }
-  };
-
-  const handleSubmitComprehension = async () => {
-    if (!activePassage || submittingAttempt) return;
-    setSubmittingAttempt(true);
-    try {
-      const answers = activePassage.questions.map((q) => ({
-        questionId: q.questionId,
-        userAnswer: quizAnswers[q.questionId] || "",
-      }));
-      const res = await apiRequest(
-        `/api/v1/reading/passages/${activePassage.id}/attempt`,
-        {
-          method: "POST",
-          body: { mode: "comprehension", answers },
-        }
-      );
-      setQuizAttempt(res.attempt);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.readingDashboard(uid) });
-      void queryClient.invalidateQueries({ queryKey: ["user", uid, "reading", "passages"] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        text: err instanceof Error ? err.message : "Could not submit answers.",
-      });
-    } finally {
-      setSubmittingAttempt(false);
     }
   };
 
@@ -607,7 +578,6 @@ export function ReadingPage() {
               { id: "dictation", label: "Dictation", icon: FileText },
               { id: "shadowing", label: "Shadowing", icon: Gauge },
               { id: "aloud", label: "Read Aloud", icon: Mic },
-              { id: "quiz", label: `Questions (${activePassage.questions.length})`, icon: HelpCircle },
             ].map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -632,6 +602,12 @@ export function ReadingPage() {
 
         {banner && (
           <StatusBanner tone={banner.tone} message={banner.text} onDismiss={() => setBanner(null)} />
+        )}
+
+        {readOnlyReader && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+            Read-only mode (selected level/category) — reading time, progress, and completion are not counted.
+          </div>
         )}
 
         {/* Reader Header Card */}
@@ -994,7 +970,7 @@ export function ReadingPage() {
                   const target = activePassage.sentences[activeSentenceIdx]?.en || "";
                   const res = evaluateDictationAttempt(target, dictationText);
                   setDictationResult(res);
-                  if (res.passed) {
+                  if (res.passed && !readOnlyReader) {
                     apiRequest("/api/v1/student/daily-plan", {
                       method: "POST",
                       body: { strandId: "strand2", dictationCount: 1, minutesAdded: 2 },
@@ -1165,92 +1141,6 @@ export function ReadingPage() {
           </div>
         )}
 
-        {/* MODE 3: COMPREHENSION QUIZ */}
-        {readerMode === "quiz" && (
-          <div className="space-y-4">
-            {quizAttempt && (
-              <div className="rounded-3xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-900 dark:bg-teal-950/30">
-                <p className="font-display text-xl font-extrabold text-teal-900 dark:text-teal-200">
-                  Score: {quizAttempt.scorePercent}% ({quizAttempt.correctCount}/
-                  {quizAttempt.totalCount})
-                </p>
-              </div>
-            )}
-
-            {activePassage.questions.length === 0 ? (
-              <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#131C31]">
-                No comprehension questions for this passage yet.
-              </div>
-            ) : (
-              <>
-                {activePassage.questions.map((q, qIdx) => {
-                  const ansRecord = quizAttempt?.answers?.find(
-                    (a) => a.questionId === q.questionId
-                  );
-                  return (
-                    <div
-                      key={q.questionId}
-                      className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]"
-                    >
-                      <p className="font-display text-sm font-extrabold">
-                        {qIdx + 1}. {q.prompt}
-                      </p>
-                      <div className="mt-3 space-y-2">
-                        {q.options.map((opt) => (
-                          <button
-                            key={opt}
-                            type="button"
-                            disabled={Boolean(quizAttempt)}
-                            onClick={() =>
-                              setQuizAnswers((prev) => ({ ...prev, [q.questionId]: opt }))
-                            }
-                            className={`w-full rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition ${
-                              quizAnswers[q.questionId] === opt
-                                ? "border-[#0F766E] bg-teal-50 text-teal-900 dark:border-teal-500 dark:bg-teal-950/50 dark:text-teal-200"
-                                : "border-slate-200 hover:bg-slate-50 dark:border-slate-700"
-                            }`}
-                          >
-                            {opt}
-                          </button>
-                        ))}
-                      </div>
-                      {ansRecord && (
-                        <div
-                          className={`mt-3 rounded-xl p-3 text-xs ${
-                            ansRecord.isCorrect
-                              ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-                              : "bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
-                          }`}
-                        >
-                          <p className="font-bold">
-                            {ansRecord.isCorrect
-                              ? "✓ Correct!"
-                              : `Correct Answer: ${ansRecord.correctAnswer}`}
-                          </p>
-                          {ansRecord.explanationBn && (
-                            <p className="mt-1">{ansRecord.explanationBn}</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {!quizAttempt && (
-                  <button
-                    type="button"
-                    disabled={submittingAttempt}
-                    onClick={handleSubmitComprehension}
-                    className="w-full rounded-2xl bg-[#0F766E] py-3.5 text-sm font-bold text-white hover:bg-[#0D9488]"
-                  >
-                    {submittingAttempt ? "Checking Answers..." : "Submit Comprehension Answers"}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
         {/* Word Lookup Modal */}
         <ModalWrapper
           open={Boolean(lookupWord)}
@@ -1320,7 +1210,7 @@ export function ReadingPage() {
             <FileText className="h-3.5 w-3.5" /> Interactive Reading Studio
           </span>
           <h1 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
-            Read, Listen & Comprehend
+            Read & Listen
           </h1>
           <p className="mt-1 text-sm text-teal-50/90">
             Guided English passages with instant tap-word Bangla definitions and Read Aloud feedback.
@@ -1358,7 +1248,7 @@ export function ReadingPage() {
               </div>
               <button
                 type="button"
-                onClick={() => openPassage(dash.continueReading.id)}
+                onClick={() => openPassage(dash.continueReading.id, { readOnly: false })}
                 className="rounded-2xl bg-[#0F766E] px-5 py-2.5 text-xs font-bold text-white"
               >
                 Resume Passage
@@ -1404,9 +1294,9 @@ export function ReadingPage() {
               )}
             </div>
             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {level !== profileReadingLevel
-                ? `Temporary level: ${level} (Profile Reading CEFR stays ${profileReadingLevel})`
-                : `Profile Reading CEFR: ${profileReadingLevel} · Switching level here is temporary (permanent changes save in Profile)`}
+              {isTempReadingFilter
+                ? `Read-only filter: ${level}${categoryId ? " · Selected category" : ""} (Progress & completion not counted · Profile Reading CEFR stays ${profileReadingLevel})`
+                : `Profile Reading CEFR: ${profileReadingLevel} · Switching level or category here is read-only`}
             </p>
           </div>
 
@@ -1415,7 +1305,7 @@ export function ReadingPage() {
               <button
                 key={p.id}
                 type="button"
-                onClick={() => openPassage(p.id)}
+                onClick={() => openPassage(p.id, { readOnly: isTempReadingFilter })}
                 className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 text-left transition hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md dark:border-slate-800 dark:bg-[#131C31]"
               >
                 <div>
@@ -1429,7 +1319,7 @@ export function ReadingPage() {
                     {p.title}
                   </h3>
                   <p className="mt-1 text-xs text-slate-500">
-                    {p.categoryName} • {p.sentenceCount} sentences • {p.questionCount} questions
+                    {p.categoryName} • {p.sentenceCount} sentences
                   </p>
                 </div>
 
@@ -1450,14 +1340,14 @@ export function ReadingPage() {
           {dash?.history && dash.history.length > 0 && (
             <section className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
               <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-                Recent Reading & Quiz History
+                Recent Reading History
               </h2>
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                 {dash.history.slice(0, 8).map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => openPassage(item.passageId)}
+                    onClick={() => openPassage(item.passageId, { readOnly: false })}
                     className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 text-left transition hover:border-teal-300 dark:border-slate-800 dark:bg-slate-900/60"
                   >
                     <div className="min-w-0">

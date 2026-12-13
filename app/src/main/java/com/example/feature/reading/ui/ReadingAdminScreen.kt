@@ -161,7 +161,7 @@ fun ReadingAdminScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Passages, questions & categories",
+                            text = "Passages & categories",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -232,8 +232,6 @@ fun ReadingAdminPanel(
             onTogglePreview = vm::togglePreviewMode,
             onAddVocab = vm::addVocabItem,
             onRemoveVocab = vm::removeVocabAt,
-            onAddQuestion = vm::addQuestion,
-            onRemoveQuestion = vm::removeQuestionAt,
             onSave = { vm.savePassage() },
             onClose = vm::closeEditor
         )
@@ -426,7 +424,7 @@ fun ReadingAdminPanel(
                                             color = colors.onSurface
                                         )
                                         Text(
-                                            text = "${item.categoryName.ifBlank { "General" }} · ${item.sentenceCount} sentences · ${item.vocabCount} vocab · ${item.questionCount} quiz",
+                                            text = "${item.categoryName.ifBlank { "General" }} · ${item.sentenceCount} sentences · ${item.vocabCount} vocab",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.onSurfaceVariant
                                         )
@@ -701,7 +699,7 @@ private fun ReadingCsvImportTab(
                         color = colors.onSurface
                     )
                     Text(
-                        text = "Columns: title, level (A1..C2), category, englishText, bengaliTranslation, estimatedMinutes, isPublished, vocabulary, questions. Sentences split automatically and duplicate slugs are skipped.",
+                        text = "Columns: title, level (A1..C2), category, englishText, bengaliTranslation, estimatedMinutes, isPublished, vocabulary. Sentences split automatically and duplicate slugs are skipped.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )

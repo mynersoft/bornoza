@@ -12,8 +12,8 @@ import { CsvImportModal } from "@/components/admin/CsvImportModal";
 import { adminApi } from "@/lib/adminApi";
 
 const READING_SAMPLE_CSV = [
-  "title,level,category,estimatedMinutes,englishText,bengaliTranslation,vocabulary,questions,isPublished",
-  '"Morning Routine in Dhaka",A2,"Daily Life",4,"Arif wakes up at 6 AM every morning. He drinks tea and reads the newspaper.","আরিফ প্রতিদিন সকাল ৬টায় ঘুম থেকে ওঠে। সে চা খায় এবং পত্রিকা পড়ে।","routine:রুটিন|noun|Consistency builds a good routine.","mcq|What does Arif drink in the morning?|Coffee;Tea;Juice|Tea|সে সকালে চা পান করে।",true',
+  "title,level,category,estimatedMinutes,englishText,bengaliTranslation,vocabulary,isPublished",
+  '"Morning Routine in Dhaka",A2,"Daily Life",4,"Arif wakes up at 6 AM every morning. He drinks tea and reads the newspaper.","আরিফ প্রতিদিন সকাল ৬টায় ঘুম থেকে ওঠে। সে চা খায় এবং পত্রিকা পড়ে।","routine:রুটিন|noun|Consistency builds a good routine.",true',
 ].join("\n");
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
@@ -48,16 +48,6 @@ export function AdminReadingSection() {
     englishText: "",
     bengaliTranslation: "",
     isPublished: true,
-    questions: [
-      {
-        questionId: "q_1",
-        type: "mcq",
-        prompt: "",
-        optionsText: "Option A | Option B | Option C | Option D",
-        correctAnswer: "",
-        explanationBn: "",
-      },
-    ],
   });
 
   // CSV Modal
@@ -108,7 +98,6 @@ export function AdminReadingSection() {
       englishText: "",
       bengaliTranslation: "",
       isPublished: true,
-      questions: [],
     });
     setPassageModalOpen(true);
   };
@@ -126,14 +115,6 @@ export function AdminReadingSection() {
         englishText: p.englishText || "",
         bengaliTranslation: p.bengaliTranslation || "",
         isPublished: Boolean(p.isPublished),
-        questions: (p.questions || []).map((q, idx) => ({
-          questionId: q.questionId || `q_${idx + 1}`,
-          type: q.type || "mcq",
-          prompt: q.prompt || "",
-          optionsText: (q.options || []).join(" | "),
-          correctAnswer: q.correctAnswer || "",
-          explanationBn: q.explanationBn || "",
-        })),
       });
       setPassageModalOpen(true);
     } catch (err) {
@@ -148,23 +129,6 @@ export function AdminReadingSection() {
     e.preventDefault();
     setSavingPassage(true);
     try {
-      const questions = passageForm.questions
-        .filter((q) => q.prompt.trim() && q.correctAnswer.trim())
-        .map((q, idx) => ({
-          questionId: q.questionId || `q_${idx + 1}`,
-          type: q.type,
-          prompt: q.prompt.trim(),
-          options:
-            q.type === "true_false"
-              ? ["True", "False"]
-              : q.optionsText
-                  .split("|")
-                  .map((s) => s.trim())
-                  .filter(Boolean),
-          correctAnswer: q.correctAnswer.trim(),
-          explanationBn: q.explanationBn.trim(),
-        }));
-
       const payload = {
         title: passageForm.title.trim(),
         level: passageForm.level,
@@ -173,7 +137,7 @@ export function AdminReadingSection() {
         englishText: passageForm.englishText.trim(),
         bengaliTranslation: passageForm.bengaliTranslation.trim(),
         isPublished: passageForm.isPublished,
-        questions,
+        questions: [],
       };
 
       if (editingPassageId) {
@@ -248,7 +212,7 @@ export function AdminReadingSection() {
             Reading Management
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Manage CEFR A1–C2 reading passages, Bangla translations, comprehension quizzes, and CSV imports.
+            Manage CEFR A1–C2 reading passages, Bangla translations, and CSV imports.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -406,7 +370,7 @@ export function AdminReadingSection() {
                   {p.title}
                 </h3>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  {p.categoryName || "General"} · {p.estimatedMinutes} min · {p.sentenceCount} sentences · {p.questionCount} quiz Qs
+                  {p.categoryName || "General"} · {p.estimatedMinutes} min · {p.sentenceCount} sentences
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -539,117 +503,6 @@ export function AdminReadingSection() {
             />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="font-bold">Comprehension Exercises</label>
-              <button
-                type="button"
-                onClick={() =>
-                  setPassageForm({
-                    ...passageForm,
-                    questions: [
-                      ...passageForm.questions,
-                      {
-                        questionId: `q_${passageForm.questions.length + 1}`,
-                        type: "mcq",
-                        prompt: "",
-                        optionsText: "Option A | Option B | Option C",
-                        correctAnswer: "",
-                        explanationBn: "",
-                      },
-                    ],
-                  })
-                }
-                className="font-bold text-[#0E6B3B] hover:underline"
-              >
-                + Add Question
-              </button>
-            </div>
-
-            {passageForm.questions.map((q, idx) => (
-              <div
-                key={idx}
-                className="space-y-2 rounded-2xl border border-slate-200 p-3 dark:border-slate-800"
-              >
-                <div className="flex gap-2">
-                  <select
-                    value={q.type}
-                    onChange={(e) => {
-                      const next = [...passageForm.questions];
-                      next[idx] = {
-                        ...next[idx],
-                        type: e.target.value,
-                      };
-                      setPassageForm({ ...passageForm, questions: next });
-                    }}
-                    className="rounded-xl border border-slate-200 px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
-                  >
-                    <option value="mcq">MCQ</option>
-                    <option value="true_false">True / False</option>
-                    <option value="short_answer">Short Answer</option>
-                  </select>
-                  <input
-                    value={q.prompt}
-                    onChange={(e) => {
-                      const next = [...passageForm.questions];
-                      next[idx] = { ...next[idx], prompt: e.target.value };
-                      setPassageForm({ ...passageForm, questions: next });
-                    }}
-                    placeholder="Question prompt"
-                    className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPassageForm({
-                        ...passageForm,
-                        questions: passageForm.questions.filter((_, i) => i !== idx),
-                      })
-                    }
-                    aria-label="Remove question"
-                    className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                {q.type === "mcq" && (
-                  <input
-                    value={q.optionsText}
-                    onChange={(e) => {
-                      const next = [...passageForm.questions];
-                      next[idx] = { ...next[idx], optionsText: e.target.value };
-                      setPassageForm({ ...passageForm, questions: next });
-                    }}
-                    placeholder="Options separated by | (e.g. Dhaka | Sylhet | Khulna)"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900"
-                  />
-                )}
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input
-                    value={q.correctAnswer}
-                    onChange={(e) => {
-                      const next = [...passageForm.questions];
-                      next[idx] = { ...next[idx], correctAnswer: e.target.value };
-                      setPassageForm({ ...passageForm, questions: next });
-                    }}
-                    placeholder="Correct answer"
-                    className="rounded-xl border border-slate-200 px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900"
-                  />
-                  <input
-                    value={q.explanationBn}
-                    onChange={(e) => {
-                      const next = [...passageForm.questions];
-                      next[idx] = { ...next[idx], explanationBn: e.target.value };
-                      setPassageForm({ ...passageForm, questions: next });
-                    }}
-                    placeholder="Bangla explanation (optional)"
-                    className="rounded-xl border border-slate-200 px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
           <label className="flex items-center gap-2 font-bold">
             <input
               type="checkbox"
@@ -736,7 +589,6 @@ export function AdminReadingSection() {
           "estimatedMinutes",
           "bengaliTranslation",
           "vocabulary",
-          "questions",
           "isPublished",
         ]}
         headerHint='New categories in the "category" column are created automatically. Multi-line quoted passages and Bangla translations are supported.'

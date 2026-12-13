@@ -6,10 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.example.domain.model.ReadingDashboardData
 import com.example.domain.model.ReadingDashboardStats
 import com.example.domain.model.ReadingPassageDetail
@@ -141,5 +144,35 @@ class ReadingSentenceBnRobolectricTest {
         composeRule.onNodeWithText("Today's Reading Goal").assertDoesNotExist()
         composeRule.onNodeWithText("Weekly Activity").assertDoesNotExist()
         composeRule.onNodeWithTag("continue_reading_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun listenAndReadContent_readOnlyModeHidesCompletionButtonAndShowsNotice() {
+        composeRule.setContent {
+            EnglishAITheme(darkTheme = false) {
+                CompositionLocalProvider(LocalIsDarkTheme provides false) {
+                    ListenAndReadContent(
+                        passage = samplePassage(),
+                        activeSentenceIndex = 0,
+                        readSentenceIds = emptySet(),
+                        expandedBengaliSentenceIds = emptySet(),
+                        showBengali = true,
+                        isCompleted = false,
+                        isReadOnlyMode = true,
+                        onPlaySentence = {},
+                        onToggleSentenceBengali = {},
+                        onWordTap = {},
+                        onMarkCompleted = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mark_passage_completed_button").assertDoesNotExist()
+        composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("reading_listen_readonly_notice"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reading_listen_readonly_notice").assertIsDisplayed()
     }
 }

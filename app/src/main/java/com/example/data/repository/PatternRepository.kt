@@ -84,6 +84,22 @@ class PatternRepository(
 
     fun getImmediateCachedDetail(patternId: String): PatternDetail? = getCachedDetail(patternId)
 
+    suspend fun fetchPreferredPatternsLevel(): String? = withContext(Dispatchers.IO) {
+        try {
+            val json = NetworkClient.executeAuthorizedJson("GET", "/api/v1/student/cefr")
+            val raw = json.optString("patternsLevel").trim().uppercase()
+            when {
+                raw == "ALL" -> "ALL"
+                raw in setOf("A1", "A2", "B1", "B2", "C1", "C2") -> raw
+                else -> null
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun fetchPatterns(forceRefresh: Boolean = false): Result<List<PatternSummary>> = withContext(Dispatchers.IO) {
         val uid = currentUid()
         val localDao = dao()

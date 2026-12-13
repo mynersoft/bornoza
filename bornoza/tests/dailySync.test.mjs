@@ -125,3 +125,39 @@ test("Vocabulary Learn Word updates UI immediately and keeps known words local w
   const vocabSettingsSrc = readSrc("src/components/vocabulary/VocabExploreAndStatsViews.jsx");
   assert.match(vocabSettingsSrc, /DataSyncSettingsCard/);
 });
+
+test("Temporary level/category and browser decks stay read-only and do not mark words known on Next", () => {
+  const detailViewSrc = readSrc("src/components/vocabulary/VocabLearnAndFlashcards.jsx");
+  assert.match(detailViewSrc, /readOnlyMode\s*=\s*false/);
+  assert.match(detailViewSrc, /Reading by selected level\/category/);
+  assert.match(detailViewSrc, /onClick=\{\(\) => \(isLastWord \? onBack\(\) : onMove\(1\)\)\}/);
+
+  const vocabPageSrc = readSrc("src/features/dashboard/VocabularyPage.jsx");
+  assert.match(vocabPageSrc, /isTempFilterActive\s*=\s*Boolean\(activeTempDailyParam\s*\|\|\s*tempCategoryId\)/);
+  assert.match(vocabPageSrc, /isReadOnlyLearnDeck\s*=\s*isTempFilterActive\s*\|\|\s*deckSource\s*===\s*"custom"/);
+  assert.match(vocabPageSrc, /if\s*\(isReadOnlyLearnDeck\s*&&\s*knowsWord\s*!==\s*false\s*&&\s*screen\s*===\s*"word_detail"\)/);
+  assert.match(vocabPageSrc, /readOnlyMode=\{isReadOnlyLearnDeck\}/);
+});
+
+test("Patterns and Reading keep temporary level/category browsing read-only without counting completion", () => {
+  const patternsSrc = readSrc("src/features/dashboard/PatternsPage.jsx");
+  assert.match(patternsSrc, /isReadOnlyPatternMode\s*=\s*Boolean/);
+  assert.match(patternsSrc, /if\s*\(!isReadOnlyPatternMode\)\s*\{\s*persistPatternDone\(currentId\)/);
+  assert.match(patternsSrc, /if\s*\(!isReadOnlyPatternMode\s*&&\s*selectedPattern\?\.id\)/);
+  assert.match(patternsSrc, /Next Pattern will not mark as completed/);
+
+  const readingSrc = readSrc("src/features/dashboard/ReadingPage.jsx");
+  assert.match(readingSrc, /isTempReadingFilter\s*=\s*Boolean/);
+  assert.match(readingSrc, /if\s*\(readOnlyReader\)\s*return;/);
+  assert.match(readingSrc, /if\s*\(!readOnlyReader\)/);
+  assert.match(readingSrc, /if\s*\(res\.passed\s*&&\s*!readOnlyReader\)/);
+  assert.doesNotMatch(readingSrc, /handleSubmitComprehension/);
+  assert.doesNotMatch(readingSrc, /evaluateComprehensionLocally/);
+  assert.match(readingSrc, /openPassage\(p\.id,\s*\{\s*readOnly:\s*isTempReadingFilter\s*\}\)/);
+  assert.match(readingSrc, /openPassage\(dash\.continueReading\.id,\s*\{\s*readOnly:\s*false\s*\}\)/);
+
+  const adminReadingSrc = readSrc("src/features/admin/AdminReadingSection.jsx");
+  assert.doesNotMatch(adminReadingSrc, /Comprehension Exercises/);
+  assert.doesNotMatch(adminReadingSrc, /\+ Add Question/);
+});
+

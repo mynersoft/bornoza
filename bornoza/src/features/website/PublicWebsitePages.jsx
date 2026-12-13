@@ -365,7 +365,6 @@ export function PublicReadingPage() {
   const [passages] = useState(STARTER_READING_PASSAGES);
   const [selectedId, setSelectedId] = useState(STARTER_READING_PASSAGES[0].id);
   const [showBangla, setShowBangla] = useState(true);
-  const [selectedAnswers, setSelectedAnswers] = useState({});
 
   const active = useMemo(
     () => passages.find((p) => p.id === selectedId) || passages[0],
@@ -385,7 +384,7 @@ export function PublicReadingPage() {
               Interactive English Reading Practice
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Listen sentence by sentence, toggle Bangla translations, and test comprehension before joining full CEFR tracks.
+              Listen sentence by sentence and toggle Bangla translations before joining full CEFR tracks.
             </p>
           </div>
           <Link
@@ -402,10 +401,7 @@ export function PublicReadingPage() {
             <button
               key={p.id}
               type="button"
-              onClick={() => {
-                setSelectedId(p.id);
-                setSelectedAnswers({});
-              }}
+              onClick={() => setSelectedId(p.id)}
               className={`rounded-2xl px-4 py-2 text-xs font-bold transition ${
                 active.id === p.id
                   ? "bg-[#0E6B3B] text-white"
@@ -474,50 +470,6 @@ export function PublicReadingPage() {
                     )}
                   </div>
                 ))}
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]">
-              <h3 className="font-display text-lg font-extrabold">Comprehension Check</h3>
-              <div className="mt-4 space-y-4">
-                {active.questions.map((q) => {
-                  const chosen = selectedAnswers[q.questionId];
-                  return (
-                    <div key={q.questionId} className="space-y-2">
-                      <p className="text-sm font-bold">{q.prompt}</p>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {q.options.map((opt) => {
-                          const isSelected = chosen === opt;
-                          const isCorrect = opt === q.correctAnswer;
-                          return (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() =>
-                                setSelectedAnswers((prev) => ({ ...prev, [q.questionId]: opt }))
-                              }
-                              className={`rounded-2xl border px-4 py-2.5 text-left text-xs font-semibold transition ${
-                                isSelected
-                                  ? isCorrect
-                                    ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
-                                    : "border-rose-400 bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
-                                  : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
-                              }`}
-                            >
-                              {opt}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {chosen && (
-                        <p className="text-xs font-semibold text-[#0E6B3B] dark:text-emerald-300">
-                          {chosen === q.correctAnswer ? "Correct! " : `Answer: ${q.correctAnswer}. `}
-                          {q.explanationBn}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
               </div>
             </div>
           </div>

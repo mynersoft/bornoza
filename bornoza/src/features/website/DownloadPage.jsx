@@ -52,7 +52,7 @@ const FEATURES = [
   {
     title: "Reading with Bangla Support",
     description:
-      "Read CEFR A1–C2 passages sentence by sentence with adjustable audio narration, tap-to-translate Bangla meanings, and comprehension checks.",
+      "Read CEFR A1–C2 passages sentence by sentence with adjustable audio narration and tap-to-translate Bangla meanings.",
     icon: FileText,
     tag: "CEFR A1–C2",
     accent: "green",

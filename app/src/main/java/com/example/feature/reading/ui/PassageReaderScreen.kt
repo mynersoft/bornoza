@@ -86,6 +86,7 @@ import com.example.feature.reading.audio.TextMatchComparator
 @Composable
 fun PassageReaderScreen(
     passageId: String,
+    readOnly: Boolean = false,
     viewModel: PassageReaderViewModel,
     onBack: () -> Unit
 ) {
@@ -96,8 +97,8 @@ fun PassageReaderScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(passageId) {
-        viewModel.loadPassage(passageId)
+    LaunchedEffect(passageId, readOnly) {
+        viewModel.loadPassage(passageId, readOnly = readOnly)
     }
 
     LaunchedEffect(uiState.progressMessage) {
@@ -175,7 +176,7 @@ fun PassageReaderScreen(
                     ) {
                         Text(uiState.error ?: "Passage unavailable.", color = pal.missing)
                         Button(
-                            onClick = { viewModel.loadPassage(passageId) },
+                            onClick = { viewModel.loadPassage(passageId, readOnly = readOnly) },
                             colors = ButtonDefaults.buttonColors(containerColor = pal.primary)
                         ) { Text("Retry") }
                     }
@@ -225,6 +226,25 @@ fun PassageReaderScreen(
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp))
                             )
+                        }
+
+                        if (uiState.isReadOnlyMode) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = pal.amberContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, pal.amber.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("reading_read_only_banner")
+                            ) {
+                                Text(
+                                    text = "Read-only preview (selected filter) — progress & completion are not counted.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = pal.textPrimary,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
                         }
 
                         // Provider-Independent Audio Player
@@ -300,6 +320,7 @@ fun PassageReaderScreen(
                                         expandedBengaliSentenceIds = uiState.expandedBengaliSentenceIds,
                                         showBengali = uiState.showBengali,
                                         isCompleted = uiState.progress?.status == "completed",
+                                        isReadOnlyMode = uiState.isReadOnlyMode,
                                         onPlaySentence = viewModel::playSentence,
                                         onToggleSentenceBengali = viewModel::toggleSentenceBengali,
                                         onWordTap = viewModel::onWordTapped,
@@ -318,18 +339,6 @@ fun PassageReaderScreen(
                                         onPlayActiveSentence = { viewModel.playSentence(audioState.activeSentenceIndex) },
                                         onPreviousSentence = viewModel::previousSentence,
                                         onNextSentence = viewModel::nextSentence
-                                    )
-                                }
-
-                                ReadingPracticeMode.READ_AND_UNDERSTAND -> {
-                                    ReadAndUnderstandModeContent(
-                                        questions = passage.questions,
-                                        quizState = uiState.quiz,
-                                        attempts = uiState.attempts,
-                                        showBengali = uiState.showBengali,
-                                        onSelectAnswer = viewModel::selectQuizAnswer,
-                                        onSubmitQuiz = viewModel::submitQuiz,
-                                        onResetQuiz = viewModel::clearQuizFeedback
                                     )
                                 }
                             }
@@ -362,6 +371,7 @@ internal fun ListenAndReadContent(
     expandedBengaliSentenceIds: Set<String>,
     showBengali: Boolean,
     isCompleted: Boolean,
+    isReadOnlyMode: Boolean = false,
     onPlaySentence: (Int) -> Unit,
     onToggleSentenceBengali: (String) -> Unit,
     onWordTap: (String) -> Unit,
@@ -502,35 +512,57 @@ internal fun ListenAndReadContent(
         }
 
         item {
-            if (isCompleted) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = pal.matchedBg,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+            when {
+                isReadOnlyMode -> {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = pal.amberContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, pal.amber.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("reading_listen_readonly_notice")
                     ) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = pal.matched)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Passage Completed", fontWeight = FontWeight.Bold, color = pal.matched)
+                        Text(
+                            text = "Read-only preview · Reading here will not mark passage completed",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = pal.textPrimary,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(14.dp)
+                        )
                     }
                 }
-            } else {
-                OutlinedButton(
-                    onClick = onMarkCompleted,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("mark_passage_completed_button")
-                ) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Mark Passage as Completed")
+                isCompleted -> {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = pal.matchedBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = pal.matched)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Passage Completed", fontWeight = FontWeight.Bold, color = pal.matched)
+                        }
+                    }
+                }
+                else -> {
+                    OutlinedButton(
+                        onClick = onMarkCompleted,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("mark_passage_completed_button")
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Mark Passage as Completed")
+                    }
                 }
             }
         }

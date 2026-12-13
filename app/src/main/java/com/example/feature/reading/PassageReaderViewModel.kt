@@ -55,13 +55,6 @@ data class ReadAloudUiState(
     val savedAttemptMessage: String? = null
 )
 
-data class QuizUiState(
-    val selectedAnswers: Map<String, String> = emptyMap(),
-    val isSubmitting: Boolean = false,
-    val latestAttempt: ReadingAttemptRecord? = null,
-    val submitError: String? = null
-)
-
 data class PassageReaderUiState(
     val loading: Boolean = true,
     val error: String? = null,
@@ -76,9 +69,9 @@ data class PassageReaderUiState(
     val totalSessionSeconds: Int = 0,
     val isSavingProgress: Boolean = false,
     val progressMessage: String? = null,
+    val isReadOnlyMode: Boolean = false,
     val wordPopup: WordPopupState = WordPopupState(),
-    val readAloud: ReadAloudUiState = ReadAloudUiState(),
-    val quiz: QuizUiState = QuizUiState()
+    val readAloud: ReadAloudUiState = ReadAloudUiState()
 )
 
 class PassageReaderViewModel(
@@ -119,6 +112,7 @@ class PassageReaderViewModel(
     private var dailyGoalMinutes = 15
     private var hasDailyGoalContext = false
     private var sessionElapsedSeconds = 0
+    private var isReadOnly = false
 
     fun setDailyGoalContext(todayMinutes: Int, goalMinutes: Int) {
         baselineTodayMinutes = todayMinutes.coerceAtLeast(0)
@@ -130,20 +124,22 @@ class PassageReaderViewModel(
         _celebrationEvent.value = null
     }
 
-    fun loadPassage(passageId: String) {
+    fun loadPassage(passageId: String, readOnly: Boolean = false) {
         if (passageId.isBlank()) return
         activePassageId = passageId
+        isReadOnly = readOnly
         unsavedSeconds = 0
         sessionElapsedSeconds = 0
         dirtySentenceState = false
+        periodicSaveJob?.cancel()
 
         viewModelScope.launch {
-            _uiState.update { it.copy(loading = true, error = null) }
+            _uiState.update { it.copy(loading = true, error = null, isReadOnlyMode = readOnly) }
 
             val settingsResult = repository.fetchSettings()
             val bundleResult = repository.fetchPassageDetail(passageId)
 
-            if (!hasDailyGoalContext) {
+            if (!readOnly && !hasDailyGoalContext) {
                 repository.fetchDashboard().onSuccess { dash ->
                     baselineTodayMinutes = dash.stats.todayMinutes.coerceAtLeast(0)
                     dailyGoalMinutes = dash.stats.dailyGoalMinutes.coerceAtLeast(1)
@@ -189,6 +185,7 @@ class PassageReaderViewModel(
                             expandedBengaliSentenceIds = emptySet(),
                             lastSentenceIndex = initialIdx,
                             totalSessionSeconds = prog?.totalSeconds ?: 0,
+                            isReadOnlyMode = readOnly,
                             readAloud = it.readAloud.copy(
                                 micStatusMessage = if (!sttSupported) {
                                     "Speech recognition is not supported on this device."
@@ -196,7 +193,9 @@ class PassageReaderViewModel(
                             )
                         )
                     }
-                    startPeriodicProgressLoop()
+                    if (!readOnly) {
+                        startPeriodicProgressLoop()
+                    }
                 },
                 onFailure = { err ->
                     _uiState.update {
@@ -339,6 +338,7 @@ class PassageReaderViewModel(
     }
 
     fun markPassageCompleted() {
+        if (isReadOnly) return
         val allIds = _uiState.value.passage?.sentences?.map { it.sentenceId }.orEmpty()
         _uiState.update {
             dirtySentenceState = true
@@ -351,6 +351,7 @@ class PassageReaderViewModel(
     }
 
     fun flushProgress(markCompleted: Boolean = false) {
+        if (isReadOnly) return
         val passage = _uiState.value.passage ?: return
         if (activePassageId.isBlank()) return
         val delta = unsavedSeconds
@@ -601,6 +602,17 @@ class PassageReaderViewModel(
     }
 
     private fun persistReadAloudAttempt(comp: TextMatchComparisonResult) {
+        if (isReadOnly) {
+            _uiState.update {
+                it.copy(
+                    readAloud = it.readAloud.copy(
+                        isSavingAttempt = false,
+                        savedAttemptMessage = "Read-only match: ${comp.matchPercent}% (not saved)"
+                    )
+                )
+            }
+            return
+        }
         val passageId = _uiState.value.passage?.summary?.id ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(readAloud = it.readAloud.copy(isSavingAttempt = true)) }
@@ -627,57 +639,6 @@ class PassageReaderViewModel(
                     _uiState.update { it.copy(readAloud = it.readAloud.copy(isSavingAttempt = false)) }
                 }
             )
-        }
-    }
-
-    // ---------- READ & UNDERSTAND (COMPREHENSION QUIZ) ----------
-
-    fun selectQuizAnswer(questionId: String, answer: String) {
-        _uiState.update { state ->
-            val next = state.quiz.selectedAnswers + (questionId to answer)
-            state.copy(quiz = state.quiz.copy(selectedAnswers = next, submitError = null))
-        }
-    }
-
-    fun submitQuiz() {
-        val passage = _uiState.value.passage ?: return
-        if (passage.questions.isEmpty()) return
-        val answers = _uiState.value.quiz.selectedAnswers
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(quiz = it.quiz.copy(isSubmitting = true, submitError = null)) }
-            val result = repository.submitComprehensionAttempt(passage.summary.id, answers)
-            result.fold(
-                onSuccess = { attempt ->
-                    _uiState.update {
-                        it.copy(
-                            attempts = listOf(attempt) + it.attempts,
-                            quiz = it.quiz.copy(
-                                isSubmitting = false,
-                                latestAttempt = attempt,
-                                submitError = null
-                            )
-                        )
-                    }
-                    flushProgress(markCompleted = false)
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            quiz = it.quiz.copy(
-                                isSubmitting = false,
-                                submitError = err.message ?: "Failed to submit quiz."
-                            )
-                        )
-                    }
-                }
-            )
-        }
-    }
-
-    fun clearQuizFeedback() {
-        _uiState.update {
-            it.copy(quiz = it.quiz.copy(latestAttempt = null, selectedAnswers = emptyMap(), submitError = null))
         }
     }
 

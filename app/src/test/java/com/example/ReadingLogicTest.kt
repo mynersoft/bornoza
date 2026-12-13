@@ -129,4 +129,27 @@ class ReadingLogicTest {
         // Preserve already-present sentence.bn
         assertEquals("সে আমাকে পড়াশোনায় সাহায্য করে।", aligned[2].bn)
     }
+
+    @Test
+    fun `reading dashboard filter detects temporary level, category, or search filters`() {
+        val defaultState = com.example.feature.reading.ReadingDashboardFilterState(
+            selectedLevel = "A2",
+            profileLevel = "A2"
+        )
+        assertEquals(false, defaultState.isTemporaryFilterActive)
+        assertEquals(true, defaultState.copy(selectedLevel = "B1").isTemporaryFilterActive)
+        assertEquals(true, defaultState.copy(selectedCategoryId = "cat_1").isTemporaryFilterActive)
+        assertEquals(true, defaultState.copy(searchQuery = "park").isTemporaryFilterActive)
+    }
+
+    @Test
+    fun `reading practice modes include only Listen and Read and Read Aloud`() {
+        assertEquals(
+            listOf(
+                com.example.domain.model.ReadingPracticeMode.LISTEN_AND_READ,
+                com.example.domain.model.ReadingPracticeMode.READ_ALOUD
+            ),
+            com.example.domain.model.ReadingPracticeMode.entries
+        )
+    }
 }

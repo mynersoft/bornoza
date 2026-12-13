@@ -233,8 +233,7 @@ data class TextMatchComparisonResult(
 
 enum class ReadingPracticeMode(val label: String) {
     LISTEN_AND_READ("Listen & Read"),
-    READ_ALOUD("Read Aloud"),
-    READ_AND_UNDERSTAND("Read & Understand")
+    READ_ALOUD("Read Aloud")
 }
 
 enum class ReadingAccent(val code: String, val shortLabel: String, val label: String) {

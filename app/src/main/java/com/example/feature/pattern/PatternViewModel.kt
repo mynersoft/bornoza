@@ -27,6 +27,8 @@ data class PatternListUiState(
     val patterns: List<PatternSummary> = emptyList(),
     val selectedCategory: String = "All",
     val selectedLevel: String = "ALL",
+    val profileLevel: String? = null,
+    val isReadOnlyMode: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -38,7 +40,8 @@ data class PatternDetailUiState(
     val previousPattern: PatternSummary? = null,
     val nextPattern: PatternSummary? = null,
     val currentPosition: Int = 0,
-    val totalPatterns: Int = 0
+    val totalPatterns: Int = 0,
+    val isReadOnlyMode: Boolean = false
 )
 
 class PatternViewModel(
@@ -65,8 +68,56 @@ class PatternViewModel(
         (syncManager?.observeSyncUiState(currentUid()) ?: MutableStateFlow(OfflineSyncUiState()))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), OfflineSyncUiState())
 
+    private var initialLevelApplied = false
+    private var userSelectedLevel = false
+
     init {
+        loadPreferredLevel()
         loadPatterns()
+    }
+
+    private fun loadPreferredLevel() {
+        viewModelScope.launch {
+            val pref = repository.fetchPreferredPatternsLevel() ?: return@launch
+            _listState.update { state ->
+                val nextSelectedLevel = if (!initialLevelApplied && !userSelectedLevel) {
+                    pref
+                } else {
+                    state.selectedLevel
+                }
+                initialLevelApplied = true
+                val readOnly = isReadOnlyFilter(
+                    selectedLevel = nextSelectedLevel,
+                    selectedCategory = state.selectedCategory,
+                    profileLevel = pref
+                )
+                state.copy(
+                    profileLevel = pref,
+                    selectedLevel = nextSelectedLevel,
+                    isReadOnlyMode = readOnly
+                )
+            }
+            refreshDetailNavigationAndReadOnly()
+        }
+    }
+
+    private fun refreshDetailNavigationAndReadOnly() {
+        val listVal = _listState.value
+        val currentId = _detailState.value.selectedPatternId
+        if (!currentId.isNullOrBlank()) {
+            val nav = resolveNavigation(currentId)
+            _detailState.update {
+                it.copy(
+                    previousPattern = nav.previous,
+                    nextPattern = nav.next,
+                    currentPosition = nav.position,
+                    totalPatterns = nav.total,
+                    isReadOnlyMode = listVal.isReadOnlyMode
+                )
+            }
+        } else {
+            _detailState.update { it.copy(isReadOnlyMode = listVal.isReadOnlyMode) }
+        }
     }
 
     fun triggerManualSync() {
@@ -80,6 +131,7 @@ class PatternViewModel(
     }
 
     fun onPatternPracticeCompleted(context: Context, pattern: PatternDetail) {
+        if (_listState.value.isReadOnlyMode) return
         _listState.update { state ->
             state.copy(
                 patterns = state.patterns.map { item ->
@@ -223,6 +275,7 @@ class PatternViewModel(
 
     fun selectPattern(patternId: String) {
         val nav = resolveNavigation(patternId)
+        val readOnly = _listState.value.isReadOnlyMode
         val immediate = repository.getImmediateCachedDetail(patternId)
         if (immediate != null) {
             _detailState.value = PatternDetailUiState(
@@ -233,7 +286,8 @@ class PatternViewModel(
                 previousPattern = nav.previous,
                 nextPattern = nav.next,
                 currentPosition = nav.position,
-                totalPatterns = nav.total
+                totalPatterns = nav.total,
+                isReadOnlyMode = readOnly
             )
             prefetchAdjacentPatterns(nav)
             return
@@ -249,7 +303,8 @@ class PatternViewModel(
                     previousPattern = nav.previous,
                     nextPattern = nav.next,
                     currentPosition = nav.position,
-                    totalPatterns = nav.total
+                    totalPatterns = nav.total,
+                    isReadOnlyMode = _listState.value.isReadOnlyMode
                 )
             }
             repository.fetchPatternDetail(patternId)
@@ -263,7 +318,8 @@ class PatternViewModel(
                             previousPattern = refreshedNav.previous,
                             nextPattern = refreshedNav.next,
                             currentPosition = refreshedNav.position,
-                            totalPatterns = refreshedNav.total
+                            totalPatterns = refreshedNav.total,
+                            isReadOnlyMode = _listState.value.isReadOnlyMode
                         )
                     }
                     prefetchAdjacentPatterns(refreshedNav)
@@ -285,7 +341,7 @@ class PatternViewModel(
         val currentId = currentState.selectedPatternId ?: currentState.pattern?.id.orEmpty()
         val currentTitle = currentState.pattern?.title
             ?: _listState.value.patterns.firstOrNull { it.id == currentId }?.title.orEmpty()
-        if (currentId.isNotBlank()) {
+        if (!_listState.value.isReadOnlyMode && currentId.isNotBlank()) {
             markPatternDoneInternal(context, currentId, currentTitle)
         }
         selectPattern(next.id)
@@ -293,6 +349,7 @@ class PatternViewModel(
     }
 
     fun markCurrentPatternCompleted(context: Context? = null) {
+        if (_listState.value.isReadOnlyMode) return
         val currentState = _detailState.value
         val currentId = currentState.selectedPatternId ?: currentState.pattern?.id.orEmpty()
         val currentTitle = currentState.pattern?.title
@@ -309,21 +366,52 @@ class PatternViewModel(
     }
 
     fun selectCategory(category: String) {
-        _listState.update { it.copy(selectedCategory = category.trim().ifBlank { "All" }) }
+        val clean = category.trim().ifBlank { "All" }
+        _listState.update { state ->
+            val readOnly = isReadOnlyFilter(
+                selectedLevel = state.selectedLevel,
+                selectedCategory = clean,
+                profileLevel = state.profileLevel
+            )
+            state.copy(selectedCategory = clean, isReadOnlyMode = readOnly)
+        }
+        refreshDetailNavigationAndReadOnly()
     }
 
     fun selectLevel(level: String) {
+        userSelectedLevel = true
         val normalized = level.trim().uppercase()
-        _listState.update {
-            it.copy(selectedLevel = if (normalized in setOf("A1", "A2", "B1", "B2", "C1", "C2")) normalized else "ALL")
+        val resolved = if (normalized in setOf("A1", "A2", "B1", "B2", "C1", "C2")) normalized else "ALL"
+        _listState.update { state ->
+            val readOnly = isReadOnlyFilter(
+                selectedLevel = resolved,
+                selectedCategory = state.selectedCategory,
+                profileLevel = state.profileLevel
+            )
+            state.copy(selectedLevel = resolved, isReadOnlyMode = readOnly)
         }
+        refreshDetailNavigationAndReadOnly()
     }
 
     fun clearSelectedPattern() {
-        _detailState.value = PatternDetailUiState()
+        _detailState.value = PatternDetailUiState(isReadOnlyMode = _listState.value.isReadOnlyMode)
     }
 
     companion object {
+        internal fun isReadOnlyFilter(
+            selectedLevel: String,
+            selectedCategory: String,
+            profileLevel: String?
+        ): Boolean {
+            val hasTempCategory = !selectedCategory.equals("All", ignoreCase = true)
+            val hasTempLevel = if (!profileLevel.isNullOrBlank()) {
+                !selectedLevel.equals(profileLevel, ignoreCase = true)
+            } else {
+                !selectedLevel.equals("ALL", ignoreCase = true)
+            }
+            return hasTempCategory || hasTempLevel
+        }
+
         internal fun activePatternSequence(
             patterns: List<PatternSummary>,
             selectedCategory: String,

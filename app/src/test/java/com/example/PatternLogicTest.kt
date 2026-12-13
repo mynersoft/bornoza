@@ -91,4 +91,14 @@ class PatternLogicTest {
         assertEquals(0, state.currentPosition)
         assertEquals(0, state.totalPatterns)
     }
+
+    @Test
+    fun `isReadOnlyFilter enables read-only only when level or category diverges from profile`() {
+        assertEquals(false, PatternViewModel.isReadOnlyFilter("A1", "All", "A1"))
+        assertEquals(false, PatternViewModel.isReadOnlyFilter("ALL", "All", null))
+        assertEquals(true, PatternViewModel.isReadOnlyFilter("B1", "All", "A1"))
+        assertEquals(true, PatternViewModel.isReadOnlyFilter("ALL", "All", "A1"))
+        assertEquals(true, PatternViewModel.isReadOnlyFilter("A1", "Daily Life", "A1"))
+        assertEquals(true, PatternViewModel.isReadOnlyFilter("A2", "All", null))
+    }
 }

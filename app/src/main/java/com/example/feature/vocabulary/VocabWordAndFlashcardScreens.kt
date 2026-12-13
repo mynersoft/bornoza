@@ -75,6 +75,7 @@ import com.example.core.common.UiState
 import com.example.core.network.NetworkClient
 import com.example.core.network.NetworkMonitor
 import com.example.domain.model.DailyWordsData
+import com.example.domain.model.VocabCategorySummary
 import com.example.domain.model.VocabWord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,7 +95,13 @@ fun WordDetailDeckScreen(
     onToggleBookmark: (String) -> Unit,
     onKnowWord: (String, Boolean) -> Unit,
     onWordShown: (String) -> Unit = {},
-    isOnlineOverride: Boolean? = null
+    isOnlineOverride: Boolean? = null,
+    readOnlyMode: Boolean = false,
+    activeLevel: String = "A1",
+    categories: List<VocabCategorySummary> = emptyList(),
+    activeCategoryId: String = "",
+    onSelectTempLevel: ((String) -> Unit)? = null,
+    onSelectCategory: ((String) -> Unit)? = null
 ) {
     val pal = vocabPalette()
     val context = LocalContext.current
@@ -124,7 +131,10 @@ fun WordDetailDeckScreen(
         topBar = {
             VocabTopBar(
                 title = "Learn Word",
-                subtitle = if (deck.isNotEmpty()) "Word ${currentIndex + 1} of ${deck.size}" else null,
+                subtitle = if (deck.isNotEmpty()) {
+                    if (readOnlyMode) "Word ${currentIndex + 1} of ${deck.size} · Read-only"
+                    else "Word ${currentIndex + 1} of ${deck.size}"
+                } else null,
                 onBack = onBack,
                 actions = {
                     if (currentWord != null) {
@@ -170,11 +180,31 @@ fun WordDetailDeckScreen(
                         modifier = Modifier.widthIn(max = 600.dp)
                     )
                 currentWord == null ->
-                    VocabEmptyState(
-                        title = "No words available",
-                        subtitle = "All words are learned or none are published yet.",
-                        modifier = Modifier.widthIn(max = 600.dp)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (onSelectTempLevel != null) {
+                            VocabLevelAndCategoryFilterBar(
+                                activeLevel = activeLevel,
+                                categories = categories,
+                                activeCategoryId = activeCategoryId,
+                                onSelectLevel = onSelectTempLevel,
+                                onSelectCategory = onSelectCategory,
+                                hintText = if (readOnlyMode) {
+                                    "Reading by selected level/category — clicking Next will not mark words as known."
+                                } else null
+                            )
+                        }
+                        VocabEmptyState(
+                            title = "No words available",
+                            subtitle = "No matching words found for this selection.",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 else -> {
                     LazyColumn(
                         modifier = Modifier
@@ -186,6 +216,30 @@ fun WordDetailDeckScreen(
                     ) {
                         if (!feedback.message.isNullOrBlank()) {
                             item { VocabFeedbackBanner(message = feedback.message, isError = feedback.isError) }
+                        }
+
+                        if (onSelectTempLevel != null) {
+                            item {
+                                VocabLevelAndCategoryFilterBar(
+                                    activeLevel = activeLevel,
+                                    categories = categories,
+                                    activeCategoryId = activeCategoryId,
+                                    onSelectLevel = onSelectTempLevel,
+                                    onSelectCategory = onSelectCategory,
+                                    hintText = if (readOnlyMode) {
+                                        "Reading by selected level/category — clicking Next will not mark words as known."
+                                    } else null
+                                )
+                            }
+                        } else if (readOnlyMode) {
+                            item {
+                                Text(
+                                    text = "Reading mode — clicking Next will not mark words as known.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = pal.textSecondary,
+                                    modifier = Modifier.testTag("vocab_readonly_hint")
+                                )
+                            }
                         }
 
                         // Optional word image
@@ -429,7 +483,7 @@ fun WordDetailDeckScreen(
                             }
                         }
 
-                        // Navigation Buttons: Previous + Next (marks current word as known)
+                        // Navigation Buttons: Previous + Next (marks known only in daily learning mode)
                         item {
                             val isLastWord = currentIndex >= deck.lastIndex
                             Row(
@@ -455,7 +509,13 @@ fun WordDetailDeckScreen(
                                     Text("Previous", fontWeight = FontWeight.SemiBold)
                                 }
                                 Button(
-                                    onClick = { onKnowWord(currentWord.id, true) },
+                                    onClick = {
+                                        if (readOnlyMode) {
+                                            if (isLastWord) onBack() else onMove(1)
+                                        } else {
+                                            onKnowWord(currentWord.id, true)
+                                        }
+                                    },
                                     enabled = !feedback.busy,
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -477,7 +537,11 @@ fun WordDetailDeckScreen(
                                         Spacer(Modifier.width(8.dp))
                                     }
                                     Text(
-                                        text = if (isLastWord) "Finish" else "Next",
+                                        text = when {
+                                            isLastWord && readOnlyMode -> "Done"
+                                            isLastWord -> "Finish"
+                                            else -> "Next"
+                                        },
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Spacer(Modifier.width(6.dp))
@@ -507,7 +571,12 @@ fun FlashcardsScreen(
     onMove: (Int) -> Unit,
     onKnowWord: (String, Boolean) -> Unit,
     onToggleBookmark: ((String) -> Unit)? = null,
-    onWordShown: (String) -> Unit = {}
+    onWordShown: (String) -> Unit = {},
+    activeLevel: String = "A1",
+    categories: List<VocabCategorySummary> = emptyList(),
+    activeCategoryId: String = "",
+    onSelectTempLevel: ((String) -> Unit)? = null,
+    onSelectCategory: ((String) -> Unit)? = null
 ) {
     val pal = vocabPalette()
     val context = LocalContext.current
@@ -569,11 +638,27 @@ fun FlashcardsScreen(
                         modifier = Modifier.widthIn(max = 600.dp)
                     )
                 word == null ->
-                    VocabEmptyState(
-                        title = "No flashcards ready",
-                        subtitle = "Load today's daily words first to practice flashcards.",
-                        modifier = Modifier.widthIn(max = 600.dp)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (onSelectTempLevel != null) {
+                            VocabLevelAndCategoryFilterBar(
+                                activeLevel = activeLevel,
+                                categories = categories,
+                                activeCategoryId = activeCategoryId,
+                                onSelectLevel = onSelectTempLevel,
+                                onSelectCategory = onSelectCategory
+                            )
+                        }
+                        VocabEmptyState(
+                            title = "No flashcards ready",
+                            subtitle = "Load today's daily words first or try another level/category.",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 else -> {
                     Column(
                         modifier = Modifier
@@ -581,6 +666,15 @@ fun FlashcardsScreen(
                             .fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        if (onSelectTempLevel != null) {
+                            VocabLevelAndCategoryFilterBar(
+                                activeLevel = activeLevel,
+                                categories = categories,
+                                activeCategoryId = activeCategoryId,
+                                onSelectLevel = onSelectTempLevel,
+                                onSelectCategory = onSelectCategory
+                            )
+                        }
                         if (!feedback.message.isNullOrBlank()) {
                             VocabFeedbackBanner(message = feedback.message, isError = feedback.isError)
                         }

@@ -372,8 +372,20 @@ export function VocabularyPage() {
     navigateTo("speaking");
   };
 
+  const isTempFilterActive = Boolean(activeTempDailyParam || tempCategoryId);
+  const isReadOnlyLearnDeck = isTempFilterActive || deckSource === "custom";
+
   const handleKnowWord = async (wordId, knowsWord) => {
     setBanner(null);
+
+    if (isReadOnlyLearnDeck && knowsWord !== false && screen === "word_detail") {
+      if (deckIndex + 1 < deck.length) {
+        setDeckIndex((idx) => idx + 1);
+      } else {
+        navigateBack();
+      }
+      return;
+    }
 
     const existingWord = deck.find((w) => w.id === wordId);
     const wasAlreadyLearned = Boolean(
@@ -405,24 +417,32 @@ export function VocabularyPage() {
 
     // 1. Update UI & local state immediately (0ms delay on Next click)
     setDeck((prev) => patchDeckWords(prev));
-    setDailySession((prev) => {
-      if (!prev) return prev;
-      const cap = prev.dailyGoal || deck.length || 5;
-      const nextDone = wasAlreadyLearned
-        ? prev.newWordsDone || 0
-        : Math.min(cap, (prev.newWordsDone || 0) + 1);
-      return {
-        ...prev,
-        words: patchDeckWords(prev.words),
-        newWordsDone: nextDone,
-        isGoalCompleted: Boolean(prev.isGoalCompleted || nextDone >= cap),
-      };
-    });
+    const countsTowardDailySession = deckSource === "daily" && !isTempFilterActive;
+    if (countsTowardDailySession) {
+      setDailySession((prev) => {
+        if (!prev) return prev;
+        const cap = prev.dailyGoal || deck.length || 5;
+        const nextDone = wasAlreadyLearned
+          ? prev.newWordsDone || 0
+          : Math.min(cap, (prev.newWordsDone || 0) + 1);
+        return {
+          ...prev,
+          words: patchDeckWords(prev.words),
+          newWordsDone: nextDone,
+          isGoalCompleted: Boolean(prev.isGoalCompleted || nextDone >= cap),
+        };
+      });
 
-    if (deckIndex + 1 < deck.length) {
-      setDeckIndex((idx) => idx + 1);
+      if (deckIndex + 1 < deck.length) {
+        setDeckIndex((idx) => idx + 1);
+      } else {
+        setCelebrationOpen(true);
+      }
     } else {
-      setCelebrationOpen(true);
+      setDailySession((prev) => (prev ? { ...prev, words: patchDeckWords(prev.words) } : prev));
+      if (deckIndex + 1 < deck.length) {
+        setDeckIndex((idx) => idx + 1);
+      }
     }
 
     // Optimistically update TanStack Query cache without re-sorting mid-session
@@ -431,6 +451,12 @@ export function VocabularyPage() {
       queryKeys.vocabDaily(uid, activeTempDailyParam, tempCategoryId),
       (old) => {
         if (!old) return old;
+        if (!countsTowardDailySession) {
+          return {
+            ...old,
+            words: patchDeckWords(old.words),
+          };
+        }
         const cap = old.dailyGoal || old.words?.length || 5;
         const nextDone = wasAlreadyLearned
           ? old.newWordsDone || 0
@@ -864,6 +890,7 @@ export function VocabularyPage() {
           deck={deck}
           currentIndex={deckIndex}
           autoPronounce={autoPronounce}
+          readOnlyMode={isReadOnlyLearnDeck}
           activeLevel={effectiveVocabLevel}
           categories={categories}
           activeCategoryId={tempCategoryId}

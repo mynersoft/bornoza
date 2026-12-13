@@ -2,6 +2,9 @@ package com.example
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,7 +14,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.common.UiState
 import com.example.data.repository.VocabularyRepository
+import com.example.domain.model.DailyWordsData
 import com.example.domain.model.SentenceCheckIssue
 import com.example.domain.model.SentenceCheckResult
 import com.example.domain.model.SentenceToolsStatus
@@ -22,7 +27,9 @@ import com.example.feature.vocabulary.LocalVocabDarkTheme
 import com.example.feature.vocabulary.QuizUiState
 import com.example.feature.vocabulary.SentenceRuleChecker
 import com.example.feature.vocabulary.SentenceUiState
+import com.example.feature.vocabulary.VocabActionFeedback
 import com.example.feature.vocabulary.VocabSentenceBuildingScreen
+import com.example.feature.vocabulary.WordDetailDeckScreen
 import com.example.ui.theme.EnglishAITheme
 import com.example.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.runBlocking
@@ -326,4 +333,100 @@ class VocabularyLogicTest {
         composeRule.onNodeWithText("AI Teacher").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("AI Teacher: ON").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun `WordDetailDeckScreen in readOnlyMode moves through words without calling onKnowWord`() {
+        val w1 = VocabWord(id = "w1", word = "achieve", meaning = "অর্জন করা", partOfSpeech = "verb", level = "B1")
+        val w2 = VocabWord(id = "w2", word = "adapt", meaning = "মানিয়ে নেওয়া", partOfSpeech = "verb", level = "B1")
+        val deck = listOf(w1, w2)
+        var currentIndex by mutableIntStateOf(0)
+        var knowWordCalls = 0
+        var backCalls = 0
+
+        composeRule.setContent {
+            EnglishAITheme(darkTheme = false) {
+                CompositionLocalProvider(
+                    LocalIsDarkTheme provides false,
+                    LocalVocabDarkTheme provides false
+                ) {
+                    WordDetailDeckScreen(
+                        dailyState = UiState.Success(DailyWordsData(words = deck)),
+                        deck = deck,
+                        currentIndex = currentIndex,
+                        autoPronounce = false,
+                        feedback = VocabActionFeedback(),
+                        onBack = { backCalls += 1 },
+                        onRetry = {},
+                        onMove = { delta -> currentIndex = (currentIndex + delta).coerceIn(0, deck.lastIndex) },
+                        onToggleBookmark = {},
+                        onKnowWord = { _, _ -> knowWordCalls += 1 },
+                        isOnlineOverride = false,
+                        readOnlyMode = true,
+                        activeLevel = "B1",
+                        onSelectTempLevel = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Word 1 of 2 · Read-only").assertIsDisplayed()
+        composeRule.onNodeWithTag("vocab_detail_list")
+            .performScrollToNode(hasTestTag("vocab_next_button"))
+        composeRule.onNodeWithTag("vocab_next_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, currentIndex)
+        assertEquals(0, knowWordCalls)
+        assertEquals(0, backCalls)
+
+        composeRule.onNodeWithText("Word 2 of 2 · Read-only").assertIsDisplayed()
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
+        composeRule.onNodeWithTag("vocab_next_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, knowWordCalls)
+        assertEquals(1, backCalls)
+    }
+
+    @Test
+    fun `WordDetailDeckScreen in daily mode calls onKnowWord on Next click`() {
+        val w1 = VocabWord(id = "w1", word = "bright", meaning = "উজ্জ্বল", partOfSpeech = "adjective", level = "A1")
+        val w2 = VocabWord(id = "w2", word = "calm", meaning = "শান্ত", partOfSpeech = "adjective", level = "A1")
+        val deck = listOf(w1, w2)
+        val recordedCalls = mutableListOf<Pair<String, Boolean>>()
+
+        composeRule.setContent {
+            EnglishAITheme(darkTheme = false) {
+                CompositionLocalProvider(
+                    LocalIsDarkTheme provides false,
+                    LocalVocabDarkTheme provides false
+                ) {
+                    WordDetailDeckScreen(
+                        dailyState = UiState.Success(DailyWordsData(words = deck)),
+                        deck = deck,
+                        currentIndex = 0,
+                        autoPronounce = false,
+                        feedback = VocabActionFeedback(),
+                        onBack = {},
+                        onRetry = {},
+                        onMove = {},
+                        onToggleBookmark = {},
+                        onKnowWord = { id, knows -> recordedCalls.add(id to knows) },
+                        isOnlineOverride = false,
+                        readOnlyMode = false,
+                        activeLevel = "A1"
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Word 1 of 2").assertIsDisplayed()
+        composeRule.onNodeWithTag("vocab_detail_list")
+            .performScrollToNode(hasTestTag("vocab_next_button"))
+        composeRule.onNodeWithTag("vocab_next_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("w1" to true), recordedCalls)
+    }
 }
+

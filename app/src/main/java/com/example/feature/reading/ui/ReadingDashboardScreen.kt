@@ -81,7 +81,7 @@ import com.example.feature.reading.ReadingDashboardViewModel
 fun ReadingDashboardScreen(
     viewModel: ReadingDashboardViewModel,
     onBack: () -> Unit,
-    onOpenPassage: (String) -> Unit,
+    onOpenPassage: (String, Boolean) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val dashboardState by viewModel.dashboardState.collectAsStateWithLifecycle()
@@ -104,7 +104,7 @@ fun ReadingDashboardScreen(
         topBar = {
             ReadingTopBar(
                 title = "Reading Practice",
-                subtitle = "Listen, read aloud & understand",
+                subtitle = "Listen & read aloud",
                 onBack = onBack,
                 actions = {
                     IconButton(
@@ -183,7 +183,8 @@ fun ReadingDashboardScreen(
                         onSearchChange = viewModel::updateSearchQuery,
                         onClearFilters = viewModel::clearFilters,
                         onLoadMore = viewModel::loadMorePassages,
-                        onOpenPassage = onOpenPassage
+                        onOpenPassage = { id -> onOpenPassage(id, false) },
+                        onOpenPassageWithReadOnly = onOpenPassage
                     )
                 }
             }
@@ -209,9 +210,11 @@ internal fun ReadingDashboardBody(
     onSearchChange: (String) -> Unit,
     onClearFilters: () -> Unit,
     onLoadMore: () -> Unit,
-    onOpenPassage: (String) -> Unit
+    onOpenPassage: (String) -> Unit,
+    onOpenPassageWithReadOnly: ((String, Boolean) -> Unit)? = null
 ) {
     val pal = readingPalette()
+    val openPassage: (String, Boolean) -> Unit = onOpenPassageWithReadOnly ?: { id, _ -> onOpenPassage(id) }
 
     LazyColumn(
         modifier = Modifier
@@ -240,7 +243,7 @@ internal fun ReadingDashboardBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable { onOpenPassage(resume.id) }
+                        .clickable { openPassage(resume.id, false) }
                         .testTag("continue_reading_card")
                 ) {
                     Row(
@@ -325,7 +328,10 @@ internal fun ReadingDashboardBody(
                     }
                 } else {
                     items(filterState.passages, key = { it.id }) { passage ->
-                        PassageSummaryCard(passage = passage, onClick = { onOpenPassage(passage.id) })
+                        PassageSummaryCard(
+                            passage = passage,
+                            onClick = { openPassage(passage.id, filterState.isTemporaryFilterActive) }
+                        )
                     }
                     if (filterState.page < filterState.totalPages) {
                         item {
@@ -357,7 +363,7 @@ internal fun ReadingDashboardBody(
                     }
                 } else {
                     items(data.recommended, key = { it.id }) { passage ->
-                        PassageSummaryCard(passage = passage, badge = "Recommended", onClick = { onOpenPassage(passage.id) })
+                        PassageSummaryCard(passage = passage, badge = "Recommended", onClick = { openPassage(passage.id, false) })
                     }
                 }
             }
@@ -369,7 +375,7 @@ internal fun ReadingDashboardBody(
                     }
                 } else {
                     items(data.recent, key = { it.id }) { passage ->
-                        PassageSummaryCard(passage = passage, onClick = { onOpenPassage(passage.id) })
+                        PassageSummaryCard(passage = passage, onClick = { openPassage(passage.id, false) })
                     }
                 }
             }
@@ -377,11 +383,11 @@ internal fun ReadingDashboardBody(
             ReadingDashboardSection.HISTORY -> {
                 if (data.history.isEmpty()) {
                     item {
-                        EmptyReadingCard("No attempts recorded yet", "Complete Read Aloud or Read & Understand quizzes inside any passage.")
+                        EmptyReadingCard("No attempts recorded yet", "Complete Read Aloud inside any passage.")
                     }
                 } else {
                     items(data.history, key = { it.id }) { attempt ->
-                        AttemptHistoryRow(attempt = attempt, onOpenPassage = onOpenPassage)
+                        AttemptHistoryRow(attempt = attempt, onOpenPassage = { id -> openPassage(id, false) })
                     }
                 }
             }
@@ -466,7 +472,18 @@ private fun PassageFiltersPanel(
             }
         }
 
-        if (filterState.selectedLevel != "ALL" || filterState.selectedCategoryId.isNotBlank() || filterState.searchQuery.isNotBlank()) {
+        Text(
+            text = if (filterState.isTemporaryFilterActive) {
+                "Read-only filter active (Profile CEFR: ${filterState.profileLevel}) · Opening a passage here won't count progress"
+            } else {
+                "Profile Reading CEFR: ${filterState.profileLevel} · Switching level or category here is read-only"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = if (filterState.isTemporaryFilterActive) pal.primary else pal.textSecondary,
+            modifier = Modifier.testTag("reading_filter_mode_hint")
+        )
+
+        if (filterState.isTemporaryFilterActive) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onClearFilters) {
                     Text("Reset Filters", color = pal.primary)
@@ -545,7 +562,7 @@ private fun PassageSummaryCard(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = pal.textSecondary, modifier = Modifier.size(14.dp))
-                    Text("${passage.sentenceCount} sentences · ${passage.questionCount} quiz", style = MaterialTheme.typography.labelSmall, color = pal.textSecondary)
+                    Text("${passage.sentenceCount} sentences", style = MaterialTheme.typography.labelSmall, color = pal.textSecondary)
                 }
             }
         }
@@ -558,7 +575,7 @@ private fun AttemptHistoryRow(
     onOpenPassage: (String) -> Unit
 ) {
     val pal = readingPalette()
-    val modeLabel = if (attempt.mode == "read_aloud") "Read Aloud · Text Matching" else "Read & Understand"
+    val modeLabel = if (attempt.mode == "read_aloud") "Read Aloud · Text Matching" else "Reading"
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = pal.card,

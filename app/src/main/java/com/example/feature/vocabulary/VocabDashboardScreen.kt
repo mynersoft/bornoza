@@ -91,6 +91,10 @@ fun VocabularyDashboardScreen(
     dashboardState: UiState<VocabDashboardData>,
     feedback: VocabActionFeedback,
     syncState: OfflineSyncUiState = OfflineSyncUiState(),
+    profileLevel: String = "A1",
+    activeLevel: String = "A1",
+    categories: List<VocabCategorySummary> = emptyList(),
+    onSelectTempLevel: ((String) -> Unit)? = null,
     bottomBar: @Composable () -> Unit = {},
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -297,6 +301,27 @@ fun VocabularyDashboardScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        if (onSelectTempLevel != null) {
+                            item {
+                                val resolvedCategories = if (categories.isNotEmpty()) categories else data.categories
+                                val hint = if (!activeLevel.equals(profileLevel, ignoreCase = true)) {
+                                    "Temporary level: $activeLevel (Profile Vocabulary CEFR stays $profileLevel)"
+                                } else {
+                                    "Profile Vocabulary CEFR: $profileLevel · Switching level here is temporary (reading won't mark words as known)"
+                                }
+                                VocabLevelAndCategoryFilterBar(
+                                    activeLevel = activeLevel,
+                                    categories = resolvedCategories,
+                                    activeCategoryId = "",
+                                    onSelectLevel = onSelectTempLevel,
+                                    onSelectCategory = { catId ->
+                                        if (catId.isNotBlank()) onOpenCategoryWords(catId)
+                                    },
+                                    hintText = hint
+                                )
                             }
                         }
 

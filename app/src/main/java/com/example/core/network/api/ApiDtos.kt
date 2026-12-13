@@ -90,6 +90,7 @@ data class VocabDashboardDto(
     val masteredCount: Int = 0,
     val bookmarksCount: Int = 0,
     val streak: Int = 0,
+    val preferredLevel: String = "A1",
     val categories: List<VocabCategoryDto> = emptyList(),
     val recentActivity: List<VocabRecentActivityDto> = emptyList()
 )

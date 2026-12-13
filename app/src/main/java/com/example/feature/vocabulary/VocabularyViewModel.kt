@@ -36,9 +36,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class VocabDeckSource {
+    DAILY,
+    TEMP_FILTER,
+    CUSTOM_BROWSER
+}
 
 data class VocabActionFeedback(
     val busy: Boolean = false,
@@ -136,6 +143,40 @@ class VocabularyViewModel(
     private val _celebrationEvent = MutableStateFlow<CelebrationEvent?>(null)
     val celebrationEvent: StateFlow<CelebrationEvent?> = _celebrationEvent.asStateFlow()
 
+    private val _tempCefrLevel = MutableStateFlow<String?>(null)
+    val tempCefrLevel: StateFlow<String?> = _tempCefrLevel.asStateFlow()
+
+    private val _tempCategoryId = MutableStateFlow("")
+    val tempCategoryId: StateFlow<String> = _tempCategoryId.asStateFlow()
+
+    private val _deckSource = MutableStateFlow(VocabDeckSource.DAILY)
+    val deckSource: StateFlow<VocabDeckSource> = _deckSource.asStateFlow()
+
+    val effectiveVocabLevel: StateFlow<String> = combine(
+        _tempCefrLevel,
+        _settingsState,
+        _dashboardState
+    ) { tempLvl, settings, dash ->
+        val profileLvl = (settings as? UiState.Success)?.data?.preferredLevel?.takeIf { it.isNotBlank() }
+            ?: (dash as? UiState.Success)?.data?.preferredLevel?.takeIf { it.isNotBlank() }
+            ?: "A1"
+        tempLvl ?: profileLvl
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), "A1")
+
+    val isReadOnlyDeck: StateFlow<Boolean> = combine(
+        _deckSource,
+        _tempCefrLevel,
+        _tempCategoryId,
+        _settingsState,
+        _dashboardState
+    ) { source, tempLvl, tempCat, settings, dash ->
+        val profileLvl = (settings as? UiState.Success)?.data?.preferredLevel?.takeIf { it.isNotBlank() }
+            ?: (dash as? UiState.Success)?.data?.preferredLevel?.takeIf { it.isNotBlank() }
+            ?: "A1"
+        val hasTempLevel = tempLvl != null && !tempLvl.equals(profileLvl, ignoreCase = true)
+        source != VocabDeckSource.DAILY || hasTempLevel || tempCat.isNotBlank()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
+
     private fun currentUid(): String =
         runCatching { Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() } }.getOrNull() ?: "default"
 
@@ -231,22 +272,62 @@ class VocabularyViewModel(
 
     private val refreshedWordIds = mutableSetOf<String>()
 
+    private fun resolveProfileVocabLevel(): String =
+        (_settingsState.value as? UiState.Success)?.data?.preferredLevel?.takeIf { it.isNotBlank() }
+            ?: (_dashboardState.value as? UiState.Success)?.data?.preferredLevel?.takeIf { it.isNotBlank() }
+            ?: "A1"
+
+    fun ensureCategoriesLoaded() {
+        if (_categoriesState.value !is UiState.Success) {
+            loadCategories()
+        }
+    }
+
+    fun selectTempCefrLevel(nextLevel: String, reloadDeck: Boolean = false) {
+        val normalized = nextLevel.trim().uppercase().ifBlank { "A1" }
+        val profileLvl = resolveProfileVocabLevel()
+        _tempCefrLevel.value = if (normalized.equals(profileLvl, ignoreCase = true)) null else normalized
+        if (reloadDeck) {
+            _currentDeckIndex.value = 0
+            loadDailyWords(openDeck = true)
+        }
+    }
+
+    fun selectTempCategory(nextCategoryId: String, reloadDeck: Boolean = false) {
+        _tempCategoryId.value = nextCategoryId.trim()
+        if (reloadDeck) {
+            _currentDeckIndex.value = 0
+            loadDailyWords(openDeck = true)
+        }
+    }
+
     fun loadDailyWords(openDeck: Boolean = false) {
+        val profileLvl = resolveProfileVocabLevel()
+        val activeTempLevel = _tempCefrLevel.value?.takeIf { !it.equals(profileLvl, ignoreCase = true) }
+        val activeTempCat = _tempCategoryId.value.takeIf { it.isNotBlank() }
+        val isTempFilter = activeTempLevel != null || activeTempCat != null
+        _deckSource.value = if (isTempFilter) VocabDeckSource.TEMP_FILTER else VocabDeckSource.DAILY
+
         viewModelScope.launch {
             _dailyState.value = UiState.Loading
             if (openDeck) {
                 refreshedWordIds.clear()
                 _wordDeck.update { list ->
-                    list.filterNot { it.progress.status.equals("learning", ignoreCase = true) }
+                    if (isTempFilter) emptyList()
+                    else list.filterNot { it.progress.status.equals("learning", ignoreCase = true) }
                 }
             }
-            repo.fetchDailyWords()
+            repo.fetchDailyWords(level = activeTempLevel, categoryId = activeTempCat)
                 .onSuccess { data ->
-                    val filteredWords = data.words.filterNot {
-                        it.progress.status.equals("learning", ignoreCase = true)
+                    val filteredWords = if (isTempFilter) {
+                        data.words
+                    } else {
+                        data.words.filterNot {
+                            it.progress.status.equals("learning", ignoreCase = true)
+                        }
                     }
                     _dailyState.value = UiState.Success(data.copy(words = filteredWords))
-                    if (openDeck || _wordDeck.value.isEmpty()) {
+                    if (openDeck || _wordDeck.value.isEmpty() || isTempFilter) {
                         _wordDeck.value = filteredWords
                         _currentDeckIndex.value = 0
                     }
@@ -257,8 +338,13 @@ class VocabularyViewModel(
         }
     }
 
-    fun setDeckWords(words: List<VocabWord>, startIndex: Int = 0) {
+    fun setDeckWords(
+        words: List<VocabWord>,
+        startIndex: Int = 0,
+        source: VocabDeckSource = VocabDeckSource.CUSTOM_BROWSER
+    ) {
         refreshedWordIds.clear()
+        _deckSource.value = source
         _wordDeck.value = words
         _currentDeckIndex.value = startIndex.coerceIn(0, (words.size - 1).coerceAtLeast(0))
     }
@@ -367,6 +453,7 @@ class VocabularyViewModel(
                     } else {
                         _wordDeck.update { list -> list.map { it.withUpdatedProgress() } }
                     }
+                    val countsTowardDailyGoal = _deckSource.value == VocabDeckSource.DAILY
                     _dailyState.update { state ->
                         if (state is UiState.Success) {
                             val updatedDailyWords = if (!knowsWord) {
@@ -376,9 +463,9 @@ class VocabularyViewModel(
                             }
                             UiState.Success(
                                 state.data.copy(
-                                    newWordsDone = updatedDaily.newWordsDone,
-                                    dailyGoal = updatedDaily.dailyGoal,
-                                    isGoalCompleted = updatedDaily.isGoalCompleted,
+                                    newWordsDone = if (countsTowardDailyGoal) updatedDaily.newWordsDone else state.data.newWordsDone,
+                                    dailyGoal = if (countsTowardDailyGoal) updatedDaily.dailyGoal else state.data.dailyGoal,
+                                    isGoalCompleted = if (countsTowardDailyGoal) updatedDaily.isGoalCompleted else state.data.isGoalCompleted,
                                     words = updatedDailyWords
                                 )
                             )
@@ -398,46 +485,58 @@ class VocabularyViewModel(
                     }
                     _feedback.value = VocabActionFeedback(
                         message = if (knowsWord) {
-                            "Marked as known (${updatedDaily.newWordsDone}/${updatedDaily.dailyGoal} today)"
+                            if (countsTowardDailyGoal) {
+                                "Marked as known (${updatedDaily.newWordsDone}/${updatedDaily.dailyGoal} today)"
+                            } else {
+                                "Marked as known"
+                            }
                         } else {
-                            "Added to review queue (${updatedDaily.newWordsDone}/${updatedDaily.dailyGoal} today)"
+                            if (countsTowardDailyGoal) {
+                                "Added to review queue (${updatedDaily.newWordsDone}/${updatedDaily.dailyGoal} today)"
+                            } else {
+                                "Added to Smart Review queue"
+                            }
                         }
                     )
 
-                    val app = getApplication<Application>()
-                    val dateKey = updatedDaily.date.ifBlank { DailyGoalCelebrationTracker.todayKey() }
-                    val celebratedGoal = DailyGoalCelebrationTracker.celebratedVocabGoalForDate(app, dateKey)
-                    val justCompletedGoal = CelebrationRules.shouldCelebrateVocabDailyGoal(
-                        newWordsDone = updatedDaily.newWordsDone,
-                        dailyGoal = updatedDaily.dailyGoal,
-                        isGoalCompleted = updatedDaily.isGoalCompleted,
-                        wasGoalCompletedBefore = wasGoalCompletedBefore,
-                        alreadyCelebratedGoalForDate = celebratedGoal
-                    )
-                    val justMasteredWord = CelebrationRules.shouldCelebrateWordMastered(
-                        knowsWord = knowsWord,
-                        wasAlreadyMastered = wasAlreadyMastered
-                    )
-                    if (justCompletedGoal) {
-                        DailyGoalCelebrationTracker.markVocabGoalCelebrated(app, dateKey, updatedDaily.dailyGoal)
-                        _celebrationEvent.value = CelebrationEvent(
-                            title = "Daily Goal Completed!",
-                            subtitle = "You learned ${updatedDaily.newWordsDone}/${updatedDaily.dailyGoal} words today!",
-                            style = CelebrationStyle.GOAL_BURST
+                    if (countsTowardDailyGoal) {
+                        val app = getApplication<Application>()
+                        val dateKey = updatedDaily.date.ifBlank { DailyGoalCelebrationTracker.todayKey() }
+                        val celebratedGoal = DailyGoalCelebrationTracker.celebratedVocabGoalForDate(app, dateKey)
+                        val justCompletedGoal = CelebrationRules.shouldCelebrateVocabDailyGoal(
+                            newWordsDone = updatedDaily.newWordsDone,
+                            dailyGoal = updatedDaily.dailyGoal,
+                            isGoalCompleted = updatedDaily.isGoalCompleted,
+                            wasGoalCompletedBefore = wasGoalCompletedBefore,
+                            alreadyCelebratedGoalForDate = celebratedGoal
                         )
-                    } else if (justMasteredWord) {
-                        val wordLabel = existingWord?.word?.takeIf { it.isNotBlank() } ?: "New word"
-                        _celebrationEvent.value = CelebrationEvent(
-                            title = "Word Mastered!",
-                            subtitle = "\"$wordLabel\" marked as mastered",
-                            style = CelebrationStyle.CONFETTI
+                        val justMasteredWord = CelebrationRules.shouldCelebrateWordMastered(
+                            knowsWord = knowsWord,
+                            wasAlreadyMastered = wasAlreadyMastered
                         )
+                        if (justCompletedGoal) {
+                            DailyGoalCelebrationTracker.markVocabGoalCelebrated(app, dateKey, updatedDaily.dailyGoal)
+                            _celebrationEvent.value = CelebrationEvent(
+                                title = "Daily Goal Completed!",
+                                subtitle = "You learned ${updatedDaily.newWordsDone}/${updatedDaily.dailyGoal} words today!",
+                                style = CelebrationStyle.GOAL_BURST
+                            )
+                        } else if (justMasteredWord) {
+                            val wordLabel = existingWord?.word?.takeIf { it.isNotBlank() } ?: "New word"
+                            _celebrationEvent.value = CelebrationEvent(
+                                title = "Word Mastered!",
+                                subtitle = "\"$wordLabel\" marked as mastered",
+                                style = CelebrationStyle.CONFETTI
+                            )
+                        }
                     }
 
                     if (knowsWord && advanceOnSuccess && _currentDeckIndex.value < _wordDeck.value.lastIndex) {
                         _currentDeckIndex.value += 1
                     }
-                    loadDashboard()
+                    if (countsTowardDailyGoal) {
+                        loadDashboard()
+                    }
                 }
                 .onFailure { err ->
                     _feedback.value = VocabActionFeedback(

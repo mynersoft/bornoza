@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.DarkMode
@@ -138,7 +137,6 @@ fun DashboardScreen(
     onOpenSecurity: () -> Unit,
     onOpenDailyPlan: () -> Unit = {},
     onOpenCommunity: () -> Unit = {},
-    onOpenWritingAssistant: () -> Unit = {},
     onOpenSpeaking: () -> Unit = {},
     onOpenSentenceLearning: () -> Unit = {},
     onOpenVocabulary: () -> Unit = {},
@@ -229,7 +227,6 @@ fun DashboardScreen(
                                 currentDay = currentDay,
                                 onOpenDailyPlan = onOpenDailyPlan,
                                 onOpenCommunity = onOpenCommunity,
-                                onOpenWritingAssistant = onOpenWritingAssistant,
                                 onOpenSentenceLearning = onOpenSentenceLearning,
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
@@ -309,7 +306,6 @@ fun DashboardScreen(
                                 currentDay = currentDay,
                                 onOpenDailyPlan = onOpenDailyPlan,
                                 onOpenCommunity = onOpenCommunity,
-                                onOpenWritingAssistant = onOpenWritingAssistant,
                                 onOpenSentenceLearning = onOpenSentenceLearning,
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
@@ -520,7 +516,6 @@ private fun AllHomeFeaturesSection(
     currentDay: Int,
     onOpenDailyPlan: () -> Unit = {},
     onOpenCommunity: () -> Unit = {},
-    onOpenWritingAssistant: () -> Unit = {},
     onOpenSentenceLearning: () -> Unit,
     onOpenVocabulary: () -> Unit,
     onOpenReading: () -> Unit,
@@ -624,31 +619,16 @@ private fun AllHomeFeaturesSection(
         }
 
         val isDarkGrid = LocalIsDarkTheme.current
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            HomeFeatureGridCard(
-                icon = Icons.Filled.Groups,
-                title = "Community & XP",
-                subtitle = "Write posts, tap words & climb XP leaderboard",
-                accent = if (isDarkGrid) Color(0xFFFBBF24) else Color(0xFFD97706),
-                accentBg = if (isDarkGrid) Color(0xFF451A03) else Color(0xFFFEF3C7),
-                testTag = "quick_nav_community_button",
-                onClick = onOpenCommunity,
-                modifier = Modifier.weight(1f)
-            )
-            HomeFeatureGridCard(
-                icon = Icons.Filled.AutoFixHigh,
-                title = "Writing Assistant",
-                subtitle = "Grammar, spelling & Bangla explanations",
-                accent = if (isDarkGrid) Color(0xFF34D399) else Color(0xFF059669),
-                accentBg = if (isDarkGrid) Color(0xFF064E3B) else Color(0xFFD1FAE5),
-                testTag = "quick_nav_writing_button",
-                onClick = onOpenWritingAssistant,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        HomeFeatureGridCard(
+            icon = Icons.Filled.Groups,
+            title = "Community & XP",
+            subtitle = "Write posts, tap words & climb XP leaderboard",
+            accent = if (isDarkGrid) Color(0xFFFBBF24) else Color(0xFFD97706),
+            accentBg = if (isDarkGrid) Color(0xFF451A03) else Color(0xFFFEF3C7),
+            testTag = "quick_nav_community_button",
+            onClick = onOpenCommunity,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // 1. Spoken English & Sentence Patterns (Purple-Indigo Hero Card matching Image 3)
         Surface(

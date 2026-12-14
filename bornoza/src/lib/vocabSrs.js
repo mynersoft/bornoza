@@ -199,6 +199,27 @@ const CSV_HEADER_ALIASES = {
   ipa: "pronunciation",
   partofspeech: "partOfSpeech",
   pos: "partOfSpeech",
+  v1: "v1",
+  v2: "v2",
+  v3: "v3",
+  verb1: "v1",
+  verb2: "v2",
+  verb3: "v3",
+  verbform1: "v1",
+  verbform2: "v2",
+  verbform3: "v3",
+  verbformv1: "v1",
+  verbformv2: "v2",
+  verbformv3: "v3",
+  baseform: "v1",
+  presentform: "v1",
+  pastform: "v2",
+  pastsimple: "v2",
+  pastparticiple: "v3",
+  v3form: "v3",
+  verbforms: "verbForms",
+  threeforms: "verbForms",
+  verbs: "verbForms",
   level: "level",
   cefr: "level",
   cefrlevel: "level",
@@ -367,6 +388,80 @@ function parseVocabularyExamples(input = {}) {
   return examples;
 }
 
+export function normalizeVerbForms(input = {}) {
+  const source = input && typeof input === "object" ? input : {};
+  let vfObj = source.verbForms;
+  let parsedV1 = "";
+  let parsedV2 = "";
+  let parsedV3 = "";
+
+  if (typeof vfObj === "string" && vfObj.trim()) {
+    const raw = vfObj.trim();
+    if (raw.startsWith("{")) {
+      try {
+        vfObj = JSON.parse(raw);
+      } catch {
+        vfObj = raw;
+      }
+    }
+    if (typeof vfObj === "string") {
+      const parts = vfObj
+        .split(/\s*[-–—|/>]\s*|\s*,\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      parsedV1 = parts[0] || "";
+      parsedV2 = parts[1] || "";
+      parsedV3 = parts[2] || "";
+    }
+  }
+
+  const nested = vfObj && typeof vfObj === "object" && !Array.isArray(vfObj) ? vfObj : {};
+  const clean = (val) => String(val ?? "").trim().slice(0, 100);
+
+  const v1 = clean(
+    source.v1 ??
+      source.verb1 ??
+      source.verbForm1 ??
+      source.baseForm ??
+      nested.v1 ??
+      nested.verb1 ??
+      nested.base ??
+      parsedV1
+  );
+  const v2 = clean(
+    source.v2 ??
+      source.verb2 ??
+      source.verbForm2 ??
+      source.pastForm ??
+      nested.v2 ??
+      nested.verb2 ??
+      nested.past ??
+      parsedV2
+  );
+  const v3 = clean(
+    source.v3 ??
+      source.verb3 ??
+      source.verbForm3 ??
+      source.pastParticiple ??
+      nested.v3 ??
+      nested.verb3 ??
+      nested.pastParticiple ??
+      parsedV3
+  );
+
+  return { v1, v2, v3 };
+}
+
+export function formatVerbFormsText(input) {
+  const vf = normalizeVerbForms(
+    input && (input.v1 !== undefined || input.v2 !== undefined || input.v3 !== undefined) && !input.verbForms
+      ? { verbForms: input }
+      : input
+  );
+  const parts = [vf.v1, vf.v2, vf.v3].filter(Boolean);
+  return parts.length > 0 ? parts.join(" - ") : "";
+}
+
 export function normalizeVocabularyPayload(input = {}, options = {}) {
   const defaultIsPublished =
     typeof options?.defaultIsPublished === "boolean" ? options.defaultIsPublished : true;
@@ -384,6 +479,7 @@ export function normalizeVocabularyPayload(input = {}, options = {}) {
   };
 
   const examples = parseVocabularyExamples(input);
+  const verbForms = normalizeVerbForms(input);
 
   const diffNum = Number(input.difficulty || 1);
   const difficulty = Number.isFinite(diffNum) ? Math.max(1, Math.min(5, Math.round(diffNum))) : 1;
@@ -395,6 +491,7 @@ export function normalizeVocabularyPayload(input = {}, options = {}) {
     pronunciation: String(input.pronunciation || "").trim(),
     imageUrl: input.imageUrl ? String(input.imageUrl).trim() : null,
     partOfSpeech: String(input.partOfSpeech || "noun").trim().toLowerCase() || "noun",
+    verbForms,
     level,
     categoryId: input.categoryId ? String(input.categoryId).trim() : "",
     category: input.category ? String(input.category).trim() : "",
@@ -426,6 +523,7 @@ function formatWordOfTheDayItem(wordDoc, dateStr) {
     meaning: String(wordDoc.meaning || "").trim(),
     pronunciation: String(wordDoc.pronunciation || "").trim(),
     partOfSpeech: String(wordDoc.partOfSpeech || "noun").trim(),
+    verbForms: normalizeVerbForms(wordDoc),
     level: String(wordDoc.level || "A1").trim(),
     categoryName: String(wordDoc.categoryName || wordDoc.categoryId?.name || "").trim(),
     exampleEn: String(firstEx?.en || wordDoc.exampleEn || "").trim(),

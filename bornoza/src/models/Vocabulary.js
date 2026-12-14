@@ -8,6 +8,15 @@ const vocabularyExampleSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const verbFormsSchema = new mongoose.Schema(
+  {
+    v1: { type: String, default: "", trim: true, maxlength: 100 },
+    v2: { type: String, default: "", trim: true, maxlength: 100 },
+    v3: { type: String, default: "", trim: true, maxlength: 100 },
+  },
+  { _id: false }
+);
+
 const vocabularySchema = new mongoose.Schema(
   {
     word: { type: String, required: true, trim: true, maxlength: 100 },
@@ -20,6 +29,10 @@ const vocabularySchema = new mongoose.Schema(
       default: "noun",
       trim: true,
       lowercase: true,
+    },
+    verbForms: {
+      type: verbFormsSchema,
+      default: () => ({ v1: "", v2: "", v3: "" }),
     },
     level: {
       type: String,

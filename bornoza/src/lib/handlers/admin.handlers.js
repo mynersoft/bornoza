@@ -13,6 +13,7 @@ import {
   CEFR_LEVELS,
   VOCAB_CSV_MAX_BYTES,
   VOCAB_CSV_MAX_ROWS,
+  normalizeVerbForms,
   normalizeVocabularyPayload,
   parseVocabularyCsv,
   slugify,
@@ -524,7 +525,7 @@ export const postAdminVocabImport = withAdmin(async (request) => {
 
   const [existingCategories, existingWords] = await Promise.all([
     VocabularyCategory.find().select("_id name slug").lean(),
-    Vocabulary.find().select("_id slug categoryId").lean(),
+    Vocabulary.find().select("_id slug categoryId verbForms").lean(),
   ]);
 
   const catById = new Map();
@@ -623,6 +624,19 @@ export const postAdminVocabImport = withAdmin(async (request) => {
       if (headerSet.has("partOfSpeech") && String(rec.partOfSpeech || "").trim()) {
         updateFields.partOfSpeech = norm.partOfSpeech;
       }
+      const hasCsvVerbForms =
+        headerSet.has("verbForms") ||
+        headerSet.has("v1") ||
+        headerSet.has("v2") ||
+        headerSet.has("v3");
+      if (hasCsvVerbForms && (norm.verbForms.v1 || norm.verbForms.v2 || norm.verbForms.v3)) {
+        const baseVf = prevUpdate.verbForms || existingDoc.verbForms || {};
+        updateFields.verbForms = {
+          v1: norm.verbForms.v1 || baseVf.v1 || "",
+          v2: norm.verbForms.v2 || baseVf.v2 || "",
+          v3: norm.verbForms.v3 || baseVf.v3 || "",
+        };
+      }
       if (headerSet.has("level") && String(rec.level || "").trim()) {
         updateFields.level = norm.level;
       }
@@ -667,6 +681,7 @@ export const postAdminVocabImport = withAdmin(async (request) => {
     }
 
     const prevInsert = toInsertBySlug.get(norm.slug);
+    const hasNewVerbForms = Boolean(norm.verbForms.v1 || norm.verbForms.v2 || norm.verbForms.v3);
     toInsertBySlug.set(norm.slug, {
       ...(prevInsert || {}),
       word: norm.word,
@@ -675,6 +690,9 @@ export const postAdminVocabImport = withAdmin(async (request) => {
       pronunciation: norm.pronunciation || prevInsert?.pronunciation || "",
       imageUrl: norm.imageUrl || prevInsert?.imageUrl || null,
       partOfSpeech: norm.partOfSpeech,
+      verbForms: hasNewVerbForms
+        ? norm.verbForms
+        : prevInsert?.verbForms || { v1: "", v2: "", v3: "" },
       level: norm.level,
       categoryId: catId,
       examples: norm.examples.length > 0 ? norm.examples : prevInsert?.examples || [],
@@ -760,6 +778,7 @@ export const getAdminVocabWords = withAdmin(async (request) => {
       pronunciation: w.pronunciation || "",
       imageUrl: w.imageUrl || null,
       partOfSpeech: w.partOfSpeech || "noun",
+      verbForms: normalizeVerbForms(w),
       level: w.level || "A1",
       categoryId: w.categoryId ? String(w.categoryId._id || w.categoryId) : "",
       categoryName: w.categoryId?.name || "",
@@ -827,6 +846,7 @@ export const postAdminVocabWord = withAdmin(async (request) => {
     pronunciation: payload.pronunciation,
     imageUrl: payload.imageUrl,
     partOfSpeech: payload.partOfSpeech,
+    verbForms: payload.verbForms,
     level: payload.level,
     categoryId: catObjId,
     examples: payload.examples,
@@ -875,6 +895,23 @@ export const putAdminVocabWord = withAdmin(async (request, { params }) => {
   }
   if (body.partOfSpeech !== undefined) {
     wordDoc.partOfSpeech = String(body.partOfSpeech || "noun").trim().toLowerCase();
+  }
+  if (
+    body.verbForms !== undefined ||
+    body.v1 !== undefined ||
+    body.v2 !== undefined ||
+    body.v3 !== undefined
+  ) {
+    const existingVf = normalizeVerbForms(wordDoc);
+    const mergedInput =
+      body.verbForms !== undefined
+        ? body
+        : {
+            v1: body.v1 !== undefined ? body.v1 : existingVf.v1,
+            v2: body.v2 !== undefined ? body.v2 : existingVf.v2,
+            v3: body.v3 !== undefined ? body.v3 : existingVf.v3,
+          };
+    wordDoc.verbForms = normalizeVerbForms(mergedInput);
   }
   if (body.level !== undefined) {
     const lvl = String(body.level || "").trim().toUpperCase();

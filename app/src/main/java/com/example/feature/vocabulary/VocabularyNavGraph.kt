@@ -189,7 +189,6 @@ fun VocabularyRoute(
         }
 
         composable(VocabRoutes.WORD_DETAIL) {
-            val showDeckFilters = deckSource != VocabDeckSource.CUSTOM_BROWSER
             WordDetailDeckScreen(
                 dailyState = dailyState,
                 deck = deck,
@@ -202,16 +201,7 @@ fun VocabularyRoute(
                 onToggleBookmark = { id -> vm.toggleBookmark(id) },
                 onKnowWord = { id, knows -> vm.markWordLearned(id, knows) },
                 onWordShown = { id -> vm.refreshDeckWord(id) },
-                readOnlyMode = isReadOnlyDeck,
-                activeLevel = effectiveVocabLevel,
-                categories = resolvedCategories,
-                activeCategoryId = tempCategoryId,
-                onSelectTempLevel = if (showDeckFilters) {
-                    { lvl -> vm.selectTempCefrLevel(lvl, reloadDeck = true) }
-                } else null,
-                onSelectCategory = if (showDeckFilters) {
-                    { catId -> vm.selectTempCategory(catId, reloadDeck = true) }
-                } else null
+                readOnlyMode = isReadOnlyDeck
             )
         }
 

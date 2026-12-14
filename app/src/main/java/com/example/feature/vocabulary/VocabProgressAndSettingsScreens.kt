@@ -687,6 +687,7 @@ fun VocabFavoritesScreen(
                                                     color = pal.textSecondary
                                                 )
                                             }
+                                            VocabVerbFormsLine(verbForms = w.verbForms, compact = true)
                                             Text(
                                                 text = w.meaning,
                                                 style = MaterialTheme.typography.bodyMedium,

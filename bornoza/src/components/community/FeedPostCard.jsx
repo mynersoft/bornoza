@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Heart, Loader2, MessageCircle, Pencil, Sparkles, Trash2, X } from "lucide-react";
 import { ModalWrapper, StudentAvatar } from "@/components/common/UiPrimitives";
 import { ClickableWordsText } from "@/components/common/WordLookupModal";
-import { WritingAssistantEditor } from "@/components/writing/WritingAssistantEditor";
 import { MAX_POST_LENGTH } from "@/lib/communityUtils";
 import { PostCommentsSection } from "./PostCommentsSection";
 
@@ -170,17 +169,22 @@ export function FeedPostCard({
       {/* Content or Inline Edit Mode */}
       {editing ? (
         <div className="mt-4 space-y-3">
-          <WritingAssistantEditor
-            initialValue={post.content}
-            onChange={setEditContent}
-            maxChars={MAX_POST_LENGTH}
-            allowPaste={false}
-            showCopyClear={false}
-            showClearOnly={false}
-            compact={true}
-            headerTitle="Edit Post"
-            minEditorHeightClass="min-h-[120px]"
-          />
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 transition focus-within:border-[#0E6B3B] focus-within:bg-white dark:border-slate-700 dark:bg-slate-900/60 dark:focus-within:border-emerald-500 dark:focus-within:bg-slate-900">
+            <textarea
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value.slice(0, MAX_POST_LENGTH))}
+              onPaste={(e) => e.preventDefault()}
+              onDrop={(e) => e.preventDefault()}
+              maxLength={MAX_POST_LENGTH}
+              rows={4}
+              aria-label="Edit post"
+              className="min-h-[110px] w-full resize-y bg-transparent text-sm leading-relaxed text-slate-800 outline-none sm:text-[15px] dark:text-slate-100"
+            />
+            <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>{editContent.length} / {MAX_POST_LENGTH}</span>
+              <span>Paste disabled</span>
+            </div>
+          </div>
 
           {editError && (
             <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{editError}</p>

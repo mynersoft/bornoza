@@ -226,8 +226,8 @@ test("Reading omits search box and level/category filters use mobile-responsive 
     ["src/features/dashboard/SpeakingPage.jsx", /aria-label="Speaking topic"/],
     ["src/features/website/PublicWebsitePages.jsx", /aria-label="Filter public courses by level"/],
     ["src/components/vocabulary/VocabDashboardView.jsx", /aria-label="Filter vocabulary CEFR level"/],
-    ["src/components/vocabulary/VocabLearnAndFlashcards.jsx", /aria-label="Temporary vocabulary CEFR level"/],
-    ["src/components/vocabulary/VocabLearnAndFlashcards.jsx", /aria-label="Filter learn words by category"/],
+    ["src/components/vocabulary/VocabLearnAndFlashcards.jsx", /aria-label="Temporary flashcards CEFR level"/],
+    ["src/components/vocabulary/VocabLearnAndFlashcards.jsx", /aria-label="Filter flashcards by category"/],
     ["src/components/vocabulary/VocabExploreAndStatsViews.jsx", /aria-label="Filter words by CEFR level"/],
     ["src/components/vocabulary/VocabExploreAndStatsViews.jsx", /aria-label="Filter words by category"/],
   ]) {
@@ -240,6 +240,7 @@ test("Reading omits search box and level/category filters use mobile-responsive 
     "utf8"
   );
   assert.doesNotMatch(vocabDeckViews, /Profile: \$\{profileLevel\}/);
+  assert.doesNotMatch(vocabDeckViews, /Temporary vocabulary CEFR level|Filter learn words by category/);
 
   const syncQueueSrc = fs.readFileSync(
     path.join(rootDir, "src/lib/dailySyncQueue.js"),

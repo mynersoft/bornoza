@@ -195,7 +195,7 @@ interface CourseOfflineDao {
         DownloadedContentEntity::class,
         PendingSyncEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class CourseOfflineDatabase : RoomDatabase() {
@@ -578,6 +578,20 @@ abstract class CourseOfflineDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE vocabulary_items ADD COLUMN verbFormV1 TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE vocabulary_items ADD COLUMN verbFormV2 TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE vocabulary_items ADD COLUMN verbFormV3 TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
         fun getInstance(context: Context): CourseOfflineDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -585,7 +599,13 @@ abstract class CourseOfflineDatabase : RoomDatabase() {
                     CourseOfflineDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

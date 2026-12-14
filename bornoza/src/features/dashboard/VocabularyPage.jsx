@@ -891,18 +891,6 @@ export function VocabularyPage() {
           currentIndex={deckIndex}
           autoPronounce={autoPronounce}
           readOnlyMode={isReadOnlyLearnDeck}
-          activeLevel={effectiveVocabLevel}
-          categories={categories}
-          activeCategoryId={tempCategoryId}
-          onSelectTempLevel={deckSource === "daily" ? handleSelectTempCefr : undefined}
-          onSelectCategory={
-            deckSource === "daily"
-              ? (nextCatId) => {
-                  setTempCategoryId(nextCatId);
-                  setDeckIndex(0);
-                }
-              : undefined
-          }
           loading={dailyLoading}
           error={dailyError}
           busy={learnBusy}

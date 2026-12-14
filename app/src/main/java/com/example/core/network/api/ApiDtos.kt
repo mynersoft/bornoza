@@ -45,6 +45,13 @@ data class VocabWordProgressDto(
 )
 
 @Serializable
+data class VocabVerbFormsDto(
+    val v1: String = "",
+    val v2: String = "",
+    val v3: String = ""
+)
+
+@Serializable
 data class VocabWordDto(
     val id: String = "",
     val word: String = "",
@@ -53,6 +60,7 @@ data class VocabWordDto(
     val pronunciation: String = "",
     val imageUrl: String? = null,
     val partOfSpeech: String = "noun",
+    val verbForms: VocabVerbFormsDto? = null,
     val level: String = "A1",
     val categoryId: String = "",
     val categoryName: String = "",
@@ -1023,54 +1031,6 @@ data class CommunityPublicProfileResponseDto(
 )
 
 /* ============================================================================
- * WRITING ASSISTANT DTOs
- * ========================================================================== */
-
-@Serializable
-data class WritingCheckRequestDto(
-    val text: String,
-    val language: String = "en-US",
-    val maxChars: Int? = null
-)
-
-@Serializable
-data class WritingReplacementDto(
-    val value: String = ""
-)
-
-@Serializable
-data class WritingRuleCategoryDto(
-    val id: String = "",
-    val name: String = ""
-)
-
-@Serializable
-data class WritingRuleDto(
-    val id: String = "",
-    val issueType: String = "",
-    val category: WritingRuleCategoryDto = WritingRuleCategoryDto()
-)
-
-@Serializable
-data class WritingMatchDto(
-    val message: String = "",
-    val shortMessage: String = "",
-    val offset: Int = 0,
-    val length: Int = 0,
-    val replacements: List<WritingReplacementDto> = emptyList(),
-    val rule: WritingRuleDto = WritingRuleDto(),
-    val explanationBn: String = ""
-)
-
-@Serializable
-data class WritingCheckResponseDto(
-    val language: String = "en-US",
-    val matches: List<WritingMatchDto> = emptyList(),
-    val checkedAt: String = "",
-    val cached: Boolean = false
-)
-
-/* ============================================================================
  * 4-STRAND DAILY PLAN, PLACEMENT & SPEAKING MISTAKES DTOs
  * ========================================================================== */
 
@@ -1081,6 +1041,7 @@ data class PlanRecallWordDto(
     val meaning: String = "",
     val pronunciation: String = "",
     val partOfSpeech: String = "word",
+    val verbForms: VocabVerbFormsDto? = null,
     val level: String = "A1",
     val exampleEn: String = "",
     val exampleBn: String = "",

@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Devices
@@ -120,7 +119,6 @@ fun StudentSidebarContainer(
     onSelectTab: (AppMainTab) -> Unit,
     onOpenDailyPlan: () -> Unit = {},
     onOpenCommunity: () -> Unit = {},
-    onOpenWritingAssistant: () -> Unit = {},
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
@@ -172,7 +170,6 @@ fun StudentSidebarContainer(
                 onSelectTab = { tab -> closeIfModal { onSelectTab(tab) } },
                 onOpenDailyPlan = { closeIfModal(onOpenDailyPlan) },
                 onOpenCommunity = { closeIfModal(onOpenCommunity) },
-                onOpenWritingAssistant = { closeIfModal(onOpenWritingAssistant) },
                 onOpenReading = { closeIfModal(onOpenReading) },
                 onOpenCourses = { closeIfModal(onOpenCourses) },
                 onOpenVideoCalls = { closeIfModal(onOpenVideoCalls) },
@@ -263,7 +260,6 @@ private fun StudentSidebarDrawerContent(
     onSelectTab: (AppMainTab) -> Unit,
     onOpenDailyPlan: () -> Unit = {},
     onOpenCommunity: () -> Unit = {},
-    onOpenWritingAssistant: () -> Unit = {},
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
@@ -443,14 +439,6 @@ private fun StudentSidebarDrawerContent(
                     badge = "A1–C2",
                     tag = "student_drawer_reading",
                     onClick = onOpenReading
-                ),
-                StudentSidebarEntry(
-                    label = "Writing Assistant",
-                    icon = Icons.Filled.AutoFixHigh,
-                    selected = false,
-                    badge = "Bangla",
-                    tag = "student_drawer_writing_assistant",
-                    onClick = onOpenWritingAssistant
                 ),
                 StudentSidebarEntry(
                     label = "Community & XP",

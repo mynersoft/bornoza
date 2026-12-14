@@ -14,6 +14,7 @@ import {
   getLocalDateString,
   normalizeDailyGoal,
   normalizeTimezone,
+  normalizeVerbForms,
 } from "../../lib/vocabSrs.js";
 import Pattern from "../../models/Pattern.js";
 import ReadingPassage from "../../models/ReadingPassage.js";
@@ -304,7 +305,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       .limit(20)
       .populate({
         path: "vocabularyId",
-        select: "_id word meaning pronunciation partOfSpeech level examples",
+        select: "_id word meaning pronunciation partOfSpeech verbForms level examples",
       })
       .lean(),
     UserVocabularyProgress.distinct("vocabularyId", { userId, learnedAt: { $ne: null } }),
@@ -329,6 +330,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       meaning: v.meaning,
       pronunciation: v.pronunciation || "",
       partOfSpeech: v.partOfSpeech || "word",
+      verbForms: normalizeVerbForms(v),
       level: v.level || (vocabCefr !== "ALL" ? vocabCefr : "A1"),
       exampleEn: v.examples?.[0]?.en || "",
       exampleBn: v.examples?.[0]?.bn || "",
@@ -358,7 +360,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     })
       .sort({ sortOrder: 1, createdAt: 1 })
       .limit(VOCAB_REVISION_TARGET - recallWords.length)
-      .select("_id word meaning pronunciation partOfSpeech level examples")
+      .select("_id word meaning pronunciation partOfSpeech verbForms level examples")
       .lean();
 
     for (const v of learnedRevisionDocs) {
@@ -377,7 +379,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     const levelVocab = await Vocabulary.find(strictVocabFilter)
       .sort({ sortOrder: 1, createdAt: 1 })
       .limit(needed)
-      .select("_id word meaning pronunciation partOfSpeech level examples")
+      .select("_id word meaning pronunciation partOfSpeech verbForms level examples")
       .lean();
 
     for (const v of levelVocab) {
@@ -393,7 +395,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     })
       .sort({ sortOrder: 1 })
       .limit(VOCAB_REVISION_TARGET - recallWords.length)
-      .select("_id word meaning pronunciation partOfSpeech level examples")
+      .select("_id word meaning pronunciation partOfSpeech verbForms level examples")
       .lean();
     for (const v of widenVocab) {
       pushRecallWord(v, false, false);

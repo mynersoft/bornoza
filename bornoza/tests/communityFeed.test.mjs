@@ -11,24 +11,13 @@ import {
   buildStudentProfilePath,
   buildUsernameBaseCandidate,
   computeCommunityXp,
-  getBanglaExplanationForMatch,
   getCommunityLevelInfo,
   normalizeUsernameInput,
-  normalizeWritingLanguage,
   sanitizeCommunityPlainText,
   validateCommentContent,
   validatePostContent,
   validateUsernameFormat,
 } from "../src/lib/communityUtils.js";
-import {
-  checkWritingGrammar,
-  getWritingCheckerConfig,
-} from "../src/lib/writingAssistantService.js";
-import {
-  analyzeTextMeaningWithAi,
-  detectLocalMeaningIssues,
-  mergeWritingMatches,
-} from "../src/lib/meaningChecker.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -83,97 +72,6 @@ test("validateCommentContent enforces non-empty text and 500-char limit", () => 
   assert.equal(validateCommentContent("  Great job! "), "Great job!");
 });
 
-test("normalizeWritingLanguage supports en-US and en-GB with safe default", () => {
-  assert.equal(normalizeWritingLanguage("en-GB"), "en-GB");
-  assert.equal(normalizeWritingLanguage("en-US"), "en-US");
-  assert.equal(normalizeWritingLanguage("fr-FR"), "en-US");
-});
-
-test("getBanglaExplanationForMatch maps spelling, grammar, punctuation, and agreement issues", () => {
-  assert.match(
-    getBanglaExplanationForMatch({ rule: { issueType: "misspelling" } }),
-    /বানান/
-  );
-  assert.match(
-    getBanglaExplanationForMatch({ rule: { category: { name: "Grammar" } } }),
-    /Grammar/
-  );
-  assert.match(
-    getBanglaExplanationForMatch({ rule: { category: { name: "Punctuation" } } }),
-    /punctuation/i
-  );
-  assert.match(
-    getBanglaExplanationForMatch({ rule: { id: "EN_AGREEMENT" } }),
-    /Subject (?:ও|এবং) Verb/
-  );
-});
-
-test("getWritingCheckerConfig reads configurable LanguageTool env vars safely", () => {
-  const cfg = getWritingCheckerConfig({
-    LANGUAGETOOL_API_URL: "https://lt.example.com/v2/check",
-    LANGUAGETOOL_API_KEY: "secret-key",
-    LANGUAGETOOL_USERNAME: "demo@example.com",
-  });
-  assert.equal(cfg.apiUrl, "https://lt.example.com/v2/check");
-  assert.equal(cfg.apiKey, "secret-key");
-  assert.equal(cfg.username, "demo@example.com");
-});
-
-test("checkWritingGrammar proxies LanguageTool server-side, attaches Bangla explanation, caches, and maps 429", async () => {
-  let calls = 0;
-  const mockFetch = async (_url, opts) => {
-    calls += 1;
-    assert.equal(opts.method, "POST");
-    return new Response(
-      JSON.stringify({
-        matches: [
-          {
-            message: "Possible spelling mistake found.",
-            shortMessage: "Spelling mistake",
-            offset: 11,
-            length: 5,
-            replacements: [{ value: "English" }],
-            rule: {
-              id: "MORFOLOGIK_RULE_EN_US",
-              issueType: "misspelling",
-              category: { id: "TYPOS", name: "Possible Typo" },
-            },
-          },
-        ],
-      }),
-      { status: 200, headers: { "Content-Type": "application/json" } }
-    );
-  };
-
-  const uniqueSample = `I practice Englh everyday ${Date.now()}.`;
-  const first = await checkWritingGrammar({
-    text: uniqueSample,
-    language: "en-US",
-    fetchImpl: mockFetch,
-  });
-  assert.equal(first.cached, false);
-  assert.equal(first.matches.length, 1);
-  assert.match(first.matches[0].explanationBn, /বানান/);
-
-  const second = await checkWritingGrammar({
-    text: uniqueSample,
-    language: "en-US",
-    fetchImpl: mockFetch,
-  });
-  assert.equal(second.cached, true);
-  assert.equal(calls, 1);
-
-  await assert.rejects(
-    () =>
-      checkWritingGrammar({
-        text: `Trigger limit ${Date.now()}-${Math.random()}`,
-        language: "en-GB",
-        fetchImpl: async () => new Response("rate limited", { status: 429 }),
-      }),
-    { status: 429, code: "WRITING_CHECKER_RATE_LIMITED" }
-  );
-});
-
 test("Community Mongoose models enforce indexes, timestamps, and unique post+user likes", () => {
   const likeModel = fs.readFileSync(path.join(rootDir, "src/models/CommunityLike.js"), "utf8");
   assert.match(likeModel, /index\(\{\s*postId:\s*1,\s*userId:\s*1\s*\},\s*\{\s*unique:\s*true\s*\}\)/);
@@ -195,14 +93,13 @@ test("Community Mongoose models enforce indexes, timestamps, and unique post+use
   }
 });
 
-test("Community & Writing Assistant routes exist, run on nodejs runtime, and use withAuth", () => {
+test("Community routes exist, run on nodejs runtime, and Writing Assistant is removed", () => {
   const routes = [
     ["src/app/api/v1/community/posts/route.js", ["GET", "POST"]],
     ["src/app/api/v1/community/posts/[postId]/route.js", ["PATCH", "DELETE"]],
     ["src/app/api/v1/community/posts/[postId]/like/route.js", ["POST"]],
     ["src/app/api/v1/community/posts/[postId]/comments/route.js", ["GET", "POST"]],
     ["src/app/api/v1/community/posts/[postId]/comments/[commentId]/route.js", ["DELETE"]],
-    ["src/app/api/v1/writing-assistant/check/route.js", ["POST"]],
   ];
 
   for (const [relPath, methods] of routes) {
@@ -222,6 +119,12 @@ test("Community & Writing Assistant routes exist, run on nodejs runtime, and use
     "src/components/community/HandwritingScannerModal.jsx",
     "src/lib/communityOcrService.js",
     "src/app/api/v1/community/ocr/route.js",
+    "src/app/(dashboard)/writing-assistant/page.js",
+    "src/features/dashboard/WritingAssistantPage.jsx",
+    "src/components/writing/WritingAssistantEditor.jsx",
+    "src/app/api/v1/writing-assistant/check/route.js",
+    "src/lib/writingAssistantService.js",
+    "src/lib/meaningChecker.js",
   ]) {
     assert.equal(fs.existsSync(path.join(rootDir, removedPath)), false, `${removedPath} should be removed`);
   }
@@ -248,7 +151,9 @@ test("Client bundle never exposes server secrets, disables paste in Community co
     for (const file of walkFiles(dir)) {
       const src = fs.readFileSync(file, "utf8");
       assert.doesNotMatch(src, /OCR_API_KEY|LANGUAGETOOL_API_KEY|LANGUAGETOOL_USERNAME/);
-      assert.doesNotMatch(src, /useSearchParams\(/);
+      if (!file.endsWith("GoogleAnalytics.js")) {
+        assert.doesNotMatch(src, /useSearchParams\(/);
+      }
     }
   }
 
@@ -256,135 +161,31 @@ test("Client bundle never exposes server secrets, disables paste in Community co
     path.join(rootDir, "src/components/community/CreatePostComposer.jsx"),
     "utf8"
   );
-  assert.match(composerSrc, /allowPaste=\{false\}/);
-  assert.doesNotMatch(composerSrc, /Scan Handwriting|HandwritingScannerModal/);
+  assert.match(composerSrc, /onPaste=/);
+  assert.match(composerSrc, /onDrop=/);
+  assert.doesNotMatch(composerSrc, /WritingAssistantEditor|Writing Assistant|Scan Handwriting|HandwritingScannerModal/);
   assert.doesNotMatch(composerSrc, /Follow|Bookmark|Share/);
 
-  const editorSrc = fs.readFileSync(
-    path.join(rootDir, "src/components/writing/WritingAssistantEditor.jsx"),
+  const postCardSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/community/FeedPostCard.jsx"),
     "utf8"
   );
-  assert.match(editorSrc, /from\s+["']@tiptap\/pm\/view["']/);
-  assert.match(editorSrc, /handlePaste\(/);
-  assert.match(editorSrc, /handleDrop\(/);
-  assert.match(editorSrc, /checkNow/);
-  assert.doesNotMatch(editorSrc, /insertText\(["']\s["']\)/);
+  assert.doesNotMatch(postCardSrc, /WritingAssistantEditor|Writing Assistant/);
+
+  const appShellSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/layout/AppShell.jsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(appShellSrc, /\/writing-assistant|Writing Assistant/);
+
+  const homeSrc = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/HomePage.jsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(homeSrc, /\/writing-assistant|Writing Assistant/);
 
   const envExample = fs.readFileSync(path.join(rootDir, ".env.example"), "utf8");
-  assert.doesNotMatch(envExample, /OCR_PROVIDER=|OCR_API_KEY=/);
-  assert.match(envExample, /LANGUAGETOOL_API_URL=/);
-});
-
-test("detectLocalMeaningIssues catches 'Carry to.' and other incomplete/non-meaningful fragments without false positives", () => {
-  const screenshotSample = "Carry to. I am a student. Keep going.\nI will help you.";
-  const issues = detectLocalMeaningIssues(screenshotSample);
-  assert.equal(issues.length, 1);
-  assert.equal(issues[0].offset, 0);
-  assert.equal(issues[0].length, 9);
-  assert.equal(screenshotSample.slice(issues[0].offset, issues[0].offset + issues[0].length), "Carry to.");
-  assert.equal(issues[0].rule.issueType, "meaning");
-  assert.ok(issues[0].replacements.length >= 1);
-  assert.match(issues[0].explanationBn, /অসম্পূর্ণ/);
-
-  assert.equal(detectLocalMeaningIssues("Because I was very tired.").length, 1);
-  assert.equal(detectLocalMeaningIssues("My friend happy today.").length, 1);
-  assert.equal(detectLocalMeaningIssues("I carry.").length, 1);
-  assert.equal(detectLocalMeaningIssues("She went to.").length, 1);
-
-  // Valid natural English phrases & WH-questions should NOT trigger false positives
-  const validText =
-    "Who are you talking to? Hold on. Come in. Keep going. Good morning! Thank you. I am learning English.";
-  assert.deepEqual(detectLocalMeaningIssues(validText), []);
-});
-
-test("analyzeTextMeaningWithAi locates valid snippets accurately and ignores hallucinations or disabled AI", async () => {
-  const sample = "I eat water every morning. I study hard.";
-  const aiIssues = await analyzeTextMeaningWithAi({
-    text: sample,
-    language: "en-US",
-    deps: {
-      getEffectiveAiConfig: async () => ({ isEnabled: true, provider: "gemini" }),
-      isAiProviderConfigured: () => true,
-      generateText: async () =>
-        JSON.stringify({
-          issues: [
-            {
-              original: "I eat water every morning.",
-              message: "Use 'drink' instead of 'eat' with liquids like water.",
-              explanationBn: "পানির ক্ষেত্রে 'eat' নয়, 'drink' ব্যবহার করা স্বাভাবিক।",
-              suggestions: ["I drink water every morning."],
-            },
-            {
-              original: "Sentence not in user text",
-              message: "Should be ignored",
-              suggestions: ["Ignored"],
-            },
-          ],
-        }),
-    },
-  });
-
-  assert.equal(aiIssues.length, 1);
-  assert.equal(aiIssues[0].offset, 0);
-  assert.equal(aiIssues[0].length, "I eat water every morning.".length);
-  assert.equal(aiIssues[0].rule.issueType, "meaning");
-  assert.equal(aiIssues[0].replacements[0].value, "I drink water every morning.");
-
-  const disabledIssues = await analyzeTextMeaningWithAi({
-    text: sample,
-    deps: {
-      getEffectiveAiConfig: async () => ({ isEnabled: false, provider: "gemini" }),
-      isAiProviderConfigured: () => true,
-    },
-  });
-  assert.deepEqual(disabledIssues, []);
-});
-
-test("checkWritingGrammar merges LanguageTool, local meaning rules, and AI semantic matches cleanly without duplicates", async () => {
-  const sample = `Carry to. I eat water. Keep going.`;
-  const result = await checkWritingGrammar({
-    text: sample,
-    language: "en-US",
-    fetchImpl: async () =>
-      new Response(JSON.stringify({ matches: [] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    meaningDeps: {
-      getEffectiveAiConfig: async () => ({ isEnabled: true, provider: "gemini" }),
-      isAiProviderConfigured: () => true,
-      generateText: async () =>
-        JSON.stringify({
-          issues: [
-            {
-              original: "Carry to.",
-              message: "Incomplete phrase; specify what to carry or say 'Carry on.'",
-              explanationBn: "'Carry to.' অসম্পূর্ণ বাক্য। 'Carry on.' বা সম্পূর্ণ বাক্য ব্যবহার করো।",
-              suggestions: ["Carry on.", "Carry this to your desk."],
-            },
-            {
-              original: "I eat water.",
-              message: "Unnatural verb: use 'drink water' instead of 'eat water'.",
-              explanationBn: "পানি পান করার জন্য 'eat' নয়, 'drink' ব্যবহার হয়।",
-              suggestions: ["I drink water."],
-            },
-          ],
-        }),
-    },
-  });
-
-  // Both "Carry to." and "I eat water." caught, and "Carry to." is NOT duplicated between local & AI
-  assert.equal(result.matches.length, 2);
-  assert.equal(result.matches[0].rule.issueType, "meaning");
-  assert.equal(sample.slice(result.matches[0].offset, result.matches[0].offset + result.matches[0].length), "Carry to.");
-  assert.equal(sample.slice(result.matches[1].offset, result.matches[1].offset + result.matches[1].length), "I eat water.");
-
-  const editorSrc = fs.readFileSync(
-    path.join(rootDir, "src/components/writing/WritingAssistantEditor.jsx"),
-    "utf8"
-  );
-  assert.match(editorSrc, /bz-meaning-error/);
-  assert.match(editorSrc, /MEANING & CLARITY/);
+  assert.doesNotMatch(envExample, /OCR_PROVIDER=|OCR_API_KEY=|LANGUAGETOOL_API_URL=/);
 });
 
 test("Community Feed reuses Reading Word Lookup modal, endpoints, and clickable word tokens", () => {

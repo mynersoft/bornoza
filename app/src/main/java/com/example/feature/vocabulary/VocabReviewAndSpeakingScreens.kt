@@ -194,6 +194,7 @@ fun VocabReviewScreen(
                                                         fontWeight = FontWeight.Bold,
                                                         color = pal.textPrimary
                                                     )
+                                                    VocabVerbFormsLine(verbForms = word.verbForms, compact = true)
                                                     Text(
                                                         text = "${word.meaning} · Interval ${word.progress.intervalDays}d · Rep ${word.progress.repetition}",
                                                         style = MaterialTheme.typography.bodySmall,

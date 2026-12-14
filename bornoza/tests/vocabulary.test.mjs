@@ -367,3 +367,51 @@ test("Admin CSV import updates existing vocabulary words via bulkWrite instead o
   assert.match(adminSrc, /Vocabulary\.bulkWrite\(bulkUpdates/);
   assert.match(adminSrc, /updated,/);
 });
+
+test("Vocabulary model, normalizer, CSV parser, and UI support verb three forms (V1 - V2 - V3)", async () => {
+  const { normalizeVerbForms, formatVerbFormsText } = await import("../src/lib/vocabSrs.js");
+
+  assert.deepEqual(normalizeVerbForms({ v1: " go ", v2: "went", v3: "gone" }), {
+    v1: "go",
+    v2: "went",
+    v3: "gone",
+  });
+  assert.deepEqual(normalizeVerbForms({ verbForms: "write - wrote - written" }), {
+    v1: "write",
+    v2: "wrote",
+    v3: "written",
+  });
+  assert.equal(formatVerbFormsText({ verbForms: { v1: "go", v2: "went", v3: "gone" } }), "go - went - gone");
+  assert.equal(formatVerbFormsText({}), "");
+
+  const csv = [
+    "word,meaning,partOfSpeech,v1,v2,v3,level,category",
+    "go,যাওয়া,verb,go,went,gone,A1,Daily Life",
+    "speak,কথা বলা,verb,speak,spoke,spoken,A1,Daily Life",
+  ].join("\n");
+  const { records } = parseVocabularyCsv(csv);
+  assert.equal(records.length, 2);
+  const first = normalizeVocabularyPayload(records[0]);
+  assert.deepEqual(first.verbForms, { v1: "go", v2: "went", v3: "gone" });
+  const second = normalizeVocabularyPayload(records[1]);
+  assert.deepEqual(second.verbForms, { v1: "speak", v2: "spoke", v3: "spoken" });
+
+  const modelSrc = fs.readFileSync(path.join(backendRoot, "src/models/Vocabulary.js"), "utf8");
+  assert.match(modelSrc, /verbForms:/);
+  assert.match(modelSrc, /\bv1:/);
+  assert.match(modelSrc, /\bv2:/);
+  assert.match(modelSrc, /\bv3:/);
+
+  const uiSrc = fs.readFileSync(
+    path.join(backendRoot, "src/components/vocabulary/VocabUi.jsx"),
+    "utf8"
+  );
+  const deckSrc = fs.readFileSync(
+    path.join(backendRoot, "src/components/vocabulary/VocabLearnAndFlashcards.jsx"),
+    "utf8"
+  );
+  assert.match(uiSrc, /VocabVerbFormsLine/);
+  assert.match(uiSrc, /V1 - V2 - V3/);
+  assert.match(deckSrc, /<VocabVerbFormsLine/);
+});
+

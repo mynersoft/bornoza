@@ -291,13 +291,6 @@ interface CommunityApi {
     ): Response<ApiEnvelope<CommunityPublicProfileResponseDto>>
 }
 
-interface WritingAssistantApi {
-    @POST("/api/v1/writing-assistant/check")
-    suspend fun checkWriting(
-        @Body body: WritingCheckRequestDto
-    ): Response<ApiEnvelope<WritingCheckResponseDto>>
-}
-
 interface DailyPlanApi {
     @GET("/api/v1/student/daily-plan")
     suspend fun getDailyPlan(): Response<ApiEnvelope<DailyPlanDto>>

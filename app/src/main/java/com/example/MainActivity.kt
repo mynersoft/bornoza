@@ -145,7 +145,6 @@ import com.example.feature.reading.ui.ReadingRoute
 import com.example.feature.speaking.SpeakingRoute
 import com.example.feature.vocabulary.VocabularyRoute
 import com.example.feature.vocabulary.VocabularyViewModel
-import com.example.feature.writing.WritingAssistantRoute
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.EnglishAITheme
 import com.example.ui.theme.resolveIsDarkTheme
@@ -174,7 +173,6 @@ private object AppRoutes {
     const val DAILY_PLAN = "daily_plan"
     const val COMMUNITY = "community"
     const val STUDENT_PROFILE = "student_profile/{username}"
-    const val WRITING_ASSISTANT = "writing_assistant"
 }
 
 data class ChatDeepLinkTarget(
@@ -836,10 +834,6 @@ private fun AuthenticatedNavGraph(
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.COMMUNITY)
                 },
-                onOpenWritingAssistant = {
-                    dashboardViewModel.clearBanner()
-                    navController.navigate(AppRoutes.WRITING_ASSISTANT)
-                },
                 onOpenReading = {
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.READING)
@@ -917,10 +911,6 @@ private fun AuthenticatedNavGraph(
                                 onOpenCommunity = {
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.COMMUNITY)
-                                },
-                                onOpenWritingAssistant = {
-                                    dashboardViewModel.clearBanner()
-                                    navController.navigate(AppRoutes.WRITING_ASSISTANT)
                                 },
                                 onOpenSpeaking = {
                                     dashboardViewModel.clearBanner()
@@ -1220,12 +1210,6 @@ private fun AuthenticatedNavGraph(
             )
         }
 
-        composable(AppRoutes.WRITING_ASSISTANT) {
-            WritingAssistantRoute(
-                onBack = { navController.popBackStack() }
-            )
-        }
-
         composable(AppRoutes.PROFILE) {
             ProfileScreen(
                 profile = loadedProfile,
@@ -1402,9 +1386,6 @@ private fun AuthenticatedNavGraph(
                     }
                     route.contains("community") -> {
                         navController.navigate(AppRoutes.COMMUNITY)
-                    }
-                    route.contains("writing") -> {
-                        navController.navigate(AppRoutes.WRITING_ASSISTANT)
                     }
                     route.contains("vocab") -> {
                         selectedTab = AppMainTab.VOCABULARY

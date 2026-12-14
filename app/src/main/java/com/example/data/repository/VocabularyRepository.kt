@@ -53,6 +53,7 @@ import com.example.domain.model.VocabRecentActivity
 import com.example.domain.model.VocabSettings
 import com.example.domain.model.VocabSpeakingOverview
 import com.example.domain.model.VocabSpeakingSession
+import com.example.domain.model.VocabVerbForms
 import com.example.domain.model.VocabWord
 import com.example.domain.model.VocabWordProgress
 import com.example.domain.model.WeeklyActivityPoint
@@ -1197,6 +1198,13 @@ class VocabularyRepository(
             .put("word", word.word.trim())
             .put("meaning", word.meaning.trim())
             .put("partOfSpeech", word.partOfSpeech.trim())
+            .put(
+                "verbForms",
+                JSONObject()
+                    .put("v1", word.verbForms.v1.trim())
+                    .put("v2", word.verbForms.v2.trim())
+                    .put("v3", word.verbForms.v3.trim())
+            )
             .put("level", word.level)
             .put("examples", exArr)
             .put("antonyms", JSONArray(word.antonyms))
@@ -2033,6 +2041,7 @@ class VocabularyRepository(
             pronunciation = o.optString("pronunciation"),
             imageUrl = o.optStringOrNull("imageUrl"),
             partOfSpeech = o.optString("partOfSpeech", "noun"),
+            verbForms = parseVocabVerbForms(o),
             level = o.optString("level", "A1"),
             categoryId = o.optString("categoryId"),
             categoryName = o.optString("categoryName"),
@@ -2208,6 +2217,31 @@ class VocabularyRepository(
                 }
             }
             return parsed
+        }
+
+        fun parseVocabVerbForms(o: JSONObject): VocabVerbForms {
+            val vfObj = o.optJSONObject("verbForms")
+            if (vfObj != null) {
+                return VocabVerbForms(
+                    v1 = vfObj.optString("v1", "").trim(),
+                    v2 = vfObj.optString("v2", "").trim(),
+                    v3 = vfObj.optString("v3", "").trim()
+                )
+            }
+            val rawStr = o.optString("verbForms", "").trim()
+            if (rawStr.isNotBlank() && !rawStr.startsWith("{")) {
+                val parts = rawStr.split(Regex("\\s*[-–—|/>,]\\s*")).filter { it.isNotBlank() }
+                return VocabVerbForms(
+                    v1 = parts.getOrNull(0).orEmpty().trim(),
+                    v2 = parts.getOrNull(1).orEmpty().trim(),
+                    v3 = parts.getOrNull(2).orEmpty().trim()
+                )
+            }
+            return VocabVerbForms(
+                v1 = o.optString("v1", "").ifBlank { o.optString("verb1", "") }.trim(),
+                v2 = o.optString("v2", "").ifBlank { o.optString("verb2", "") }.trim(),
+                v3 = o.optString("v3", "").ifBlank { o.optString("verb3", "") }.trim()
+            )
         }
 
         fun normalizeVocabSettings(settings: VocabSettings): VocabSettings {

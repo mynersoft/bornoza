@@ -20,6 +20,7 @@ import {
   VocabFeedbackBanner,
   VocabLoadingSkeleton,
   VocabTopBar,
+  VocabVerbFormsLine,
 } from "./VocabUi";
 
 const REVIEW_TAB_OPTIONS = [
@@ -114,6 +115,7 @@ export function VocabReviewView({
                     <h3 className="truncate font-display text-xl font-bold text-[#111827] dark:text-[#F0F7F2]">
                       {word.word}
                     </h3>
+                    <VocabVerbFormsLine word={word} compact />
                     <p className="mt-0.5 text-xs text-[#6B7280] dark:text-[#A7BDB0]">
                       {word.meaning} · Interval {intervalDays}d · Rep {repetition}
                     </p>
@@ -590,6 +592,7 @@ export function VocabSentenceBuildView({
             <h2 className="font-display text-3xl font-bold text-[#111827] dark:text-[#F0F7F2]">
               {currentWord.word}
             </h2>
+            <VocabVerbFormsLine word={currentWord} />
             <p className="text-base font-semibold text-[#0E6B3B] dark:text-[#52B788]">
               বাংলা অর্থ: {currentWord.meaning}
             </p>

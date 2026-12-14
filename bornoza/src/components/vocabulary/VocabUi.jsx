@@ -21,6 +21,42 @@ export function isVocabWordFavorite(word) {
   return Boolean(word.progress?.isFavorite ?? word.isFavorite);
 }
 
+export function getVocabVerbFormsParts(word) {
+  const vf = word?.verbForms && typeof word.verbForms === "object" ? word.verbForms : word || {};
+  const v1 = String(vf?.v1 ?? word?.v1 ?? "").trim();
+  const v2 = String(vf?.v2 ?? word?.v2 ?? "").trim();
+  const v3 = String(vf?.v3 ?? word?.v3 ?? "").trim();
+  return [v1, v2, v3].filter(Boolean);
+}
+
+export function VocabVerbFormsLine({ word, centered = false, compact = false, className = "" }) {
+  const parts = getVocabVerbFormsParts(word);
+  if (parts.length === 0) return null;
+  const formatted = parts.join(" - ");
+  return (
+    <div
+      className={`mt-1.5 flex flex-wrap items-center gap-1.5 ${
+        centered ? "justify-center" : ""
+      } ${className}`}
+    >
+      <span
+        className={`rounded-[7px] bg-[#EEF2FF] font-bold uppercase tracking-wide text-[#4338CA] dark:bg-[#1E2242] dark:text-[#A5B4FC] ${
+          compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-[11px]"
+        }`}
+      >
+        V1 - V2 - V3
+      </span>
+      <span
+        className={`font-semibold text-[#111827] dark:text-[#F0F7F2] ${
+          compact ? "text-xs" : "text-sm"
+        }`}
+      >
+        {formatted}
+      </span>
+    </div>
+  );
+}
+
 export function VocabTopBar({ title, subtitle, onBack, actions }) {
   return (
     <div className="flex items-center justify-between gap-3 py-1">

@@ -8,12 +8,10 @@ import com.example.core.network.api.CommunityLeaderboardEntryDto
 import com.example.core.network.api.CommunityPostDto
 import com.example.core.network.api.CommunityProfileSummaryDto
 import com.example.core.network.api.CommunityPublicUserProfileDto
-import com.example.core.network.api.WritingMatchDto
 import com.example.core.ui.SimpleTtsPlayer
 import com.example.data.repository.CommunityRepository
 import com.example.domain.model.ReadingWordLookup
 import com.example.feature.reading.WordPopupState
-import com.example.feature.writing.WritingMatchUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,13 +35,9 @@ data class CommunityUiState(
     val feedError: String? = null,
     val bannerMessage: String? = null,
     val bannerIsError: Boolean = false,
-    // Type-only composer with embedded Writing Assistant (paste disabled, max 1000 chars)
+    // Type-only composer (paste disabled, max 1000 chars)
     val composerText: String = "",
-    val composerLanguage: String = "en-US",
     val pasteWarning: String? = null,
-    val isCheckingWriting: Boolean = false,
-    val hasCheckedWriting: Boolean = false,
-    val writingMatches: List<WritingMatchDto> = emptyList(),
     val isPublishingPost: Boolean = false,
     // Post editing
     val editingPostId: String? = null,
@@ -201,72 +195,7 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update {
             it.copy(
                 composerText = clipped,
-                pasteWarning = null,
-                hasCheckedWriting = false,
-                writingMatches = emptyList()
-            )
-        }
-    }
-
-    fun selectComposerLanguage(language: String) {
-        if (_uiState.value.composerLanguage == language) return
-        _uiState.update {
-            it.copy(
-                composerLanguage = language,
-                hasCheckedWriting = false,
-                writingMatches = emptyList()
-            )
-        }
-    }
-
-    fun checkComposerWriting() {
-        val text = _uiState.value.composerText.trim()
-        if (text.length < 3 || _uiState.value.isCheckingWriting) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isCheckingWriting = true, bannerMessage = null) }
-            repository.checkWriting(
-                text = text,
-                language = _uiState.value.composerLanguage,
-                maxChars = 1000
-            ).onSuccess { res ->
-                _uiState.update {
-                    it.copy(
-                        isCheckingWriting = false,
-                        hasCheckedWriting = true,
-                        writingMatches = res.matches
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isCheckingWriting = false,
-                        bannerMessage = err.message,
-                        bannerIsError = true
-                    )
-                }
-            }
-        }
-    }
-
-    fun applyComposerSuggestion(match: WritingMatchDto, replacement: String) {
-        val updated = WritingMatchUtils.applySingleCorrection(_uiState.value.composerText, match, replacement)
-        _uiState.update {
-            it.copy(
-                composerText = updated.take(1000),
-                writingMatches = it.writingMatches.filterNot { m -> m == match }
-            )
-        }
-    }
-
-    fun applyAllComposerCorrections() {
-        val current = _uiState.value
-        if (current.writingMatches.isEmpty()) return
-        val updated = WritingMatchUtils.applyAllCorrections(current.composerText, current.writingMatches)
-        _uiState.update {
-            it.copy(
-                composerText = updated.take(1000),
-                writingMatches = emptyList(),
-                hasCheckedWriting = false
+                pasteWarning = null
             )
         }
     }
@@ -294,8 +223,6 @@ class CommunityViewModel(application: Application) : AndroidViewModel(applicatio
                             myProfile = res.xpSummary ?: state.myProfile,
                             composerText = "",
                             pasteWarning = null,
-                            hasCheckedWriting = false,
-                            writingMatches = emptyList(),
                             isPublishingPost = false,
                             bannerMessage = "Post published! XP awarded.",
                             bannerIsError = false

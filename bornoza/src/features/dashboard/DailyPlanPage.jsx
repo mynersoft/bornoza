@@ -32,6 +32,7 @@ import {
   StatusBanner,
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
+import { VocabVerbFormsLine } from "@/components/vocabulary/VocabUi";
 import { apiRequest } from "@/lib/apiClient";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import { speakText, stopSpeaking } from "@/lib/speech";
@@ -631,6 +632,7 @@ export function DailyPlanPage() {
                                   /{currentWord.pronunciation}/
                                 </p>
                               )}
+                              <VocabVerbFormsLine word={currentWord} compact />
                             </div>
                             <button
                               type="button"

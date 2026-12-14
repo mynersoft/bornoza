@@ -9,7 +9,6 @@ import com.example.core.network.api.PatternApi
 import com.example.core.network.api.ReadingApi
 import com.example.core.network.api.StudentApi
 import com.example.core.network.api.VocabularyApi
-import com.example.core.network.api.WritingAssistantApi
 import com.example.data.sync.PendingSyncQueue
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -34,7 +33,6 @@ object OfflineCoreProvider {
         fun courseApi(): CourseApi
         fun studentApi(): StudentApi
         fun communityApi(): CommunityApi
-        fun writingAssistantApi(): WritingAssistantApi
         fun dailyPlanApi(): DailyPlanApi
         fun notificationApi(): NotificationApi
         fun sessionCleaner(): UserSessionDataCleaner

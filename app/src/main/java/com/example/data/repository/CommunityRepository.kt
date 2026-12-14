@@ -19,9 +19,6 @@ import com.example.core.network.api.ReadingApi
 import com.example.core.network.api.ReadingSaveWordRequestDto
 import com.example.core.network.api.ReadingSaveWordResponseDto
 import com.example.core.network.api.ReadingWordLookupDto
-import com.example.core.network.api.WritingAssistantApi
-import com.example.core.network.api.WritingCheckRequestDto
-import com.example.core.network.api.WritingCheckResponseDto
 import com.example.core.network.toUserFriendlyBackendMessage
 import com.example.data.local.FastJsonCache
 import com.example.data.local.OfflineCoreProvider
@@ -38,10 +35,6 @@ class CommunityRepository(context: Context) {
     private fun communityApi(): CommunityApi =
         OfflineCoreProvider.entryPointOrNull(appContext)?.communityApi()
             ?: throw IllegalStateException("Community API is not initialized.")
-
-    private fun writingApi(): WritingAssistantApi =
-        OfflineCoreProvider.entryPointOrNull(appContext)?.writingAssistantApi()
-            ?: throw IllegalStateException("Writing Assistant API is not initialized.")
 
     private fun readingApi(): ReadingApi =
         OfflineCoreProvider.entryPointOrNull(appContext)?.readingApi()
@@ -144,19 +137,6 @@ class CommunityRepository(context: Context) {
                 FastJsonCache.put(appContext, currentUid(), "community_user_$clean", data)
             }
             data
-        }
-
-    suspend fun checkWriting(
-        text: String,
-        language: String = "en-US",
-        maxChars: Int = 1000
-    ): Result<WritingCheckResponseDto> =
-        safeApiCall("Unable to check writing right now.") {
-            BackendResponseUnwrapper.unwrapEnvelope(
-                writingApi().checkWriting(
-                    WritingCheckRequestDto(text = text, language = language, maxChars = maxChars)
-                )
-            )
         }
 
     suspend fun lookupWord(word: String): Result<ReadingWordLookupDto> =

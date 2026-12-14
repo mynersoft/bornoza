@@ -18,14 +18,15 @@ import {
   StatusBanner,
 } from "@/components/common/UiPrimitives";
 import { CsvImportModal } from "@/components/admin/CsvImportModal";
+import { VocabVerbFormsLine } from "@/components/vocabulary/VocabUi";
 import { adminApi } from "@/lib/adminApi";
 import { queryClient } from "@/lib/queryClient";
 import { speakText } from "@/lib/speech";
 
 const VOCAB_SAMPLE_CSV = [
-  "word,meaning,partOfSpeech,level,category,example1En,example1Bn,example2En,example2Bn,example3En,example3Bn,isPublished",
-  'resilient,সহনশীল,adjective,B1,Daily Life,"She is resilient under pressure.","সে চাপের মধ্যেও দৃঢ় থাকে।","Resilient learners keep trying.","দৃঢ় শিক্ষার্থীরা চেষ্টা চালিয়ে যায়।","A resilient team adapts fast.","একটি সহনশীল দল দ্রুত মানিয়ে নেয়।",true',
-  'gratitude,কৃতজ্ঞতা,noun,A2,Emotions,"Express gratitude every day.","প্রতিদিন কৃতজ্ঞতা প্রকাশ করো।","I feel deep gratitude for you.","তোমার প্রতি আমার গভীর কৃতজ্ঞতা।","Gratitude brings inner peace.","কৃতজ্ঞতা মনে শান্তি আনে।",true',
+  "word,meaning,partOfSpeech,v1,v2,v3,level,category,example1En,example1Bn,example2En,example2Bn,example3En,example3Bn,isPublished",
+  'resilient,সহনশীল,adjective,,,,B1,Daily Life,"She is resilient under pressure.","সে চাপের মধ্যেও দৃঢ় থাকে।","Resilient learners keep trying.","দৃঢ় শিক্ষার্থীরা চেষ্টা চালিয়ে যায়।","A resilient team adapts fast.","একটি সহনশীল দল দ্রুত মানিয়ে নেয়।",true',
+  'go,যাওয়া,verb,go,went,gone,A1,Daily Life,"I go to school every day.","আমি প্রতিদিন স্কুলে যাই।","She went home early.","সে তাড়াতাড়ি বাড়ি গেছে।","They have gone outside.","তারা বাইরে গেছে।",true',
 ].join("\n");
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
@@ -60,6 +61,9 @@ export function AdminVocabularySection() {
     word: "",
     meaning: "",
     partOfSpeech: "noun",
+    v1: "",
+    v2: "",
+    v3: "",
     level: "A1",
     categoryId: "",
     example1En: "",
@@ -123,6 +127,9 @@ export function AdminVocabularySection() {
       word: "",
       meaning: "",
       partOfSpeech: "noun",
+      v1: "",
+      v2: "",
+      v3: "",
       level: "A1",
       categoryId: categories[0]?.id || "",
       example1En: "",
@@ -142,6 +149,9 @@ export function AdminVocabularySection() {
       word: w.word,
       meaning: w.meaning,
       partOfSpeech: w.partOfSpeech || "noun",
+      v1: w.verbForms?.v1 || "",
+      v2: w.verbForms?.v2 || "",
+      v3: w.verbForms?.v3 || "",
       level: w.level || "A1",
       categoryId: w.categoryId || categories[0]?.id || "",
       example1En: w.examples?.[0]?.en || "",
@@ -169,6 +179,11 @@ export function AdminVocabularySection() {
         word: wordForm.word.trim(),
         meaning: wordForm.meaning.trim(),
         partOfSpeech: wordForm.partOfSpeech,
+        verbForms: {
+          v1: wordForm.v1.trim(),
+          v2: wordForm.v2.trim(),
+          v3: wordForm.v3.trim(),
+        },
         level: wordForm.level,
         categoryId: wordForm.categoryId || undefined,
         examples,
@@ -430,6 +445,7 @@ export function AdminVocabularySection() {
                       <div>
                         <p className="font-bold text-slate-900 dark:text-white">{w.word}</p>
                         <p className="text-[11px] text-slate-500">{w.partOfSpeech}</p>
+                        <VocabVerbFormsLine word={w} compact className="mt-1" />
                       </div>
                     </div>
                   </td>
@@ -593,6 +609,50 @@ export function AdminVocabularySection() {
             </div>
           </div>
 
+          <div
+            className={`rounded-2xl border p-3 ${
+              wordForm.partOfSpeech === "verb" || wordForm.v1 || wordForm.v2 || wordForm.v3
+                ? "border-indigo-200 bg-indigo-50/45 dark:border-indigo-900/60 dark:bg-indigo-950/25"
+                : "border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40"
+            }`}
+          >
+            <p className="mb-2 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+              Verb Forms (V1 - V2 - V3){" "}
+              <span className="font-normal text-slate-500 dark:text-slate-400">
+                (Optional — for verbs)
+              </span>
+            </p>
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block font-bold">V1 (Base)</label>
+                <input
+                  value={wordForm.v1}
+                  placeholder="e.g. go"
+                  onChange={(e) => setWordForm({ ...wordForm, v1: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-bold">V2 (Past)</label>
+                <input
+                  value={wordForm.v2}
+                  placeholder="e.g. went"
+                  onChange={(e) => setWordForm({ ...wordForm, v2: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-bold">V3 (Past Participle)</label>
+                <input
+                  value={wordForm.v3}
+                  placeholder="e.g. gone"
+                  onChange={(e) => setWordForm({ ...wordForm, v3: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+            </div>
+          </div>
+
           {[1, 2, 3].map((idx) => (
             <div key={idx} className="grid gap-3 sm:grid-cols-2">
               <div>
@@ -709,6 +769,9 @@ export function AdminVocabularySection() {
         requiredHeaders={["word", "meaning"]}
         optionalHeaders={[
           "partOfSpeech",
+          "v1",
+          "v2",
+          "v3",
           "level",
           "category",
           "example1En",

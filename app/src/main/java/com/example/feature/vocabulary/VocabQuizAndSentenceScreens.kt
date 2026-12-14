@@ -717,6 +717,7 @@ fun VocabSentenceBuildingScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = pal.textPrimary
                                     )
+                                    VocabVerbFormsLine(verbForms = currentWord.verbForms)
                                     Text(
                                         text = "বাংলা অর্থ: ${currentWord.meaning}",
                                         style = MaterialTheme.typography.titleMedium,

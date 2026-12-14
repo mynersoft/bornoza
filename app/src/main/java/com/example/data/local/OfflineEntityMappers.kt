@@ -40,6 +40,7 @@ import com.example.domain.model.VocabCategorySummary
 import com.example.domain.model.VocabDashboardData
 import com.example.domain.model.VocabExample
 import com.example.domain.model.VocabRecentActivity
+import com.example.domain.model.VocabVerbForms
 import com.example.domain.model.VocabWord
 import com.example.domain.model.VocabWordProgress
 import com.example.feature.reading.ReadingSentenceSplitter
@@ -123,6 +124,9 @@ object OfflineEntityMappers {
             imageUrl = imageUrl,
             localImagePath = existing?.localImagePath,
             partOfSpeech = partOfSpeech,
+            verbFormV1 = verbForms.v1.trim(),
+            verbFormV2 = verbForms.v2.trim(),
+            verbFormV3 = verbForms.v3.trim(),
             level = level,
             categoryId = categoryId,
             categoryName = categoryName,
@@ -170,6 +174,11 @@ object OfflineEntityMappers {
             pronunciation = pronunciation,
             imageUrl = effectiveImageUrl,
             partOfSpeech = partOfSpeech,
+            verbForms = VocabVerbForms(
+                v1 = verbFormV1,
+                v2 = verbFormV2,
+                v3 = verbFormV3
+            ),
             level = level,
             categoryId = categoryId,
             categoryName = categoryName,
@@ -205,6 +214,13 @@ object OfflineEntityMappers {
         pronunciation = pronunciation,
         imageUrl = imageUrl,
         partOfSpeech = partOfSpeech,
+        verbForms = verbForms?.let { vf ->
+            VocabVerbForms(
+                v1 = vf.v1.trim(),
+                v2 = vf.v2.trim(),
+                v3 = vf.v3.trim()
+            )
+        } ?: VocabVerbForms(),
         level = level,
         categoryId = categoryId,
         categoryName = categoryName,

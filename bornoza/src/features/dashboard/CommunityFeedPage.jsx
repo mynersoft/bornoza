@@ -437,8 +437,7 @@ export function CommunityFeedPage() {
               Student Community
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-              Write in English, polish grammar &amp; meaning with Writing Assistant, earn XP, and
-              tap any word in a post for its Bangla meaning.
+              Write in English, earn XP, and tap any word in a post for its Bangla meaning.
             </p>
           </div>
 

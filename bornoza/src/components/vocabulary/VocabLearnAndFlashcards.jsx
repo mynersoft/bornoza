@@ -21,6 +21,7 @@ import {
   VocabFeedbackBanner,
   VocabLoadingSkeleton,
   VocabTopBar,
+  VocabVerbFormsLine,
 } from "./VocabUi";
 
 const DECK_CEFR_OPTIONS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
@@ -97,46 +98,9 @@ export function VocabWordDetailDeckView({
         }
       />
 
-      {onSelectTempLevel && (
-        <div
-          className={`grid gap-2.5 ${
-            flatCategories.length > 0 && onSelectCategory ? "grid-cols-2" : "grid-cols-1"
-          }`}
-        >
-          <select
-            value={activeLevel}
-            onChange={(e) => onSelectTempLevel(e.target.value)}
-            aria-label="Temporary vocabulary CEFR level"
-            className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
-          >
-            {DECK_CEFR_OPTIONS.map((lvl) => (
-              <option key={lvl} value={lvl}>
-                Level: {lvl}
-              </option>
-            ))}
-          </select>
-
-          {flatCategories.length > 0 && onSelectCategory && (
-            <select
-              value={activeCategoryId}
-              onChange={(e) => onSelectCategory(e.target.value)}
-              aria-label="Filter learn words by category"
-              className="min-h-[44px] w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2]"
-            >
-              <option value="">All Categories</option>
-              {flatCategories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      )}
-
       {readOnlyMode && (
         <p className="text-[11px] font-medium text-[#6B7280] dark:text-[#A7BDB0]">
-          Reading by selected level/category — clicking Next will not mark words as known.
+          Reading mode — clicking Next will not mark words as known.
         </p>
       )}
 
@@ -206,6 +170,7 @@ export function VocabWordDetailDeckView({
                     {currentWord.pronunciation}
                   </p>
                 )}
+                <VocabVerbFormsLine word={currentWord} />
               </div>
               <button
                 type="button"
@@ -497,6 +462,8 @@ export function VocabFlashcardsView({
                   </p>
                 )}
 
+                <VocabVerbFormsLine word={word} centered />
+
                 <button
                   type="button"
                   onClick={(e) => {
@@ -526,6 +493,7 @@ export function VocabFlashcardsView({
                   <p className="font-display text-xl font-bold text-[#111827] dark:text-[#F0F7F2]">
                     {word.word}
                   </p>
+                  <VocabVerbFormsLine word={word} compact />
                   <p className="mt-1 font-display text-2xl font-bold text-[#0E6B3B] dark:text-[#52B788]">
                     {word.meaning}
                   </p>

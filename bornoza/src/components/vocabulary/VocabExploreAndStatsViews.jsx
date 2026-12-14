@@ -21,6 +21,7 @@ import {
   VocabFeedbackBanner,
   VocabLoadingSkeleton,
   VocabTopBar,
+  VocabVerbFormsLine,
 } from "./VocabUi";
 
 const CEFR_FILTER_LEVELS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
@@ -255,6 +256,7 @@ export function VocabWordBrowserView({
                       </span>
                     )}
                   </div>
+                  <VocabVerbFormsLine word={word} compact />
                   <p className="mt-0.5 truncate text-sm text-[#6B7280] dark:text-[#A7BDB0]">
                     {word.meaning}
                   </p>
@@ -364,6 +366,7 @@ export function VocabBookmarksView({
                     {w.pronunciation}
                   </p>
                 )}
+                <VocabVerbFormsLine word={w} compact />
                 <p className="mt-0.5 truncate text-sm font-medium text-[#0E6B3B] dark:text-[#52B788]">
                   {w.meaning}
                 </p>

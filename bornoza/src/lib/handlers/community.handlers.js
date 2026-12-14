@@ -2,7 +2,6 @@ import { AppError } from "../errors.js";
 import { rateLimit } from "../rateLimit.js";
 import { ok } from "../response.js";
 import { withAuth } from "../../middleware/auth.js";
-import { checkWritingGrammar } from "../writingAssistantService.js";
 import { readJson } from "../../validators/auth.validator.js";
 import {
   createCommunityPost,
@@ -132,24 +131,6 @@ export const deletePostCommentHandler = withAuth(
     return ok(data);
   },
   { limit: 30 }
-);
-
-export const postWritingAssistantCheckHandler = withAuth(
-  async (request, { user }) => {
-    enforceUserActionRateLimit(user, "writing-check", 35);
-    const body = await readJson(request);
-    const isPremium =
-      user?.subscriptionStatus === "active" || user?.subscriptionStatus === "trial";
-    const data = await checkWritingGrammar({
-      text: body?.text,
-      language: body?.language,
-      maxChars: body?.maxChars,
-      userId: user?.firebaseUid || String(user?._id || "system"),
-      isPremium,
-    });
-    return ok(data);
-  },
-  { limit: 40 }
 );
 
 export const getCommunityLeaderboardHandler = withAuth(

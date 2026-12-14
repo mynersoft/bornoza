@@ -187,18 +187,6 @@ fun WordDetailDeckScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (onSelectTempLevel != null) {
-                            VocabLevelAndCategoryFilterBar(
-                                activeLevel = activeLevel,
-                                categories = categories,
-                                activeCategoryId = activeCategoryId,
-                                onSelectLevel = onSelectTempLevel,
-                                onSelectCategory = onSelectCategory,
-                                hintText = if (readOnlyMode) {
-                                    "Reading by selected level/category — clicking Next will not mark words as known."
-                                } else null
-                            )
-                        }
                         VocabEmptyState(
                             title = "No words available",
                             subtitle = "No matching words found for this selection.",
@@ -218,20 +206,7 @@ fun WordDetailDeckScreen(
                             item { VocabFeedbackBanner(message = feedback.message, isError = feedback.isError) }
                         }
 
-                        if (onSelectTempLevel != null) {
-                            item {
-                                VocabLevelAndCategoryFilterBar(
-                                    activeLevel = activeLevel,
-                                    categories = categories,
-                                    activeCategoryId = activeCategoryId,
-                                    onSelectLevel = onSelectTempLevel,
-                                    onSelectCategory = onSelectCategory,
-                                    hintText = if (readOnlyMode) {
-                                        "Reading by selected level/category — clicking Next will not mark words as known."
-                                    } else null
-                                )
-                            }
-                        } else if (readOnlyMode) {
+                        if (readOnlyMode) {
                             item {
                                 Text(
                                     text = "Reading mode — clicking Next will not mark words as known.",
@@ -324,6 +299,7 @@ fun WordDetailDeckScreen(
                                                     color = pal.textSecondary
                                                 )
                                             }
+                                            VocabVerbFormsLine(verbForms = currentWord.verbForms)
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
@@ -728,6 +704,10 @@ fun FlashcardsScreen(
                                             color = pal.textSecondary
                                         )
                                     }
+                                    VocabVerbFormsLine(
+                                        verbForms = word.verbForms,
+                                        centered = true
+                                    )
                                     Spacer(Modifier.height(22.dp))
                                     OutlinedButton(
                                         onClick = { player.play(word.word) },
@@ -762,6 +742,10 @@ fun FlashcardsScreen(
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = pal.textPrimary
+                                        )
+                                        VocabVerbFormsLine(
+                                            verbForms = word.verbForms,
+                                            compact = true
                                         )
                                         Text(
                                             text = word.meaning,

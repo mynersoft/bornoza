@@ -102,6 +102,8 @@ import com.example.core.network.api.PlanPatternDto
 import com.example.core.network.api.PlanRecallWordDto
 import com.example.core.ui.BannerTone
 import com.example.core.ui.StatusBanner
+import com.example.domain.model.VocabVerbForms
+import com.example.feature.vocabulary.VocabVerbFormsLine
 import com.example.ui.theme.LocalIsDarkTheme
 
 @Composable
@@ -1096,6 +1098,14 @@ private fun VocabularyRevisionDeckSection(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                            VocabVerbFormsLine(
+                                                verbForms = VocabVerbForms(
+                                                    v1 = currentWord.verbForms?.v1.orEmpty(),
+                                                    v2 = currentWord.verbForms?.v2.orEmpty(),
+                                                    v3 = currentWord.verbForms?.v3.orEmpty()
+                                                ),
+                                                compact = true
+                                            )
                                         }
                                         IconButton(
                                             onClick = { onSpeak(currentWord.word) },

@@ -22,6 +22,7 @@ import com.example.domain.model.SentenceCheckResult
 import com.example.domain.model.SentenceToolsStatus
 import com.example.domain.model.VocabDashboardData
 import com.example.domain.model.VocabSettings
+import com.example.domain.model.VocabVerbForms
 import com.example.domain.model.VocabWord
 import com.example.feature.vocabulary.LocalVocabDarkTheme
 import com.example.feature.vocabulary.QuizUiState
@@ -369,6 +370,8 @@ class VocabularyLogicTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vocab_level_selector").assertDoesNotExist()
+        composeRule.onNodeWithTag("vocab_category_selector").assertDoesNotExist()
         composeRule.onNodeWithText("Word 1 of 2 · Read-only").assertIsDisplayed()
         composeRule.onNodeWithTag("vocab_detail_list")
             .performScrollToNode(hasTestTag("vocab_next_button"))
@@ -428,5 +431,52 @@ class VocabularyLogicTest {
 
         assertEquals(listOf("w1" to true), recordedCalls)
     }
+
+    @Test
+    fun `VocabVerbForms formats V1 V2 V3 and WordDetailDeckScreen displays it below English word`() {
+        val forms = VocabVerbForms(v1 = " go ", v2 = "went", v3 = "gone")
+        assertTrue(forms.isNotEmpty())
+        assertEquals("go - went - gone", forms.formattedLine())
+        assertFalse(VocabVerbForms().isNotEmpty())
+        assertEquals("", VocabVerbForms().formattedLine())
+
+        val verbWord = VocabWord(
+            id = "v_go",
+            word = "go",
+            meaning = "যাওয়া",
+            partOfSpeech = "verb",
+            verbForms = forms,
+            level = "A1"
+        )
+        composeRule.setContent {
+            EnglishAITheme(darkTheme = false) {
+                CompositionLocalProvider(
+                    LocalIsDarkTheme provides false,
+                    LocalVocabDarkTheme provides false
+                ) {
+                    WordDetailDeckScreen(
+                        dailyState = UiState.Success(DailyWordsData(words = listOf(verbWord))),
+                        deck = listOf(verbWord),
+                        currentIndex = 0,
+                        autoPronounce = false,
+                        feedback = VocabActionFeedback(),
+                        onBack = {},
+                        onRetry = {},
+                        onMove = {},
+                        onToggleBookmark = {},
+                        onKnowWord = { _, _ -> },
+                        isOnlineOverride = false,
+                        readOnlyMode = false,
+                        activeLevel = "A1"
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vocab_verb_forms_row").assertIsDisplayed()
+        composeRule.onNodeWithText("V1 - V2 - V3").assertIsDisplayed()
+        composeRule.onNodeWithText("go - went - gone").assertIsDisplayed()
+    }
 }
+
 

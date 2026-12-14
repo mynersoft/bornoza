@@ -11,12 +11,12 @@ import java.nio.charset.StandardCharsets
 object CsvImportHelper {
     const val MAX_FILE_BYTES = 2_500_000L
     const val DEFAULT_HEADER =
-        "word,meaning,partOfSpeech,level,category,example1En,example1Bn,example2En,example2Bn,example3En,example3Bn,antonyms"
+        "word,meaning,partOfSpeech,v1,v2,v3,level,category,example1En,example1Bn,example2En,example2Bn,example3En,example3Bn,antonyms"
 
     const val SAMPLE_CSV =
         "$DEFAULT_HEADER\n" +
-            "grateful,কৃতজ্ঞ,adjective,A2,Emotions,I am grateful for your help.,আমি তোমার সাহায্যের জন্য কৃতজ্ঞ।,She felt grateful after the meeting.,সভার পর সে কৃতজ্ঞ বোধ করল।,Be grateful for small wins.,ছোট সাফল্যের জন্য কৃতজ্ঞ হও।,ungrateful\n" +
-            "prepare,প্রস্তুত করা,verb,A1,Daily Life,Please prepare breakfast early.,দয়া করে সকালে নাশতা প্রস্তুত করো।,We prepare for exams together.,আমরা একসাথে পরীক্ষার জন্য প্রস্তুতি নিই।,They prepare notes before class.,তারা ক্লাসের আগে নোট প্রস্তুত করে।,neglect\n"
+            "grateful,কৃতজ্ঞ,adjective,,,,A2,Emotions,I am grateful for your help.,আমি তোমার সাহায্যের জন্য কৃতজ্ঞ।,She felt grateful after the meeting.,সভার পর সে কৃতজ্ঞ বোধ করল।,Be grateful for small wins.,ছোট সাফল্যের জন্য কৃতজ্ঞ হও।,ungrateful\n" +
+            "prepare,প্রস্তুত করা,verb,prepare,prepared,prepared,A1,Daily Life,Please prepare breakfast early.,দয়া করে সকালে নাশতা প্রস্তুত করো।,We prepare for exams together.,আমরা একসাথে পরীক্ষার জন্য প্রস্তুতি নিই।,They prepare notes before class.,তারা ক্লাসের আগে নোট প্রস্তুত করে।,neglect\n"
 
     fun stripBom(raw: String): String {
         return raw.removePrefix("\uFEFF")

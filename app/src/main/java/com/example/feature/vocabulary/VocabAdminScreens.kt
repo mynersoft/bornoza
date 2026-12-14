@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.VocabCategorySummary
 import com.example.domain.model.VocabExample
+import com.example.domain.model.VocabVerbForms
 import com.example.domain.model.VocabWord
 import kotlinx.coroutines.launch
 
@@ -304,6 +305,7 @@ private fun AdminWordsTab(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("${word.word} (${word.level})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = pal.textPrimary)
+                                VocabVerbFormsLine(verbForms = word.verbForms, compact = true)
                                 Text(word.meaning, style = MaterialTheme.typography.bodySmall, color = pal.textSecondary)
                             }
                             Switch(
@@ -358,6 +360,9 @@ private fun AdminWordFormDialog(
     var wordText by remember(initial) { mutableStateOf(initial?.word ?: "") }
     var meaningText by remember(initial) { mutableStateOf(initial?.meaning ?: "") }
     var posText by remember(initial) { mutableStateOf(initial?.partOfSpeech ?: "noun") }
+    var v1Text by remember(initial) { mutableStateOf(initial?.verbForms?.v1 ?: "") }
+    var v2Text by remember(initial) { mutableStateOf(initial?.verbForms?.v2 ?: "") }
+    var v3Text by remember(initial) { mutableStateOf(initial?.verbForms?.v3 ?: "") }
     var levelText by remember(initial) { mutableStateOf(initial?.level ?: "A1") }
     var catId by remember(initial) {
         mutableStateOf(initial?.categoryId?.takeIf { it.isNotBlank() } ?: flatCategories.firstOrNull()?.id.orEmpty())
@@ -393,6 +398,38 @@ private fun AdminWordFormDialog(
                     OutlinedTextField(wordText, { wordText = it }, label = { Text("English Word*") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(meaningText, { meaningText = it }, label = { Text("Bengali Meaning*") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(posText, { posText = it }, label = { Text("Part of Speech") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                item {
+                    Text("Verb Forms (V1 - V2 - V3, optional)", style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = v1Text,
+                            onValueChange = { v1Text = it },
+                            label = { Text("V1") },
+                            placeholder = { Text("go") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = v2Text,
+                            onValueChange = { v2Text = it },
+                            label = { Text("V2") },
+                            placeholder = { Text("went") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = v3Text,
+                            onValueChange = { v3Text = it },
+                            label = { Text("V3") },
+                            placeholder = { Text("gone") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
                 item {
                     Text("CEFR Level", style = MaterialTheme.typography.labelMedium)
@@ -458,6 +495,11 @@ private fun AdminWordFormDialog(
                             word = wordText.trim(),
                             meaning = meaningText.trim(),
                             partOfSpeech = posText.trim().ifBlank { "noun" },
+                            verbForms = VocabVerbForms(
+                                v1 = v1Text.trim(),
+                                v2 = v2Text.trim(),
+                                v3 = v3Text.trim()
+                            ),
                             level = levelText,
                             categoryId = catId,
                             categoryName = customCategoryName.trim(),
@@ -646,7 +688,7 @@ private fun AdminCsvImportTab(
                         color = pal.textPrimary
                     )
                     Text(
-                        text = "Supports UTF-8 CSV files with header row (word, meaning, partOfSpeech, level, category, example1En, example1Bn, example2En, example2Bn, example3En, example3Bn, antonyms). Existing words are updated automatically.",
+                        text = "Supports UTF-8 CSV files with header row (word, meaning, partOfSpeech, v1, v2, v3, level, category, example1En, example1Bn, example2En, example2Bn, example3En, example3Bn, antonyms). Existing words are updated automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = pal.textSecondary
                     )

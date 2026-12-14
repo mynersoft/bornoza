@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useRef, useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import React, { useState } from "react";
+import { Loader2, Send, Trash2 } from "lucide-react";
 import { StatusBanner, StudentAvatar } from "@/components/common/UiPrimitives";
-import { WritingAssistantEditor } from "@/components/writing/WritingAssistantEditor";
 import { MAX_POST_LENGTH } from "@/lib/communityUtils";
 
 export function CreatePostComposer({
@@ -12,12 +11,11 @@ export function CreatePostComposer({
   onSubmitPost,
   submitting = false,
 }) {
-  const editorRef = useRef(null);
   const [content, setContent] = useState("");
   const [feedback, setFeedback] = useState(null);
-  const [analysis, setAnalysis] = useState({ meaningCount: 0, totalCount: 0 });
 
   const trimmed = content.trim();
+  const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
   const isOverLimit = content.length > MAX_POST_LENGTH;
   const isPostDisabled = !trimmed || submitting || isOverLimit;
 
@@ -26,7 +24,6 @@ export function CreatePostComposer({
     setFeedback(null);
     try {
       await onSubmitPost(content);
-      editorRef.current?.clear();
       setContent("");
       setFeedback({
         tone: "success",
@@ -51,10 +48,13 @@ export function CreatePostComposer({
               {displayName}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Practice English writing & get peer + AI feedback
+              Practice English writing &amp; share with fellow learners
             </p>
           </div>
         </div>
+        <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-[#0E6B3B] dark:bg-emerald-950/50 dark:text-emerald-300">
+          Type Only · XP
+        </span>
       </div>
 
       {feedback && (
@@ -67,29 +67,48 @@ export function CreatePostComposer({
         </div>
       )}
 
-      {/* Integrated Writing Assistant Tiptap Editor (Paste & Drop Disabled) */}
-      <WritingAssistantEditor
-        ref={editorRef}
-        onChange={setContent}
-        onAnalysisChange={setAnalysis}
-        maxChars={MAX_POST_LENGTH}
-        allowPaste={false}
-        showCopyClear={false}
-        showClearOnly={true}
-        compact={true}
-        headerTitle="Writing Assistant"
-        minEditorHeightClass="min-h-[150px]"
-        placeholder="Write your daily English paragraph...\n(Direct typing only — paste is disabled)"
-      />
+      {/* Direct-Typing English Post Textarea (Paste & Drop Disabled) */}
+      <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 transition focus-within:border-[#0E6B3B] focus-within:bg-white dark:border-slate-700 dark:bg-slate-900/60 dark:focus-within:border-emerald-500 dark:focus-within:bg-slate-900">
+        <textarea
+          value={content}
+          onChange={(e) => {
+            setContent(e.target.value.slice(0, MAX_POST_LENGTH));
+            if (feedback?.tone === "warning") setFeedback(null);
+          }}
+          onPaste={(e) => {
+            e.preventDefault();
+            setFeedback({
+              tone: "warning",
+              message: "Paste is disabled in Community — type in English to practice writing!",
+            });
+          }}
+          onDrop={(e) => e.preventDefault()}
+          maxLength={MAX_POST_LENGTH}
+          rows={5}
+          aria-label="Write your English community post"
+          placeholder={"Write your daily English paragraph...\n(Direct typing only — paste is disabled)"}
+          className="min-h-[140px] w-full resize-y bg-transparent text-sm leading-relaxed text-slate-800 outline-none placeholder:text-slate-400 sm:text-[15px] dark:text-slate-100 dark:placeholder:text-slate-500"
+        />
 
-      {analysis.meaningCount > 0 && (
-        <div className="mt-3">
-          <StatusBanner
-            tone="warning"
-            message={`Writing Assistant found ${analysis.meaningCount} incomplete or unclear sentence${analysis.meaningCount > 1 ? "s" : ""}. Tap the highlighted text above to make it meaningful before posting.`}
-          />
+        <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2 text-[11px] font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <span>
+            {wordCount} {wordCount === 1 ? "word" : "words"} · {content.length} / {MAX_POST_LENGTH}
+          </span>
+          <div className="flex items-center gap-3">
+            <span>Paste disabled</span>
+            {content.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setContent("")}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold text-slate-600 transition hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <Trash2 className="h-3 w-3" />
+                Clear
+              </button>
+            )}
+          </div>
         </div>
-      )}
+      </div>
 
       {/* Publish Action */}
       <div className="mt-4 flex items-center justify-end">

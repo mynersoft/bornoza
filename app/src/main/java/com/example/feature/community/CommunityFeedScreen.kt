@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,8 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -43,15 +39,12 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.ModeComment
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,7 +92,6 @@ import com.example.core.ui.StatusBanner
 import com.example.core.ui.StudentAvatarImage
 import com.example.feature.reading.ui.ClickableWordSentenceText
 import com.example.feature.reading.ui.WordPopupSheet
-import com.example.feature.writing.WritingMatchUtils
 import com.example.ui.theme.LocalIsDarkTheme
 import java.time.Duration
 import java.time.Instant
@@ -129,10 +121,6 @@ fun CommunityRoute(
         },
         onLoadMore = vm::loadMorePosts,
         onComposerTextChange = vm::updateComposerText,
-        onComposerLanguageChange = vm::selectComposerLanguage,
-        onCheckWriting = vm::checkComposerWriting,
-        onApplySuggestion = vm::applyComposerSuggestion,
-        onApplyAll = vm::applyAllComposerCorrections,
         onPublishPost = vm::publishPost,
         onStartEdit = vm::startEditingPost,
         onCancelEdit = vm::cancelEditingPost,
@@ -163,10 +151,6 @@ fun CommunityFeedScreen(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onComposerTextChange: (String) -> Unit,
-    onComposerLanguageChange: (String) -> Unit,
-    onCheckWriting: () -> Unit,
-    onApplySuggestion: (com.example.core.network.api.WritingMatchDto, String) -> Unit,
-    onApplyAll: () -> Unit,
     onPublishPost: () -> Unit,
     onStartEdit: (CommunityPostDto) -> Unit,
     onCancelEdit: () -> Unit,
@@ -298,10 +282,6 @@ fun CommunityFeedScreen(
                             CommunityComposerCard(
                                 state = state,
                                 onTextChange = onComposerTextChange,
-                                onLanguageChange = onComposerLanguageChange,
-                                onCheckWriting = onCheckWriting,
-                                onApplySuggestion = onApplySuggestion,
-                                onApplyAll = onApplyAll,
                                 onPublish = onPublishPost
                             )
                         }
@@ -597,15 +577,10 @@ private fun MyXpSummaryCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CommunityComposerCard(
     state: CommunityUiState,
     onTextChange: (String) -> Unit,
-    onLanguageChange: (String) -> Unit,
-    onCheckWriting: () -> Unit,
-    onApplySuggestion: (com.example.core.network.api.WritingMatchDto, String) -> Unit,
-    onApplyAll: () -> Unit,
     onPublish: () -> Unit
 ) {
     val wordCount = state.composerText.trim().split(Regex("\\s+")).count { it.isNotBlank() }
@@ -655,21 +630,6 @@ private fun CommunityComposerCard(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = state.composerLanguage == "en-US",
-                    onClick = { onLanguageChange("en-US") },
-                    label = { Text("English (US)") },
-                    modifier = Modifier.testTag("community_lang_us")
-                )
-                FilterChip(
-                    selected = state.composerLanguage == "en-GB",
-                    onClick = { onLanguageChange("en-GB") },
-                    label = { Text("English (UK)") },
-                    modifier = Modifier.testTag("community_lang_uk")
-                )
-            }
-
             if (!state.pasteWarning.isNullOrBlank()) {
                 StatusBanner(message = state.pasteWarning, tone = BannerTone.WARNING)
             }
@@ -703,140 +663,28 @@ private fun CommunityComposerCard(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Button(
+                onClick = onPublish,
+                enabled = !state.isPublishingPost && state.composerText.trim().length >= 5,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("community_post_button")
             ) {
-                OutlinedButton(
-                    onClick = onCheckWriting,
-                    enabled = !state.isCheckingWriting && state.composerText.trim().length >= 3,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("community_check_writing_button")
-                ) {
-                    if (state.isCheckingWriting) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Checking...")
-                    } else {
-                        Icon(Icons.Filled.Spellcheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Check Writing", maxLines = 1)
-                    }
-                }
-
-                Button(
-                    onClick = onPublish,
-                    enabled = !state.isPublishingPost && state.composerText.trim().length >= 5,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("community_post_button")
-                ) {
-                    if (state.isPublishingPost) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Posting...")
-                    } else {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Post", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
-            if (state.hasCheckedWriting && state.writingMatches.isEmpty()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = Color(0xFF10B981),
-                        modifier = Modifier.size(16.dp)
+                if (state.isPublishingPost) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
                     )
-                    Text(
-                        text = "No grammar or spelling issues found!",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF10B981),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            if (state.writingMatches.isNotEmpty()) {
-                val (spellCount, grammarCount) = WritingMatchUtils.countIssues(state.writingMatches)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${state.writingMatches.size} Suggestions ($spellCount spell · $grammarCount grammar)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (state.writingMatches.any { it.replacements.isNotEmpty() }) {
-                        TextButton(
-                            onClick = onApplyAll,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("community_apply_all_button")
-                        ) {
-                            Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Apply All", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                state.writingMatches.take(5).forEach { match ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = match.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium
-                            )
-                            if (match.explanationBn.isNotBlank()) {
-                                Text(
-                                    text = match.explanationBn,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            if (match.replacements.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    match.replacements.take(3).forEach { rep ->
-                                        AssistChip(
-                                            onClick = { onApplySuggestion(match, rep.value) },
-                                            label = { Text(rep.value, fontWeight = FontWeight.Bold) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text("Posting...")
+                } else {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Post", fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -5,6 +5,7 @@ import {
   CEFR_LEVELS,
   calculateStreak,
   getLocalDateString,
+  normalizeVerbForms,
   shiftLocalDate,
 } from "../vocabSrs.js";
 import { withAuth } from "../../middleware/auth.js";
@@ -152,6 +153,7 @@ export const getVocabFavorites = withAuth(async (request, { decoded }) => {
         meaning: w.meaning,
         pronunciation: w.pronunciation || "",
         partOfSpeech: w.partOfSpeech || "noun",
+        verbForms: normalizeVerbForms(w),
         level: w.level || "A1",
         categoryName: w.categoryId?.name || "",
         examples: (w.examples || []).map((e) => ({ en: e.en, bn: e.bn })),
@@ -574,6 +576,7 @@ export const getVocabWords = withAuth(async (request, { decoded }) => {
       pronunciation: w.pronunciation || "",
       imageUrl: w.imageUrl || null,
       partOfSpeech: w.partOfSpeech || "noun",
+      verbForms: normalizeVerbForms(w),
       level: w.level || "A1",
       categoryId: w.categoryId ? String(w.categoryId._id || w.categoryId) : "",
       categoryName: w.categoryId?.name || "",
@@ -637,6 +640,7 @@ export const getVocabWordById = withAuth(async (_request, { decoded, params }) =
       pronunciation: word.pronunciation || "",
       imageUrl: word.imageUrl || null,
       partOfSpeech: word.partOfSpeech || "noun",
+      verbForms: normalizeVerbForms(word),
       level: word.level || "A1",
       categoryId: word.categoryId ? String(word.categoryId._id || word.categoryId) : "",
       categoryName: word.categoryId?.name || "",

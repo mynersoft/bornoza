@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.domain.model.VocabVerbForms
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -507,4 +510,51 @@ fun VocabLevelAndCategoryFilterBar(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun VocabVerbFormsLine(
+    verbForms: VocabVerbForms,
+    centered: Boolean = false,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val formatted = verbForms.formattedLine()
+    if (formatted.isBlank()) return
+    val pal = vocabPalette()
+    val isDark = LocalVocabDarkTheme.current ?: LocalIsDarkTheme.current
+    val badgeBg = if (isDark) Color(0xFF1E2242) else Color(0xFFEEF2FF)
+    val badgeFg = if (isDark) Color(0xFFA5B4FC) else Color(0xFF4338CA)
+
+    FlowRow(
+        modifier = modifier
+            .padding(top = 4.dp)
+            .testTag("vocab_verb_forms_row"),
+        horizontalArrangement = if (centered) Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(7.dp),
+            color = badgeBg
+        ) {
+            Text(
+                text = "V1 - V2 - V3",
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = badgeFg,
+                modifier = Modifier.padding(
+                    horizontal = if (compact) 6.dp else 8.dp,
+                    vertical = 2.dp
+                )
+            )
+        }
+        Text(
+            text = formatted,
+            style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = pal.textPrimary
+        )
+    }
+}
+
 

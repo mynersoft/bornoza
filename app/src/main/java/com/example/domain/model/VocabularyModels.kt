@@ -18,6 +18,18 @@ data class VocabExample(
     val bn: String
 )
 
+data class VocabVerbForms(
+    val v1: String = "",
+    val v2: String = "",
+    val v3: String = ""
+) {
+    fun parts(): List<String> = listOf(v1.trim(), v2.trim(), v3.trim()).filter { it.isNotBlank() }
+
+    fun isNotEmpty(): Boolean = parts().isNotEmpty()
+
+    fun formattedLine(): String = parts().joinToString(" - ")
+}
+
 data class VocabWordProgress(
     val status: String = "new", // new | learning | review | mastered
     val isFavorite: Boolean = false,
@@ -41,6 +53,7 @@ data class VocabWord(
     val pronunciation: String = "",
     val imageUrl: String? = null,
     val partOfSpeech: String = "noun",
+    val verbForms: VocabVerbForms = VocabVerbForms(),
     val level: String = "A1",
     val categoryId: String = "",
     val categoryName: String = "",

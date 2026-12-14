@@ -891,6 +891,7 @@ fun WordBrowserScreen(
                                                         }
                                                     }
                                                 }
+                                                VocabVerbFormsLine(verbForms = word.verbForms, compact = true)
                                                 Text(
                                                     text = word.meaning,
                                                     style = MaterialTheme.typography.bodyMedium,

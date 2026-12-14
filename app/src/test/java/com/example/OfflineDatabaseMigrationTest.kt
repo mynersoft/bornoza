@@ -324,7 +324,8 @@ class OfflineDatabaseMigrationTest {
                 CourseOfflineDatabase.MIGRATION_1_2,
                 CourseOfflineDatabase.MIGRATION_2_3,
                 CourseOfflineDatabase.MIGRATION_3_4,
-                CourseOfflineDatabase.MIGRATION_4_5
+                CourseOfflineDatabase.MIGRATION_4_5,
+                CourseOfflineDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -335,11 +336,26 @@ class OfflineDatabaseMigrationTest {
             assertEquals("Legacy Course", preserved!!.title)
             assertFalse(preserved.isPurchased)
 
-            // Verify all v3/v5 tables are writable & queryable after migration
+            // Verify all v3/v6 tables are writable & queryable after migration
             migratedRoomDb.vocabularyDao().upsertWords(
-                listOf(VocabularyEntity(userId = "legacy_user", id = "w_migrated", word = "hello", meaning = "হ্যালো"))
+                listOf(
+                    VocabularyEntity(
+                        userId = "legacy_user",
+                        id = "w_migrated",
+                        word = "go",
+                        meaning = "যাওয়া",
+                        partOfSpeech = "verb",
+                        verbFormV1 = "go",
+                        verbFormV2 = "went",
+                        verbFormV3 = "gone"
+                    )
+                )
             )
             assertEquals(1, migratedRoomDb.vocabularyDao().countWords("legacy_user", "ALL", "", 0, ""))
+            val savedWord = migratedRoomDb.vocabularyDao().getWordsPage("legacy_user", "ALL", "", 0, "", 10, 0).first()
+            assertEquals("go", savedWord.verbFormV1)
+            assertEquals("went", savedWord.verbFormV2)
+            assertEquals("gone", savedWord.verbFormV3)
 
             migratedRoomDb.sentencePatternDao().upsertPattern(
                 SentencePatternEntity(

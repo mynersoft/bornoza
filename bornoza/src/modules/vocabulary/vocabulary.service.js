@@ -14,6 +14,7 @@ import {
   getLocalDateString,
   normalizeDailyGoal,
   normalizeTimezone,
+  normalizeVerbForms,
   selectWordOfTheDayFromPool,
   shiftLocalDate,
 } from "../../lib/vocabSrs.js";
@@ -201,6 +202,7 @@ function serializeWord(word, progress = null, categoryName = "") {
     pronunciation: word.pronunciation || "",
     imageUrl: word.imageUrl || null,
     partOfSpeech: word.partOfSpeech || "noun",
+    verbForms: normalizeVerbForms(word),
     level: word.level || "A1",
     categoryId: word.categoryId ? String(word.categoryId._id || word.categoryId) : "",
     categoryName: categoryName || word.categoryId?.name || "",

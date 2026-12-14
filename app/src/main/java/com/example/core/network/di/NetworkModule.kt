@@ -11,7 +11,6 @@ import com.example.core.network.api.PatternApi
 import com.example.core.network.api.ReadingApi
 import com.example.core.network.api.StudentApi
 import com.example.core.network.api.VocabularyApi
-import com.example.core.network.api.WritingAssistantApi
 import com.example.core.network.interceptors.AuthHeaderInterceptor
 import com.example.core.network.interceptors.DebugRedactedLogging
 import com.example.core.network.interceptors.ExponentialBackoffRetryInterceptor
@@ -159,11 +158,6 @@ object NetworkModule {
     @Singleton
     fun provideCommunityApi(retrofit: Retrofit): CommunityApi =
         retrofit.create(CommunityApi::class.java)
-
-    @Provides
-    @Singleton
-    fun provideWritingAssistantApi(retrofit: Retrofit): WritingAssistantApi =
-        retrofit.create(WritingAssistantApi::class.java)
 
     @Provides
     @Singleton

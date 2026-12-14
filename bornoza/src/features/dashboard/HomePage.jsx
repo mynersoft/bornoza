@@ -79,7 +79,13 @@ export function HomePage() {
   const isNavPending = Boolean(navigatingTo);
   const isTarget = (path) => navigatingTo?.path === path;
   const completedStrands = dailyPlan?.todayProgress?.completedStrands || [];
-  const planCount = completedStrands.length;
+  const goalStrands = ["strand1", "strand2"];
+  const goalDoneCount = goalStrands.filter((id) => completedStrands.includes(id)).length;
+  const vocabCefr = dailyPlan?.cefrLevels?.vocabulary || dailyPlan?.placement?.cefrLevel || "A1";
+  const patternsCefr = dailyPlan?.cefrLevels?.patterns || dailyPlan?.placement?.cefrLevel || "A1";
+  const vocabCount = dailyPlan?.strand1?.words?.length || 0;
+  const patternCount =
+    dailyPlan?.revisionPatterns?.length || (dailyPlan?.strand1?.pattern ? 1 : 0);
 
   return (
     <div className="space-y-6">
@@ -89,41 +95,50 @@ export function HomePage() {
         <InlineLoadingBar label="Loading your daily progress..." />
       ) : null}
 
-      {/* Research-Backed 20-Min Four Strands Daily Coach Banner */}
-      <section className="relative overflow-hidden rounded-[28px] border border-emerald-200/80 bg-gradient-to-r from-[#ECFDF5] via-white to-[#EFF6FF] p-5 shadow-xs dark:border-emerald-900/50 dark:from-[#0C2920] dark:via-[#111C30] dark:to-[#13223D] sm:p-6">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+      {/* 10 min Goal: Pattern & Vocabulary CEFR Revision Banner */}
+      <section className="relative overflow-hidden rounded-[28px] border border-emerald-200/70 bg-gradient-to-br from-[#072B21] via-[#0B4A38] to-[#172554] p-5 text-white shadow-lg shadow-emerald-950/15 sm:p-6">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-400/15 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-14 left-1/3 h-40 w-40 rounded-full bg-cyan-400/10 blur-2xl" />
+
+        <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0E6B3B] px-3 py-1 text-[11px] font-extrabold text-white">
-                <Sparkles className="h-3.5 w-3.5" />
-                Your 20-Min Daily Plan (Four Strands)
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-[#064E3B] shadow-xs">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                10 min Goal
               </span>
-              {dailyPlan?.placement?.cefrLevel && (
-                <CefrBadge level={dailyPlan.placement.cefrLevel} />
-              )}
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-100">
+                Vocab {vocabCefr}
+              </span>
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-cyan-100">
+                Patterns {patternsCefr}
+              </span>
               {dailyPlan && !dailyPlan.placement?.completed && (
                 <button
                   type="button"
                   disabled={isNavPending}
                   onClick={() => navigateTo("/daily-plan", "Opening 3-Min Level Check...")}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-300/60 bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-100 transition hover:bg-amber-400/30"
                 >
                   <Target className="h-3 w-3" />
                   Take 3-Min Level Check
                 </button>
               )}
             </div>
-            <h1 className="mt-2.5 font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-              {planCount === 4
-                ? "Today's 4-Strand English Routine Complete!"
-                : "Build Real Fluency in 20 Minutes Today"}
+
+            <h1 className="mt-3 font-display text-xl font-extrabold text-white sm:text-2xl">
+              {goalDoneCount === 2
+                ? "Today's 10 min Goal Complete!"
+                : "Daily Pattern & Vocabulary Revision"}
             </h1>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <p className="mt-1 text-xs text-emerald-100/85 sm:text-sm">
+              Quick CEFR-tailored revision: {vocabCount || 8} vocabulary words + {patternCount || 6} spoken patterns in 10 focused minutes.
+            </p>
+
+            <div className="mt-3.5 flex flex-wrap gap-2">
               {[
-                { id: "strand1", label: "1. Recall & Fixes" },
-                { id: "strand2", label: "2. Audio & Dictation" },
-                { id: "strand3", label: "3. Fluency 4/3/2" },
-                { id: "strand4", label: "4. AI Output" },
+                { id: "strand1", label: `1. Vocabulary Revision (${vocabCefr} · 5m)` },
+                { id: "strand2", label: `2. Pattern Revision (${patternsCefr} · 5m)` },
               ].map((s) => {
                 const done = completedStrands.includes(s.id);
                 return (
@@ -131,11 +146,11 @@ export function HomePage() {
                     key={s.id}
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
                       done
-                        ? "border-emerald-300 bg-emerald-100 text-[#064E3B] dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
-                        : "border-slate-200 bg-white/80 text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                        ? "border-emerald-300/60 bg-emerald-400/25 text-white"
+                        : "border-white/15 bg-white/10 text-emerald-50"
                     }`}
                   >
-                    {done && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />}
+                    {done && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />}
                     {s.label}
                   </span>
                 );
@@ -146,21 +161,21 @@ export function HomePage() {
           <button
             type="button"
             disabled={isNavPending}
-            onClick={() => navigateTo("/daily-plan", "Opening your 4-Strand Daily Plan...")}
-            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#0E6B3B] to-[#1D4ED8] px-5 text-sm font-extrabold text-white shadow-md transition hover:brightness-105 disabled:opacity-80"
+            onClick={() => navigateTo("/daily-plan", "Opening 10 min Goal...")}
+            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-extrabold text-[#064E3B] shadow-md transition hover:bg-emerald-50 disabled:opacity-80"
           >
             {isTarget("/daily-plan") ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Opening Plan...
+                Opening 10 min Goal...
               </>
             ) : (
               <>
-                {planCount > 0 && planCount < 4
-                  ? `Continue Plan (${planCount}/4)`
-                  : planCount === 4
-                    ? "Review Today's Plan"
-                    : "Start 20-Min Plan"}
+                {goalDoneCount === 1
+                  ? "Continue 10 min Goal (1/2)"
+                  : goalDoneCount === 2
+                    ? "Review 10 min Goal"
+                    : "Start 10 min Goal"}
                 <ArrowRight className="h-4 w-4" />
               </>
             )}

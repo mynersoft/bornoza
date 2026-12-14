@@ -1,26 +1,25 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
   Clock,
   Eye,
+  EyeOff,
   Flame,
-  Gauge,
-  Headphones,
+  Layers,
   Loader2,
-  Mic,
-  MicOff,
+  Pause,
   Play,
-  RefreshCw,
+  Puzzle,
   RotateCcw,
   Sparkles,
-  Square,
   Target,
   Volume2,
   XCircle,
@@ -34,66 +33,45 @@ import {
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
-import {
-  computeFluencyMetrics,
-  evaluateDictationAttempt,
-} from "@/lib/fourStrandsUtils";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
-import {
-  createSpeechRecognizer,
-  isSpeechRecognitionSupported,
-  speakText,
-  stopSpeaking,
-} from "@/lib/speech";
+import { speakText, stopSpeaking } from "@/lib/speech";
 
-const STRAND_TABS = [
-  { id: "strand1", shortLabel: "1. Recall & Fixes", label: "Active Recall & Mistakes", minutes: 5, icon: BookOpen },
-  { id: "strand2", shortLabel: "2. Input & Dictation", label: "Audio & Dictation", minutes: 5, icon: Headphones },
-  { id: "strand3", shortLabel: "3. Fluency 4/3/2", label: "Shadowing & 4/3/2", minutes: 5, icon: Gauge },
-  { id: "strand4", shortLabel: "4. Output Talk", label: "Speaking Output", minutes: 5, icon: Mic },
-];
+const TOTAL_GOAL_SECONDS = 10 * 60;
 
-const SPRINT_ROUNDS = [
-  { id: "round1", label: "Round 1 • 60s", seconds: 60 },
-  { id: "round2", label: "Round 2 • 45s", seconds: 45 },
-  { id: "round3", label: "Round 3 • 30s", seconds: 30 },
-];
+function formatTimer(seconds) {
+  const safe = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 export function DailyPlanPage() {
   const { firebaseUser } = useAuth();
   const uid = firebaseUser?.uid || "anon";
 
-  const [activeTab, setActiveTab] = useState("strand1");
+  const [activePart, setActivePart] = useState("strand1"); // strand1 = Vocab Revision, strand2 = Pattern Revision
   const [banner, setBanner] = useState(null);
   const [savingStrand, setSavingStrand] = useState(null);
+
+  // Live 10-minute session timer
+  const [timerRemaining, setTimerRemaining] = useState(TOTAL_GOAL_SECONDS);
+  const [timerRunning, setTimerRunning] = useState(false);
+
+  // Vocabulary Revision state
+  const [vocabIndex, setVocabIndex] = useState(0);
+  const [recallInputs, setRecallInputs] = useState({});
+  const [recallRevealed, setRecallRevealed] = useState({});
+  const [revisedWordIds, setRevisedWordIds] = useState({});
+
+  // Pattern Revision state
+  const [patternIndex, setPatternIndex] = useState(0);
+  const [practicedPatternIds, setPracticedPatternIds] = useState({});
 
   // Placement Diagnostic Modal
   const [placementOpen, setPlacementOpen] = useState(false);
   const [placementAnswers, setPlacementAnswers] = useState({});
   const [submittingPlacement, setSubmittingPlacement] = useState(false);
   const [placementResult, setPlacementResult] = useState(null);
-
-  // Strand 1: Active Recall + Mistake Queue
-  const [recallInputs, setRecallInputs] = useState({});
-  const [recallRevealed, setRecallRevealed] = useState({});
-  const [mistakeRevealed, setMistakeRevealed] = useState({});
-  const [reviewingMistakeId, setReviewingMistakeId] = useState(null);
-
-  // Strand 2: Audio-First Input + Dictation
-  const [shownBnSentenceIds, setShownBnSentenceIds] = useState({});
-  const [dictationInput, setDictationInput] = useState("");
-  const [dictationResult, setDictationResult] = useState(null);
-  const [playingPassage, setPlayingPassage] = useState(false);
-
-  // Strand 3: Shadowing + 4/3/2 Timed Fluency
-  const [shadowRate, setShadowRate] = useState(1.0);
-  const [shadowPlayingIdx, setShadowPlayingIdx] = useState(-1);
-  const [sprintSecondsTotal, setSprintSecondsTotal] = useState(45);
-  const [sprintRemaining, setSprintRemaining] = useState(45);
-  const [sprintRunning, setSprintRunning] = useState(false);
-  const [retellText, setRetellText] = useState("");
-  const [micListening, setMicListening] = useState(false);
-  const recognizerRef = useRef(null);
 
   const planQuery = useQuery({
     queryKey: queryKeys.studentDailyPlan(uid),
@@ -112,53 +90,68 @@ export function DailyPlanPage() {
   useEffect(() => {
     return () => {
       stopSpeaking();
-      recognizerRef.current?.abort();
     };
   }, []);
 
   useEffect(() => {
-    if (!sprintRunning) return undefined;
-    if (sprintRemaining <= 0) {
-      setSprintRunning(false);
-      if (micListening) {
-        recognizerRef.current?.stop();
-        setMicListening(false);
-      }
+    if (!timerRunning) return undefined;
+    if (timerRemaining <= 0) {
+      setTimerRunning(false);
       return undefined;
     }
     const timer = window.setTimeout(() => {
-      setSprintRemaining((prev) => Math.max(0, prev - 1));
+      setTimerRemaining((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [sprintRunning, sprintRemaining, micListening]);
+  }, [timerRunning, timerRemaining]);
 
   const plan = planQuery.data ?? null;
   const placement = placementQuery.data ?? null;
   const completedStrands = plan?.todayProgress?.completedStrands || [];
+  const vocabDone = completedStrands.includes("strand1");
+  const patternDone = completedStrands.includes("strand2");
+  const goalDoneCount = (vocabDone ? 1 : 0) + (patternDone ? 1 : 0);
+  const goalPercent = Math.round((goalDoneCount / 2) * 100);
 
-  const fluencyMetrics = useMemo(() => {
-    const elapsed = Math.max(10, sprintSecondsTotal - sprintRemaining || sprintSecondsTotal);
-    return computeFluencyMetrics(retellText, elapsed);
-  }, [retellText, sprintSecondsTotal, sprintRemaining]);
-
-  const speakingHref = useMemo(() => {
-    if (!plan?.strand4) return "/speaking";
-    const params = new URLSearchParams();
-    if (plan.strand4.topic) params.set("topic", plan.strand4.topic);
-    if (Array.isArray(plan.strand4.targetWords) && plan.strand4.targetWords.length > 0) {
-      params.set("words", plan.strand4.targetWords.join(","));
+  const vocabWords = useMemo(() => plan?.strand1?.words || [], [plan]);
+  const revisionPatterns = useMemo(() => {
+    if (Array.isArray(plan?.revisionPatterns) && plan.revisionPatterns.length > 0) {
+      return plan.revisionPatterns;
     }
-    if (plan.strand4.targetPattern) params.set("pattern", plan.strand4.targetPattern);
-    const qs = params.toString();
-    return qs ? `/speaking?${qs}` : "/speaking";
+    return plan?.strand1?.pattern ? [plan.strand1.pattern] : [];
   }, [plan]);
+
+  useEffect(() => {
+    if (vocabIndex >= vocabWords.length && vocabWords.length > 0) {
+      setVocabIndex(0);
+    }
+  }, [vocabWords.length, vocabIndex]);
+
+  useEffect(() => {
+    if (patternIndex >= revisionPatterns.length && revisionPatterns.length > 0) {
+      setPatternIndex(0);
+    }
+  }, [revisionPatterns.length, patternIndex]);
+
+  const currentWord = vocabWords[vocabIndex] || null;
+  const currentPattern = revisionPatterns[patternIndex] || null;
+  const revisedVocabCount = vocabWords.filter((w) => revisedWordIds[w.id]).length;
+  const practicedPatternsCount = revisionPatterns.filter((p) => practicedPatternIds[p.id]).length;
+
+  const vocabCefr = plan?.cefrLevels?.vocabulary || plan?.placement?.cefrLevel || "A1";
+  const patternsCefr = plan?.cefrLevels?.patterns || plan?.placement?.cefrLevel || "A1";
+
+  const timerProgressFraction = (TOTAL_GOAL_SECONDS - timerRemaining) / TOTAL_GOAL_SECONDS;
+  const ringRadius = 42;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - Math.max(0.04, goalDoneCount === 2 ? 1 : timerProgressFraction));
 
   const refreshPlanData = () => {
     void planQuery.refetch();
     void placementQuery.refetch();
   };
 
-  const handleCompleteStrand = async (strandId, extra = {}) => {
+  const handleCompletePart = async (strandId) => {
     if (savingStrand) return;
     setSavingStrand(strandId);
     setBanner(null);
@@ -168,7 +161,6 @@ export function DailyPlanPage() {
         body: {
           strandId,
           minutesAdded: 5,
-          ...extra,
         },
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) });
@@ -176,20 +168,36 @@ export function DailyPlanPage() {
       setBanner({
         tone: "success",
         text: res.routineJustCompleted
-          ? "Amazing! You completed all 4 strands of today's 20-minute routine!"
-          : `Saved progress (${res.completedCount}/4 strands complete today).`,
+          ? "Amazing! Today's 10 min Goal is complete!"
+          : strandId === "strand1"
+            ? "Vocabulary Revision saved (5/10 min). Up next: Pattern Revision!"
+            : "Pattern Revision saved (1/2 blocks complete).",
       });
-      const currentIdx = STRAND_TABS.findIndex((t) => t.id === strandId);
-      if (currentIdx >= 0 && currentIdx + 1 < STRAND_TABS.length) {
-        setActiveTab(STRAND_TABS[currentIdx + 1].id);
+      if (strandId === "strand1") {
+        setActivePart("strand2");
       }
     } catch (err) {
       setBanner({
         tone: "error",
-        text: err instanceof Error ? err.message : "Could not save strand progress.",
+        text: err instanceof Error ? err.message : "Could not save revision progress.",
       });
     } finally {
       setSavingStrand(null);
+    }
+  };
+
+  const handleMarkWordGotIt = (wordId) => {
+    setRevisedWordIds((prev) => ({ ...prev, [wordId]: true }));
+    setRecallRevealed((prev) => ({ ...prev, [wordId]: true }));
+    if (vocabIndex + 1 < vocabWords.length) {
+      setVocabIndex((prev) => prev + 1);
+    }
+  };
+
+  const handleMarkPatternPracticed = (patternId) => {
+    setPracticedPatternIds((prev) => ({ ...prev, [patternId]: true }));
+    if (patternIndex + 1 < revisionPatterns.length) {
+      setPatternIndex((prev) => prev + 1);
     }
   };
 
@@ -236,115 +244,6 @@ export function DailyPlanPage() {
     }
   };
 
-  const handleReviewMistake = async (mistakeId, wasCorrect) => {
-    if (reviewingMistakeId) return;
-    setReviewingMistakeId(mistakeId);
-    try {
-      await apiRequest("/api/v1/student/mistakes", {
-        method: "POST",
-        body: { mistakeId, wasCorrect },
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.speakingMistakes(uid) }),
-      ]);
-      setBanner({
-        tone: "success",
-        text: wasCorrect
-          ? "Mistake reviewed — scheduled for longer-term spacing!"
-          : "Marked for another review tomorrow.",
-      });
-    } catch (err) {
-      setBanner({
-        tone: "error",
-        text: err instanceof Error ? err.message : "Could not update mistake review.",
-      });
-    } finally {
-      setReviewingMistakeId(null);
-    }
-  };
-
-  const playStrand2Chain = (sentences, idx = 0) => {
-    if (!sentences || idx >= sentences.length) {
-      setPlayingPassage(false);
-      return;
-    }
-    setPlayingPassage(true);
-    speakText(sentences[idx].en, {
-      rate: 0.92,
-      onEnd: () => {
-        if (idx + 1 < sentences.length) {
-          playStrand2Chain(sentences, idx + 1);
-        } else {
-          setPlayingPassage(false);
-        }
-      },
-      onError: () => setPlayingPassage(false),
-    });
-  };
-
-  const handleCheckDictation = () => {
-    const target = plan?.strand2?.passage?.dictationTarget || "";
-    if (!target) return;
-    const res = evaluateDictationAttempt(target, dictationInput);
-    setDictationResult(res);
-  };
-
-  const playShadowSentence = (sentences, idx, chain = false) => {
-    if (!sentences || idx >= sentences.length || idx < 0) {
-      setShadowPlayingIdx(-1);
-      return;
-    }
-    setShadowPlayingIdx(idx);
-    speakText(sentences[idx].en, {
-      rate: shadowRate,
-      onEnd: () => {
-        if (chain && idx + 1 < sentences.length) {
-          playShadowSentence(sentences, idx + 1, true);
-        } else {
-          setShadowPlayingIdx(-1);
-        }
-      },
-      onError: () => setShadowPlayingIdx(-1),
-    });
-  };
-
-  const selectSprintRound = (seconds) => {
-    setSprintRunning(false);
-    setSprintSecondsTotal(seconds);
-    setSprintRemaining(seconds);
-  };
-
-  const toggleSprintTimerAndMic = () => {
-    if (sprintRunning) {
-      setSprintRunning(false);
-      if (micListening) {
-        recognizerRef.current?.stop();
-        setMicListening(false);
-      }
-      return;
-    }
-    if (sprintRemaining === 0) {
-      setSprintRemaining(sprintSecondsTotal);
-    }
-    setSprintRunning(true);
-    if (isSpeechRecognitionSupported()) {
-      const rec = createSpeechRecognizer({
-        lang: "en-US",
-        continuous: true,
-        interimResults: true,
-        onTranscript: (text) => setRetellText(text),
-        onError: () => setMicListening(false),
-        onEnd: () => setMicListening(false),
-      });
-      if (rec) {
-        recognizerRef.current = rec;
-        setMicListening(true);
-        rec.start();
-      }
-    }
-  };
-
   if (planQuery.isLoading && !plan) {
     return (
       <div className="space-y-5">
@@ -359,7 +258,7 @@ export function DailyPlanPage() {
         message={
           planQuery.error instanceof Error
             ? planQuery.error.message
-            : "Could not load your daily 4-strand plan."
+            : "Could not load your 10 min Goal revision session."
         }
         onRetry={refreshPlanData}
       />
@@ -372,74 +271,154 @@ export function DailyPlanPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header Summary Hero */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#064E3B] via-[#0E6B3B] to-[#1D4ED8] p-6 text-white shadow-lg">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
+      {/* UNIQUE 10 MIN GOAL COCKPIT HERO */}
+      <section className="relative overflow-hidden rounded-[30px] border border-emerald-400/20 bg-gradient-to-br from-[#06281E] via-[#0B4F3A] to-[#172554] p-6 text-white shadow-xl shadow-emerald-950/20">
+        <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-emerald-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 left-10 h-48 w-48 rounded-full bg-cyan-400/15 blur-3xl" />
+
+        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
-                <Sparkles className="h-3.5 w-3.5" />
-                Paul Nation&apos;s Four Strands • 20 Min/Day
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#064E3B] shadow-xs">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                10 min Goal
               </span>
-              {plan?.placement?.cefrLevel && <CefrBadge level={plan.placement.cefrLevel} />}
+              <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-emerald-100">
+                Vocab CEFR: {vocabCefr}
+              </span>
+              <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-cyan-100">
+                Patterns CEFR: {patternsCefr}
+              </span>
+              <Link
+                href="/profile"
+                className="rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-white/20"
+              >
+                Edit CEFR
+              </Link>
             </div>
-            <h1 className="mt-2.5 font-display text-2xl font-extrabold sm:text-3xl">
-              Your Daily Balanced Routine
+
+            <h1 className="mt-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Pattern &amp; Vocabulary Revision Studio
             </h1>
-            <p className="mt-1 text-sm text-emerald-100/90">
-              Equal balance of Vocabulary Recall, Comprehensible Input, Fluency Speed, and Active Output.
+            <p className="mt-1.5 max-w-2xl text-sm text-emerald-100/90">
+              Focused 10-minute CEFR-matched revision: 5 minutes of Vocabulary Active Recall + 5 minutes of Spoken Pattern Blueprints.
             </p>
-            {plan?.cefrLevels && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                <span className="rounded-full bg-white/15 px-2.5 py-0.5">
-                  Vocab: {plan.cefrLevels.vocabulary}
-                </span>
-                <span className="rounded-full bg-white/15 px-2.5 py-0.5">
-                  Patterns: {plan.cefrLevels.patterns}
-                </span>
-                <span className="rounded-full bg-white/15 px-2.5 py-0.5">
-                  Reading: {plan.cefrLevels.reading}
-                </span>
-                <Link
-                  href="/profile"
-                  className="rounded-full bg-white/25 px-2.5 py-0.5 underline-offset-2 hover:bg-white/35 hover:underline"
-                >
-                  Edit CEFR in Profile
-                </Link>
-              </div>
-            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleOpenPlacement}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl border border-white/25 bg-white/15 px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-white/25"
+              >
+                <Target className="h-3.5 w-3.5 text-amber-300" />
+                {plan?.placement?.completed ? "Retake 3-Min Level Check" : "3-Min CEFR Level Check"}
+              </button>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                <Flame className="h-4 w-4 text-amber-300" />
+                {plan?.todayProgress?.totalRoutinesCompleted || 0} daily goals completed
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            <button
-              type="button"
-              onClick={handleOpenPlacement}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white px-4 py-2 text-xs font-extrabold text-[#064E3B] shadow-sm transition hover:bg-emerald-50"
-            >
-              <Target className="h-4 w-4" />
-              {plan?.placement?.completed ? "Retake 3-Min Level Check" : "Take 3-Min Level Check"}
-            </button>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-100">
-              <Flame className="h-3.5 w-3.5 text-amber-300" />
-              {plan?.todayProgress?.totalRoutinesCompleted || 0} full routines completed
-            </span>
+          {/* Circular 10:00 Live Timer Cockpit */}
+          <div className="flex shrink-0 items-center gap-4 self-start rounded-3xl border border-white/15 bg-black/25 p-4 backdrop-blur-md lg:self-center">
+            <div className="relative flex h-24 w-24 items-center justify-center">
+              <svg className="h-24 w-24 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+                <circle
+                  cx="50"
+                  cy="50"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.16)"
+                  strokeWidth="7"
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="url(#goalRingGrad)"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  className="transition-all duration-500"
+                />
+                <defs>
+                  <linearGradient id="goalRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#6EE7B7" />
+                    <stop offset="100%" stopColor="#38BDF8" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="font-mono text-base font-extrabold tracking-tight text-white">
+                  {formatTimer(timerRemaining)}
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+                  {goalDoneCount}/2 Done
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-200">
+                Session Timer
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTimerRunning((r) => !r)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold text-[#064E3B] shadow-xs transition hover:bg-emerald-50"
+                >
+                  {timerRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  {timerRunning ? "Pause" : timerRemaining < TOTAL_GOAL_SECONDS ? "Resume" : "Start 10m"}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Reset 10 minute timer"
+                  onClick={() => {
+                    setTimerRunning(false);
+                    setTimerRemaining(TOTAL_GOAL_SECONDS);
+                  }}
+                  className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-white/20 bg-white/10 px-2.5 text-white transition hover:bg-white/20"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <p className="text-[11px] font-semibold text-white/75">
+                {goalDoneCount * 5} / 10 min saved today ({goalPercent}%)
+              </p>
+            </div>
           </div>
         </div>
 
-        {/* 4-Strand Progress Bar */}
-        <div className="mt-5 rounded-2xl bg-black/20 p-4 backdrop-blur-xs">
-          <div className="flex items-center justify-between text-xs font-bold">
-            <span>
-              Today&apos;s Progress: {plan?.todayProgress?.completedCount || 0} of 4 Strands
-            </span>
-            <span>{plan?.todayProgress?.percentComplete || 0}%</span>
-          </div>
-          <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/20">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-300 via-emerald-300 to-cyan-300 transition-all duration-300"
-              style={{ width: `${plan?.todayProgress?.percentComplete || 0}%` }}
-            />
-          </div>
+        {/* 10 min Goal Dual Progress Bar */}
+        <div className="relative mt-5 grid grid-cols-2 gap-2.5">
+          {[
+            { id: "strand1", label: "1. Vocabulary Revision (5m)", done: vocabDone },
+            { id: "strand2", label: "2. Pattern Revision (5m)", done: patternDone },
+          ].map((seg) => (
+            <div key={seg.id} className="rounded-2xl bg-black/20 p-2.5">
+              <div className="flex items-center justify-between text-[11px] font-bold">
+                <span className="truncate">{seg.label}</span>
+                {seg.done ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                  </span>
+                ) : (
+                  <span className="text-white/60">Pending</span>
+                )}
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    seg.done ? "w-full bg-gradient-to-r from-emerald-300 to-cyan-300" : "w-0"
+                  }`}
+                />
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -447,724 +426,524 @@ export function DailyPlanPage() {
         <StatusBanner tone={banner.tone} message={banner.text} onDismiss={() => setBanner(null)} />
       )}
 
-      {/* Strand Switcher */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {STRAND_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          const isDone = completedStrands.includes(tab.id);
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                stopSpeaking();
-                setPlayingPassage(false);
-                setShadowPlayingIdx(-1);
-                setActiveTab(tab.id);
-              }}
-              className={`flex min-h-[56px] flex-col justify-between rounded-2xl border p-3.5 text-left transition ${
-                isActive
-                  ? "border-[#0E6B3B] bg-[#E6F4EC] text-[#064E3B] shadow-xs dark:border-emerald-500 dark:bg-[#133A29] dark:text-emerald-200"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-200"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <Icon className="h-4 w-4 shrink-0" />
-                {isDone ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <span className="text-[10px] font-bold opacity-70">{tab.minutes}m</span>
-                )}
+      {/* 2-PART REVISION SWITCHER */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => {
+            stopSpeaking();
+            setActivePart("strand1");
+          }}
+          className={`flex min-h-[68px] items-center justify-between gap-3 rounded-3xl border p-4 text-left transition ${
+            activePart === "strand1"
+              ? "border-[#0E6B3B] bg-gradient-to-r from-[#ECFDF5] to-white text-[#064E3B] shadow-sm dark:border-emerald-500 dark:from-[#0C2920] dark:to-[#131C31] dark:text-emerald-200"
+              : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-200"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#0E6B3B] dark:bg-emerald-950/70 dark:text-emerald-300">
+              <BookOpen className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-extrabold">1. Vocabulary Revision</span>
+                <CefrBadge level={vocabCefr} />
               </div>
-              <span className="mt-2 text-xs font-extrabold">{tab.shortLabel}</span>
-            </button>
-          );
-        })}
+              <p className="mt-0.5 text-xs opacity-75">
+                {vocabWords.length} CEFR words • {revisedVocabCount}/{vocabWords.length} revised
+              </p>
+            </div>
+          </div>
+          {vocabDone ? (
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              5 min
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            stopSpeaking();
+            setActivePart("strand2");
+          }}
+          className={`flex min-h-[68px] items-center justify-between gap-3 rounded-3xl border p-4 text-left transition ${
+            activePart === "strand2"
+              ? "border-indigo-600 bg-gradient-to-r from-[#EEF2FF] to-white text-indigo-950 shadow-sm dark:border-indigo-400 dark:from-[#1B1F44] dark:to-[#131C31] dark:text-indigo-200"
+              : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-200"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+              <Puzzle className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-extrabold">2. Pattern Revision</span>
+                <CefrBadge level={patternsCefr} />
+              </div>
+              <p className="mt-0.5 text-xs opacity-75">
+                {revisionPatterns.length} CEFR patterns • {practicedPatternsCount}/{revisionPatterns.length} practiced
+              </p>
+            </div>
+          </div>
+          {patternDone ? (
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              5 min
+            </span>
+          )}
+        </button>
       </div>
 
-      {/* STRAND 1: ACTIVE RECALL, PATTERN & MISTAKE FIXES */}
-      {activeTab === "strand1" && plan && (
+      {/* PART 1: VOCABULARY REVISION DECK */}
+      {activePart === "strand1" && plan && (
         <section className="space-y-5">
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C31] sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                  {plan.strand1.title}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  See the Bangla meaning and recall the English word before revealing it.
+                <div className="flex items-center gap-2">
+                  <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                    CEFR {vocabCefr} Vocabulary Revision Deck
+                  </h2>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {revisedVocabCount}/{vocabWords.length} Revised
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Recall the English word from the Bangla cue, flip to verify pronunciation &amp; example, then mark Got It.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">
-                <Clock className="h-3.5 w-3.5" /> ~5 min
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <Clock className="h-3.5 w-3.5" /> 5 min block
               </span>
             </div>
 
-            {plan.strand1.words.length === 0 ? (
+            {vocabWords.length === 0 ? (
               <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-900">
-                No vocabulary cards available yet — explore the Vocabulary Hub to add words!
+                No vocabulary cards available for this CEFR level yet — explore Vocabulary to add words.
               </p>
             ) : (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {plan.strand1.words.map((w) => {
-                  const typed = (recallInputs[w.id] || "").trim().toLowerCase();
-                  const expected = w.word.trim().toLowerCase();
+              <>
+                {/* Word Index Strip */}
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  {vocabWords.map((w, idx) => {
+                    const isCurrent = idx === vocabIndex;
+                    const isRevised = Boolean(revisedWordIds[w.id]);
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => setVocabIndex(idx)}
+                        className={`min-h-[36px] min-w-[36px] rounded-xl border px-2.5 text-xs font-extrabold transition ${
+                          isCurrent
+                            ? "border-[#0E6B3B] bg-[#0E6B3B] text-white shadow-xs"
+                            : isRevised
+                              ? "border-emerald-300 bg-emerald-50 text-[#064E3B] dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                              : "border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        }`}
+                      >
+                        {isRevised && !isCurrent ? "✓ " : ""}
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Spotlight Flashcard */}
+                {currentWord && (() => {
+                  const typed = (recallInputs[currentWord.id] || "").trim().toLowerCase();
+                  const expected = currentWord.word.trim().toLowerCase();
                   const isCorrect = typed.length > 0 && typed === expected;
-                  const isOpen = Boolean(recallRevealed[w.id]) || isCorrect;
+                  const isOpen = Boolean(recallRevealed[currentWord.id]) || isCorrect;
+                  const isRevised = Boolean(revisedWordIds[currentWord.id]);
 
                   return (
-                    <div
-                      key={w.id}
-                      className={`rounded-2xl border p-4 transition ${
-                        isCorrect
-                          ? "border-emerald-300 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30"
-                          : "border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/60"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                            {w.isDueReview ? "Due SRS Review" : "Level Match"} • {w.partOfSpeech}
+                    <div className="mt-4 rounded-3xl border border-emerald-200/80 bg-gradient-to-br from-slate-50 via-white to-emerald-50/40 p-5 dark:border-emerald-900/50 dark:from-[#0F172A] dark:via-[#131C31] dark:to-[#0C2920]/40 sm:p-6">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <CefrBadge level={currentWord.level || vocabCefr} />
+                          <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold capitalize text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            {currentWord.partOfSpeech || "word"}
                           </span>
-                          <p className="mt-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
-                            {w.meaning}
-                          </p>
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                            {currentWord.isDueReview
+                              ? "Due SRS"
+                              : currentWord.isPreviouslyLearned
+                                ? "Learned Revision"
+                                : "CEFR Focus"}
+                          </span>
                         </div>
-                        <CefrBadge level={w.level} />
+                        <span className="text-xs font-bold text-slate-400">
+                          Card {vocabIndex + 1} of {vocabWords.length}
+                        </span>
                       </div>
 
-                      <div className="mt-3 flex gap-2">
+                      <div className="mt-4">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          Bangla Meaning
+                        </p>
+                        <h3 className="mt-1 font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                          {currentWord.meaning}
+                        </h3>
+                      </div>
+
+                      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                         <input
                           type="text"
-                          value={recallInputs[w.id] || ""}
+                          value={recallInputs[currentWord.id] || ""}
                           onChange={(e) =>
-                            setRecallInputs((prev) => ({ ...prev, [w.id]: e.target.value }))
+                            setRecallInputs((prev) => ({
+                              ...prev,
+                              [currentWord.id]: e.target.value,
+                            }))
                           }
-                          placeholder="Type English word..."
-                          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                          placeholder="Recall English word (optional)..."
+                          className="min-h-[46px] flex-1 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 outline-none focus:border-[#0E6B3B] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                         />
                         <button
                           type="button"
                           onClick={() =>
-                            setRecallRevealed((prev) => ({ ...prev, [w.id]: !prev[w.id] }))
+                            setRecallRevealed((prev) => ({
+                              ...prev,
+                              [currentWord.id]: !prev[currentWord.id],
+                            }))
                           }
-                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 text-xs font-extrabold text-slate-700 transition hover:border-emerald-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          {isOpen ? "Hide" : "Reveal"}
+                          {isOpen ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          {isOpen ? "Hide Word" : "Reveal Word"}
                         </button>
                       </div>
 
                       {isOpen && (
-                        <div className="mt-3 rounded-xl bg-white/90 p-3 text-xs dark:bg-slate-800/80">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-display text-sm font-extrabold text-[#0E6B3B] dark:text-emerald-300">
-                              {w.word} {isCorrect && "✓"}
-                            </span>
+                        <div className="mt-4 rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs dark:border-emerald-900/50 dark:bg-slate-900/90">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <p className="font-display text-xl font-extrabold text-[#064E3B] dark:text-emerald-300">
+                                {currentWord.word}
+                              </p>
+                              {currentWord.pronunciation && (
+                                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                  /{currentWord.pronunciation}/
+                                </p>
+                              )}
+                            </div>
                             <button
                               type="button"
-                              onClick={() => speakText(w.word)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-[#0E6B3B] dark:bg-emerald-950 dark:text-emerald-300"
-                              aria-label={`Pronounce ${w.word}`}
+                              aria-label={`Listen to ${currentWord.word}`}
+                              onClick={() => speakText(currentWord.word)}
+                              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl bg-emerald-100 px-3.5 py-2 text-xs font-extrabold text-[#064E3B] transition hover:bg-emerald-200 dark:bg-emerald-950 dark:text-emerald-300"
                             >
-                              <Volume2 className="h-4 w-4" />
+                              <Volume2 className="h-4 w-4" /> Listen
                             </button>
                           </div>
-                          {w.exampleEn && (
-                            <p className="mt-1.5 font-medium text-slate-700 dark:text-slate-200">
-                              &ldquo;{w.exampleEn}&rdquo;
-                            </p>
-                          )}
-                          {w.exampleBn && (
-                            <p className="mt-0.5 text-slate-500 dark:text-slate-400">
-                              {w.exampleBn}
-                            </p>
+                          {currentWord.exampleEn && (
+                            <div className="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70">
+                              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                                “{currentWord.exampleEn}”
+                              </p>
+                              {currentWord.exampleBn && (
+                                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                  {currentWord.exampleBn}
+                                </p>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
 
-          {/* Pattern Highlight */}
-          {plan.strand1.pattern && (
-            <div className="rounded-3xl border border-indigo-200 bg-indigo-50/60 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/25">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                    Today&apos;s Core Spoken Pattern
-                  </span>
-                  <h3 className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                    {plan.strand1.pattern.title}
-                  </h3>
-                  <p className="text-sm font-semibold text-indigo-900/80 dark:text-indigo-200">
-                    {plan.strand1.pattern.meaning}
-                  </p>
-                </div>
-                <CefrBadge level={plan.strand1.pattern.level} />
-              </div>
-              {plan.strand1.pattern.examples?.length > 0 && (
-                <div className="mt-3 space-y-2">
-                  {plan.strand1.pattern.examples.map((ex, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between gap-3 rounded-2xl bg-white/90 px-3.5 py-2.5 dark:bg-slate-900/70"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                          {ex.en}
-                        </p>
-                        {ex.bn && (
-                          <p className="text-xs text-slate-500 dark:text-slate-400">{ex.bn}</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => speakText(ex.en)}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-                        aria-label="Listen to pattern example"
-                      >
-                        <Volume2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={vocabIndex === 0}
+                            onClick={() => setVocabIndex((i) => Math.max(0, i - 1))}
+                            className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5" /> Prev
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setVocabIndex((i) => (i + 1) % vocabWords.length)
+                            }
+                            className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                          >
+                            Skip <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
 
-          {/* Mistake Recycling Queue */}
-          <div className="rounded-3xl border border-amber-200 bg-amber-50/70 p-5 dark:border-amber-900/50 dark:bg-amber-950/20">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-base font-extrabold text-amber-950 dark:text-amber-200">
-                  Speaking Mistakes to Fix ({plan.strand1.dueMistakes.length})
-                </h3>
-                <p className="text-xs text-amber-900/75 dark:text-amber-300/80">
-                  Mistakes caught by your AI Coach return here at 1-day and 3-day spacing.
-                </p>
-              </div>
-              <Link
-                href="/speaking"
-                className="text-xs font-bold text-amber-900 underline dark:text-amber-300"
-              >
-                Open Studio
-              </Link>
-            </div>
-
-            {plan.strand1.dueMistakes.length === 0 ? (
-              <p className="mt-3 rounded-2xl bg-white/80 p-3.5 text-xs font-semibold text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
-                No due speaking mistakes today — great accuracy! Speak with the AI Partner to keep building fluency.
-              </p>
-            ) : (
-              <div className="mt-3 space-y-2.5">
-                {plan.strand1.dueMistakes.map((m) => {
-                  const revealed = Boolean(mistakeRevealed[m.id]);
-                  return (
-                    <div
-                      key={m.id}
-                      className="rounded-2xl border border-amber-200/80 bg-white p-4 dark:border-amber-900/40 dark:bg-slate-900/80"
-                    >
-                      <p className="text-xs font-bold uppercase text-rose-600 dark:text-rose-400">
-                        You said ({m.topic}):
-                      </p>
-                      <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                        &ldquo;{m.original}&rdquo;
-                      </p>
-
-                      {!revealed ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            setMistakeRevealed((prev) => ({ ...prev, [m.id]: true }))
-                          }
-                          className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-100 px-3.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                          onClick={() => handleMarkWordGotIt(currentWord.id)}
+                          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold transition ${
+                            isRevised
+                              ? "bg-emerald-100 text-[#064E3B] dark:bg-emerald-950/70 dark:text-emerald-300"
+                              : "bg-[#0E6B3B] text-white shadow-xs hover:bg-[#0B552F]"
+                          }`}
                         >
-                          <Eye className="h-3.5 w-3.5" /> Try fixing first, then reveal correction
+                          <CheckCircle2 className="h-4 w-4" />
+                          {isRevised ? "Revised ✓ (Next)" : "Got It — Next Word"}
                         </button>
-                      ) : (
-                        <div className="mt-3 space-y-2 rounded-xl bg-emerald-50/70 p-3 text-xs dark:bg-emerald-950/30">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="font-bold text-emerald-800 dark:text-emerald-300">
-                              ✓ {m.corrected}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => speakText(m.corrected, { rate: 0.88 })}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-emerald-700 shadow-2xs dark:bg-slate-800 dark:text-emerald-300"
-                              aria-label="Hear corrected sentence"
-                            >
-                              <Volume2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                          {m.explanationBn && (
-                            <p className="text-slate-700 dark:text-slate-300">{m.explanationBn}</p>
-                          )}
-                          <div className="flex flex-wrap gap-2 pt-1">
-                            <button
-                              type="button"
-                              disabled={reviewingMistakeId === m.id}
-                              onClick={() => handleReviewMistake(m.id, true)}
-                              className="min-h-[40px] rounded-xl bg-[#0E6B3B] px-3.5 text-xs font-bold text-white disabled:opacity-50"
-                            >
-                              Got It (Space 3d+)
-                            </button>
-                            <button
-                              type="button"
-                              disabled={reviewingMistakeId === m.id}
-                              onClick={() => handleReviewMistake(m.id, false)}
-                              className="min-h-[40px] rounded-xl border border-amber-300 bg-white px-3.5 text-xs font-bold text-amber-900 dark:border-amber-800 dark:bg-slate-800 dark:text-amber-200"
-                            >
-                              Review Again Tomorrow
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      </div>
                     </div>
                   );
-                })}
-              </div>
-            )}
-          </div>
+                })()}
 
-          <button
-            type="button"
-            disabled={savingStrand === "strand1"}
-            onClick={() => handleCompleteStrand("strand1")}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0B552F] disabled:opacity-60"
-          >
-            {savingStrand === "strand1" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" />
+                {/* Quick Glance Grid for all CEFR Words */}
+                <div className="mt-5">
+                  <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    All Words in This Revision ({vocabCefr})
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {vocabWords.map((w, idx) => {
+                      const isRevised = Boolean(revisedWordIds[w.id]);
+                      const revealed = Boolean(recallRevealed[w.id]) || isRevised;
+                      return (
+                        <div
+                          key={w.id}
+                          onClick={() => setVocabIndex(idx)}
+                          className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border p-3 transition ${
+                            idx === vocabIndex
+                              ? "border-[#0E6B3B] bg-emerald-50/60 dark:border-emerald-500 dark:bg-emerald-950/30"
+                              : "border-slate-200 bg-slate-50/70 hover:border-emerald-300 dark:border-slate-800 dark:bg-slate-900/50"
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-bold text-slate-500 dark:text-slate-400">
+                              {w.meaning}
+                            </p>
+                            <p className="truncate text-sm font-extrabold text-slate-900 dark:text-white">
+                              {revealed ? w.word : "Tap to reveal or jump"}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Speak ${w.word}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRecallRevealed((prev) => ({ ...prev, [w.id]: true }));
+                              speakText(w.word);
+                            }}
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#0E6B3B] shadow-xs dark:bg-slate-800 dark:text-emerald-300"
+                          >
+                            <Volume2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
             )}
-            {completedStrands.includes("strand1")
-              ? "Strand 1 Completed • Continue to Strand 2"
-              : "Complete Strand 1 & Continue"}
-          </button>
+
+            <button
+              type="button"
+              disabled={savingStrand === "strand1"}
+              onClick={() => handleCompletePart("strand1")}
+              className="mt-5 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0B552F] disabled:opacity-60"
+            >
+              {savingStrand === "strand1" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
+              )}
+              {vocabDone
+                ? "Vocabulary Revision Completed — Go to Pattern Revision"
+                : "Complete Vocabulary Revision (5m)"}
+            </button>
+          </div>
         </section>
       )}
 
-      {/* STRAND 2: MEANING-FOCUSED INPUT & DICTATION */}
-      {activeTab === "strand2" && plan && (
+      {/* PART 2: PATTERN REVISION STUDIO */}
+      {activePart === "strand2" && plan && (
         <section className="space-y-5">
-          {plan.strand2.passage ? (
-            <>
-              <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <CefrBadge level={plan.strand2.passage.level} />
-                      <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
-                        Audio-First Comprehension
-                      </span>
-                    </div>
-                    <h2 className="mt-1.5 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                      {plan.strand2.passage.title}
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (playingPassage) {
-                        stopSpeaking();
-                        setPlayingPassage(false);
-                      } else {
-                        playStrand2Chain(plan.strand2.passage.sentences, 0);
-                      }
-                    }}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0F766E] px-4 text-xs font-extrabold text-white"
-                  >
-                    {playingPassage ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                    {playingPassage ? "Stop Audio" : "Listen to Passage"}
-                  </button>
+          <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C31] sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                    CEFR {patternsCefr} Pattern Revision Blueprints
+                  </h2>
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+                    {practicedPatternsCount}/{revisionPatterns.length} Practiced
+                  </span>
                 </div>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Review each spoken sentence structure, listen to natural examples, and say your own sentence aloud.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <Layers className="h-3.5 w-3.5" /> 5 min block
+              </span>
+            </div>
 
-                <div className="mt-4 space-y-2.5">
-                  {plan.strand2.passage.sentences.map((s, idx) => {
-                    const key = s.sentenceId || String(idx);
-                    const bnOpen = Boolean(shownBnSentenceIds[key]);
+            {revisionPatterns.length === 0 ? (
+              <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-900">
+                No spoken patterns found for your CEFR level yet — visit Spoken Patterns to explore all patterns.
+              </p>
+            ) : (
+              <>
+                {/* Pattern Selector Pills */}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {revisionPatterns.map((pat, idx) => {
+                    const isCurrent = idx === patternIndex;
+                    const isPracticed = Boolean(practicedPatternIds[pat.id]);
                     return (
-                      <div
-                        key={key}
-                        className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/60"
+                      <button
+                        key={pat.id}
+                        type="button"
+                        onClick={() => setPatternIndex(idx)}
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-bold transition ${
+                          isCurrent
+                            ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                            : isPracticed
+                              ? "border-emerald-300 bg-emerald-50 text-[#064E3B] dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        }`}
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="flex-1 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
-                            {s.en}
-                          </p>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {s.bn && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setShownBnSentenceIds((prev) => ({
-                                    ...prev,
-                                    [key]: !prev[key],
-                                  }))
-                                }
-                                className={`h-9 rounded-full border px-2.5 text-xs font-extrabold ${
-                                  bnOpen
-                                    ? "border-[#0F766E] bg-[#0F766E] text-white"
-                                    : "border-teal-200 bg-white text-teal-800 dark:border-teal-800 dark:bg-slate-800 dark:text-teal-200"
-                                }`}
-                              >
-                                BN
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => speakText(s.en, { rate: 0.92 })}
-                              className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200"
-                              aria-label={`Play sentence ${idx + 1}`}
-                            >
-                              <Volume2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                        {bnOpen && s.bn && (
-                          <p className="mt-2 rounded-xl bg-teal-50 px-3 py-2 text-xs text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
-                            {s.bn}
-                          </p>
-                        )}
-                      </div>
+                        {isPracticed && <CheckCircle2 className="h-3.5 w-3.5" />}
+                        <span>P{idx + 1}:</span>
+                        <span className="max-w-[160px] truncate">{pat.title}</span>
+                      </button>
                     );
                   })}
                 </div>
-              </div>
 
-              {/* Dictation Drill */}
-              {plan.strand2.passage.dictationTarget && (
-                <div className="rounded-3xl border border-teal-200 bg-teal-50/70 p-5 dark:border-teal-900/60 dark:bg-teal-950/25">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="font-display text-base font-extrabold text-teal-950 dark:text-teal-200">
-                        Dictation Ear Check
-                      </h3>
-                      <p className="text-xs text-teal-900/75 dark:text-teal-300/80">
-                        Listen carefully without looking and type the exact sentence you hear.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakText(plan.strand2.passage.dictationTarget, { rate: 0.85 })
-                      }
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0F766E] px-4 text-xs font-extrabold text-white"
-                    >
-                      <Volume2 className="h-4 w-4" /> Play Target Sentence (0.85x)
-                    </button>
-                  </div>
+                {/* Spotlight Pattern Blueprint Card */}
+                {currentPattern && (() => {
+                  const isPracticed = Boolean(practicedPatternIds[currentPattern.id]);
+                  return (
+                    <div className="mt-4 rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-cyan-50/40 p-5 dark:border-indigo-900/50 dark:from-[#1B1F44]/60 dark:via-[#131C31] dark:to-[#0F2438]/60 sm:p-6">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <CefrBadge level={currentPattern.level || patternsCefr} />
+                          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+                            Pattern {patternIndex + 1} of {revisionPatterns.length}
+                          </span>
+                          {currentPattern.isCompletedRevision && (
+                            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-[#064E3B] dark:bg-emerald-950/70 dark:text-emerald-300">
+                              Learned Revision
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => speakText(currentPattern.title)}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-extrabold text-indigo-700 shadow-xs transition hover:bg-indigo-50 dark:bg-slate-800 dark:text-indigo-300"
+                        >
+                          <Volume2 className="h-4 w-4" /> Pronounce
+                        </button>
+                      </div>
 
-                  <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
-                    <input
-                      type="text"
-                      value={dictationInput}
-                      onChange={(e) => setDictationInput(e.target.value)}
-                      placeholder="Type the exact sentence you heard..."
-                      className="min-h-[46px] flex-1 rounded-2xl border border-teal-200 bg-white px-4 text-sm text-slate-900 outline-none focus:border-[#0F766E] dark:border-teal-800 dark:bg-slate-900 dark:text-white"
-                    />
-                    <button
-                      type="button"
-                      disabled={!dictationInput.trim()}
-                      onClick={handleCheckDictation}
-                      className="min-h-[46px] rounded-2xl bg-slate-900 px-5 text-xs font-extrabold text-white disabled:opacity-40 dark:bg-emerald-600"
-                    >
-                      Check Dictation
-                    </button>
-                  </div>
+                      <div className="mt-4 rounded-2xl border border-indigo-200/70 bg-white px-4 py-3.5 dark:border-indigo-900/40 dark:bg-slate-900">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                          Sentence Formula
+                        </p>
+                        <h3 className="mt-1 font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+                          {currentPattern.title}
+                        </h3>
+                        <p className="mt-1 text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+                          {currentPattern.meaning}
+                        </p>
+                      </div>
 
-                  {dictationResult && (
-                    <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                          Word Accuracy ({dictationResult.matchedCount}/{dictationResult.totalWords})
-                        </span>
-                        <span
-                          className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${
-                            dictationResult.passed
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-amber-100 text-amber-800"
+                      {currentPattern.explanation && (
+                        <p className="mt-3 rounded-2xl bg-white/80 px-4 py-3 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
+                          {currentPattern.explanation}
+                        </p>
+                      )}
+
+                      {Array.isArray(currentPattern.examples) && currentPattern.examples.length > 0 && (
+                        <div className="mt-4 space-y-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Tap any example to listen &amp; repeat
+                          </p>
+                          {currentPattern.examples.map((ex, exIdx) => (
+                            <button
+                              key={`${currentPattern.id}-ex-${exIdx}`}
+                              type="button"
+                              onClick={() => speakText(ex.en)}
+                              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                                  {ex.en}
+                                </p>
+                                {ex.bn && (
+                                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                    {ex.bn}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
+                                <Volume2 className="h-4 w-4" />
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={patternIndex === 0}
+                            onClick={() => setPatternIndex((i) => Math.max(0, i - 1))}
+                            className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5" /> Prev
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPatternIndex((i) => (i + 1) % revisionPatterns.length)
+                            }
+                            className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                          >
+                            Next <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleMarkPatternPracticed(currentPattern.id)}
+                          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold transition ${
+                            isPracticed
+                              ? "bg-emerald-100 text-[#064E3B] dark:bg-emerald-950/70 dark:text-emerald-300"
+                              : "bg-indigo-600 text-white shadow-xs hover:bg-indigo-700"
                           }`}
                         >
-                          {dictationResult.accuracyPercent}%
-                        </span>
-                      </div>
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {dictationResult.tokens.map((tok, i) => (
-                          <span
-                            key={i}
-                            className={`rounded-lg px-2 py-0.5 text-xs font-bold ${
-                              tok.status === "matched"
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                            }`}
-                          >
-                            {tok.text}
-                          </span>
-                        ))}
+                          <CheckCircle2 className="h-4 w-4" />
+                          {isPracticed ? "Practiced ✓ (Next)" : "Mark Practiced & Next"}
+                        </button>
                       </div>
                     </div>
-                  )}
-                </div>
+                  );
+                })()}
+              </>
+            )}
+
+            <button
+              type="button"
+              disabled={savingStrand === "strand2"}
+              onClick={() => handleCompletePart("strand2")}
+              className="mt-5 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#0E6B3B] to-[#1D4ED8] px-5 text-sm font-extrabold text-white shadow-sm transition hover:brightness-105 disabled:opacity-60"
+            >
+              {savingStrand === "strand2" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
               )}
-            </>
-          ) : (
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-[#131C31]">
-              Open Reading Practice to browse all passages at your level.
-            </div>
-          )}
-
-          <button
-            type="button"
-            disabled={savingStrand === "strand2"}
-            onClick={() =>
-              handleCompleteStrand("strand2", {
-                dictationCount: dictationResult?.passed ? 1 : 0,
-              })
-            }
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0F766E] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0D9488] disabled:opacity-60"
-          >
-            {savingStrand === "strand2" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" />
-            )}
-            {completedStrands.includes("strand2")
-              ? "Strand 2 Completed • Continue to Strand 3"
-              : "Complete Strand 2 & Continue"}
-          </button>
-        </section>
-      )}
-
-      {/* STRAND 3: FLUENCY DEVELOPMENT (SHADOWING + 4/3/2 SPRINT) */}
-      {activeTab === "strand3" && plan && (
-        <section className="space-y-5">
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                  Shadowing Drill: {plan.strand3.passageTitle}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Shadow along out loud at 0.85x, then push up to 1.15x natural speed.
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
-                {[0.85, 1.0, 1.15].map((rate) => (
-                  <button
-                    key={rate}
-                    type="button"
-                    onClick={() => setShadowRate(rate)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
-                      shadowRate === rate
-                        ? "bg-white text-[#0E6B3B] shadow-2xs dark:bg-slate-800 dark:text-emerald-300"
-                        : "text-slate-500"
-                    }`}
-                  >
-                    {rate}x
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-4 space-y-2.5">
-              {plan.strand3.sentences.map((s, idx) => (
-                <div
-                  key={s.sentenceId || idx}
-                  className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition ${
-                    shadowPlayingIdx === idx
-                      ? "border-indigo-400 bg-indigo-50 dark:border-indigo-700 dark:bg-indigo-950/40"
-                      : "border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/60"
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{s.en}</p>
-                  <button
-                    type="button"
-                    onClick={() => playShadowSentence(plan.strand3.sentences, idx, true)}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-                    aria-label="Shadow from this sentence"
-                  >
-                    <Volume2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 4/3/2 Timed Fluency Retelling */}
-          <div className="rounded-3xl border border-indigo-200 bg-indigo-50/70 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/25">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                  Paul Nation&apos;s 4/3/2 Fluency Technique
-                </span>
-                <h3 className="mt-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
-                  Timed Retelling Sprint
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                  {plan.strand3.retellPrompt}
-                </p>
-              </div>
-              <div className="rounded-2xl bg-white px-4 py-2 text-center shadow-2xs dark:bg-slate-900">
-                <span className="font-display text-2xl font-extrabold text-indigo-700 dark:text-indigo-300">
-                  {sprintRemaining}s
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {SPRINT_ROUNDS.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => selectSprintRound(r.seconds)}
-                  className={`min-h-[40px] rounded-xl px-3.5 text-xs font-extrabold transition ${
-                    sprintSecondsTotal === r.seconds
-                      ? "bg-indigo-700 text-white"
-                      : "border border-indigo-200 bg-white text-indigo-900 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-200"
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={toggleSprintTimerAndMic}
-                className={`inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-5 text-xs font-extrabold text-white shadow-sm ${
-                  sprintRunning ? "animate-pulse bg-rose-600" : "bg-indigo-700 hover:bg-indigo-800"
-                }`}
-              >
-                {sprintRunning ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                {sprintRunning ? "Stop Sprint" : "Start Sprint (Timer + Mic)"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSprintRunning(false);
-                  setSprintRemaining(sprintSecondsTotal);
-                  setRetellText("");
-                }}
-                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-2xl border border-indigo-200 bg-white px-4 text-xs font-bold text-indigo-900 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-200"
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> Reset
-              </button>
-            </div>
-
-            <textarea
-              rows={3}
-              value={retellText}
-              onChange={(e) => setRetellText(e.target.value)}
-              placeholder="Your spoken transcript appears here — or type quickly for 30–60s without pausing..."
-              className="mt-3 w-full rounded-2xl border border-indigo-200 bg-white p-3.5 text-sm text-slate-900 outline-none focus:border-indigo-600 dark:border-indigo-800 dark:bg-slate-900 dark:text-white"
-            />
-
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/90 px-4 py-2.5 text-xs font-bold dark:bg-slate-900/70">
-              <span className="text-slate-600 dark:text-slate-300">
-                Words: {fluencyMetrics.wordCount} • Speed: {fluencyMetrics.wpm} WPM
-              </span>
-              <span className="rounded-full bg-indigo-100 px-3 py-0.5 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
-                {fluencyMetrics.band}
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={savingStrand === "strand3"}
-            onClick={() =>
-              handleCompleteStrand("strand3", {
-                wpm: fluencyMetrics.wpm,
-              })
-            }
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#312E81] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-indigo-800 disabled:opacity-60"
-          >
-            {savingStrand === "strand3" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" />
-            )}
-            {completedStrands.includes("strand3")
-              ? "Strand 3 Completed • Continue to Strand 4"
-              : "Complete Strand 3 & Continue"}
-          </button>
-        </section>
-      )}
-
-      {/* STRAND 4: TARGETED MEANING-FOCUSED OUTPUT */}
-      {activeTab === "strand4" && plan && (
-        <section className="space-y-5">
-          <div className="rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 to-amber-50 p-6 dark:border-orange-900/50 dark:from-orange-950/30 dark:to-amber-950/20">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/15 px-3 py-1 text-[11px] font-extrabold text-orange-800 dark:text-orange-300">
-              <Mic className="h-3.5 w-3.5" /> Forced Active Output • ~5 min
-            </span>
-            <h2 className="mt-2 font-display text-xl font-extrabold text-slate-900 dark:text-white">
-              {plan.strand4.title}
-            </h2>
-            <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">
-              {plan.strand4.speakingPrompt}
-            </p>
-
-            {plan.strand4.targetWords.length > 0 && (
-              <div className="mt-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-orange-800 dark:text-orange-300">
-                  Target Words to Use Today
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {plan.strand4.targetWords.map((w) => (
-                    <span
-                      key={w}
-                      className="rounded-full border border-orange-200 bg-white px-3.5 py-1 text-xs font-extrabold text-slate-800 dark:border-orange-900/60 dark:bg-slate-900 dark:text-slate-100"
-                    >
-                      {w}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {plan.strand4.targetPattern && (
-              <div className="mt-3 rounded-2xl border border-orange-200/80 bg-white/80 p-3 text-xs dark:border-orange-900/50 dark:bg-slate-900/70">
-                <span className="font-bold text-orange-700 dark:text-orange-300">
-                  Target Pattern:
-                </span>{" "}
-                <span className="font-extrabold text-slate-900 dark:text-white">
-                  {plan.strand4.targetPattern}
-                </span>
-              </div>
-            )}
-
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-              <Link
-                href={speakingHref}
-                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-5 text-sm font-extrabold text-white shadow-sm transition hover:brightness-95"
-              >
-                Launch Guided AI Speaking
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <button
-                type="button"
-                disabled={savingStrand === "strand4"}
-                onClick={() => handleCompleteStrand("strand4")}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0B552F] disabled:opacity-60"
-              >
-                {savingStrand === "strand4" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4" />
-                )}
-                {completedStrands.includes("strand4")
-                  ? "Strand 4 Completed!"
-                  : "Mark Strand 4 Complete"}
-              </button>
-            </div>
+              {patternDone
+                ? "10 min Goal — Pattern Revision Complete!"
+                : "Complete Pattern Revision (5m)"}
+            </button>
           </div>
         </section>
       )}
@@ -1222,13 +1001,13 @@ export function DailyPlanPage() {
               onClick={() => setPlacementOpen(false)}
               className="min-h-[48px] w-full rounded-2xl bg-[#0E6B3B] text-sm font-extrabold text-white"
             >
-              Start Personalized Plan ({placementResult.cefrLevel})
+              Start 10 min Goal ({placementResult.cefrLevel})
             </button>
           </div>
         ) : (
           <div className="space-y-4">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Answer 6 quick questions to calibrate your daily vocabulary, reading level, and speaking coach.
+              Answer 6 quick questions to calibrate your daily vocabulary and spoken pattern revision CEFR levels.
             </p>
             {(placement?.questions || []).map((q, qIdx) => (
               <div
@@ -1280,7 +1059,7 @@ export function DailyPlanPage() {
                   Calculating Your CEFR Level...
                 </>
               ) : (
-                "Save My Level & Personalize Plan"
+                "Save My Level & Personalize 10 min Goal"
               )}
             </button>
           </div>

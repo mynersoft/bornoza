@@ -1084,7 +1084,8 @@ data class PlanRecallWordDto(
     val level: String = "A1",
     val exampleEn: String = "",
     val exampleBn: String = "",
-    val isDueReview: Boolean = false
+    val isDueReview: Boolean = false,
+    val isPreviouslyLearned: Boolean = false
 )
 
 @Serializable
@@ -1100,6 +1101,7 @@ data class PlanPatternDto(
     val meaning: String = "",
     val level: String = "A1",
     val explanation: String = "",
+    val isCompletedRevision: Boolean = false,
     val examples: List<PlanPatternExampleDto> = emptyList()
 )
 
@@ -1152,7 +1154,7 @@ data class DailyPlanPlacementSummaryDto(
 data class DailyPlanTodayProgressDto(
     val completedStrands: List<String> = emptyList(),
     val completedCount: Int = 0,
-    val totalStrands: Int = 4,
+    val totalStrands: Int = 2,
     val percentComplete: Int = 0,
     val totalRoutinesCompleted: Int = 0,
     val lastWpm: Int = 0,
@@ -1209,12 +1211,15 @@ data class DailyPlanStrand4Dto(
 
 @Serializable
 data class DailyPlanDto(
+    val goalName: String = "10 min Goal",
+    val revisionGoalMinutes: Int = 10,
     val todayDate: String = "",
     val timezone: String = "Asia/Dhaka",
     val dailyGoalWords: Int = 5,
     val cefrLevels: DailyPlanCefrLevelsDto = DailyPlanCefrLevelsDto(),
     val placement: DailyPlanPlacementSummaryDto = DailyPlanPlacementSummaryDto(),
     val todayProgress: DailyPlanTodayProgressDto = DailyPlanTodayProgressDto(),
+    val revisionPatterns: List<PlanPatternDto> = emptyList(),
     val strand1: DailyPlanStrand1Dto = DailyPlanStrand1Dto(),
     val strand2: DailyPlanStrand2Dto = DailyPlanStrand2Dto(),
     val strand3: DailyPlanStrand3Dto = DailyPlanStrand3Dto(),
@@ -1234,6 +1239,7 @@ data class DailyPlanProgressResponseDto(
     val todayDate: String = "",
     val completedStrands: List<String> = emptyList(),
     val completedCount: Int = 0,
+    val totalStrands: Int = 2,
     val percentComplete: Int = 0,
     val routineJustCompleted: Boolean = false
 )

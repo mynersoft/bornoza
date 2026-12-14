@@ -44,7 +44,7 @@ import { NotificationBellButton } from "@/components/notifications/NotificationB
 
 const NAV_LEARNING_ITEMS = [
   { to: "/", label: "Home", icon: Home },
-  { to: "/daily-plan", label: "Daily 4-Strand Plan", icon: Sparkles },
+  { to: "/daily-plan", label: "10 min Goal", icon: Sparkles },
   { to: "/vocabulary", label: "Vocabulary", icon: BookOpen },
   { to: "/patterns", label: "Spoken Patterns", icon: Puzzle },
   { to: "/reading", label: "Reading Practice", icon: FileText },

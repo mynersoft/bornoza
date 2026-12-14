@@ -259,4 +259,36 @@ test("Reading omits search box and level/category filters use mobile-responsive 
   );
 });
 
+test("10 min Goal uses CEFR-filtered Pattern & Vocabulary revision on Web and backend", () => {
+  const serviceSrc = fs.readFileSync(
+    path.join(rootDir, "src/modules/student/fourStrands.service.js"),
+    "utf8"
+  );
+  assert.match(serviceSrc, /goalName:\s*"10 min Goal"/);
+  assert.match(serviceSrc, /revisionGoalMinutes:\s*10/);
+  assert.match(serviceSrc, /revisionPatterns/);
+  assert.match(serviceSrc, /VOCAB_REVISION_TARGET\s*=\s*8/);
+  assert.match(serviceSrc, /PATTERN_REVISION_TARGET\s*=\s*6/);
+
+  for (const rel of [
+    "src/app/(dashboard)/daily-plan/page.js",
+    "src/components/layout/AppShell.jsx",
+    "src/features/dashboard/HomePage.jsx",
+    "src/features/dashboard/DailyPlanPage.jsx",
+    "src/features/dashboard/AccountPages.jsx",
+  ]) {
+    const src = fs.readFileSync(path.join(rootDir, rel), "utf8");
+    assert.match(src, /10 min Goal/, `${rel} should display 10 min Goal`);
+  }
+
+  const dailyPlanPage = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/DailyPlanPage.jsx"),
+    "utf8"
+  );
+  assert.match(dailyPlanPage, /Pattern &amp; Vocabulary Revision Studio/);
+  assert.match(dailyPlanPage, /Vocabulary Revision/);
+  assert.match(dailyPlanPage, /Pattern Revision/);
+});
+
+
 

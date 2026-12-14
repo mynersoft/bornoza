@@ -36,7 +36,7 @@ class DailyPlanRepository(context: Context) {
         FastJsonCache.get(appContext, currentUid(), CACHE_PLACEMENT, maxAgeMs = 24 * 3_600_000L)
 
     suspend fun fetchDailyPlan(): Result<DailyPlanDto> =
-        safeApiCall("Could not load your daily 4-strand plan.") {
+        safeApiCall("Could not load your 10 min Goal revision session.") {
             val data = BackendResponseUnwrapper.unwrapEnvelope(dailyPlanApi().getDailyPlan())
             FastJsonCache.put(appContext, currentUid(), CACHE_DAILY_PLAN, data)
             data

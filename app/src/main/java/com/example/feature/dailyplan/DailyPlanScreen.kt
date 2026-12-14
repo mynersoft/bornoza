@@ -1,8 +1,18 @@
 package com.example.feature.dailyplan
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,24 +33,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -48,10 +58,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -69,13 +77,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.ads.BannerAdMode
@@ -84,14 +98,15 @@ import com.example.core.network.NetworkMonitor
 import com.example.core.network.api.DailyPlanDto
 import com.example.core.network.api.PlacementStateDto
 import com.example.core.network.api.PlacementSubmitResponseDto
+import com.example.core.network.api.PlanPatternDto
+import com.example.core.network.api.PlanRecallWordDto
 import com.example.core.ui.BannerTone
 import com.example.core.ui.StatusBanner
 import com.example.ui.theme.LocalIsDarkTheme
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DailyPlanRoute(
-    onOpenSpeakingTab: () -> Unit,
+    onOpenSpeakingTab: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onBack: () -> Unit,
     vm: DailyPlanViewModel = viewModel()
@@ -106,15 +121,72 @@ fun DailyPlanRoute(
         vm.refresh(silent = state.plan != null)
     }
 
+    DailyPlanScreenContent(
+        state = state,
+        isOnline = isOnline,
+        onBack = {
+            vm.stopPlayback()
+            onBack()
+        },
+        onRefresh = { vm.refresh(silent = false) },
+        onOpenProfile = onOpenProfile,
+        onOpenPlacement = vm::openPlacementDialog,
+        onClosePlacement = vm::closePlacementDialog,
+        onSelectPlacementAnswer = vm::selectPlacementAnswer,
+        onSubmitPlacement = vm::submitPlacement,
+        onToggleGoalTimer = vm::toggleGoalTimer,
+        onResetGoalTimer = vm::resetGoalTimer,
+        onSelectTrack = vm::selectStrand,
+        onSelectVocabIndex = vm::selectVocabIndex,
+        onUpdateRecallInput = vm::updateRecallInput,
+        onToggleWordRevealed = vm::toggleWordRevealed,
+        onRevealWord = vm::revealWord,
+        onMarkWordRevisedAndNext = vm::markWordRevisedAndNext,
+        onSelectPatternIndex = vm::selectPatternIndex,
+        onMarkPatternPracticedAndNext = vm::markPatternPracticedAndNext,
+        onSpeak = { text -> vm.speakText(text) },
+        onCompleteTrack = { strandId -> vm.completeStrand(strandId, minutesAdded = 5) }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun DailyPlanScreenContent(
+    state: DailyPlanUiState,
+    isOnline: Boolean,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenPlacement: () -> Unit,
+    onClosePlacement: () -> Unit,
+    onSelectPlacementAnswer: (String, String) -> Unit,
+    onSubmitPlacement: () -> Unit,
+    onToggleGoalTimer: () -> Unit,
+    onResetGoalTimer: () -> Unit,
+    onSelectTrack: (String) -> Unit,
+    onSelectVocabIndex: (Int) -> Unit,
+    onUpdateRecallInput: (String, String) -> Unit,
+    onToggleWordRevealed: (String) -> Unit,
+    onRevealWord: (String) -> Unit,
+    onMarkWordRevisedAndNext: (String, Int) -> Unit,
+    onSelectPatternIndex: (Int) -> Unit,
+    onMarkPatternPracticedAndNext: (String, Int) -> Unit,
+    onSpeak: (String) -> Unit,
+    onCompleteTrack: (String) -> Unit,
+    showAdBanner: Boolean = true
+) {
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("20-Min Daily Plan", fontWeight = FontWeight.Bold)
                         Text(
-                            text = "Balanced 4-Strand English Routine",
+                            text = "10 min Goal",
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "CEFR Pattern & Vocabulary Revision",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -122,10 +194,7 @@ fun DailyPlanRoute(
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = {
-                            vm.stopPlayback()
-                            onBack()
-                        },
+                        onClick = onBack,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("daily_plan_back_button")
@@ -135,7 +204,7 @@ fun DailyPlanRoute(
                 },
                 actions = {
                     IconButton(
-                        onClick = { vm.refresh(silent = false) },
+                        onClick = onRefresh,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("daily_plan_refresh_button")
@@ -143,7 +212,7 @@ fun DailyPlanRoute(
                         if (state.isRefreshing) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh daily plan")
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh 10 min Goal")
                         }
                     }
                 }
@@ -170,26 +239,36 @@ fun DailyPlanRoute(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(state.error ?: "Unable to load plan.", color = MaterialTheme.colorScheme.error)
-                        Button(onClick = { vm.refresh(silent = false) }) {
+                        Text(state.error, color = MaterialTheme.colorScheme.error)
+                        Button(onClick = onRefresh) {
                             Text("Retry")
                         }
                     }
                 }
 
                 state.plan != null -> {
-                    val plan = state.plan!!
+                    val plan = state.plan
+                    val vocabWords = plan.strand1.words
+                    val revisionPatterns = remember(plan) {
+                        plan.revisionPatterns.ifEmpty { listOfNotNull(plan.strand1.pattern) }
+                    }
+
                     LazyColumn(
                         modifier = Modifier
                             .widthIn(max = 640.dp)
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .testTag("daily_plan_lazy_list"),
                         contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         item(key = "hero") {
-                            DailyPlanHeroCard(
+                            TenMinGoalCockpitHero(
                                 plan = plan,
-                                onOpenPlacement = vm::openPlacementDialog,
+                                remainingSeconds = state.goalRemainingSeconds,
+                                isTimerRunning = state.isGoalTimerRunning,
+                                onToggleTimer = onToggleGoalTimer,
+                                onResetTimer = onResetGoalTimer,
+                                onOpenPlacement = onOpenPlacement,
                                 onOpenProfile = onOpenProfile
                             )
                         }
@@ -203,65 +282,61 @@ fun DailyPlanRoute(
                             }
                         }
 
-                        item(key = "strand_tabs") {
-                            val completed = plan.todayProgress.completedStrands.toSet()
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                listOf(
-                                    "strand1" to "1. Recall (5m)",
-                                    "strand2" to "2. Input (5m)",
-                                    "strand3" to "3. Fluency (5m)",
-                                    "strand4" to "4. Output (5m)"
-                                ).forEach { (id, label) ->
-                                    val isDone = id in completed
-                                    FilterChip(
-                                        selected = state.activeStrand == id,
-                                        onClick = { vm.selectStrand(id) },
-                                        leadingIcon = if (isDone) {
-                                            {
-                                                Icon(
-                                                    Icons.Filled.CheckCircle,
-                                                    contentDescription = "Completed",
-                                                    tint = Color(0xFF10B981),
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        } else null,
-                                        label = { Text(label, fontWeight = FontWeight.SemiBold) },
-                                        modifier = Modifier.testTag("daily_plan_tab_$id")
-                                    )
-                                }
-                            }
+                        item(key = "track_switcher") {
+                            RevisionTrackSwitcher(
+                                activeTrack = state.activeStrand,
+                                completedStrands = plan.todayProgress.completedStrands.toSet(),
+                                vocabCefr = plan.cefrLevels.vocabulary,
+                                patternsCefr = plan.cefrLevels.patterns,
+                                vocabRevisedCount = vocabWords.count { it.id in state.revisedWordIds },
+                                vocabTotal = vocabWords.size,
+                                patternsPracticedCount = revisionPatterns.count { it.id in state.practicedPatternIds },
+                                patternsTotal = revisionPatterns.size,
+                                onSelectTrack = onSelectTrack
+                            )
                         }
 
-                        item(key = "strand_content_${state.activeStrand}") {
-                            when (state.activeStrand) {
-                                "strand1" -> Strand1Content(plan = plan, state = state, vm = vm)
-                                "strand2" -> Strand2Content(plan = plan, state = state, vm = vm)
-                                "strand3" -> Strand3Content(plan = plan, state = state, vm = vm)
-                                else -> Strand4Content(
+                        item(key = "track_content_${state.activeStrand}") {
+                            if (state.activeStrand == "strand1") {
+                                VocabularyRevisionDeckSection(
                                     plan = plan,
-                                    isSaving = state.savingStrandId == "strand4",
-                                    isDone = "strand4" in plan.todayProgress.completedStrands,
-                                    onOpenSpeakingTab = onOpenSpeakingTab,
-                                    onComplete = { vm.completeStrand("strand4") }
+                                    words = vocabWords,
+                                    state = state,
+                                    onSelectIndex = onSelectVocabIndex,
+                                    onUpdateRecall = onUpdateRecallInput,
+                                    onToggleReveal = onToggleWordRevealed,
+                                    onRevealWord = onRevealWord,
+                                    onMarkGotIt = { wordId ->
+                                        onMarkWordRevisedAndNext(wordId, vocabWords.size)
+                                    },
+                                    onSpeak = onSpeak,
+                                    onCompletePart = { onCompleteTrack("strand1") }
+                                )
+                            } else {
+                                PatternRevisionBlueprintSection(
+                                    plan = plan,
+                                    patterns = revisionPatterns,
+                                    state = state,
+                                    onSelectIndex = onSelectPatternIndex,
+                                    onMarkPracticed = { patternId ->
+                                        onMarkPatternPracticedAndNext(patternId, revisionPatterns.size)
+                                    },
+                                    onSpeak = onSpeak,
+                                    onCompletePart = { onCompleteTrack("strand2") }
                                 )
                             }
                         }
 
-                        item(key = "daily_plan_ad_banner") {
-                            ReusableBannerAd(
-                                isOnline = isOnline,
-                                mode = BannerAdMode.AnchoredAdaptive,
-                                sponsoredLabel = "Sponsored",
-                                cardTestTag = "daily_plan_ad_card"
-                            )
+                        if (showAdBanner) {
+                            item(key = "daily_plan_ad_banner") {
+                                ReusableBannerAd(
+                                    isOnline = isOnline,
+                                    mode = BannerAdMode.AnchoredAdaptive,
+                                    sponsoredLabel = "Sponsored",
+                                    cardTestTag = "daily_plan_ad_card"
+                                )
+                            }
                         }
-
-                        item { Spacer(Modifier.height(16.dp)) }
                     }
                 }
             }
@@ -275,832 +350,1234 @@ fun DailyPlanRoute(
             isSubmitting = state.isSubmittingPlacement,
             result = state.placementResult,
             error = state.placementError,
-            onSelectAnswer = vm::selectPlacementAnswer,
-            onSubmit = vm::submitPlacement,
-            onDismiss = vm::closePlacementDialog
+            onSelectAnswer = onSelectPlacementAnswer,
+            onSubmit = onSubmitPlacement,
+            onDismiss = onClosePlacement
         )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DailyPlanHeroCard(
+private fun TenMinGoalCockpitHero(
     plan: DailyPlanDto,
+    remainingSeconds: Int,
+    isTimerRunning: Boolean,
+    onToggleTimer: () -> Unit,
+    onResetTimer: () -> Unit,
     onOpenPlacement: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val progress = (plan.todayProgress.percentComplete / 100f).coerceIn(0f, 1f)
+    val completedSet = plan.todayProgress.completedStrands.toSet()
+    val vocabDone = "strand1" in completedSet
+    val patternDone = "strand2" in completedSet
+    val goalDoneCount = (if (vocabDone) 1 else 0) + (if (patternDone) 1 else 0)
+
+    val timerFraction = if (goalDoneCount == 2) {
+        1f
+    } else {
+        ((GOAL_DURATION_SECONDS - remainingSeconds).toFloat() / GOAL_DURATION_SECONDS.toFloat()).coerceIn(0.04f, 1f)
+    }
+    val animatedSweep by animateFloatAsState(
+        targetValue = timerFraction * 360f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "goalRingSweep"
+    )
+
+    val mm = (remainingSeconds.coerceAtLeast(0)) / 60
+    val ss = (remainingSeconds.coerceAtLeast(0)) % 60
+    val timerText = "%02d:%02d".format(mm, ss)
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(28.dp),
         color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth()
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ten_min_goal_hero_card")
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .background(
                     Brush.linearGradient(
-                        if (isDark) listOf(Color(0xFF064E3B), Color(0xFF1E3A8A))
-                        else listOf(Color(0xFF047857), Color(0xFF0284C7))
+                        listOf(
+                            Color(0xFF06281E),
+                            Color(0xFF0B4F3A),
+                            Color(0xFF172554)
+                        )
                     )
                 )
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Subtle ambient geometry layer
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = Color(0xFF34D399).copy(alpha = 0.10f),
+                    radius = size.minDimension * 0.48f,
+                    center = Offset(size.width * 0.92f, size.height * 0.14f)
+                )
+                drawCircle(
+                    color = Color(0xFF38BDF8).copy(alpha = 0.08f),
+                    radius = size.minDimension * 0.36f,
+                    center = Offset(size.width * 0.12f, size.height * 0.92f)
+                )
+            }
+
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Today's 4-Strand Progress",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
+                // Top badges + Streak
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
                         color = Color.White
-                    )
-                    Text(
-                        text = "${plan.todayProgress.completedCount} of ${plan.todayProgress.totalStrands} strands · ${plan.todayProgress.totalRoutinesCompleted} routines completed",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.White.copy(alpha = 0.2f)
-                ) {
-                    Text(
-                        text = "${plan.todayProgress.percentComplete}%",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
-
-            LinearProgressIndicator(
-                progress = { progress },
-                color = Color(0xFFA7F3D0),
-                trackColor = Color.White.copy(alpha = 0.25f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CefrPill("Vocab ${plan.cefrLevels.vocabulary}")
-                CefrPill("Patterns ${plan.cefrLevels.patterns}")
-                CefrPill("Reading ${plan.cefrLevels.reading}")
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = onOpenPlacement,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF065F46)
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("daily_plan_placement_button")
-                ) {
-                    Icon(Icons.Filled.Quiz, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (plan.placement.completed) {
-                            "Retake Check (${plan.placement.cefrLevel})"
-                        } else {
-                            "3-Min Level Check"
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onOpenProfile,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text("Edit Goal")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CefrPill(text: String) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color.White.copy(alpha = 0.2f)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun Strand1Content(
-    plan: DailyPlanDto,
-    state: DailyPlanUiState,
-    vm: DailyPlanViewModel
-) {
-    val s1 = plan.strand1
-    val isDone = "strand1" in plan.todayProgress.completedStrands
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StrandHeaderCard(
-            icon = Icons.Filled.Psychology,
-            title = s1.title,
-            subtitle = s1.subtitle.ifBlank { "Active word recall, daily sentence pattern & speaking mistake drill." }
-        )
-
-        Text(
-            text = "Active Word Recall (${s1.words.size} words)",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        s1.words.forEach { w ->
-            val revealed = w.id in state.revealedWordIds
-            val typed = state.recallInputs[w.id].orEmpty()
-            val isCorrectMatch = typed.trim().equals(w.word.trim(), ignoreCase = true)
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color(0xFF059669),
+                                modifier = Modifier.size(14.dp)
+                            )
                             Text(
-                                text = w.meaning,
-                                style = MaterialTheme.typography.titleSmall,
+                                text = "10 min Goal",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF064E3B)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.14f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = Color(0xFFFCD34D),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${plan.todayProgress.totalRoutinesCompleted} goals",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
+                // Ring Cockpit + Headline Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Custom Canvas 10-Min Circular Timer Ring
+                    Box(
+                        modifier = Modifier.size(94.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeWidth = 8.dp.toPx()
+                            val inset = strokeWidth / 2f
+                            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.16f),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                brush = Brush.sweepGradient(
+                                    listOf(
+                                        Color(0xFF6EE7B7),
+                                        Color(0xFF38BDF8),
+                                        Color(0xFF6EE7B7)
+                                    )
+                                ),
+                                startAngle = -90f,
+                                sweepAngle = animatedSweep,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = timerText,
+                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "$goalDoneCount/2 done",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFA7F3D0),
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = "${w.partOfSpeech} · ${w.level}${if (w.isDueReview) " · Due Review" else ""}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(
-                            onClick = { vm.speakText(w.word) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Listen")
                         }
                     }
 
-                    OutlinedTextField(
-                        value = typed,
-                        onValueChange = { vm.updateRecallInput(w.id, it) },
-                        label = { Text("Type English word from memory") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        TextButton(onClick = { vm.toggleWordRevealed(w.id) }) {
-                            Icon(
-                                if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (revealed) "Hide Answer" else "Reveal Word")
-                        }
-                        if (isCorrectMatch) {
-                            Text(
-                                text = "Exact Match!",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF10B981)
-                            )
-                        }
-                    }
-
-                    if (revealed) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
+                        Text(
+                            text = if (goalDoneCount == 2) "Goal Complete Today!" else "Pattern & Vocab Revision",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "5m CEFR Vocabulary + 5m Spoken Pattern Blueprints",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = "${w.word} ${if (w.pronunciation.isNotBlank()) "(${w.pronunciation})" else ""}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (w.exampleEn.isNotBlank()) {
-                                    Text(w.exampleEn, style = MaterialTheme.typography.bodySmall)
-                                }
-                                if (w.exampleBn.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onToggleTimer)
+                                    .testTag("goal_timer_toggle_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isTimerRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (isTimerRunning) "Pause timer" else "Start timer",
+                                        tint = Color(0xFF064E3B),
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Text(
-                                        w.exampleBn,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = if (isTimerRunning) "Pause" else if (remainingSeconds < GOAL_DURATION_SECONDS) "Resume" else "Start 10m",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF064E3B)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White.copy(alpha = 0.16f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onResetTimer)
+                                    .testTag("goal_timer_reset_button")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Replay,
+                                        contentDescription = "Reset 10 minute timer",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        s1.pattern?.let { pattern ->
-            Text(
-                text = "Focus Pattern (${pattern.level})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
+                // CEFR Badges + Quick Actions
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(pattern.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(pattern.meaning, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                    if (pattern.explanation.isNotBlank()) {
-                        Text(pattern.explanation, style = MaterialTheme.typography.bodySmall)
-                    }
-                    pattern.examples.take(3).forEach { ex ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { vm.speakText(ex.en) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(ex.en, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                    if (ex.bn.isNotBlank()) {
-                                        Text(ex.bn, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (s1.dueMistakes.isNotEmpty()) {
-            Text(
-                text = "Speaking Mistake Spaced Review (${s1.dueMistakes.size} due)",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            s1.dueMistakes.forEach { mistake ->
-                val revealed = mistake.id in state.revealedMistakeIds
-                val busy = state.reviewingMistakeId == mistake.id
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    HeroChipPill(label = "Vocab: ${plan.cefrLevels.vocabulary}")
+                    HeroChipPill(label = "Patterns: ${plan.cefrLevels.patterns}")
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.White.copy(alpha = 0.22f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onOpenProfile)
+                            .testTag("daily_plan_edit_cefr_button")
                     ) {
                         Text(
-                            text = "You previously said: \"${mistake.original}\"",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.SemiBold
+                            text = "Edit CEFR",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
-                        TextButton(onClick = { vm.toggleMistakeRevealed(mistake.id) }) {
-                            Text(if (revealed) "Hide Correction" else "Reveal Better Sentence")
-                        }
-                        if (revealed) {
-                            Text(
-                                text = "Natural English: \"${mistake.corrected}\"",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF10B981)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFF59E0B).copy(alpha = 0.25f),
+                        border = BorderStroke(1.dp, Color(0xFFFCD34D).copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onOpenPlacement)
+                            .testTag("daily_plan_level_check_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Quiz,
+                                contentDescription = null,
+                                tint = Color(0xFFFDE68A),
+                                modifier = Modifier.size(13.dp)
                             )
-                            if (mistake.explanationBn.isNotBlank()) {
-                                Text(
-                                    text = mistake.explanationBn,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { vm.reviewSpeakingMistake(mistake.id, wasCorrect = false) },
-                                    enabled = !busy,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Review Again")
-                                }
-                                Button(
-                                    onClick = { vm.reviewSpeakingMistake(mistake.id, wasCorrect = true) },
-                                    enabled = !busy,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Got It!")
-                                }
-                            }
+                            Text(
+                                text = if (plan.placement.completed) "Retake Check" else "3-Min Level Check",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
                         }
                     }
                 }
+
+                // Dual Segment Progress
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GoalSegmentPill(
+                        label = "1. Vocab (5m)",
+                        done = vocabDone,
+                        modifier = Modifier.weight(1f)
+                    )
+                    GoalSegmentPill(
+                        label = "2. Patterns (5m)",
+                        done = patternDone,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
+    }
+}
 
-        StrandCompleteButton(
-            isDone = isDone,
-            isSaving = state.savingStrandId == "strand1",
-            label = "Complete Strand 1 (+5 min)",
-            testTag = "daily_plan_complete_strand1",
-            onClick = { vm.completeStrand("strand1") }
+@Composable
+private fun HeroChipPill(label: String) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color.White.copy(alpha = 0.14f)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFFECFDF5),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
     }
 }
 
 @Composable
-private fun Strand2Content(
-    plan: DailyPlanDto,
-    state: DailyPlanUiState,
-    vm: DailyPlanViewModel
+private fun GoalSegmentPill(
+    label: String,
+    done: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    val s2 = plan.strand2
-    val passage = s2.passage
-    val isDone = "strand2" in plan.todayProgress.completedStrands
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Black.copy(alpha = 0.22f),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                if (done) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = "Done",
+                        tint = Color(0xFF6EE7B7),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.18f))
+            ) {
+                if (done) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF6EE7B7), Color(0xFF38BDF8))))
+                    )
+                }
+            }
+        }
+    }
+}
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StrandHeaderCard(
-            icon = Icons.Filled.MenuBook,
-            title = s2.title,
-            subtitle = s2.subtitle.ifBlank { "Listen-along reading passage with sentence Bangla toggle & dictation check." }
+@Composable
+private fun RevisionTrackSwitcher(
+    activeTrack: String,
+    completedStrands: Set<String>,
+    vocabCefr: String,
+    patternsCefr: String,
+    vocabRevisedCount: Int,
+    vocabTotal: Int,
+    patternsPracticedCount: Int,
+    patternsTotal: Int,
+    onSelectTrack: (String) -> Unit
+) {
+    val isDark = LocalIsDarkTheme.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        TrackTabCard(
+            title = "1. Vocabulary",
+            subtitle = "$vocabCefr · $vocabRevisedCount/$vocabTotal",
+            isSelected = activeTrack == "strand1",
+            isDone = "strand1" in completedStrands,
+            accent = if (isDark) Color(0xFF34D399) else Color(0xFF0E6B3B),
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            testTag = "daily_plan_tab_strand1",
+            onClick = { onSelectTrack("strand1") },
+            modifier = Modifier.weight(1f)
         )
+        TrackTabCard(
+            title = "2. Patterns",
+            subtitle = "$patternsCefr · $patternsPracticedCount/$patternsTotal",
+            isSelected = activeTrack == "strand2",
+            isDone = "strand2" in completedStrands,
+            accent = if (isDark) Color(0xFF818CF8) else Color(0xFF4338CA),
+            icon = Icons.Filled.Psychology,
+            testTag = "daily_plan_tab_strand2",
+            onClick = { onSelectTrack("strand2") },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
 
-        if (passage != null) {
+@Composable
+private fun TrackTabCard(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    isDone: Boolean,
+    accent: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (isSelected) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) accent else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .minimumInteractiveComponentSize()
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (isDone) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = "Completed",
+                    tint = Color(0xFF10B981),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VocabularyRevisionDeckSection(
+    plan: DailyPlanDto,
+    words: List<PlanRecallWordDto>,
+    state: DailyPlanUiState,
+    onSelectIndex: (Int) -> Unit,
+    onUpdateRecall: (String, String) -> Unit,
+    onToggleReveal: (String) -> Unit,
+    onRevealWord: (String) -> Unit,
+    onMarkGotIt: (String) -> Unit,
+    onSpeak: (String) -> Unit,
+    onCompletePart: () -> Unit
+) {
+    val isDone = "strand1" in plan.todayProgress.completedStrands
+    val vocabCefr = plan.cefrLevels.vocabulary
+    val activeIdx = if (words.isEmpty()) 0 else state.activeVocabIndex.coerceIn(0, words.lastIndex)
+    val currentWord = words.getOrNull(activeIdx)
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "CEFR $vocabCefr Vocabulary Revision",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Recall from Bangla cue, check pronunciation & mark Got It.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = "${words.count { it.id in state.revisedWordIds }}/${words.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        if (words.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(passage.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Level ${passage.level} · ~${passage.estimatedMinutes} min", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        FilledAudioButton(
-                            isPlaying = state.isPlayingAudio,
-                            onPlay = { vm.playSentences(passage.sentences) },
-                            onStop = vm::stopPlayback
-                        )
-                    }
-
-                    passage.sentences.forEachIndexed { index, sentence ->
-                        val active = state.isPlayingAudio && state.activeAudioSentenceIndex == index
-                        val showBn = sentence.sentenceId in state.toggledBanglaSentenceIds
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { vm.playSentences(passage.sentences, startIndex = index) }
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = sentence.en,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
-                                )
-                                if (sentence.bn.isNotBlank()) {
-                                    TextButton(
-                                        onClick = { vm.toggleSentenceBangla(sentence.sentenceId) },
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Translate, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(if (showBn) "Hide Bangla" else "Show Bangla", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (showBn) {
-                                        Text(
-                                            text = sentence.bn,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                Text(
+                    text = "No CEFR $vocabCefr words found yet. Visit Vocabulary to learn words.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        } else {
+            // Pill selector row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                words.forEachIndexed { idx, w ->
+                    val isCurrent = idx == activeIdx
+                    val isRevised = w.id in state.revisedWordIds
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = when {
+                            isCurrent -> MaterialTheme.colorScheme.primary
+                            isRevised -> Color(0xFF10B981).copy(alpha = 0.16f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isCurrent -> MaterialTheme.colorScheme.primary
+                                isRevised -> Color(0xFF10B981).copy(alpha = 0.5f)
+                                else -> MaterialTheme.colorScheme.outlineVariant
                             }
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelectIndex(idx) }
+                            .minimumInteractiveComponentSize()
+                            .testTag("vocab_pill_$idx")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (isRevised && !isCurrent) {
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = "Revised",
+                                    tint = Color(0xFF10B981),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = "${idx + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }
             }
 
-            if (passage.dictationTarget.isNotBlank()) {
+            // Spotlight Vocabulary Revision Card
+            if (currentWord != null) {
+                val typed = (state.recallInputs[currentWord.id] ?: "").trim()
+                val isExactMatch = typed.isNotEmpty() && typed.equals(currentWord.word.trim(), ignoreCase = true)
+                val isRevealed = isExactMatch || (currentWord.id in state.revealedWordIds)
+                val isRevised = currentWord.id in state.revisedWordIds
+
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        1.5.dp,
+                        if (isExactMatch || isRevised) Color(0xFF10B981) else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vocab_spotlight_card")
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Dictation Micro-Check", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            OutlinedButton(onClick = { vm.speakText(passage.dictationTarget, rate = 0.9f) }) {
-                                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Listen Clip")
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SmallTagChip(
+                                    text = currentWord.level,
+                                    bg = MaterialTheme.colorScheme.primaryContainer,
+                                    fg = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                SmallTagChip(
+                                    text = currentWord.partOfSpeech,
+                                    bg = MaterialTheme.colorScheme.surfaceVariant,
+                                    fg = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                SmallTagChip(
+                                    text = when {
+                                        currentWord.isDueReview -> "Due SRS"
+                                        currentWord.isPreviouslyLearned -> "Revision"
+                                        else -> "CEFR Focus"
+                                    },
+                                    bg = Color(0xFFF59E0B).copy(alpha = 0.16f),
+                                    fg = Color(0xFFB45309)
+                                )
                             }
-                        }
-                        OutlinedTextField(
-                            value = state.dictationInput,
-                            onValueChange = vm::updateDictationInput,
-                            label = { Text("Type what you heard") },
-                            minLines = 2,
-                            maxLines = 4,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Button(
-                            onClick = vm::checkDictation,
-                            enabled = state.dictationInput.isNotBlank(),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Check Dictation")
-                        }
-                        state.dictationEvaluation?.let { eval ->
-                            StatusBanner(
-                                message = "Accuracy: ${eval.accuracyPercent}% (${eval.matchedWords}/${eval.expectedWords} words). " +
-                                    if (eval.passed) "Great ear — passed!" else "Listen once more and aim for 75%+.",
-                                tone = if (eval.passed) BannerTone.SUCCESS else BannerTone.WARNING
+                            Text(
+                                text = "${activeIdx + 1} / ${words.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                    }
-                }
-            }
-        }
 
-        StrandCompleteButton(
-            isDone = isDone,
-            isSaving = state.savingStrandId == "strand2",
-            label = "Complete Strand 2 (+5 min)",
-            testTag = "daily_plan_complete_strand2",
-            onClick = { vm.completeStrand("strand2") }
-        )
-    }
-}
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "BANGLA MEANING",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = currentWord.meaning,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
 
-@Composable
-private fun Strand3Content(
-    plan: DailyPlanDto,
-    state: DailyPlanUiState,
-    vm: DailyPlanViewModel
-) {
-    val s3 = plan.strand3
-    val isDone = "strand3" in plan.todayProgress.completedStrands
-    val (wpm, band) = vm.computeFluencyMetrics()
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StrandHeaderCard(
-            icon = Icons.Filled.Speed,
-            title = s3.title,
-            subtitle = s3.subtitle.ifBlank { "Speed shadowing + 4/3/2 speaking sprint to build automatic fluency." }
-        )
-
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(s3.passageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    FilledAudioButton(
-                        isPlaying = state.isPlayingAudio,
-                        onPlay = { vm.playSentences(s3.sentences, rate = state.shadowRate) },
-                        onStop = vm::stopPlayback
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0.85f to "0.85x", 1.0f to "1.0x", 1.15f to "1.15x").forEach { (rate, label) ->
-                        FilterChip(
-                            selected = state.shadowRate == rate,
-                            onClick = { vm.selectShadowRate(rate) },
-                            label = { Text(label) }
+                        OutlinedTextField(
+                            value = state.recallInputs[currentWord.id] ?: "",
+                            onValueChange = { onUpdateRecall(currentWord.id, it) },
+                            placeholder = { Text("Recall English word (optional)...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("vocab_recall_input")
                         )
-                    }
-                }
 
-                s3.sentences.forEachIndexed { idx, sent ->
-                    val active = state.isPlayingAudio && state.activeAudioSentenceIndex == idx
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { vm.playSentences(s3.sentences, startIndex = idx, rate = state.shadowRate) }
-                    ) {
-                        Text(
-                            text = sent.en,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("4/3/2 Retell Sprint", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        text = "${state.sprintRemainingSeconds}s",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                if (s3.retellPrompt.isNotBlank()) {
-                    Text(s3.retellPrompt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(60 to "60s Round", 45 to "45s Faster", 30 to "30s Sprint").forEach { (secs, label) ->
-                        FilterChip(
-                            selected = state.sprintRoundSeconds == secs,
-                            onClick = { vm.selectSprintRound(secs) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = vm::toggleSprintTimer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                ) {
-                    Icon(if (state.isSprintRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (state.isSprintRunning) "Pause Sprint Timer" else "Start Sprint Timer")
-                }
-
-                OutlinedTextField(
-                    value = state.retellText,
-                    onValueChange = vm::updateRetellText,
-                    label = { Text("Quickly retell the story in your own words") },
-                    minLines = 3,
-                    maxLines = 6,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    text = "Fluency Pace: $wpm WPM · $band",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
-        StrandCompleteButton(
-            isDone = isDone,
-            isSaving = state.savingStrandId == "strand3",
-            label = "Complete Strand 3 (+5 min)",
-            testTag = "daily_plan_complete_strand3",
-            onClick = { vm.completeStrand("strand3") }
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Strand4Content(
-    plan: DailyPlanDto,
-    isSaving: Boolean,
-    isDone: Boolean,
-    onOpenSpeakingTab: () -> Unit,
-    onComplete: () -> Unit
-) {
-    val s4 = plan.strand4
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StrandHeaderCard(
-            icon = Icons.Filled.Mic,
-            title = s4.title,
-            subtitle = s4.subtitle.ifBlank { "Apply today's words and pattern in a real AI Speaking conversation." }
-        )
-
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Topic: ${s4.topic}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (s4.speakingPrompt.isNotBlank()) {
-                    Text(s4.speakingPrompt, style = MaterialTheme.typography.bodyMedium)
-                }
-                if (s4.targetWords.isNotEmpty()) {
-                    Text("Target Words:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        s4.targetWords.forEach { word ->
+                        AnimatedVisibility(
+                            visible = isRevealed,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color(0xFF10B981).copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.3f)),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = currentWord.word,
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (LocalIsDarkTheme.current) Color(0xFF6EE7B7) else Color(0xFF065F46)
+                                            )
+                                            if (currentWord.pronunciation.isNotBlank()) {
+                                                Text(
+                                                    text = "/${currentWord.pronunciation}/",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onSpeak(currentWord.word) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("vocab_spotlight_speak_button")
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.VolumeUp,
+                                                contentDescription = "Speak ${currentWord.word}",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                    if (currentWord.exampleEn.isNotBlank()) {
+                                        Text(
+                                            text = "“${currentWord.exampleEn}”",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (currentWord.exampleBn.isNotBlank()) {
+                                            Text(
+                                                text = currentWord.exampleBn,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { onToggleReveal(currentWord.id) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("vocab_reveal_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isRevealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isRevealed) "Hide" else "Reveal")
+                            }
+
+                            Button(
+                                onClick = { onMarkGotIt(currentWord.id) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("vocab_got_it_button")
+                            ) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = word,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    text = if (activeIdx + 1 < words.size) "Got It · Next" else "Got It ✓",
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                     }
                 }
-                if (s4.targetPattern.isNotBlank()) {
-                    Text(
-                        text = "Target Pattern: ${s4.targetPattern}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+            }
 
-                Button(
-                    onClick = onOpenSpeakingTab,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("daily_plan_open_ai_speaking")
-                ) {
-                    Icon(Icons.Filled.Mic, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Open AI Speaking Partner", fontWeight = FontWeight.Bold)
+            // Compact Word Glance Strip
+            Text(
+                text = "ALL $vocabCefr REVISION WORDS",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                words.forEachIndexed { idx, w ->
+                    val isRevised = w.id in state.revisedWordIds
+                    val revealed = isRevised || (w.id in state.revealedWordIds)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (idx == activeIdx) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (idx == activeIdx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onSelectIndex(idx) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = w.meaning,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (revealed) w.word else "Tap to inspect card #${idx + 1}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    onRevealWord(w.id)
+                                    onSpeak(w.word)
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Pronounce ${w.word}",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        StrandCompleteButton(
+        GoalBlockCompleteButton(
             isDone = isDone,
-            isSaving = isSaving,
-            label = "Complete Strand 4 (+5 min)",
-            testTag = "daily_plan_complete_strand4",
-            onClick = onComplete
+            isSaving = state.savingStrandId == "strand1",
+            label = "Complete Vocabulary Revision (5m)",
+            doneLabel = "Vocabulary Revision Completed",
+            testTag = "daily_plan_complete_strand1",
+            onClick = onCompletePart
         )
     }
 }
 
 @Composable
-private fun StrandHeaderCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String
+private fun PatternRevisionBlueprintSection(
+    plan: DailyPlanDto,
+    patterns: List<PlanPatternDto>,
+    state: DailyPlanUiState,
+    onSelectIndex: (Int) -> Unit,
+    onMarkPracticed: (String) -> Unit,
+    onSpeak: (String) -> Unit,
+    onCompletePart: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    val isDone = "strand2" in plan.todayProgress.completedStrands
+    val patternsCefr = plan.cefrLevels.patterns
+    val activeIdx = if (patterns.isEmpty()) 0 else state.activePatternIndex.coerceIn(0, patterns.lastIndex)
+    val currentPattern = patterns.getOrNull(activeIdx)
+    val isDark = LocalIsDarkTheme.current
+    val indigoAccent = if (isDark) Color(0xFF818CF8) else Color(0xFF4338CA)
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = "CEFR $patternsCefr Pattern Revision",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Study sentence formulas, tap examples to listen, and say them aloud.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = indigoAccent.copy(alpha = 0.16f)
+            ) {
+                Text(
+                    text = "${patterns.count { it.id in state.practicedPatternIds }}/${patterns.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = indigoAccent,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
             }
         }
+
+        if (patterns.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "No spoken patterns found for CEFR $patternsCefr yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        } else {
+            // Pattern Pill Selector
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                patterns.forEachIndexed { idx, p ->
+                    val isCurrent = idx == activeIdx
+                    val isPracticed = p.id in state.practicedPatternIds
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = when {
+                            isCurrent -> indigoAccent
+                            isPracticed -> Color(0xFF10B981).copy(alpha = 0.16f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isCurrent -> indigoAccent
+                                isPracticed -> Color(0xFF10B981).copy(alpha = 0.5f)
+                                else -> MaterialTheme.colorScheme.outlineVariant
+                            }
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectIndex(idx) }
+                            .minimumInteractiveComponentSize()
+                            .testTag("pattern_pill_$idx")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (isPracticed && !isCurrent) {
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = "Practiced",
+                                    tint = Color(0xFF10B981),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = "P${idx + 1}: ${p.title}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isCurrent) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 160.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Spotlight Blueprint Card
+            if (currentPattern != null) {
+                val isPracticed = currentPattern.id in state.practicedPatternIds
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        1.5.dp,
+                        if (isPracticed) Color(0xFF10B981) else indigoAccent.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pattern_spotlight_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SmallTagChip(
+                                    text = currentPattern.level,
+                                    bg = indigoAccent.copy(alpha = 0.16f),
+                                    fg = indigoAccent
+                                )
+                                SmallTagChip(
+                                    text = "Pattern ${activeIdx + 1}/${patterns.size}",
+                                    bg = MaterialTheme.colorScheme.surfaceVariant,
+                                    fg = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (currentPattern.isCompletedRevision) {
+                                    SmallTagChip(
+                                        text = "Learned Revision",
+                                        bg = Color(0xFF10B981).copy(alpha = 0.16f),
+                                        fg = Color(0xFF047857)
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onSpeak(currentPattern.title) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pattern_title_speak_button")
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Speak pattern formula",
+                                    tint = indigoAccent
+                                )
+                            }
+                        }
+
+                        // Formula Surface
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = indigoAccent.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, indigoAccent.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "SENTENCE FORMULA",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = indigoAccent
+                                )
+                                Text(
+                                    text = currentPattern.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = currentPattern.meaning,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = indigoAccent
+                                )
+                            }
+                        }
+
+                        if (currentPattern.explanation.isNotBlank()) {
+                            Text(
+                                text = currentPattern.explanation,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (currentPattern.examples.isNotEmpty()) {
+                            Text(
+                                text = "TAP AN EXAMPLE TO LISTEN",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            currentPattern.examples.forEach { ex ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onSpeak(ex.en) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = ex.en,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (ex.bn.isNotBlank()) {
+                                                Text(
+                                                    text = ex.bn,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.VolumeUp,
+                                            contentDescription = "Speak ${ex.en}",
+                                            tint = indigoAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (activeIdx > 0) {
+                                OutlinedButton(
+                                    onClick = { onSelectIndex(activeIdx - 1) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Text("Prev")
+                                }
+                            }
+                            Button(
+                                onClick = { onMarkPracticed(currentPattern.id) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = indigoAccent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pattern_practiced_button")
+                            ) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (activeIdx + 1 < patterns.size) "Practiced · Next" else "Mark Practiced ✓",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        GoalBlockCompleteButton(
+            isDone = isDone,
+            isSaving = state.savingStrandId == "strand2",
+            label = "Complete Pattern Revision (5m)",
+            doneLabel = "10 min Goal — Patterns Completed",
+            testTag = "daily_plan_complete_strand2",
+            onClick = onCompletePart
+        )
     }
 }
 
 @Composable
-private fun FilledAudioButton(
-    isPlaying: Boolean,
-    onPlay: () -> Unit,
-    onStop: () -> Unit
-) {
-    Button(
-        onClick = if (isPlaying) onStop else onPlay,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.minimumInteractiveComponentSize()
-    ) {
-        Icon(if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(if (isPlaying) "Stop" else "Listen")
+private fun SmallTagChip(text: String, bg: Color, fg: Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = bg) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            fontWeight = FontWeight.ExtraBold,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
 @Composable
-private fun StrandCompleteButton(
+private fun GoalBlockCompleteButton(
     isDone: Boolean,
     isSaving: Boolean,
     label: String,
+    doneLabel: String,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -1110,21 +1587,25 @@ private fun StrandCompleteButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isDone) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(52.dp)
             .minimumInteractiveComponentSize()
             .testTag(testTag)
     ) {
         if (isSaving) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary
+            )
             Spacer(Modifier.width(8.dp))
             Text("Saving...")
         } else {
             Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(if (isDone) "Strand Completed Today" else label, fontWeight = FontWeight.Bold)
+            Text(if (isDone) doneLabel else label, fontWeight = FontWeight.Bold)
         }
     }
 }

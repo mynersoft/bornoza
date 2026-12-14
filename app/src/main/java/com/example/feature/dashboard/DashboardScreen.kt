@@ -532,7 +532,7 @@ private fun AllHomeFeaturesSection(
     onOpenProgress: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // 0. 20-Min Daily 4-Strand Plan (Emerald-Cyan Hero Card)
+        // 0. 10 min Goal — CEFR Pattern & Vocabulary Revision Hero Card
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = Color.Transparent,
@@ -547,7 +547,7 @@ private fun AllHomeFeaturesSection(
                 modifier = Modifier
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF047857), Color(0xFF0284C7))
+                            listOf(Color(0xFF06281E), Color(0xFF0B4F3A), Color(0xFF172554))
                         )
                     )
                     .padding(20.dp)
@@ -562,21 +562,21 @@ private fun AllHomeFeaturesSection(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            HeroPillBadge(text = "20 Min / Day", bg = Color.White, fg = Color(0xFF047857))
+                            HeroPillBadge(text = "10 Min / Day", bg = Color.White, fg = Color(0xFF064E3B))
                             HeroPillBadge(
-                                text = "4 Strands · Level Check",
-                                bg = Color.White.copy(alpha = 0.2f),
+                                text = "Pattern + Vocab · CEFR",
+                                bg = Color.White.copy(alpha = 0.18f),
                                 fg = Color.White
                             )
                         }
                         Text(
-                            text = "Daily 4-Strand Plan",
+                            text = "10 min Goal",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
                         Text(
-                            text = "Guided Recall, Audio Input, 4/3/2 Fluency Sprint & AI Output personalized to your CEFR level",
+                            text = "Daily CEFR-matched Pattern & Vocabulary revision session in 10 focused minutes",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.9f),
                             maxLines = 2,
@@ -588,14 +588,14 @@ private fun AllHomeFeaturesSection(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color.White,
-                                contentColor = Color(0xFF047857)
+                                contentColor = Color(0xFF064E3B)
                             ),
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("quick_nav_daily_plan_button")
                         ) {
-                            Text("Open Today's Plan", fontWeight = FontWeight.Bold)
+                            Text("Start 10 min Goal", fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(6.dp))
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowForward,
@@ -609,7 +609,7 @@ private fun AllHomeFeaturesSection(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color.White.copy(alpha = 0.18f)),
+                            .background(Color.White.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

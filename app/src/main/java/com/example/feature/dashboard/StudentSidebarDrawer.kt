@@ -415,10 +415,10 @@ private fun StudentSidebarDrawerContent(
                     onClick = { onSelectTab(AppMainTab.HOME) }
                 ),
                 StudentSidebarEntry(
-                    label = "20-Min Daily Plan",
+                    label = "10 min Goal",
                     icon = Icons.Filled.CalendarToday,
                     selected = false,
-                    badge = "4 Strands",
+                    badge = "10m CEFR",
                     tag = "student_drawer_daily_plan",
                     onClick = onOpenDailyPlan
                 ),

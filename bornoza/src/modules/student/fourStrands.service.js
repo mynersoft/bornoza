@@ -314,84 +314,74 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     VocabularyDailyActivity.findOne({ userId, date: todayStr }).lean(),
   ]);
 
-  // STRAND 1: Vocabulary Active Recall (strictly matches Profile Vocabulary CEFR first; widens only if empty)
+  // PART 1 (5m): Vocabulary Revision — strictly matches Profile Vocabulary CEFR first; widens only if < 3 exist
+  const VOCAB_REVISION_TARGET = 8;
   const recallWords = [];
   const seenWordIds = new Set();
+  const pushRecallWord = (v, isDueReview = false, isPreviouslyLearned = false) => {
+    if (!v || !v.word) return;
+    const id = String(v._id);
+    if (seenWordIds.has(id)) return;
+    seenWordIds.add(id);
+    recallWords.push({
+      id,
+      word: v.word,
+      meaning: v.meaning,
+      pronunciation: v.pronunciation || "",
+      partOfSpeech: v.partOfSpeech || "word",
+      level: v.level || (vocabCefr !== "ALL" ? vocabCefr : "A1"),
+      exampleEn: v.examples?.[0]?.en || "",
+      exampleBn: v.examples?.[0]?.bn || "",
+      isDueReview,
+      isPreviouslyLearned,
+    });
+  };
+
   const matchingDueDocs =
     vocabCefr === "ALL"
       ? dueProgressDocs
       : dueProgressDocs.filter((dp) => dp?.vocabularyId?.level === vocabCefr);
 
-  for (const dp of matchingDueDocs.slice(0, 5)) {
-    const v = dp.vocabularyId;
-    if (!v || !v.word) continue;
-    seenWordIds.add(String(v._id));
-    recallWords.push({
-      id: String(v._id),
-      word: v.word,
-      meaning: v.meaning,
-      pronunciation: v.pronunciation || "",
-      partOfSpeech: v.partOfSpeech || "word",
-      level: v.level || vocabCefr,
-      exampleEn: v.examples?.[0]?.en || "",
-      exampleBn: v.examples?.[0]?.bn || "",
-      isDueReview: true,
-    });
+  for (const dp of matchingDueDocs.slice(0, VOCAB_REVISION_TARGET)) {
+    pushRecallWord(dp.vocabularyId, true, true);
   }
 
-  if (recallWords.length < 5) {
-    const needed = 5 - recallWords.length;
+  // Fill with previously learned words at exact Vocabulary CEFR for spaced revision
+  if (recallWords.length < VOCAB_REVISION_TARGET && learnedVocabIds.length > 0) {
+    const learnedRevisionDocs = await Vocabulary.find({
+      isPublished: true,
+      ...(vocabCefr !== "ALL" ? { level: vocabCefr } : {}),
+      _id: {
+        $in: learnedVocabIds,
+        $nin: Array.from(seenWordIds),
+      },
+    })
+      .sort({ sortOrder: 1, createdAt: 1 })
+      .limit(VOCAB_REVISION_TARGET - recallWords.length)
+      .select("_id word meaning pronunciation partOfSpeech level examples")
+      .lean();
+
+    for (const v of learnedRevisionDocs) {
+      pushRecallWord(v, false, true);
+    }
+  }
+
+  // Fill remaining slots with published words at exact Vocabulary CEFR
+  if (recallWords.length < VOCAB_REVISION_TARGET) {
+    const needed = VOCAB_REVISION_TARGET - recallWords.length;
     const strictVocabFilter = {
       isPublished: true,
       ...(vocabCefr !== "ALL" ? { level: vocabCefr } : {}),
-      _id: { $nin: [...learnedVocabIds, ...Array.from(seenWordIds)] },
+      _id: { $nin: Array.from(seenWordIds) },
     };
-    const newVocab = await Vocabulary.find(strictVocabFilter)
+    const levelVocab = await Vocabulary.find(strictVocabFilter)
       .sort({ sortOrder: 1, createdAt: 1 })
       .limit(needed)
       .select("_id word meaning pronunciation partOfSpeech level examples")
       .lean();
 
-    for (const v of newVocab) {
-      seenWordIds.add(String(v._id));
-      recallWords.push({
-        id: String(v._id),
-        word: v.word,
-        meaning: v.meaning,
-        pronunciation: v.pronunciation || "",
-        partOfSpeech: v.partOfSpeech || "word",
-        level: v.level || vocabCefr,
-        exampleEn: v.examples?.[0]?.en || "",
-        exampleBn: v.examples?.[0]?.bn || "",
-        isDueReview: false,
-      });
-    }
-  }
-
-  // Fallback within exact level (even if previously learned) before ever widening level
-  if (recallWords.length < 5 && vocabCefr !== "ALL") {
-    const exactLevelFallback = await Vocabulary.find({
-      isPublished: true,
-      level: vocabCefr,
-      _id: { $nin: Array.from(seenWordIds) },
-    })
-      .sort({ sortOrder: 1 })
-      .limit(5 - recallWords.length)
-      .select("_id word meaning pronunciation partOfSpeech level examples")
-      .lean();
-    for (const v of exactLevelFallback) {
-      seenWordIds.add(String(v._id));
-      recallWords.push({
-        id: String(v._id),
-        word: v.word,
-        meaning: v.meaning,
-        pronunciation: v.pronunciation || "",
-        partOfSpeech: v.partOfSpeech || "word",
-        level: v.level || vocabCefr,
-        exampleEn: v.examples?.[0]?.en || "",
-        exampleBn: v.examples?.[0]?.bn || "",
-        isDueReview: false,
-      });
+    for (const v of levelVocab) {
+      pushRecallWord(v, false, false);
     }
   }
 
@@ -402,48 +392,81 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       _id: { $nin: Array.from(seenWordIds) },
     })
       .sort({ sortOrder: 1 })
-      .limit(5 - recallWords.length)
+      .limit(VOCAB_REVISION_TARGET - recallWords.length)
       .select("_id word meaning pronunciation partOfSpeech level examples")
       .lean();
     for (const v of widenVocab) {
-      seenWordIds.add(String(v._id));
-      recallWords.push({
-        id: String(v._id),
-        word: v.word,
-        meaning: v.meaning,
-        pronunciation: v.pronunciation || "",
-        partOfSpeech: v.partOfSpeech || "word",
-        level: v.level || "A1",
-        exampleEn: v.examples?.[0]?.en || "",
-        exampleBn: v.examples?.[0]?.bn || "",
-        isDueReview: false,
-      });
+      pushRecallWord(v, false, false);
     }
   }
 
-  // STRAND 1 Pattern: Strictly match Profile Patterns CEFR first; widen only if empty in DB
+  // PART 2 (5m): Pattern Revision — strictly matches Profile Patterns CEFR first; widens only if empty in DB
+  const PATTERN_REVISION_TARGET = 6;
   const completedPatternIds = patternProgressDocs.map((p) => p.patternId);
+  const completedPatternIdSet = new Set(completedPatternIds.map((id) => String(id)));
   const patternLevelFilter = patternsCefr !== "ALL" ? { level: patternsCefr } : {};
-  let targetPattern = await Pattern.findOne({
-    ...patternLevelFilter,
-    _id: { $nin: completedPatternIds },
-  })
-    .sort({ order: 1, createdAt: 1 })
-    .lean();
 
-  if (!targetPattern && patternsCefr !== "ALL") {
-    targetPattern = await Pattern.findOne(patternLevelFilter).sort({ order: 1 }).lean();
-  }
-  if (!targetPattern) {
-    targetPattern = await Pattern.findOne({ _id: { $nin: completedPatternIds } })
+  const revisionPatternDocs = [];
+  const seenPatternIds = new Set();
+  const pushPatternDocs = (docs) => {
+    for (const doc of docs) {
+      if (!doc || !doc._id) continue;
+      const pid = String(doc._id);
+      if (seenPatternIds.has(pid)) continue;
+      seenPatternIds.add(pid);
+      revisionPatternDocs.push(doc);
+      if (revisionPatternDocs.length >= PATTERN_REVISION_TARGET) break;
+    }
+  };
+
+  if (completedPatternIds.length > 0) {
+    const completedLevelPatterns = await Pattern.find({
+      ...patternLevelFilter,
+      _id: { $in: completedPatternIds },
+    })
       .sort({ order: 1, createdAt: 1 })
+      .limit(4)
       .lean();
-  }
-  if (!targetPattern) {
-    targetPattern = await Pattern.findOne().sort({ order: 1 }).lean();
+    pushPatternDocs(completedLevelPatterns);
   }
 
-  // STRAND 2: Meaning-Focused Input (Strictly matches Profile Reading CEFR first; widens only if empty)
+  if (revisionPatternDocs.length < PATTERN_REVISION_TARGET) {
+    const extraLevelPatterns = await Pattern.find({
+      ...patternLevelFilter,
+      _id: { $nin: Array.from(seenPatternIds) },
+    })
+      .sort({ order: 1, createdAt: 1 })
+      .limit(PATTERN_REVISION_TARGET - revisionPatternDocs.length)
+      .lean();
+    pushPatternDocs(extraLevelPatterns);
+  }
+
+  if (revisionPatternDocs.length === 0 && patternsCefr !== "ALL") {
+    const fallbackPatterns = await Pattern.find()
+      .sort({ order: 1, createdAt: 1 })
+      .limit(PATTERN_REVISION_TARGET)
+      .lean();
+    pushPatternDocs(fallbackPatterns);
+  }
+
+  const mapPlanPattern = (p) => ({
+    id: String(p._id),
+    title: p.title,
+    meaning: p.meaning,
+    level: p.level || (patternsCefr !== "ALL" ? patternsCefr : diagnosedCefr),
+    explanation: p.explanation || "",
+    isCompletedRevision: completedPatternIdSet.has(String(p._id)),
+    examples: (p.examples || []).slice(0, 3).map((ex) => ({
+      en: ex.en,
+      bn: ex.bn,
+    })),
+  });
+
+  const revisionPatterns = revisionPatternDocs.map(mapPlanPattern);
+  const targetPattern = revisionPatternDocs[0] || null;
+  const targetPatternDto = revisionPatterns[0] || null;
+
+  // STRAND 2 fallback passage (kept for API/DTO compatibility)
   const completedPassageIds = readingProgressDocs
     .filter((r) => r.status === "completed")
     .map((r) => r.passageId);
@@ -465,21 +488,9 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
       .sort({ sortOrder: 1 })
       .lean();
   }
-  if (!inputPassage) {
-    inputPassage = await ReadingPassage.findOne({
-      isPublished: true,
-      _id: { $nin: completedPassageIds },
-    })
-      .sort({ sortOrder: 1, createdAt: 1 })
-      .lean();
-  }
-  if (!inputPassage) {
-    inputPassage = await ReadingPassage.findOne({ isPublished: true }).sort({ sortOrder: 1 }).lean();
-  }
 
-  // STRAND 3: Fluency Development (Completed passage at Reading CEFR, else inputPassage)
-  let fluencyPassage = null;
-  if (completedPassageIds.length > 0) {
+  let fluencyPassage = inputPassage;
+  if (completedPassageIds.length > 0 && !fluencyPassage) {
     fluencyPassage = await ReadingPassage.findOne({
       isPublished: true,
       ...readingLevelFilter,
@@ -487,17 +498,6 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     })
       .sort({ sortOrder: 1 })
       .lean();
-    if (!fluencyPassage && readingCefr === "ALL") {
-      fluencyPassage = await ReadingPassage.findOne({
-        isPublished: true,
-        _id: { $in: completedPassageIds },
-      })
-        .sort({ sortOrder: 1 })
-        .lean();
-    }
-  }
-  if (!fluencyPassage) {
-    fluencyPassage = inputPassage;
   }
 
   const fluencySentences = (fluencyPassage?.sentences || [])
@@ -514,7 +514,6 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     }
   }
 
-  // STRAND 4: Forced Output Speaking Prompt using today's target words & pattern
   const targetWords = recallWords.map((w) => w.word).slice(0, 5);
   const speakingTopic = "Daily Conversation";
   const derivedSpeakingLevel = deriveLearningLevelFromCefrs([
@@ -527,8 +526,12 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
   const completedStrands = routineSameDay
     ? Array.from(new Set(settings?.dailyRoutine?.completedStrands || []))
     : [];
+  const goalStrands = ["strand1", "strand2"];
+  const goalDoneCount = goalStrands.filter((id) => completedStrands.includes(id)).length;
 
   return {
+    goalName: "10 min Goal",
+    revisionGoalMinutes: 10,
     todayDate: todayStr,
     timezone,
     dailyGoalWords: dailyGoal,
@@ -545,42 +548,31 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     },
     todayProgress: {
       completedStrands,
-      completedCount: completedStrands.length,
-      totalStrands: 4,
-      percentComplete: Math.round((completedStrands.length / 4) * 100),
+      completedCount: goalDoneCount,
+      totalStrands: 2,
+      percentComplete: Math.round((goalDoneCount / 2) * 100),
       totalRoutinesCompleted: Number(settings?.dailyRoutine?.totalRoutinesCompleted || 0),
       lastWpm: Number(settings?.dailyRoutine?.lastWpm || 0),
       todayActiveSpeakingTurns: Number(todayActivity?.aiSpeakingTurns || 0),
       todayDictationCount: Number(todayActivity?.dictationCount || 0),
     },
+    revisionPatterns,
     strand1: {
       id: "strand1",
-      title: "Language-Focused Learning",
-      subtitle: "Bangla → English Active Recall, 1 Pattern & Mistake Fixes",
+      title: "Vocabulary Revision",
+      subtitle: `5-min CEFR ${vocabCefr} Word Recall & Revision`,
       estimatedMinutes: 5,
       words: recallWords,
       vocabularyCefr: vocabCefr,
       patternsCefr: patternsCefr,
-      pattern: targetPattern
-        ? {
-            id: String(targetPattern._id),
-            title: targetPattern.title,
-            meaning: targetPattern.meaning,
-            level: targetPattern.level || diagnosedCefr,
-            explanation: targetPattern.explanation || "",
-            examples: (targetPattern.examples || []).slice(0, 3).map((ex) => ({
-              en: ex.en,
-              bn: ex.bn,
-            })),
-          }
-        : null,
+      pattern: targetPatternDto,
       dueMistakes: dueMistakesRes.items,
       dueMistakeCount: dueMistakesRes.dueCount,
     },
     strand2: {
       id: "strand2",
-      title: "Meaning-Focused Input",
-      subtitle: "Audio-First Reading & Dictation Check (95–98% Sweet Spot)",
+      title: "Pattern Revision",
+      subtitle: `5-min CEFR ${patternsCefr} Sentence Blueprint Revision`,
       estimatedMinutes: 5,
       passage: inputPassage
         ? {
@@ -603,7 +595,7 @@ export async function buildDailyFourStrandsPlan({ userDoc, now = new Date() }) {
     strand3: {
       id: "strand3",
       title: "Fluency Development",
-      subtitle: "Shadowing (0.85x → 1.15x) & 4/3/2 Timed Retelling",
+      subtitle: "Optional Timed Fluency Drill",
       estimatedMinutes: 5,
       passageTitle: fluencyPassage?.title || "Familiar Fluency Drill",
       sentences: fluencySentences,
@@ -638,7 +630,7 @@ export async function recordFourStrandProgress({
 }) {
   const validStrands = ["strand1", "strand2", "strand3", "strand4"];
   if (!validStrands.includes(strandId)) {
-    throw new AppError(400, "INVALID_STRAND_ID", "Strand must be strand1, strand2, strand3, or strand4.");
+    throw new AppError(400, "INVALID_STRAND_ID", "Revision block must be strand1 or strand2.");
   }
 
   const userId = userDoc.firebaseUid;
@@ -652,9 +644,11 @@ export async function recordFourStrandProgress({
   const nextSet = new Set([...prevStrands, strandId]);
   const nextStrands = Array.from(nextSet);
 
-  const wasAlreadyFull = prevStrands.length >= 4;
-  const isNowFull = nextStrands.length >= 4;
+  const goalStrands = ["strand1", "strand2"];
+  const wasAlreadyFull = goalStrands.every((id) => prevStrands.includes(id));
+  const isNowFull = goalStrands.every((id) => nextStrands.includes(id));
   const routineIncrement = !wasAlreadyFull && isNowFull ? 1 : 0;
+  const goalDoneCount = goalStrands.filter((id) => nextStrands.includes(id)).length;
 
   const cleanMinutes = Math.max(0, Math.min(60, Math.round(Number(minutesAdded) || 0)));
   const cleanDict = Math.max(0, Math.min(20, Math.round(Number(dictationCount) || 0)));
@@ -695,8 +689,9 @@ export async function recordFourStrandProgress({
   return {
     todayDate: todayStr,
     completedStrands: nextStrands,
-    completedCount: nextStrands.length,
-    percentComplete: Math.round((nextStrands.length / 4) * 100),
+    completedCount: goalDoneCount,
+    totalStrands: 2,
+    percentComplete: Math.round((goalDoneCount / 2) * 100),
     routineJustCompleted: routineIncrement > 0,
   };
 }

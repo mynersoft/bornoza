@@ -31,7 +31,7 @@
     <string name="word_of_the_day_channel_desc">Delivers a new English word with its Bangla meaning and example sentence each morning.</string>
     <string name="chat_messages_channel_name">Chat Messages</string>
     <string name="chat_messages_channel_desc">Notifications when a classmate sends you a direct or group message.</string>
-    <string name="call_invites_channel_name">Video Call Invites</string>
-    <string name="call_invites_channel_desc">Alerts when another learner invites you to a 1-on-1 English video call.</string>
+    <string name="call_invites_channel_name">Bornoza Talk Invites</string>
+    <string name="call_invites_channel_desc">Alerts when another learner invites you to a 1-on-1 Bornoza Talk call.</string>
 </resources>
 

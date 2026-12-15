@@ -22,12 +22,10 @@ import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,7 +57,6 @@ enum class AppMainTab(
     HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
     VOCABULARY("Vocab", Icons.Filled.Style, Icons.Outlined.Style),
     PATTERNS("Patterns", Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
-    SPEAKING("Speak", Icons.Filled.Mic, Icons.Outlined.Mic),
     CHAT("Chat", Icons.Filled.Forum, Icons.Outlined.Forum),
     PROGRESS("Progress", Icons.AutoMirrored.Filled.TrendingUp, Icons.AutoMirrored.Outlined.TrendingUp)
 }

@@ -1,12 +1,11 @@
 import React from "react";
-import { FullScreenLoader } from "@/components/common/UiPrimitives";
+import { InlineLoadingBar, LoadingSkeleton } from "@/components/common/UiPrimitives";
 
 export default function AdminLoading() {
   return (
-    <FullScreenLoader
-      fullscreen
-      title="Loading Admin Console..."
-      subtitle="Fetching courses, users, and platform controls."
-    />
+    <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+      <InlineLoadingBar label="Loading Admin Console..." />
+      <LoadingSkeleton rows={3} />
+    </div>
   );
 }

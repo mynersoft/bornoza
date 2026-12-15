@@ -263,7 +263,7 @@ export function CallsPage() {
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
           <div className="flex items-center gap-2.5">
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              Calls
+              Bornoza Talk
             </h1>
             {onlineFreeStudents.length > 0 && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-[#0E6B3B] dark:bg-[#103529] dark:text-[#25D366]">

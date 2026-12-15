@@ -10,6 +10,10 @@ const nextConfig = {
   compress: true,
   experimental: {
     optimizePackageImports: ["lucide-react"],
+    staleTimes: {
+      dynamic: 300,
+      static: 300,
+    },
   },
   turbopack: {
     root: __dirname,

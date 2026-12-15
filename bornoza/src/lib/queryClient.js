@@ -53,7 +53,6 @@ export const queryKeys = {
   studentDashboard: (uid) => ["user", uid, "student", "dashboard"],
   studentCefr: (uid) => ["user", uid, "student", "cefr"],
   studentPlacement: (uid) => ["user", uid, "student", "placement"],
-  studentDailyPlan: (uid) => ["user", uid, "student", "dailyPlan"],
   speakingMistakes: (uid) => ["user", uid, "student", "mistakes"],
   wordOfTheDay: (uid, dateKey) => ["user", uid, "vocabulary", "wotd", dateKey],
   vocabDashboard: (uid) => ["user", uid, "vocabulary", "dashboard"],

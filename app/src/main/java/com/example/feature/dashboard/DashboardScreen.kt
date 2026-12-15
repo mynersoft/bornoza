@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Forum
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
@@ -135,9 +133,7 @@ fun DashboardScreen(
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
-    onOpenDailyPlan: () -> Unit = {},
     onOpenCommunity: () -> Unit = {},
-    onOpenSpeaking: () -> Unit = {},
     onOpenSentenceLearning: () -> Unit = {},
     onOpenVocabulary: () -> Unit = {},
     onOpenReading: () -> Unit = {},
@@ -225,13 +221,11 @@ fun DashboardScreen(
                             AllHomeFeaturesSection(
                                 level = level,
                                 currentDay = currentDay,
-                                onOpenDailyPlan = onOpenDailyPlan,
                                 onOpenCommunity = onOpenCommunity,
                                 onOpenSentenceLearning = onOpenSentenceLearning,
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
                                 onOpenCourses = onOpenCourses,
-                                onOpenSpeaking = onOpenSpeaking,
                                 onOpenChat = onOpenChat,
                                 onOpenVideoCalls = onOpenVideoCalls,
                                 onOpenRandomVideoCalls = onOpenRandomVideoCalls,
@@ -304,13 +298,11 @@ fun DashboardScreen(
                             AllHomeFeaturesSection(
                                 level = level,
                                 currentDay = currentDay,
-                                onOpenDailyPlan = onOpenDailyPlan,
                                 onOpenCommunity = onOpenCommunity,
                                 onOpenSentenceLearning = onOpenSentenceLearning,
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
                                 onOpenCourses = onOpenCourses,
-                                onOpenSpeaking = onOpenSpeaking,
                                 onOpenChat = onOpenChat,
                                 onOpenVideoCalls = onOpenVideoCalls,
                                 onOpenRandomVideoCalls = onOpenRandomVideoCalls,
@@ -514,110 +506,17 @@ private fun HomeTopHeader(
 private fun AllHomeFeaturesSection(
     level: String,
     currentDay: Int,
-    onOpenDailyPlan: () -> Unit = {},
     onOpenCommunity: () -> Unit = {},
     onOpenSentenceLearning: () -> Unit,
     onOpenVocabulary: () -> Unit,
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
-    onOpenSpeaking: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenVideoCalls: () -> Unit = {},
     onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProgress: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // 0. 10 min Goal — CEFR Pattern & Vocabulary Revision Hero Card
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = Color.Transparent,
-            shadowElevation = 3.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .clickable(onClick = onOpenDailyPlan)
-                .testTag("nav_daily_plan_card")
-        ) {
-            Box(
-                modifier = Modifier
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF06281E), Color(0xFF0B4F3A), Color(0xFF172554))
-                        )
-                    )
-                    .padding(20.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            HeroPillBadge(text = "10 Min / Day", bg = Color.White, fg = Color(0xFF064E3B))
-                            HeroPillBadge(
-                                text = "Pattern + Vocab · CEFR",
-                                bg = Color.White.copy(alpha = 0.18f),
-                                fg = Color.White
-                            )
-                        }
-                        Text(
-                            text = "10 min Goal",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Daily CEFR-matched Pattern & Vocabulary revision session in 10 focused minutes",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Button(
-                            onClick = onOpenDailyPlan,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color(0xFF064E3B)
-                            ),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("quick_nav_daily_plan_button")
-                        ) {
-                            Text("Start 10 min Goal", fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color.White.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.CalendarToday,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-                }
-            }
-        }
-
         val isDarkGrid = LocalIsDarkTheme.current
         HomeFeatureGridCard(
             icon = Icons.Filled.Groups,
@@ -1058,33 +957,18 @@ private fun AllHomeFeaturesSection(
             }
         }
 
-        // 5 & 6. AI Speaking Partner + Student English Chat (2-Column Grid)
+        // 5. Student English Chat
         val isDark = LocalIsDarkTheme.current
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            HomeFeatureGridCard(
-                icon = Icons.Filled.Mic,
-                title = "AI Speaking",
-                subtitle = "Real-time voice chat & instant corrections",
-                accent = if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB),
-                accentBg = if (isDark) Color(0xFF1E3A5F) else Color(0xFFDBEAFE),
-                testTag = "quick_nav_speaking_button",
-                onClick = onOpenSpeaking,
-                modifier = Modifier.weight(1f)
-            )
-            HomeFeatureGridCard(
-                icon = Icons.Filled.Forum,
-                title = "Student Chat",
-                subtitle = "Study groups, 1-on-1 & handwriting OCR",
-                accent = homeAccentEmerald(),
-                accentBg = if (isDark) Color(0xFF133A29) else Color(0xFFD1FAE5),
-                testTag = "quick_nav_chat_button",
-                onClick = onOpenChat,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        HomeFeatureGridCard(
+            icon = Icons.Filled.Forum,
+            title = "Student Chat",
+            subtitle = "Study groups, 1-on-1 & handwriting OCR",
+            accent = homeAccentEmerald(),
+            accentBg = if (isDark) Color(0xFF133A29) else Color(0xFFD1FAE5),
+            testTag = "quick_nav_chat_button",
+            onClick = onOpenChat,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // 7. Live Video Calls Card (1-on-1 + Public/Private Group Rooms)
         Surface(
@@ -1124,7 +1008,7 @@ private fun AllHomeFeaturesSection(
                             )
                         }
                         Text(
-                            text = "Live Video Practice Calls",
+                            text = "Bornoza Talk",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = Color.White

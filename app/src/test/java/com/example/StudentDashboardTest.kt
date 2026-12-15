@@ -1,15 +1,11 @@
 package com.example
 
-import com.example.data.repository.LocalSpeakingStats
 import com.example.data.repository.PatternSummary
 import com.example.data.repository.StudentDashboardRepository
-import com.example.domain.model.CourseReportData
-import com.example.domain.model.CourseReportModule
 import com.example.domain.model.StudentDashboardData
 import com.example.domain.model.WeeklyActivityDay
 import com.example.feature.dashboard.AppMainTab
 import com.example.feature.pattern.PatternViewModel
-import com.example.feature.speaking.combineDraftAndSpeech
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -24,9 +20,9 @@ import org.robolectric.annotation.Config
 class StudentDashboardTest {
 
     @Test
-    fun `bottom navigation exposes all 6 features in English`() {
+    fun `bottom navigation exposes all 5 features in English`() {
         val labels = AppMainTab.entries.map { it.label }
-        assertEquals(listOf("Home", "Vocab", "Patterns", "Speak", "Chat", "Progress"), labels)
+        assertEquals(listOf("Home", "Vocab", "Patterns", "Chat", "Progress"), labels)
     }
 
     @Test
@@ -44,62 +40,20 @@ class StudentDashboardTest {
     }
 
     @Test
-    fun `speaking progress minutes and merge update AI speaking report`() {
-        assertEquals(0, LocalSpeakingStats.computeSpeakingMinutes(0L))
-        assertEquals(1, LocalSpeakingStats.computeSpeakingMinutes(15L))
-        assertEquals(2, LocalSpeakingStats.computeSpeakingMinutes(125L))
-
-        val base = StudentDashboardData(
-            weeklyActivity = listOf(
-                WeeklyActivityDay(
-                    date = "2026-11-25",
-                    dayNumber = "25",
-                    dayShort = "Wed",
-                    isToday = true,
-                    patternsActive = false,
-                    speakingActive = false,
-                    vocabularyActive = true,
-                    readingActive = false,
-                    practiceActive = false
+    fun `parseDashboardData filters out legacy speaking module from courseReport`() {
+        val root = JSONObject().put(
+            "courseReport",
+            JSONObject()
+                .put("overallPercent", 50)
+                .put(
+                    "modules",
+                    JSONArray()
+                        .put(JSONObject().put("key", "vocabulary").put("title", "Vocabulary").put("percent", 50).put("summary", "10 learned").put("route", "vocabulary"))
+                        .put(JSONObject().put("key", "speaking").put("title", "AI Speaking").put("percent", 20).put("summary", "2 sessions").put("route", "speaking"))
                 )
-            ),
-            courseReport = CourseReportData(
-                overallPercent = 0,
-                modules = listOf(
-                    CourseReportModule(
-                        key = "speaking",
-                        title = "AI Speaking",
-                        percent = 0,
-                        summary = "0 speaking turns & sessions completed",
-                        route = "speaking"
-                    )
-                )
-            )
         )
-
-        val merged = StudentDashboardRepository.mergeSpeakingProgress(
-            data = base,
-            local = LocalSpeakingStats(
-                turns = 4,
-                sessions = 1,
-                totalSeconds = 180L,
-                activeDates = setOf("2026-11-25")
-            )
-        )
-
-        assertEquals(1, merged.stats.speakingSessions)
-        assertEquals(3, merged.stats.speakingMinutes)
-        assertTrue(merged.weeklyActivity.first().speakingActive)
-        val speakingMod = merged.courseReport.modules.first { it.key == "speaking" }
-        assertTrue(speakingMod.percent > 0)
-        assertTrue(speakingMod.summary.contains("3 min talked with AI"))
-        assertTrue(speakingMod.summary.contains("4 turns"))
-    }
-
-    @Test
-    fun `combineDraftAndSpeech merges existing draft with recognized speech`() {
-        assertEquals("hello world", combineDraftAndSpeech("", "hello world"))
-        assertEquals("I want to practice", combineDraftAndSpeech("I want to", "practice"))
+        val parsed = StudentDashboardRepository.parseDashboardData(root)
+        assertEquals(listOf("vocabulary"), parsed.courseReport.modules.map { it.key })
     }
 
     @Test

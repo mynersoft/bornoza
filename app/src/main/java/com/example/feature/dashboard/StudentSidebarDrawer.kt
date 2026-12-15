@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
@@ -36,10 +35,8 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -117,12 +114,10 @@ fun StudentSidebarContainer(
     activeChatRoomsCount: Int,
     gesturesEnabled: Boolean = true,
     onSelectTab: (AppMainTab) -> Unit,
-    onOpenDailyPlan: () -> Unit = {},
     onOpenCommunity: () -> Unit = {},
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
-    onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
@@ -168,12 +163,10 @@ fun StudentSidebarContainer(
                 activeSessionsCount = activeSessionsCount,
                 activeChatRoomsCount = activeChatRoomsCount,
                 onSelectTab = { tab -> closeIfModal { onSelectTab(tab) } },
-                onOpenDailyPlan = { closeIfModal(onOpenDailyPlan) },
                 onOpenCommunity = { closeIfModal(onOpenCommunity) },
                 onOpenReading = { closeIfModal(onOpenReading) },
                 onOpenCourses = { closeIfModal(onOpenCourses) },
                 onOpenVideoCalls = { closeIfModal(onOpenVideoCalls) },
-                onOpenRandomVideoCalls = { closeIfModal(onOpenRandomVideoCalls) },
                 onOpenProfile = { closeIfModal(onOpenProfile) },
                 onOpenSessions = { closeIfModal(onOpenSessions) },
                 onOpenSecurity = { closeIfModal(onOpenSecurity) },
@@ -258,12 +251,10 @@ private fun StudentSidebarDrawerContent(
     activeSessionsCount: Int,
     activeChatRoomsCount: Int,
     onSelectTab: (AppMainTab) -> Unit,
-    onOpenDailyPlan: () -> Unit = {},
     onOpenCommunity: () -> Unit = {},
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
-    onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
@@ -411,14 +402,6 @@ private fun StudentSidebarDrawerContent(
                     onClick = { onSelectTab(AppMainTab.HOME) }
                 ),
                 StudentSidebarEntry(
-                    label = "10 min Goal",
-                    icon = Icons.Filled.CalendarToday,
-                    selected = false,
-                    badge = "10m CEFR",
-                    tag = "student_drawer_daily_plan",
-                    onClick = onOpenDailyPlan
-                ),
-                StudentSidebarEntry(
                     label = "Vocabulary",
                     icon = Icons.Filled.Style,
                     selected = selectedTab == AppMainTab.VOCABULARY,
@@ -457,13 +440,6 @@ private fun StudentSidebarDrawerContent(
                     onClick = onOpenCourses
                 ),
                 StudentSidebarEntry(
-                    label = "AI Speaking",
-                    icon = Icons.Filled.Mic,
-                    selected = selectedTab == AppMainTab.SPEAKING,
-                    tag = "student_drawer_speaking",
-                    onClick = { onSelectTab(AppMainTab.SPEAKING) }
-                ),
-                StudentSidebarEntry(
                     label = "Student Chat",
                     icon = Icons.Filled.Forum,
                     selected = selectedTab == AppMainTab.CHAT,
@@ -473,20 +449,12 @@ private fun StudentSidebarDrawerContent(
                     onClick = { onSelectTab(AppMainTab.CHAT) }
                 ),
                 StudentSidebarEntry(
-                    label = "Video Calls",
+                    label = "Bornoza Talk",
                     icon = Icons.Filled.Videocam,
                     selected = false,
                     badge = "1-on-1 · Group",
                     tag = "student_drawer_video_calls",
                     onClick = onOpenVideoCalls
-                ),
-                StudentSidebarEntry(
-                    label = "Random Video Call",
-                    icon = Icons.Filled.Shuffle,
-                    selected = false,
-                    badge = "Live Match",
-                    tag = "student_drawer_random_video_call",
-                    onClick = onOpenRandomVideoCalls
                 ),
                 StudentSidebarEntry(
                     label = "All Activity & Progress",

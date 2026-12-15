@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
@@ -140,9 +139,6 @@ private fun dashVocabGreen(): Color = if (LocalIsDarkTheme.current) Color(0xFF4A
 private fun dashPatternsPurple(): Color = if (LocalIsDarkTheme.current) Color(0xFFC084FC) else Color(0xFF7C3AED)
 
 @Composable
-private fun dashSpeakingIndigo(): Color = if (LocalIsDarkTheme.current) Color(0xFF818CF8) else Color(0xFF4F46E5)
-
-@Composable
 private fun dashAmber(): Color = if (LocalIsDarkTheme.current) Color(0xFFFBBF24) else Color(0xFFF59E0B)
 
 @Composable
@@ -213,7 +209,6 @@ fun StudentProfileDashboardScreen(
                             streakDays = 0,
                             vocabCount = 0,
                             patternsCount = 0,
-                            speakingCount = 0,
                             isRefreshing = true,
                             showMenuButton = showMenuButton,
                             onOpenMenu = onOpenMenu,
@@ -249,7 +244,6 @@ fun StudentProfileDashboardScreen(
                                 streakDays = 0,
                                 vocabCount = 0,
                                 patternsCount = 0,
-                                speakingCount = 0,
                                 isRefreshing = isRefreshing,
                                 showMenuButton = showMenuButton,
                                 onOpenMenu = onOpenMenu,
@@ -331,8 +325,6 @@ fun StudentProfileDashboardScreen(
                                 streakDays = data.stats.streakDays,
                                 vocabCount = data.stats.vocabularyLearned,
                                 patternsCount = data.stats.patternsPracticed,
-                                speakingCount = data.stats.speakingSessions,
-                                speakingMinutes = data.stats.speakingMinutes,
                                 readingCount = data.stats.readingPassagesCompleted,
                                 readingMinutes = data.stats.readingMinutes,
                                 isRefreshing = isRefreshing,
@@ -470,7 +462,6 @@ fun StudentProfileDashboardScreen(
                                 CourseReportSection(
                                     overallPercent = data.courseReport.overallPercent,
                                     modules = data.courseReport.modules,
-                                    speakingMinutes = data.stats.speakingMinutes,
                                     expandedMap = expandedModules,
                                     onToggleModule = { key ->
                                         expandedModules[key] = !(expandedModules[key] ?: false)
@@ -655,8 +646,6 @@ private fun ProfileHeaderSection(
     streakDays: Int,
     vocabCount: Int,
     patternsCount: Int,
-    speakingCount: Int,
-    speakingMinutes: Int = 0,
     readingCount: Int = 0,
     readingMinutes: Int = 0,
     isRefreshing: Boolean,
@@ -967,34 +956,10 @@ private fun ProfileHeaderSection(
                 modifier = Modifier.weight(1f)
             )
             InlineStatMetric(
-                icon = Icons.Filled.RecordVoiceOver,
-                iconTint = dashSpeakingIndigo(),
-                valueText = "${speakingMinutes}m",
-                labelText = if (speakingCount > 0) "AI talk ($speakingCount)" else "AI talk",
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            InlineStatMetric(
                 icon = Icons.Filled.AutoStories,
-                iconTint = dashVocabGreen(),
-                valueText = "$readingCount",
-                labelText = "passages",
-                modifier = Modifier.weight(1f)
-            )
-            InlineStatMetric(
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
                 iconTint = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
-                valueText = "${readingMinutes}m",
-                labelText = "reading",
+                valueText = "$readingCount",
+                labelText = if (readingMinutes > 0) "read (${readingMinutes}m)" else "passages",
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1109,13 +1074,6 @@ private fun LearningActivitySection(
         )
         Spacer(modifier = Modifier.height(14.dp))
         ActivityMatrixRow(
-            icon = Icons.Filled.RecordVoiceOver,
-            iconTint = if (isDark) Color(0xFF60A5FA) else Color(0xFF3B82F6),
-            label = "AI Speaking",
-            activeList = weeklyActivity.map { it.speakingActive }
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        ActivityMatrixRow(
             icon = Icons.Filled.Style,
             iconTint = dashEmerald(),
             label = "Vocabulary",
@@ -1139,7 +1097,7 @@ private fun LearningActivitySection(
         ActivityMatrixRow(
             icon = Icons.Filled.Videocam,
             iconTint = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
-            label = "Video Calls",
+            label = "Bornoza Talk",
             activeList = weeklyActivity.map { it.videoCallActive }
         )
 
@@ -1266,12 +1224,14 @@ private fun ActivityMatrixRow(
 private fun CourseReportSection(
     overallPercent: Int,
     modules: List<CourseReportModule>,
-    speakingMinutes: Int,
     expandedMap: MutableMap<String, Boolean>,
     onToggleModule: (String) -> Unit,
     onOpenModule: (String) -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
+    val visibleModules = remember(modules) {
+        modules.filterNot { it.key == "speaking" || it.route == "speaking" }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1294,12 +1254,11 @@ private fun CourseReportSection(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        modules.forEach { mod ->
+        visibleModules.forEach { mod ->
             val isExpanded = expandedMap[mod.key] == true
             val (icon, iconTint, iconBg) = when (mod.key) {
                 "vocabulary" -> Triple(Icons.Filled.Style, dashEmerald(), if (isDark) Color(0xFF133A29) else Color(0xFFE6F4EC))
                 "patterns" -> Triple(Icons.Filled.GraphicEq, dashPatternsPurple(), if (isDark) Color(0xFF321B4D) else Color(0xFFF3E8FF))
-                "speaking" -> Triple(Icons.Filled.RecordVoiceOver, dashSpeakingIndigo(), if (isDark) Color(0xFF1F2752) else Color(0xFFEEF2FF))
                 "reading" -> Triple(Icons.Filled.AutoStories, dashEmerald(), if (isDark) Color(0xFF133A29) else Color(0xFFE6F4EC))
                 "courses" -> Triple(Icons.Filled.School, if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7), if (isDark) Color(0xFF122B3F) else Color(0xFFE0F2FE))
                 "video_calls" -> Triple(Icons.Filled.Videocam, if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48), if (isDark) Color(0xFF3A1824) else Color(0xFFFFE4E6))
@@ -1345,15 +1304,6 @@ private fun CourseReportSection(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (mod.key == "speaking" || mod.route == "speaking") {
-                                Text(
-                                    text = "$speakingMinutes min talked with AI",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = dashSpeakingIndigo(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                         }
                         Text(
                             text = "${mod.percent}%",

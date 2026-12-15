@@ -2,6 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthContext";
 import { GlobalCallOverlay } from "@/components/calls/ActiveCallStage";
 import {
@@ -10,6 +11,7 @@ import {
   EmailVerificationScreen,
 } from "@/components/auth/AuthScreens";
 import { AppShell } from "@/components/layout/AppShell";
+import { isPersistentShellPath } from "@/components/layout/PersistentAppShell";
 
 export function BornozaLoadingScreen() {
   return (
@@ -34,6 +36,7 @@ export function AuthGate({
   useShell = true,
   fallback = null,
 }) {
+  const pathname = usePathname() || "/";
   const { firebaseUser, initializing, requiresVerification, isDeactivated } = useAuth();
 
   if (initializing) {
@@ -50,6 +53,10 @@ export function AuthGate({
 
   if (isDeactivated) {
     return <DeactivatedAccountScreen />;
+  }
+
+  if (isPersistentShellPath(pathname)) {
+    return children;
   }
 
   return (

@@ -100,3 +100,34 @@ test("CallSessionContext stops idle invite polling on non-call pages and ActiveC
   assert.match(randomPageSrc, /\/api\/calls\/random\?searching=0/);
   assert.match(randomPageSrc, /keepWaiting:\s*true/);
 });
+
+test("Authenticated navigation keeps AppShell persistent at root without full-screen route refresh loaders", () => {
+  const layoutSrc = readSrc("src/app/layout.js");
+  assert.match(layoutSrc, /PersistentAppShell/);
+
+  const persistentSrc = readSrc("src/components/layout/PersistentAppShell.jsx");
+  assert.match(persistentSrc, /pathname === "\/" \|\| pathname === "\/courses"/);
+  assert.match(persistentSrc, /"\/vocabulary"/);
+  assert.match(persistentSrc, /"\/patterns"/);
+  assert.match(persistentSrc, /"\/reading"/);
+  assert.match(persistentSrc, /<AppShell>\{children\}<\/AppShell>/);
+
+  const dualViewsSrc = readSrc("src/features/website/DualRouteViews.jsx");
+  assert.doesNotMatch(dualViewsSrc, /<AppShell>/);
+
+  const authGateSrc = readSrc("src/components/common/AuthGate.jsx");
+  assert.match(authGateSrc, /isPersistentShellPath\(pathname\)/);
+
+  for (const loaderFile of [
+    "src/app/loading.js",
+    "src/app/(dashboard)/loading.js",
+    "src/app/admin/loading.js",
+  ]) {
+    const loaderSrc = readSrc(loaderFile);
+    assert.doesNotMatch(loaderSrc, /FullScreenLoader/, `${loaderFile} must not render full-screen overlay`);
+  }
+
+  const nextConfigSrc = readSrc("next.config.mjs");
+  assert.match(nextConfigSrc, /staleTimes:\s*\{/);
+});
+

@@ -14,7 +14,6 @@ import {
   Flame,
   GraduationCap,
   Medal,
-  Mic,
   Puzzle,
   Sparkles,
   Trophy,
@@ -34,7 +33,6 @@ function mapBackendRoute(route) {
   if (!route) return "/";
   if (route.includes("vocab")) return "/vocabulary";
   if (route.includes("pattern") || route.includes("sentence")) return "/patterns";
-  if (route.includes("speak")) return "/speaking";
   if (route.includes("read")) return "/reading";
   if (route.includes("course")) return "/courses";
   if (route.includes("chat")) return "/chat";
@@ -205,7 +203,7 @@ export function ProgressPage() {
       {/* 6 Summary Stat Tiles */}
       {showProgress && (
         <>
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {[
               {
                 label: "Vocab Learned",
@@ -220,12 +218,6 @@ export function ProgressPage() {
                 cls: "text-indigo-600",
               },
               {
-                label: "Speaking",
-                val: `${data.stats.speakingMinutes}m`,
-                icon: Mic,
-                cls: "text-orange-600",
-              },
-              {
                 label: "Reading",
                 val: `${data.stats.readingPassagesCompleted} read`,
                 icon: Award,
@@ -238,7 +230,7 @@ export function ProgressPage() {
                 cls: "text-blue-600",
               },
               {
-                label: "Video Calls",
+                label: "Bornoza Talk",
                 val: data.stats.videoCallSessions,
                 icon: Video,
                 cls: "text-purple-600",

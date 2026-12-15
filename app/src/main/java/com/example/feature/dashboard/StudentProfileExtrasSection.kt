@@ -266,7 +266,7 @@ fun LearningReportOverviewSection(
                         icon = Icons.Filled.Videocam,
                         iconTint = if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5),
                         value = "${data.stats.videoCallSessions} (${data.stats.videoCallMinutes}m)",
-                        label = "Video Calls",
+                        label = "Bornoza Talk",
                         modifier = Modifier.weight(1f)
                     )
                     ReportMetricChip(
@@ -407,7 +407,7 @@ fun RecentActivityTimelineSection(
                         color = textPrimary
                     )
                     Text(
-                        text = "Practice vocabulary, patterns, reading, AI speaking, courses, or video calls to see all progress in one timeline.",
+                        text = "Practice vocabulary, patterns, reading, courses, or Bornoza Talk to see all progress in one timeline.",
                         style = MaterialTheme.typography.bodySmall,
                         color = textMuted
                     )
@@ -988,7 +988,7 @@ fun StudentAccountFeaturesSection(
         FeatureNavTile(
             icon = Icons.Filled.Videocam,
             iconTint = if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5),
-            title = "Video Practice Calls",
+            title = "Bornoza Talk",
             subtitle = "1-on-1, Random Partner Match & Group study rooms",
             cardBg = cardBg,
             border = border,

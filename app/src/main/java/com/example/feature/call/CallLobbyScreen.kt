@@ -310,7 +310,7 @@ private fun CallLobbyScreen(
                 },
                 title = {
                     Text(
-                        text = "Calls",
+                        text = "Bornoza Talk",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = primaryText

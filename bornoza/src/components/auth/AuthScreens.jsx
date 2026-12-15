@@ -539,7 +539,7 @@ export function AuthPortal({ initialView = "login" }) {
               "AI Speaking Partner with instant grammar correction",
               "SM-2 Spaced Repetition Vocabulary & Quizzes",
               "Interactive Reading Practice & Structured Courses",
-              "Live Student Chat Rooms & HD Video Practice Calls",
+              "Live Student Chat Rooms & Bornoza Talk Video Calls",
             ].map((item) => (
               <div key={item} className="flex items-start gap-2.5 text-xs text-emerald-50">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />

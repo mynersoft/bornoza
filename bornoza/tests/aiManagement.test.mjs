@@ -360,13 +360,9 @@ test("dedupeTrailingUserHistory prevents duplicate consecutive user turn before 
   assert.deepEqual(untouched, [{ role: "assistant", content: "Welcome!" }]);
 });
 
-test("SpeakingPage keeps min-w-0 composer input and Speaking Studio vibe controls", () => {
+test("aiProvider configures gemini-2.5-flash model", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const speakingSrc = fs.readFileSync(path.join(root, "src/features/dashboard/SpeakingPage.jsx"), "utf8");
   const providerSrc = fs.readFileSync(path.join(root, "src/lib/aiProvider.js"), "utf8");
-  assert.equal(speakingSrc.includes("min-w-0 flex-1"), true);
-  assert.equal(speakingSrc.includes("AI Speaking Studio"), true);
-  assert.equal(speakingSrc.includes("Quick Conversation Starters"), true);
   assert.equal(providerSrc.includes("gemini-2.5-flash"), true);
 });
 

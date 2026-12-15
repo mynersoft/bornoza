@@ -83,7 +83,7 @@ class StudentUnifiedProgressRobolectricTest {
                         JSONArray().put(
                             JSONObject()
                                 .put("key", "video_calls")
-                                .put("title", "Video Practice Calls")
+                                .put("title", "Bornoza Talk")
                                 .put("percent", 30)
                                 .put("summary", "3 calls · 24 min practiced")
                                 .put("route", "calls")
@@ -162,7 +162,7 @@ class StudentUnifiedProgressRobolectricTest {
             courseReport = CourseReportData(
                 overallPercent = 45,
                 modules = listOf(
-                    CourseReportModule("video_calls", "Video Practice Calls", 20, "2 calls · 14m", "calls")
+                    CourseReportModule("video_calls", "Bornoza Talk", 20, "2 calls · 14m", "calls")
                 )
             ),
             recentActivities = listOf(

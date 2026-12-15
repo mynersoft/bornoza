@@ -3,7 +3,6 @@ package com.example.data.local
 import android.content.Context
 import com.example.core.network.api.CommunityApi
 import com.example.core.network.api.CourseApi
-import com.example.core.network.api.DailyPlanApi
 import com.example.core.network.api.NotificationApi
 import com.example.core.network.api.PatternApi
 import com.example.core.network.api.ReadingApi
@@ -33,7 +32,6 @@ object OfflineCoreProvider {
         fun courseApi(): CourseApi
         fun studentApi(): StudentApi
         fun communityApi(): CommunityApi
-        fun dailyPlanApi(): DailyPlanApi
         fun notificationApi(): NotificationApi
         fun sessionCleaner(): UserSessionDataCleaner
         fun offlineSyncManager(): com.example.data.sync.OfflineSyncManager

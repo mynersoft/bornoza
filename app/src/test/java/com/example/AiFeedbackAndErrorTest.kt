@@ -4,7 +4,6 @@ import com.example.core.network.sanitizeForBackendFailure
 import com.example.core.network.toUserFriendlyBackendMessage
 import com.example.data.repository.BackendApiException
 import com.example.feature.chat.ChatThreadUiState
-import com.example.feature.speaking.SpeakingUiState
 import com.example.feature.vocabulary.SpeakingPracticeUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,11 +82,6 @@ class AiFeedbackAndErrorTest {
 
     @Test
     fun `AI UI state models expose clean feedback and retry defaults`() {
-        val speakingState = SpeakingUiState()
-        assertNull(speakingState.error)
-        assertNull(speakingState.failedMessage)
-        assertNull(speakingState.notice)
-
         val vocabSpeakingState = SpeakingPracticeUiState()
         assertNull(vocabSpeakingState.error)
         assertNull(vocabSpeakingState.successMessage)

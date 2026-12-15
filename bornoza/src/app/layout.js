@@ -6,6 +6,7 @@ import { Hind_Siliguri, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 import { AppProviders } from "@/components/providers/AppProviders";
+import { PersistentAppShell } from "@/components/layout/PersistentAppShell";
 import { AdSenseProvider } from "@/components/ads/AdSenseProvider";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 
@@ -309,7 +310,7 @@ export default function RootLayout({ children }) {
         {/* Application Providers */}
         <AppProviders>
           <AdSenseProvider />
-          {children}
+          <PersistentAppShell>{children}</PersistentAppShell>
         </AppProviders>
 
         {/* Google Analytics 4 */}

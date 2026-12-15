@@ -1,11 +1,11 @@
 import React from "react";
-import { FullScreenLoader } from "@/components/common/UiPrimitives";
+import { InlineLoadingBar, LoadingSkeleton } from "@/components/common/UiPrimitives";
 
 export default function DashboardLoading() {
   return (
-    <FullScreenLoader
-      title="Loading lessons & progress..."
-      subtitle="Connecting to the Bornoza database."
-    />
+    <div className="space-y-4">
+      <InlineLoadingBar label="Opening section..." />
+      <LoadingSkeleton rows={3} />
+    </div>
   );
 }

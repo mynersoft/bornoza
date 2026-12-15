@@ -134,7 +134,6 @@ export function ProfilePage() {
       await refreshProfile();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.studentCefr(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.studentDailyPlan(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) }),
         queryClient.invalidateQueries({ queryKey: ["user", uid, "community"] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) }),
@@ -349,7 +348,7 @@ export function ProfilePage() {
                 CEFR Study Levels
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Set your permanent CEFR level per skill. Your 10 min Goal revision session and default study pages load from here.
+                Set your permanent CEFR level per skill. Your default study pages and exercises load from here.
               </p>
             </div>
             <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-emerald-300">

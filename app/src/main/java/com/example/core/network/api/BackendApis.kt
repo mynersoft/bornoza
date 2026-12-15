@@ -291,35 +291,6 @@ interface CommunityApi {
     ): Response<ApiEnvelope<CommunityPublicProfileResponseDto>>
 }
 
-interface DailyPlanApi {
-    @GET("/api/v1/student/daily-plan")
-    suspend fun getDailyPlan(): Response<ApiEnvelope<DailyPlanDto>>
-
-    @Headers("$HEADER_IDEMPOTENT: true")
-    @POST("/api/v1/student/daily-plan")
-    suspend fun recordStrandProgress(
-        @Body body: DailyPlanProgressRequestDto
-    ): Response<ApiEnvelope<DailyPlanProgressResponseDto>>
-
-    @GET("/api/v1/student/placement")
-    suspend fun getPlacement(): Response<ApiEnvelope<PlacementStateDto>>
-
-    @POST("/api/v1/student/placement")
-    suspend fun submitPlacement(
-        @Body body: PlacementSubmitRequestDto
-    ): Response<ApiEnvelope<PlacementSubmitResponseDto>>
-
-    @GET("/api/v1/student/mistakes")
-    suspend fun getSpeakingMistakes(
-        @Query("limit") limit: Int = 15
-    ): Response<ApiEnvelope<SpeakingMistakesListResponseDto>>
-
-    @POST("/api/v1/student/mistakes")
-    suspend fun reviewSpeakingMistake(
-        @Body body: MistakeReviewRequestDto
-    ): Response<ApiEnvelope<MistakeReviewResponseDto>>
-}
-
 interface NotificationApi {
     @GET("/api/v1/notifications")
     suspend fun getNotifications(

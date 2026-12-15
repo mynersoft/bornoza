@@ -54,8 +54,8 @@ const NOTIFICATION_TEMPLATES = [
     label: "Daily Study Tip",
     type: "study_tip",
     audience: "all",
-    actionRoute: "/speaking",
-    actionLabel: "Try Speaking",
+    actionRoute: "/patterns",
+    actionLabel: "Practice Patterns",
     title: "Daily English Tip: Speak Out Loud",
     message:
       "Repeat 5 new sentences aloud every morning to improve pronunciation confidence and spoken fluency faster.",
@@ -86,7 +86,6 @@ const ROUTE_OPTIONS = [
   { value: "/vocabulary", label: "Vocabulary Hub (/vocabulary)" },
   { value: "/patterns", label: "Spoken Patterns (/patterns)" },
   { value: "/reading", label: "Reading Practice (/reading)" },
-  { value: "/speaking", label: "AI Speaking (/speaking)" },
   { value: "/progress", label: "My Progress (/progress)" },
   { value: "/profile", label: "Profile Settings (/profile)" },
 ];

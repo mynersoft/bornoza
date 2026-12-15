@@ -42,8 +42,6 @@ class StudentDashboardRepository(
     private val pendingQueueOverride: PendingSyncQueue? = null
 ) {
     private val appContext: Context? = context?.applicationContext ?: OfflineCoreProvider.getAppContext()
-    private val speakingTracker: SpeakingProgressTracker? =
-        appContext?.let { SpeakingProgressTracker(it) }
 
     private fun db(): CourseOfflineDatabase? = databaseOverride ?: OfflineCoreProvider.databaseOrNull(appContext)
     private fun progressDao() = db()?.learningProgressDao()
@@ -55,11 +53,7 @@ class StudentDashboardRepository(
 
     suspend fun getCachedStudentDashboard(): StudentDashboardData? = withContext(Dispatchers.IO) {
         val raw = progressDao()?.getByKey(currentUid(), "student_dashboard")?.payloadJson ?: return@withContext null
-        runCatching {
-            val parsed = parseDashboardData(JSONObject(raw))
-            val localSpeaking = speakingTracker?.getStats()
-            if (localSpeaking != null) mergeSpeakingProgress(parsed, localSpeaking) else parsed
-        }.getOrNull()
+        runCatching { parseDashboardData(JSONObject(raw)) }.getOrNull()
     }
 
     suspend fun fetchStudentDashboard(): Result<StudentDashboardData> = withContext(Dispatchers.IO) {
@@ -79,11 +73,7 @@ class StudentDashboardRepository(
                     updatedAtMs = System.currentTimeMillis()
                 )
             )
-            val serverDashboard = parseDashboardData(data)
-            val localSpeaking = speakingTracker?.getStats()
-            Result.success(
-                if (localSpeaking != null) mergeSpeakingProgress(serverDashboard, localSpeaking) else serverDashboard
-            )
+            Result.success(parseDashboardData(data))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -104,26 +94,6 @@ class StudentDashboardRepository(
         }
         if (res.isFailure && shouldEnqueueActivity(res.exceptionOrNull())) {
             enqueueActivity(StudentActivityQueuePayload(type = "pattern", patternId = patternId))
-        }
-        res
-    }
-
-    suspend fun recordSpeakingActivity(durationSeconds: Int, topic: String) = withContext(Dispatchers.IO) {
-        val res = runCatching {
-            val payload = JSONObject()
-                .put("type", "speaking")
-                .put("durationSeconds", durationSeconds)
-                .put("topic", topic)
-            requestJson("POST", "/api/v1/student/activity", payload)
-        }
-        if (res.isFailure && shouldEnqueueActivity(res.exceptionOrNull())) {
-            enqueueActivity(
-                StudentActivityQueuePayload(
-                    type = "speaking",
-                    durationSeconds = durationSeconds,
-                    topic = topic
-                )
-            )
         }
         res
     }
@@ -317,7 +287,7 @@ class StudentDashboardRepository(
                             summary = m.optString("summary"),
                             route = m.optString("route")
                         )
-                    }
+                    }.filterNot { it.key == "speaking" || it.route == "speaking" }
                 ),
                 recentActivities = List(recentActivitiesArr.length()) { i ->
                     val a = recentActivitiesArr.getJSONObject(i)
@@ -432,88 +402,6 @@ class StudentDashboardRepository(
                 completedLevelsCount = levels.count { it.total > 0 && it.completed >= it.total },
                 activeLevelsCount = levels.count { it.total > 0 },
                 levels = levels
-            )
-        }
-
-        internal fun mergeSpeakingProgress(
-            data: StudentDashboardData,
-            local: LocalSpeakingStats
-        ): StudentDashboardData {
-            val existingSpeakingModule = data.courseReport.modules.firstOrNull {
-                it.key == "speaking" || it.route == "speaking"
-            }
-            val serverTurns = existingSpeakingModule?.summary
-                ?.trim()
-                ?.substringBefore(' ')
-                ?.toIntOrNull()
-                ?: 0
-
-            val mergedTurns = maxOf(serverTurns, local.turns)
-            val mergedSessions = maxOf(data.stats.speakingSessions, local.sessions)
-            val mergedMinutes = maxOf(data.stats.speakingMinutes, local.minutes)
-
-            val updatedWeekly = if (local.activeDates.isEmpty()) {
-                data.weeklyActivity
-            } else {
-                data.weeklyActivity.map { day ->
-                    if (local.activeDates.contains(day.date)) {
-                        day.copy(speakingActive = true)
-                    } else {
-                        day
-                    }
-                }
-            }
-
-            val hasActivity = mergedTurns > 0 || mergedSessions > 0 || mergedMinutes > 0
-            val computedSpeakingPercent = if (hasActivity) {
-                maxOf(mergedMinutes * 4, mergedTurns * 5).coerceIn(5, 100)
-            } else {
-                0
-            }
-            val speakingSummary = if (hasActivity) {
-                "$mergedMinutes min talked with AI · $mergedTurns turns · $mergedSessions sessions completed"
-            } else {
-                existingSpeakingModule?.summary?.takeIf { it.isNotBlank() }
-                    ?: "0 min talked with AI · 0 turns"
-            }
-
-            val updatedModules = if (existingSpeakingModule != null) {
-                data.courseReport.modules.map { mod ->
-                    if (mod.key == "speaking" || mod.route == "speaking") {
-                        mod.copy(
-                            percent = maxOf(mod.percent, computedSpeakingPercent),
-                            summary = speakingSummary
-                        )
-                    } else {
-                        mod
-                    }
-                }
-            } else {
-                data.courseReport.modules + CourseReportModule(
-                    key = "speaking",
-                    title = "AI Speaking",
-                    percent = computedSpeakingPercent,
-                    summary = speakingSummary,
-                    route = "speaking"
-                )
-            }
-
-            val avgPercent = if (updatedModules.isNotEmpty()) {
-                updatedModules.sumOf { it.percent } / updatedModules.size
-            } else {
-                0
-            }
-
-            return data.copy(
-                stats = data.stats.copy(
-                    speakingSessions = mergedSessions,
-                    speakingMinutes = mergedMinutes
-                ),
-                weeklyActivity = updatedWeekly,
-                courseReport = data.courseReport.copy(
-                    overallPercent = maxOf(data.courseReport.overallPercent, avgPercent),
-                    modules = updatedModules
-                )
             )
         }
     }

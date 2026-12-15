@@ -19,12 +19,10 @@ import {
   LogOut,
   Menu,
   MessageSquare,
-  Mic,
   Moon,
   PenSquare,
   Puzzle,
   ShieldCheck,
-  Shuffle,
   Sparkles,
   Sun,
   UserCircle2,
@@ -43,16 +41,13 @@ import { NotificationBellButton } from "@/components/notifications/NotificationB
 
 const NAV_LEARNING_ITEMS = [
   { to: "/", label: "Home", icon: Home },
-  { to: "/daily-plan", label: "10 min Goal", icon: Sparkles },
   { to: "/vocabulary", label: "Vocabulary", icon: BookOpen },
   { to: "/patterns", label: "Spoken Patterns", icon: Puzzle },
   { to: "/reading", label: "Reading Practice", icon: FileText },
   { to: "/courses", label: "Structured Courses", icon: GraduationCap },
-  { to: "/speaking", label: "AI Speaking", icon: Mic },
   { to: "/community", label: "Community Feed", icon: PenSquare },
   { to: "/chat", label: "Student Chat", icon: MessageSquare },
-  { to: "/calls", label: "Video Calls", icon: Video },
-  { to: "/random-video-call", label: "Random Video Call", icon: Shuffle },
+  { to: "/calls", label: "Bornoza Talk", icon: Video },
   { to: "/progress", label: "My Progress", icon: BarChart3 },
 ];
 
@@ -356,7 +351,12 @@ export function AppShell({ children }) {
     }
   }, [wotd, uid, todayKey, setWotdOpen, setDrawerOpen]);
 
-  const handleNavigateProfile = useCallback(() => router.push("/profile"), [router]);
+  const handleNavigateProfile = useCallback(() => {
+    if (pathname !== "/profile") {
+      setNavigatingTo("/profile");
+      router.push("/profile");
+    }
+  }, [pathname, router]);
   const handleRequestLogout = useCallback(() => setLogoutConfirmOpen(true), [setLogoutConfirmOpen]);
 
   return (
@@ -472,7 +472,7 @@ export function AppShell({ children }) {
 
             <button
               type="button"
-              onClick={() => router.push("/profile")}
+              onClick={handleNavigateProfile}
               className="rounded-full"
               aria-label="Open profile"
             >
@@ -568,12 +568,11 @@ export function AppShell({ children }) {
           {children}
         </main>
 
-        <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-[#111827]/95 lg:hidden">
+        <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-[#111827]/95 lg:hidden">
           {[
             { to: "/", label: "Home", icon: Home, exact: true },
             { to: "/vocabulary", label: "Vocab", icon: BookOpen },
             { to: "/patterns", label: "Patterns", icon: Puzzle },
-            { to: "/speaking", label: "Speak", icon: Mic },
             { to: "/chat", label: "Chat", icon: MessageSquare, badge: activeChatRooms },
             { to: "/progress", label: "Progress", icon: Activity },
           ].map(({ to, label, icon: Icon, badge, exact }) => {

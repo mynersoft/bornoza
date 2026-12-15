@@ -141,7 +141,6 @@ test("New Four Strands files maintain JS-only, Node runtime, and Mongoose index 
   for (const rel of [
     "src/app/api/v1/student/cefr/route.js",
     "src/app/api/v1/student/placement/route.js",
-    "src/app/api/v1/student/daily-plan/route.js",
     "src/app/api/v1/student/mistakes/route.js",
   ]) {
     const src = fs.readFileSync(path.join(rootDir, rel), "utf8");
@@ -157,12 +156,6 @@ test("New Four Strands files maintain JS-only, Node runtime, and Mongoose index 
     mistakeModel,
     /mongoose\.models\.SpeakingMistake\s*\|\|\s*mongoose\.model\(\s*["']SpeakingMistake["']/
   );
-
-  const dailyPlanPage = fs.readFileSync(
-    path.join(rootDir, "src/features/dashboard/DailyPlanPage.jsx"),
-    "utf8"
-  );
-  assert.doesNotMatch(dailyPlanPage, /useSearchParams/);
 });
 
 test("Profile CEFR normalization & learning-level derivation helpers follow rules", () => {
@@ -222,8 +215,6 @@ test("Reading omits search box and level/category filters use mobile-responsive 
   for (const [rel, pattern] of [
     ["src/features/dashboard/PatternsPage.jsx", /aria-label="Filter patterns by CEFR level"/],
     ["src/features/dashboard/PatternsPage.jsx", /aria-label="Filter patterns by category"/],
-    ["src/features/dashboard/SpeakingPage.jsx", /aria-label="Speaking level"/],
-    ["src/features/dashboard/SpeakingPage.jsx", /aria-label="Speaking topic"/],
     ["src/features/website/PublicWebsitePages.jsx", /aria-label="Filter public courses by level"/],
     ["src/components/vocabulary/VocabDashboardView.jsx", /aria-label="Filter vocabulary CEFR level"/],
     ["src/components/vocabulary/VocabLearnAndFlashcards.jsx", /aria-label="Temporary flashcards CEFR level"/],
@@ -260,36 +251,45 @@ test("Reading omits search box and level/category filters use mobile-responsive 
   );
 });
 
-test("10 min Goal uses CEFR-filtered Pattern & Vocabulary revision on Web and backend", () => {
-  const serviceSrc = fs.readFileSync(
-    path.join(rootDir, "src/modules/student/fourStrands.service.js"),
-    "utf8"
-  );
-  assert.match(serviceSrc, /goalName:\s*"10 min Goal"/);
-  assert.match(serviceSrc, /revisionGoalMinutes:\s*10/);
-  assert.match(serviceSrc, /revisionPatterns/);
-  assert.match(serviceSrc, /VOCAB_REVISION_TARGET\s*=\s*8/);
-  assert.match(serviceSrc, /PATTERN_REVISION_TARGET\s*=\s*6/);
+test("Web sidebar and Home exclude AI Speaking, 10 min Goal, and sidebar Random Video Call while Home retains Random Call", () => {
+  const shellSrc = fs.readFileSync(path.join(rootDir, "src/components/layout/AppShell.jsx"), "utf8");
+  assert.doesNotMatch(shellSrc, /10 min Goal|\/daily-plan|AI Speaking|\/speaking|Random Video Call|\/random-video-call/);
+  assert.match(shellSrc, /grid-cols-5/);
 
-  for (const rel of [
-    "src/app/(dashboard)/daily-plan/page.js",
-    "src/components/layout/AppShell.jsx",
-    "src/features/dashboard/HomePage.jsx",
-    "src/features/dashboard/DailyPlanPage.jsx",
-    "src/features/dashboard/AccountPages.jsx",
-  ]) {
-    const src = fs.readFileSync(path.join(rootDir, rel), "utf8");
-    assert.match(src, /10 min Goal/, `${rel} should display 10 min Goal`);
-  }
-
-  const dailyPlanPage = fs.readFileSync(
-    path.join(rootDir, "src/features/dashboard/DailyPlanPage.jsx"),
-    "utf8"
-  );
-  assert.match(dailyPlanPage, /Pattern &amp; Vocabulary Revision Studio/);
-  assert.match(dailyPlanPage, /Vocabulary Revision/);
-  assert.match(dailyPlanPage, /Pattern Revision/);
+  const homeSrc = fs.readFileSync(path.join(rootDir, "src/features/dashboard/HomePage.jsx"), "utf8");
+  assert.doesNotMatch(homeSrc, /10 min Goal|\/daily-plan|AI Speaking|\/speaking/);
+  assert.match(homeSrc, /\/random-video-call/);
+  assert.match(homeSrc, /Random Call/);
 });
 
+test("Video Calls feature is branded as Bornoza Talk across Web and Android", () => {
+  const shellSrc = fs.readFileSync(path.join(rootDir, "src/components/layout/AppShell.jsx"), "utf8");
+  const homeSrc = fs.readFileSync(path.join(rootDir, "src/features/dashboard/HomePage.jsx"), "utf8");
+  const callsSrc = fs.readFileSync(path.join(rootDir, "src/features/dashboard/CallsPage.jsx"), "utf8");
+  const progressSrc = fs.readFileSync(path.join(rootDir, "src/features/dashboard/ProgressPage.jsx"), "utf8");
+  const studentSvcSrc = fs.readFileSync(path.join(rootDir, "src/modules/student/student.service.js"), "utf8");
 
+  assert.match(shellSrc, /label:\s*"Bornoza Talk"/);
+  assert.match(homeSrc, /Bornoza Talk/);
+  assert.match(callsSrc, /Bornoza Talk/);
+  assert.match(progressSrc, /label:\s*"Bornoza Talk"/);
+  assert.match(studentSvcSrc, /title:\s*"Bornoza Talk"/);
+
+  const androidRoot = path.resolve(rootDir, "..");
+  const drawerKt = fs.readFileSync(
+    path.join(androidRoot, "app/src/main/java/com/example/feature/dashboard/StudentSidebarDrawer.kt"),
+    "utf8"
+  );
+  const dashKt = fs.readFileSync(
+    path.join(androidRoot, "app/src/main/java/com/example/feature/dashboard/DashboardScreen.kt"),
+    "utf8"
+  );
+  const lobbyKt = fs.readFileSync(
+    path.join(androidRoot, "app/src/main/java/com/example/feature/call/CallLobbyScreen.kt"),
+    "utf8"
+  );
+  assert.match(drawerKt, /label = "Bornoza Talk"/);
+  assert.match(dashKt, /text = "Bornoza Talk"/);
+  assert.match(lobbyKt, /text = "Bornoza Talk"/);
+});
 

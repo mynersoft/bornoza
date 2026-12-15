@@ -15,7 +15,7 @@ const FEATURE_LABELS = [
   { key: "readingEnabled", label: "CEFR Reading Practice" },
   { key: "patternsEnabled", label: "Spoken Sentence Patterns" },
   { key: "coursesEnabled", label: "Guided 60-Day Courses" },
-  { key: "communityEnabled", label: "Community Chat & Live Calls" },
+  { key: "communityEnabled", label: "Community Chat & Bornoza Talk" },
   { key: "paymentsEnabled", label: "SSLCOMMERZ Payments" },
   { key: "adsEnabled", label: "Run Ads (App & Website)" },
 ];

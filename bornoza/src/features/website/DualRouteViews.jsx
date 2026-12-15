@@ -9,8 +9,6 @@ import {
   DeactivatedAccountScreen,
   EmailVerificationScreen,
 } from "@/components/auth/AuthScreens";
-import { GlobalCallOverlay } from "@/components/calls/ActiveCallStage";
-import { AppShell } from "@/components/layout/AppShell";
 import { PublicHomePage } from "@/features/website/PublicSeoPages";
 import { PublicCoursesCatalogPage } from "@/features/website/PublicWebsitePages";
 import { HomePage } from "@/features/dashboard/HomePage";
@@ -55,14 +53,7 @@ export function HomeDualView({ initialCatalog = null }) {
     return <DeactivatedAccountScreen />;
   }
 
-  return (
-    <>
-      <GlobalCallOverlay />
-      <AppShell>
-        <HomePage />
-      </AppShell>
-    </>
-  );
+  return <HomePage />;
 }
 
 export function CoursesDualView({ initialCatalog = null }) {
@@ -89,14 +80,7 @@ export function CoursesDualView({ initialCatalog = null }) {
     return <DeactivatedAccountScreen />;
   }
 
-  return (
-    <>
-      <GlobalCallOverlay />
-      <AppShell>
-        <CoursesPage />
-      </AppShell>
-    </>
-  );
+  return <CoursesPage />;
 }
 
 export function AuthRouteView({ initialView = "login" }) {
@@ -151,10 +135,5 @@ export function AdminRouteView() {
     return <DeactivatedAccountScreen />;
   }
 
-  return (
-    <>
-      <GlobalCallOverlay />
-      <AdminDashboardPage />
-    </>
-  );
+  return <AdminDashboardPage />;
 }

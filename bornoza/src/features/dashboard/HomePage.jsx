@@ -6,26 +6,22 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   BookOpen,
-  CheckCircle2,
   FileText,
   GraduationCap,
   Laptop,
   Loader2,
   MessageSquare,
-  Mic,
   PenSquare,
   Puzzle,
   ShieldCheck,
   Shuffle,
-  Sparkles,
-  Target,
   UserCircle2,
   Video,
 } from "lucide-react";
-import { CefrBadge, InlineLoadingBar } from "@/components/common/UiPrimitives";
+import { InlineLoadingBar } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
-import { queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
+import { queryKeys } from "@/lib/queryClient";
 
 export function HomePage() {
   const { firebaseUser } = useAuth();
@@ -57,13 +53,6 @@ export function HomePage() {
     refetchInterval: false,
   });
 
-  const { data: dailyPlan } = useQuery({
-    queryKey: queryKeys.studentDailyPlan(uid),
-    queryFn: ({ signal }) => apiRequest("/api/v1/student/daily-plan", { signal }),
-    enabled: Boolean(firebaseUser?.uid),
-    ...SESSION_CACHE_QUERY_OPTIONS,
-  });
-
   const [showDashboardLoader, setShowDashboardLoader] = useState(false);
 
   useEffect(() => {
@@ -77,14 +66,6 @@ export function HomePage() {
 
   const isNavPending = Boolean(navigatingTo);
   const isTarget = (path) => navigatingTo?.path === path;
-  const completedStrands = dailyPlan?.todayProgress?.completedStrands || [];
-  const goalStrands = ["strand1", "strand2"];
-  const goalDoneCount = goalStrands.filter((id) => completedStrands.includes(id)).length;
-  const vocabCefr = dailyPlan?.cefrLevels?.vocabulary || dailyPlan?.placement?.cefrLevel || "A1";
-  const patternsCefr = dailyPlan?.cefrLevels?.patterns || dailyPlan?.placement?.cefrLevel || "A1";
-  const vocabCount = dailyPlan?.strand1?.words?.length || 0;
-  const patternCount =
-    dailyPlan?.revisionPatterns?.length || (dailyPlan?.strand1?.pattern ? 1 : 0);
 
   return (
     <div className="space-y-6">
@@ -93,94 +74,6 @@ export function HomePage() {
       ) : dashboardLoading && showDashboardLoader ? (
         <InlineLoadingBar label="Loading your daily progress..." />
       ) : null}
-
-      {/* 10 min Goal: Pattern & Vocabulary CEFR Revision Banner */}
-      <section className="relative overflow-hidden rounded-[28px] border border-emerald-200/70 bg-gradient-to-br from-[#072B21] via-[#0B4A38] to-[#172554] p-5 text-white shadow-lg shadow-emerald-950/15 sm:p-6">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-400/15 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-14 left-1/3 h-40 w-40 rounded-full bg-cyan-400/10 blur-2xl" />
-
-        <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-[#064E3B] shadow-xs">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                10 min Goal
-              </span>
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-100">
-                Vocab {vocabCefr}
-              </span>
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-cyan-100">
-                Patterns {patternsCefr}
-              </span>
-              {dailyPlan && !dailyPlan.placement?.completed && (
-                <button
-                  type="button"
-                  disabled={isNavPending}
-                  onClick={() => navigateTo("/daily-plan", "Opening 3-Min Level Check...")}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-300/60 bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-100 transition hover:bg-amber-400/30"
-                >
-                  <Target className="h-3 w-3" />
-                  Take 3-Min Level Check
-                </button>
-              )}
-            </div>
-
-            <h1 className="mt-3 font-display text-xl font-extrabold text-white sm:text-2xl">
-              {goalDoneCount === 2
-                ? "Today's 10 min Goal Complete!"
-                : "Daily Pattern & Vocabulary Revision"}
-            </h1>
-            <p className="mt-1 text-xs text-emerald-100/85 sm:text-sm">
-              Quick CEFR-tailored revision: {vocabCount || 8} vocabulary words + {patternCount || 6} spoken patterns in 10 focused minutes.
-            </p>
-
-            <div className="mt-3.5 flex flex-wrap gap-2">
-              {[
-                { id: "strand1", label: `1. Vocabulary Revision (${vocabCefr} · 5m)` },
-                { id: "strand2", label: `2. Pattern Revision (${patternsCefr} · 5m)` },
-              ].map((s) => {
-                const done = completedStrands.includes(s.id);
-                return (
-                  <span
-                    key={s.id}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
-                      done
-                        ? "border-emerald-300/60 bg-emerald-400/25 text-white"
-                        : "border-white/15 bg-white/10 text-emerald-50"
-                    }`}
-                  >
-                    {done && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />}
-                    {s.label}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={isNavPending}
-            onClick={() => navigateTo("/daily-plan", "Opening 10 min Goal...")}
-            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-extrabold text-[#064E3B] shadow-md transition hover:bg-emerald-50 disabled:opacity-80"
-          >
-            {isTarget("/daily-plan") ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Opening 10 min Goal...
-              </>
-            ) : (
-              <>
-                {goalDoneCount === 1
-                  ? "Continue 10 min Goal (1/2)"
-                  : goalDoneCount === 2
-                    ? "Review 10 min Goal"
-                    : "Start 10 min Goal"}
-                <ArrowRight className="h-4 w-4" />
-              </>
-            )}
-          </button>
-        </div>
-      </section>
 
       {/* Primary Hero Cards Grid (Spoken English & Vocabulary Mastery) */}
       <section className="grid gap-5 lg:grid-cols-2">
@@ -277,7 +170,7 @@ export function HomePage() {
         </button>
       </section>
 
-      {/* Secondary Modules Grid (Reading, Courses, AI Speaking, Student Chat, Live Video Calls) */}
+      {/* Secondary Modules Grid (Reading, Courses, Live Video Calls) */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {/* 3. Reading Practice */}
         <button
@@ -360,7 +253,7 @@ export function HomePage() {
                 WhatsApp-Style Live
               </span>
             </div>
-            <h3 className="mt-4 font-display text-lg font-extrabold">Live Video Practice</h3>
+            <h3 className="mt-4 font-display text-lg font-extrabold">Bornoza Talk</h3>
             <p className="mt-1 text-xs leading-relaxed text-emerald-50/90">
               Connect face-to-face with online free students or join speaking rooms.
             </p>
@@ -387,7 +280,7 @@ export function HomePage() {
             <button
               type="button"
               disabled={isNavPending}
-              onClick={() => navigateTo("/calls", "Opening video practice lobby...")}
+              onClick={() => navigateTo("/calls", "Opening Bornoza Talk...")}
               className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-white/25 disabled:opacity-75"
             >
               {isTarget("/calls") ? (
@@ -405,39 +298,13 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 2-Column Quick Practice Strip: AI Speaking Partner + Student English Chat */}
-      <section className="grid gap-4 sm:grid-cols-2">
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/speaking", "Loading AI Speaking Partner...")}
-          className="group flex items-center justify-between gap-4 rounded-3xl border border-orange-200/80 bg-gradient-to-r from-amber-50 to-orange-50 p-5 text-left transition hover:border-orange-300 disabled:opacity-80 dark:border-orange-900/40 dark:from-orange-950/30 dark:to-amber-950/20"
-        >
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/20">
-              <Mic className="h-6 w-6" />
-            </div>
-            <div>
-              <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-                AI Speaking Partner
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                Talk freely by voice or text & get instant Bangla grammar feedback
-              </p>
-            </div>
-          </div>
-          {isTarget("/speaking") ? (
-            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-orange-600 dark:text-orange-400" />
-          ) : (
-            <ArrowRight className="h-5 w-5 shrink-0 text-orange-600 transition-transform group-hover:translate-x-1 dark:text-orange-400" />
-          )}
-        </button>
-
+      {/* Student English Chat Banner */}
+      <section>
         <button
           type="button"
           disabled={isNavPending}
           onClick={() => navigateTo("/chat", "Loading study rooms...")}
-          className="group flex items-center justify-between gap-4 rounded-3xl border border-cyan-200/80 bg-gradient-to-r from-cyan-50 to-sky-50 p-5 text-left transition hover:border-cyan-300 disabled:opacity-80 dark:border-cyan-900/40 dark:from-cyan-950/30 dark:to-sky-950/20"
+          className="group flex w-full items-center justify-between gap-4 rounded-3xl border border-cyan-200/80 bg-gradient-to-r from-cyan-50 to-sky-50 p-5 text-left transition hover:border-cyan-300 disabled:opacity-80 dark:border-cyan-900/40 dark:from-cyan-950/30 dark:to-sky-950/20"
         >
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-500/20">

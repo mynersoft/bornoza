@@ -92,11 +92,6 @@ test("Web AI screens surface error/success banners and retry actions", () => {
   assert.ok(chatPage.includes("Handwriting scanned! Review and insert it into chat below."));
   assert.ok(chatPage.includes("setAiConfigured"));
 
-  const speakingPage = fs.readFileSync(path.join(backendRoot, "src/features/dashboard/SpeakingPage.jsx"), "utf8");
-  assert.ok(speakingPage.includes("Retry Last Message"));
-  assert.ok(speakingPage.includes("onError: (errCode)"));
-  assert.ok(speakingPage.includes('tone="success"'));
-
   const vocabSpeaking = fs.readFileSync(path.join(backendRoot, "src/components/vocabulary/VocabSpeakingPanel.jsx"), "utf8");
   assert.ok(vocabSpeaking.includes("Retry Loading Sessions"));
   assert.ok(vocabSpeaking.includes("onError: (errCode)"));

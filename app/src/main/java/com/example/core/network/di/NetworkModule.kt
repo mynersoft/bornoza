@@ -5,7 +5,6 @@ import com.example.core.network.ApiJson
 import com.example.core.network.BackendUrlConfig
 import com.example.core.network.api.CommunityApi
 import com.example.core.network.api.CourseApi
-import com.example.core.network.api.DailyPlanApi
 import com.example.core.network.api.NotificationApi
 import com.example.core.network.api.PatternApi
 import com.example.core.network.api.ReadingApi
@@ -158,11 +157,6 @@ object NetworkModule {
     @Singleton
     fun provideCommunityApi(retrofit: Retrofit): CommunityApi =
         retrofit.create(CommunityApi::class.java)
-
-    @Provides
-    @Singleton
-    fun provideDailyPlanApi(retrofit: Retrofit): DailyPlanApi =
-        retrofit.create(DailyPlanApi::class.java)
 
     @Provides
     @Singleton

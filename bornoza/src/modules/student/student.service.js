@@ -594,11 +594,10 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const readingPercent = totalReadingPassages > 0
     ? Math.min(100, Math.round((readingCompletedCount / totalReadingPassages) * 100))
     : 0;
-  const speakingPercent = Math.min(100, Math.round((totalSpeakingSessions / 20) * 100));
   const chatPercent = Math.min(100, Math.round((chatMessagesTotal / 30) * 100));
   const videoCallPercent = Math.min(100, Math.round((videoCallSessions / 10) * 100));
   const overallPercent = Math.round(
-    (vocabPercent + patternsPercent + readingPercent + speakingPercent + chatPercent + videoCallPercent) / 6
+    (vocabPercent + patternsPercent + readingPercent + chatPercent + videoCallPercent) / 5
   );
 
   const levelLabel = formatLevelLabel(userDoc.learningLevel);
@@ -929,13 +928,6 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
           route: "patterns",
         },
         {
-          key: "speaking",
-          title: "AI Speaking",
-          percent: speakingPercent,
-          summary: `${totalSpeakingSessions} speaking turns & sessions completed`,
-          route: "speaking",
-        },
-        {
           key: "chat",
           title: "Student Chat",
           percent: chatPercent,
@@ -944,7 +936,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
         },
         {
           key: "video_calls",
-          title: "Video Calls",
+          title: "Bornoza Talk",
           percent: videoCallPercent,
           summary: `${videoCallSessions} video sessions · ${videoCallMinutes} min spoken live`,
           route: "calls",

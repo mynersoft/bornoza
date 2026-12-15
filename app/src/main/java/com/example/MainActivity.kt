@@ -125,8 +125,6 @@ import com.example.feature.community.CommunityRoute
 import com.example.feature.community.CommunityViewModel
 import com.example.feature.community.StudentPublicProfileRoute
 import com.example.feature.courses.student.CoursesRoute
-import com.example.feature.dailyplan.DailyPlanRoute
-import com.example.feature.dailyplan.DailyPlanViewModel
 import com.example.feature.dashboard.AppMainTab
 import com.example.feature.dashboard.DashboardScreen
 import com.example.feature.dashboard.DashboardViewModel
@@ -142,7 +140,6 @@ import com.example.feature.notifications.NotificationsBottomSheet
 import com.example.feature.notifications.NotificationsViewModel
 import com.example.feature.pattern.PatternViewModel
 import com.example.feature.reading.ui.ReadingRoute
-import com.example.feature.speaking.SpeakingRoute
 import com.example.feature.vocabulary.VocabularyRoute
 import com.example.feature.vocabulary.VocabularyViewModel
 import com.example.ui.theme.AppThemeManager
@@ -170,7 +167,6 @@ private object AppRoutes {
     const val COURSE_DETAIL = "courses/{courseId}"
     const val VIDEO_CALLS = "video_calls"
     const val RANDOM_VIDEO_CALL = "random_video_call"
-    const val DAILY_PLAN = "daily_plan"
     const val COMMUNITY = "community"
     const val STUDENT_PROFILE = "student_profile/{username}"
 }
@@ -534,7 +530,6 @@ private fun AuthenticatedNavGraph(
     val callViewModel: CallViewModel = viewModel(key = "call_$currentUserId")
     val notificationsViewModel: NotificationsViewModel = viewModel(key = "notif_$currentUserId")
     val communityViewModel: CommunityViewModel = viewModel(key = "community_$currentUserId")
-    val dailyPlanViewModel: DailyPlanViewModel = viewModel(key = "daily_plan_$currentUserId")
 
     val profileState by dashboardViewModel.profileState.collectAsStateWithLifecycle()
     val sessionsState by dashboardViewModel.sessionsState.collectAsStateWithLifecycle()
@@ -570,7 +565,6 @@ private fun AuthenticatedNavGraph(
         chatViewModel.loadLobby()
         callViewModel.loadLobby(silent = true)
         notificationsViewModel.refresh(silent = true)
-        dailyPlanViewModel.refresh(silent = true)
         communityViewModel.prefetch()
         launch { AdMobManager.refreshRemoteAdConfig(context) }
     }
@@ -758,8 +752,6 @@ private fun AuthenticatedNavGraph(
             (activeCallState.room != null || activeCallState.isSearchingNextRandom) &&
             !activeCallState.isMinimized -> false to false
         currentRoute == AppRoutes.RANDOM_VIDEO_CALL -> false to false
-        currentRoute == AppRoutes.MAIN_TABS && selectedTab == AppMainTab.SPEAKING ->
-            (!appDark) to (if (isImeVisible) !appDark else !appDark)
         else ->
             (!appDark) to (!appDark)
     }
@@ -826,10 +818,6 @@ private fun AuthenticatedNavGraph(
                         studentDashboardViewModel.loadDashboard(silent = true)
                     }
                 },
-                onOpenDailyPlan = {
-                    dashboardViewModel.clearBanner()
-                    navController.navigate(AppRoutes.DAILY_PLAN)
-                },
                 onOpenCommunity = {
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.COMMUNITY)
@@ -845,10 +833,6 @@ private fun AuthenticatedNavGraph(
                 onOpenVideoCalls = {
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.VIDEO_CALLS)
-                },
-                onOpenRandomVideoCalls = {
-                    dashboardViewModel.clearBanner()
-                    navController.navigate(AppRoutes.RANDOM_VIDEO_CALL)
                 },
                 onOpenProfile = {
                     dashboardViewModel.clearBanner()
@@ -904,17 +888,9 @@ private fun AuthenticatedNavGraph(
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.SECURITY)
                                 },
-                                onOpenDailyPlan = {
-                                    dashboardViewModel.clearBanner()
-                                    navController.navigate(AppRoutes.DAILY_PLAN)
-                                },
                                 onOpenCommunity = {
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.COMMUNITY)
-                                },
-                                onOpenSpeaking = {
-                                    dashboardViewModel.clearBanner()
-                                    selectedTab = AppMainTab.SPEAKING
                                 },
                                 onOpenSentenceLearning = {
                                     dashboardViewModel.clearBanner()
@@ -973,14 +949,6 @@ private fun AuthenticatedNavGraph(
                             )
                         }
 
-                        AppMainTab.SPEAKING -> {
-                            SpeakingRoute(
-                                level = loadedProfile?.safeLevel?.name ?: "Beginner",
-                                bottomBar = effectiveBottomBar,
-                                onBack = { selectedTab = AppMainTab.HOME }
-                            )
-                        }
-
                         AppMainTab.CHAT -> {
                             ChatRoute(
                                 vm = chatViewModel,
@@ -1022,7 +990,6 @@ private fun AuthenticatedNavGraph(
                                     when (route.lowercase()) {
                                         "vocabulary", "vocab" -> selectedTab = AppMainTab.VOCABULARY
                                         "patterns", "spoken" -> selectedTab = AppMainTab.PATTERNS
-                                        "speaking", "speak" -> selectedTab = AppMainTab.SPEAKING
                                         "chat", "group" -> selectedTab = AppMainTab.CHAT
                                         "reading" -> navController.navigate(AppRoutes.READING)
                                         "courses", "course" -> navController.navigate(AppRoutes.COURSES)
@@ -1173,18 +1140,6 @@ private fun AuthenticatedNavGraph(
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
             }
-        }
-
-        composable(AppRoutes.DAILY_PLAN) {
-            DailyPlanRoute(
-                vm = dailyPlanViewModel,
-                onOpenSpeakingTab = {
-                    selectedTab = AppMainTab.SPEAKING
-                    navController.popBackStack(AppRoutes.MAIN_TABS, inclusive = false)
-                },
-                onOpenProfile = { navController.navigate(AppRoutes.PROFILE) },
-                onBack = { navController.popBackStack() }
-            )
         }
 
         composable(AppRoutes.COMMUNITY) {
@@ -1381,9 +1336,6 @@ private fun AuthenticatedNavGraph(
                         val uname = Uri.encode(route.removePrefix("u/"))
                         navController.navigate("student_profile/$uname")
                     }
-                    route.contains("daily-plan") || route.contains("daily_plan") -> {
-                        navController.navigate(AppRoutes.DAILY_PLAN)
-                    }
                     route.contains("community") -> {
                         navController.navigate(AppRoutes.COMMUNITY)
                     }
@@ -1392,9 +1344,6 @@ private fun AuthenticatedNavGraph(
                     }
                     route.contains("pattern") || route.contains("spoken") -> {
                         selectedTab = AppMainTab.PATTERNS
-                    }
-                    route.contains("speak") -> {
-                        selectedTab = AppMainTab.SPEAKING
                     }
                     route.contains("read") -> {
                         navController.navigate(AppRoutes.READING)

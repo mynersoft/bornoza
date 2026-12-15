@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CallEnd
@@ -113,6 +114,7 @@ fun ActiveCallScreen(
     onSwitchCamera: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onSkipNextRandom: () -> Unit = {},
+    onOpenRoomChat: (() -> Unit)? = null,
     onMinimizeCall: () -> Unit = {},
     onLeaveCall: (endRoomForAll: Boolean) -> Unit
 ) {
@@ -475,7 +477,8 @@ fun ActiveCallScreen(
             onSwitchCamera = onSwitchCamera,
             onToggleSpeaker = onToggleSpeaker,
             onSkipNextRandom = onSkipNextRandom,
-            onEndCall = { onLeaveCall(room.isHost && isGroupMode && room.participantCount <= 1) },
+            onOpenRoomChat = if (isGroupMode && !isRandomCall) onOpenRoomChat else null,
+            onEndCall = { onLeaveCall(false) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -1007,6 +1010,7 @@ private fun ActiveCallControlsBar(
     onSwitchCamera: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onSkipNextRandom: () -> Unit,
+    onOpenRoomChat: (() -> Unit)? = null,
     onEndCall: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1015,7 +1019,7 @@ private fun ActiveCallControlsBar(
         shape = RoundedCornerShape(32.dp),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
         shadowElevation = 14.dp,
-        modifier = modifier.widthIn(max = 520.dp)
+        modifier = modifier.widthIn(max = 560.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1057,7 +1061,16 @@ private fun ActiveCallControlsBar(
                 testTag = "call_toggle_speaker_button",
                 onClick = onToggleSpeaker
             )
-            if (isRandomCall) {
+            if (onOpenRoomChat != null) {
+                WhatsAppDockRoundButton(
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    label = "Chat",
+                    active = true,
+                    toggledOffHighlight = false,
+                    testTag = "active_call_room_chat_button",
+                    onClick = onOpenRoomChat
+                )
+            } else if (isRandomCall) {
                 WhatsAppDockRoundButton(
                     icon = Icons.Filled.SkipNext,
                     label = "Next",

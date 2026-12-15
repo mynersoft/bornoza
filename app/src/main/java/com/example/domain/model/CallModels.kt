@@ -74,11 +74,26 @@ data class CallParticipantSummary(
     val isSelf: Boolean = false
 )
 
+object TalkRoomDefaults {
+    const val MIN_CAPACITY = 10
+    const val MAX_CAPACITY = 20
+
+    fun clampCapacity(value: Int): Int = value.coerceIn(MIN_CAPACITY, MAX_CAPACITY)
+}
+
+data class CallRoomMemberSummary(
+    val userId: String,
+    val name: String,
+    val badge: String = "Student",
+    val isHost: Boolean = false,
+    val isSelf: Boolean = false
+)
+
 data class CallRoomSummary(
     val id: String,
     val mode: CallMode = CallMode.GROUP_PUBLIC,
     val visibility: String = "public",
-    val title: String = "English Video Room",
+    val title: String = "English Talk Room",
     val topic: String = "",
     val learningLevel: String = "all",
     val hostUserId: String = "",
@@ -86,25 +101,43 @@ data class CallRoomSummary(
     val targetUserId: String? = null,
     val targetName: String = "",
     val roomCode: String = "",
+    val chatRoomId: String? = null,
     val status: String = "active", // ringing | active | ended | declined | missed
     val endedReason: String = "",
     val isRandom: Boolean = false,
     val provider: CallProviderType = CallProviderType.FREE_P2P,
-    val maxParticipants: Int = 6,
+    val maxParticipants: Int = TalkRoomDefaults.MAX_CAPACITY,
     val participantCount: Int = 0,
     val participants: List<CallParticipantSummary> = emptyList(),
+    val memberIds: List<String> = emptyList(),
+    val memberCount: Int = 0,
+    val members: List<CallRoomMemberSummary> = emptyList(),
     val isHost: Boolean = false,
+    val isMember: Boolean = false,
     val isJoined: Boolean = false,
+    val callActive: Boolean = false,
     val startedAt: String? = null,
     val createdAt: String = "",
     val updatedAt: String = ""
 ) {
     val selfUserId: String
-        get() = participants.firstOrNull { it.isSelf }?.userId ?: if (isHost) hostUserId else targetUserId.orEmpty()
+        get() = participants.firstOrNull { it.isSelf }?.userId
+            ?: members.firstOrNull { it.isSelf }?.userId
+            ?: if (isHost) hostUserId else targetUserId.orEmpty()
 
     val effectiveRandom: Boolean
         get() = isRandom || mode == CallMode.RANDOM || topic.contains("Random", ignoreCase = true)
+
+    val effectiveMemberCount: Int
+        get() = maxOf(memberCount, members.size, memberIds.size, participantCount)
 }
+
+data class TalkRoomMessagesResult(
+    val aiConfigured: Boolean = false,
+    val chatRoomId: String? = null,
+    val callRoom: CallRoomSummary? = null,
+    val messages: List<ChatMessageItem> = emptyList()
+)
 
 data class CallLobbySnapshot(
     val config: CallProviderConfig = CallProviderConfig(),

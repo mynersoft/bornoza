@@ -14,16 +14,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Style
@@ -57,16 +54,12 @@ enum class AppMainTab(
     HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
     VOCABULARY("Vocab", Icons.Filled.Style, Icons.Outlined.Style),
     PATTERNS("Patterns", Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
-    CHAT("Chat", Icons.Filled.Forum, Icons.Outlined.Forum),
     PROGRESS("Progress", Icons.AutoMirrored.Filled.TrendingUp, Icons.AutoMirrored.Outlined.TrendingUp)
 }
-
-private val NavBadgeRed = Color(0xFFDC2626)
 
 @Composable
 fun MainBottomNavBar(
     selectedTab: AppMainTab,
-    chatBadgeCount: Int = 0,
     onSelectTab: (AppMainTab) -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -123,25 +116,6 @@ fun MainBottomNavBar(
                                 tint = if (isSelected) activeGreen else inactiveColor,
                                 modifier = Modifier.size(21.dp)
                             )
-                            if (tab == AppMainTab.CHAT && chatBadgeCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = (-4).dp, y = 1.dp)
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(NavBadgeRed),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (chatBadgeCount > 9) "9+" else "$chatBadgeCount",
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        lineHeight = 10.sp
-                                    )
-                                }
-                            }
                         }
                         Text(
                             text = tab.label,

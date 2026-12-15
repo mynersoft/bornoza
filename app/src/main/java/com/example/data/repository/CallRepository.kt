@@ -9,15 +9,20 @@ import com.example.domain.model.CallMode
 import com.example.domain.model.CallParticipantSummary
 import com.example.domain.model.CallProviderConfig
 import com.example.domain.model.CallProviderType
+import com.example.domain.model.CallRoomMemberSummary
 import com.example.domain.model.CallRoomPollResult
 import com.example.domain.model.CallRoomSummary
 import com.example.domain.model.CallSfuSessionConfig
 import com.example.domain.model.CallSignalMessage
 import com.example.domain.model.CallTransportSession
+import com.example.domain.model.ChatMessageItem
 import com.example.domain.model.RandomCallAvailabilitySnapshot
+import com.example.domain.model.TalkRoomDefaults
+import com.example.domain.model.TalkRoomMessagesResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -171,23 +176,106 @@ class CallRepository {
         title: String,
         topic: String = "",
         learningLevel: String = "all",
-        maxParticipants: Int? = null,
+        maxParticipants: Int = TalkRoomDefaults.MAX_CAPACITY,
+        invitedUserIds: List<String> = emptyList(),
+        startCall: Boolean = false,
         audioMuted: Boolean = false,
         videoEnabled: Boolean = true
     ): Result<CallJoinResult> = safeCall {
+        val clampedCapacity = TalkRoomDefaults.clampCapacity(maxParticipants)
         val payload = JSONObject()
             .put("mode", mode.apiValue)
             .put("title", title.trim())
             .put("topic", topic.trim())
             .put("learningLevel", learningLevel)
+            .put("maxParticipants", clampedCapacity)
+            .put("startCall", startCall)
             .put("audioMuted", audioMuted)
             .put("videoEnabled", videoEnabled)
-        if (maxParticipants != null) {
-            payload.put("maxParticipants", maxParticipants)
+        if (invitedUserIds.isNotEmpty()) {
+            payload.put("invitedUserIds", JSONArray(invitedUserIds.distinct()))
         }
         val data = requestJson("POST", "/api/calls/rooms", payload)
         parseJoinResult(data)
     }
+
+    suspend fun fetchRoomState(roomId: String): Result<CallRoomSummary> = safeCall {
+        val data = requestJson("GET", "/api/calls/rooms/$roomId")
+        parseRoom(data.getJSONObject("room"))
+    }
+
+    suspend fun addRoomMembers(roomId: String, userIds: List<String>): Result<CallRoomSummary> = safeCall {
+        val payload = JSONObject().put("userIds", JSONArray(userIds.distinct()))
+        val data = requestJson("POST", "/api/calls/rooms/$roomId/members", payload)
+        parseRoom(data.getJSONObject("room"))
+    }
+
+    suspend fun removeRoomMember(roomId: String, memberId: String): Result<CallRoomSummary> = safeCall {
+        val encoded = URLEncoder.encode(memberId, "UTF-8")
+        val data = requestJson("DELETE", "/api/calls/rooms/$roomId/members?memberId=$encoded")
+        parseRoom(data.getJSONObject("room"))
+    }
+
+    suspend fun fetchRoomMessages(
+        roomId: String,
+        chatRoomId: String? = null,
+        afterIso: String? = null
+    ): Result<TalkRoomMessagesResult> = safeCall {
+        val q = buildString {
+            append("?limit=50")
+            if (!afterIso.isNullOrBlank()) {
+                append("&after=").append(URLEncoder.encode(afterIso, "UTF-8"))
+            }
+        }
+        val data = try {
+            requestJson("GET", "/api/calls/rooms/$roomId/messages$q")
+        } catch (err: BackendApiException) {
+            if (err.httpStatus == 404 && !chatRoomId.isNullOrBlank()) {
+                requestJson("GET", "/api/chat/rooms/$chatRoomId/messages$q")
+            } else {
+                throw err
+            }
+        }
+        val msgArr = data.optJSONArray("messages") ?: JSONArray()
+        val callRoomObj = data.optJSONObject("callRoom")
+        TalkRoomMessagesResult(
+            aiConfigured = data.optBoolean("aiConfigured", false),
+            chatRoomId = data.optJSONObject("room")?.optString("id")?.takeIf { it.isNotBlank() } ?: chatRoomId,
+            callRoom = callRoomObj?.let { parseRoom(it) },
+            messages = List(msgArr.length()) { i -> ChatRepository.parseMessage(msgArr.getJSONObject(i)) }
+        )
+    }
+
+    suspend fun sendRoomMessage(
+        roomId: String,
+        chatRoomId: String? = null,
+        text: String,
+        replyToMessageId: String? = null,
+        autoCorrect: Boolean = true
+    ): Result<ChatMessageItem> = safeCall(NetworkClient.speaking) {
+        val payload = JSONObject()
+            .put("text", text.trim())
+            .put("autoCorrect", autoCorrect)
+        if (!replyToMessageId.isNullOrBlank()) {
+            payload.put("replyToMessageId", replyToMessageId)
+        }
+        val data = try {
+            requestJson("POST", "/api/calls/rooms/$roomId/messages", payload, NetworkClient.speaking)
+        } catch (err: BackendApiException) {
+            if (err.httpStatus == 404 && !chatRoomId.isNullOrBlank()) {
+                requestJson("POST", "/api/chat/rooms/$chatRoomId/messages", payload, NetworkClient.speaking)
+            } else {
+                throw err
+            }
+        }
+        ChatRepository.parseMessage(data.getJSONObject("message"))
+    }
+
+    suspend fun correctRoomMessage(messageId: String): Result<ChatMessageItem> =
+        safeCall(NetworkClient.speaking) {
+            val data = requestJson("POST", "/api/chat/messages/$messageId/correct", JSONObject(), NetworkClient.speaking)
+            ChatRepository.parseMessage(data.getJSONObject("message"))
+        }
 
     suspend fun joinRoom(
         roomId: String,
@@ -284,7 +372,10 @@ class CallRepository {
         requestJson("POST", "/api/calls/rooms/$roomId/signal", body).let { }
     }
 
-    private suspend fun <T> safeCall(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> safeCall(
+        client: OkHttpClient = NetworkClient.standard,
+        block: suspend () -> T
+    ): Result<T> = withContext(Dispatchers.IO) {
         try {
             Result.success(block())
         } catch (e: CancellationException) {
@@ -297,12 +388,14 @@ class CallRepository {
     private suspend fun requestJson(
         method: String,
         path: String,
-        body: JSONObject? = null
+        body: JSONObject? = null,
+        client: OkHttpClient = NetworkClient.standard
     ): JSONObject = NetworkClient.executeAuthorizedJson(
         method = method,
         path = path,
         body = body,
-        notFoundHint = "Video Call API not found on server (404). Deploy the latest backend to Vercel."
+        client = client,
+        notFoundHint = "Talk Room API not found on server (404). Deploy the latest backend to Vercel."
     )
 
     companion object {
@@ -337,7 +430,12 @@ class CallRepository {
 
         fun parseJoinResult(data: JSONObject): CallJoinResult {
             val room = parseRoom(data.getJSONObject("room"))
-            val transport = parseTransportSession(data.getJSONObject("transport"))
+            val transportObj = data.optJSONObject("transport")
+            val transport = if (transportObj != null) {
+                parseTransportSession(transportObj)
+            } else {
+                CallTransportSession()
+            }
             return CallJoinResult(room = room, transport = transport)
         }
 
@@ -395,13 +493,34 @@ class CallRepository {
                     isSelf = p.optBoolean("isSelf", false)
                 )
             }
+            val memberIdsArr = o.optJSONArray("memberIds") ?: JSONArray()
+            val memberIds = List(memberIdsArr.length()) { i -> memberIdsArr.optString(i) }
+                .filter { it.isNotBlank() }
+
+            val membersArr = o.optJSONArray("members") ?: JSONArray()
+            val members = List(membersArr.length()) { i ->
+                val m = membersArr.getJSONObject(i)
+                CallRoomMemberSummary(
+                    userId = m.optString("userId"),
+                    name = m.optString("name", "Student"),
+                    badge = m.optString("badge", "Student"),
+                    isHost = m.optBoolean("isHost", false),
+                    isSelf = m.optBoolean("isSelf", false)
+                )
+            }
+
             val mode = CallMode.fromApi(o.optString("mode"))
             val topic = o.optString("topic")
+            val defaultMax = if (mode.isOneOnOne) 2 else TalkRoomDefaults.MAX_CAPACITY
+            val memberCount = o.optInt(
+                "memberCount",
+                maxOf(members.size, memberIds.size, participants.size)
+            )
             return CallRoomSummary(
                 id = o.optString("id"),
                 mode = mode,
                 visibility = o.optString("visibility", "public"),
-                title = o.optString("title", "English Video Room"),
+                title = o.optString("title", "English Talk Room"),
                 topic = topic,
                 learningLevel = o.optString("learningLevel", "all"),
                 hostUserId = o.optString("hostUserId"),
@@ -409,15 +528,21 @@ class CallRepository {
                 targetUserId = o.optString("targetUserId").takeIf { it.isNotBlank() && it != "null" },
                 targetName = o.optString("targetName"),
                 roomCode = o.optString("roomCode"),
+                chatRoomId = o.optString("chatRoomId").takeIf { it.isNotBlank() && it != "null" },
                 status = o.optString("status", "active"),
                 endedReason = o.optString("endedReason"),
                 isRandom = o.optBoolean("isRandom", mode == CallMode.RANDOM || topic.contains("Random", ignoreCase = true)),
                 provider = CallProviderType.fromApi(o.optString("provider")),
-                maxParticipants = o.optInt("maxParticipants", 6),
+                maxParticipants = o.optInt("maxParticipants", defaultMax),
                 participantCount = o.optInt("participantCount", participants.size),
                 participants = participants,
+                memberIds = memberIds,
+                memberCount = memberCount,
+                members = members,
                 isHost = o.optBoolean("isHost", false),
+                isMember = o.optBoolean("isMember", false),
                 isJoined = o.optBoolean("isJoined", false),
+                callActive = o.optBoolean("callActive", participants.isNotEmpty()),
                 startedAt = o.optString("startedAt").takeIf { it.isNotBlank() && it != "null" },
                 createdAt = o.optString("createdAt"),
                 updatedAt = o.optString("updatedAt")

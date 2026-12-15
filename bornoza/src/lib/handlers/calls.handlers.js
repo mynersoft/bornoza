@@ -1,8 +1,10 @@
 import { ok } from "../response.js";
 import { withAuth } from "../../middleware/auth.js";
 import {
+  addCallRoomMembers,
   createCallRoom,
   getCallProviderConfigForUser,
+  getCallRoomMessages,
   getIncomingInvites,
   getRandomCallAvailability,
   joinCallRoom,
@@ -10,7 +12,9 @@ import {
   leaveCallRoom,
   listCallLobby,
   pollCallRoomState,
+  removeCallRoomMember,
   respondToCall,
+  sendCallRoomMessage,
   sendCallSignal,
   startRandomCall,
 } from "../../modules/calls/call.service.js";
@@ -129,4 +133,47 @@ export const postSignalCallRoom = withAuth(
     return ok(data, 201);
   },
   { limit: 300 }
+);
+
+export const postCallRoomMembers = withAuth(
+  async (request, { params, user }) => {
+    const { id } = await params;
+    const body = await readJson(request);
+    const data = await addCallRoomMembers(user, id, body);
+    return ok(data);
+  },
+  { limit: 40 }
+);
+
+export const deleteCallRoomMember = withAuth(
+  async (request, { params, user }) => {
+    const { id } = await params;
+    const { searchParams } = new URL(request.url);
+    const memberId = searchParams.get("memberId") || "";
+    const data = await removeCallRoomMember(user, id, memberId);
+    return ok(data);
+  },
+  { limit: 40 }
+);
+
+export const getCallRoomChatMessages = withAuth(
+  async (request, { params, user }) => {
+    const { id } = await params;
+    const { searchParams } = new URL(request.url);
+    const afterIso = searchParams.get("after") || undefined;
+    const limit = Number(searchParams.get("limit") || 50) || 50;
+    const data = await getCallRoomMessages(user, id, { afterIso, limit });
+    return ok(data);
+  },
+  { limit: 180 }
+);
+
+export const postCallRoomChatMessage = withAuth(
+  async (request, { params, user }) => {
+    const { id } = await params;
+    const body = await readJson(request);
+    const data = await sendCallRoomMessage(user, id, body);
+    return ok(data, 201);
+  },
+  { limit: 120 }
 );

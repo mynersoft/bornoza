@@ -6,16 +6,20 @@ import {
   buildCallInvitePushPayload,
   buildClientJoinTransportConfig,
   collectBusyUserIdsFromRooms,
+  collectTalkRoomMemberIds,
   generateSecureRoomCode,
   isOneOnOneCallMode,
   normalizeRoomCode,
+  normalizeTalkRoomCapacity,
   pickRandomFreeCandidate,
   resolveCallProviderConfig,
 } from "../../lib/callProvider.js";
 import CallRoom from "../../models/CallRoom.js";
 import CallSignal from "../../models/CallSignal.js";
 import ChatPresence from "../../models/ChatPresence.js";
+import ChatRoom from "../../models/ChatRoom.js";
 import User from "../../models/User.js";
+import { getRoomMessages, sendChatMessage } from "../chat/chat.service.js";
 
 const RINGING_TIMEOUT_MS = 65_000;
 const RANDOM_RINGING_TIMEOUT_MS = 25_000;
@@ -45,12 +49,74 @@ function isRoomMemberOrInvited(room, userIdStr) {
   if (!room || !userIdStr) return false;
   if (String(room.hostUserId) === userIdStr) return true;
   if (room.targetUserId && String(room.targetUserId) === userIdStr) return true;
+  if ((room.memberIds || []).some((id) => String(id) === userIdStr)) return true;
   if ((room.invitedUserIds || []).some((id) => String(id) === userIdStr)) return true;
   if ((room.participants || []).some((p) => String(p.userId) === userIdStr)) return true;
   return false;
 }
 
-function serializeCallRoom(room, currentUserIdStr) {
+async function hydrateRoomMembersMap(rooms = []) {
+  const idSet = new Set();
+  for (const room of rooms || []) {
+    if (!room || isOneOnOneCallMode(room.mode)) continue;
+    for (const mid of collectTalkRoomMemberIds(room)) {
+      if (mongoose.Types.ObjectId.isValid(mid)) idSet.add(mid);
+    }
+  }
+  if (idSet.size === 0) return new Map();
+  const users = await User.find({
+    _id: { $in: Array.from(idSet).map((id) => new mongoose.Types.ObjectId(id)) },
+    status: "active",
+  })
+    .select("_id name learningLevel role")
+    .lean();
+  return new Map(users.map((u) => [String(u._id), u]));
+}
+
+async function ensureLinkedChatRoom(room, actorUserDoc) {
+  const memberIdStrs = collectTalkRoomMemberIds(room);
+  const memberObjectIds = memberIdStrs
+    .filter((id) => mongoose.Types.ObjectId.isValid(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
+
+  if (room.linkedChatRoomId) {
+    const existingChat = await ChatRoom.findById(room.linkedChatRoomId).select("_id memberIds").lean();
+    if (existingChat) {
+      if (memberObjectIds.length > 0) {
+        await ChatRoom.updateOne(
+          { _id: existingChat._id },
+          {
+            $addToSet: { memberIds: { $each: memberObjectIds } },
+            $set: { maxMembers: Math.max(20, Number(room.maxParticipants || 20)) },
+          }
+        ).catch(() => {});
+      }
+      return existingChat._id;
+    }
+  }
+
+  const createdChat = await ChatRoom.create({
+    name: String(room.title || "Bornoza Talk Room").slice(0, 60),
+    slug: `talk-${String(room._id)}-${Date.now().toString(36)}`,
+    description: String(room.topic || "Bornoza Talk Room").slice(0, 200),
+    avatarEmoji: "🎙️",
+    roomType: "group",
+    createdBy: room.hostUserId || actorUserDoc?._id || null,
+    memberIds: memberObjectIds,
+    maxMembers: Math.max(20, Number(room.maxParticipants || 20)),
+    isDefault: false,
+  });
+
+  room.linkedChatRoomId = createdChat._id;
+  if (typeof room.save === "function") {
+    await room.save();
+  } else {
+    await CallRoom.updateOne({ _id: room._id }, { $set: { linkedChatRoomId: createdChat._id } });
+  }
+  return createdChat._id;
+}
+
+function serializeCallRoom(room, currentUserIdStr, memberUserMap = new Map()) {
   const uid = String(currentUserIdStr || "");
   const isHost = String(room.hostUserId) === uid;
   const participants = (room.participants || []).map((p) => ({
@@ -72,6 +138,32 @@ function serializeCallRoom(room, currentUserIdStr) {
   const canSeeRoomCode =
     room.mode === "group_private" && isRoomMemberOrInvited(room, uid);
 
+  const memberIds = isOneOnOneCallMode(room.mode)
+    ? [String(room.hostUserId), room.targetUserId ? String(room.targetUserId) : ""]
+        .filter(Boolean)
+    : collectTalkRoomMemberIds(room);
+
+  const participantById = new Map(participants.map((p) => [p.userId, p]));
+  const members = memberIds.map((mid) => {
+    const userDoc = memberUserMap.get(mid);
+    const activeParticipant = participantById.get(mid);
+    const fallbackName =
+      mid === String(room.hostUserId)
+        ? room.hostName || "Learner"
+        : mid === String(room.targetUserId || "")
+          ? room.targetName || "Learner"
+          : "Learner";
+    return {
+      userId: mid,
+      name: userDoc?.name || activeParticipant?.name || fallbackName,
+      badge: userDoc ? userBadgeLabel(userDoc) : activeParticipant?.badge || "Student",
+      isHost: mid === String(room.hostUserId),
+      isSelf: mid === uid,
+    };
+  });
+
+  const defaultMax = isOneOnOneCallMode(room.mode) ? 2 : 20;
+
   return {
     id: String(room._id),
     mode: room.mode,
@@ -88,9 +180,15 @@ function serializeCallRoom(room, currentUserIdStr) {
     status: room.status,
     endedReason: room.endedReason || "",
     provider: room.provider || "free_p2p",
-    maxParticipants: room.maxParticipants || 6,
+    maxParticipants: room.maxParticipants || defaultMax,
     participantCount: participants.length,
     participants,
+    chatRoomId: room.linkedChatRoomId ? String(room.linkedChatRoomId) : null,
+    memberIds,
+    memberCount: memberIds.length,
+    members,
+    isMember: memberIds.includes(uid),
+    callActive: participants.length > 0,
     isHost,
     isJoined: participants.some((p) => p.userId === uid),
     startedAt: room.startedAt ? new Date(room.startedAt).toISOString() : null,
@@ -144,6 +242,7 @@ export async function cleanupStaleCalls() {
 
   await CallRoom.updateMany(
     {
+      mode: { $in: ["direct", "random"] },
       status: "active",
       participants: { $size: 0 },
       updatedAt: { $lt: emptyCutoff },
@@ -217,6 +316,7 @@ export async function listCallLobby(userDoc) {
       status: "active",
       $or: [
         { hostUserId: userDoc._id },
+        { memberIds: userDoc._id },
         { invitedUserIds: userDoc._id },
         { "participants.userId": userDoc._id },
       ],
@@ -233,14 +333,15 @@ export async function listCallLobby(userDoc) {
       .lean(),
   ]);
 
+  const memberUserMap = await hydrateRoomMembersMap([...publicRooms, ...privateRooms]);
   const incomingInvites = directCalls
     .filter((r) => r.status === "ringing" && String(r.targetUserId) === uid)
     .map((r) => serializeCallRoom(r, uid));
 
   return {
     config: providerConfig,
-    publicRooms: publicRooms.map((r) => serializeCallRoom(r, uid)),
-    privateRooms: privateRooms.map((r) => serializeCallRoom(r, uid)),
+    publicRooms: publicRooms.map((r) => serializeCallRoom(r, uid, memberUserMap)),
+    privateRooms: privateRooms.map((r) => serializeCallRoom(r, uid, memberUserMap)),
     directCalls: directCalls.map((r) => serializeCallRoom(r, uid)),
     incomingInvites,
   };
@@ -372,7 +473,7 @@ export async function createCallRoom(userDoc, body = {}) {
     };
   }
 
-  // Group Public or Group Private
+  // Group Public or Group Private (Bornoza Talk Rooms: 10-20 students, persistent chat + call)
   const title = String(body?.title || "").trim();
   if (title.length < 2 || title.length > 80) {
     throw new AppError(400, "INVALID_ROOM_TITLE", "Room title must be 2 to 80 characters.");
@@ -380,14 +481,34 @@ export async function createCallRoom(userDoc, body = {}) {
   const topic = String(body?.topic || "").trim().slice(0, 160);
   const rawLevel = String(body?.learningLevel || "all").trim().toLowerCase();
   const learningLevel = VALID_LEVELS.has(rawLevel) ? rawLevel : "all";
-  const requestedMax = Number(body?.maxParticipants || providerConfig.maxGroupParticipants);
-  const maxParticipants = Math.max(
-    2,
-    Math.min(providerConfig.maxGroupParticipants, Number.isFinite(requestedMax) ? requestedMax : providerConfig.maxGroupParticipants)
-  );
+  const maxParticipants = normalizeTalkRoomCapacity(body?.maxParticipants);
 
+  const rawInviteIds = Array.isArray(body?.invitedUserIds)
+    ? body.invitedUserIds
+    : Array.isArray(body?.memberIds)
+      ? body.memberIds
+      : [];
+  const candidateInviteIds = Array.from(
+    new Set(
+      rawInviteIds
+        .map((raw) => String(raw || "").trim())
+        .filter((id) => id && id !== uid && mongoose.Types.ObjectId.isValid(id))
+    )
+  ).slice(0, Math.max(0, maxParticipants - 1));
+
+  const validInviteUsers = candidateInviteIds.length
+    ? await User.find({
+        _id: { $in: candidateInviteIds.map((id) => new mongoose.Types.ObjectId(id)) },
+        status: "active",
+      })
+        .select("_id name learningLevel role")
+        .lean()
+    : [];
+
+  const memberObjectIds = [userDoc._id, ...validInviteUsers.map((u) => u._id)];
   const isPrivate = mode === "group_private";
   const roomCode = isPrivate ? await generateUniqueRoomCode() : null;
+  const startCall = body?.startCall !== false;
 
   const created = await CallRoom.create({
     mode,
@@ -398,17 +519,21 @@ export async function createCallRoom(userDoc, body = {}) {
     hostUserId: userDoc._id,
     hostName: userDoc.name || "Learner",
     roomCode,
-    invitedUserIds: isPrivate ? [userDoc._id] : [],
-    participants: [selfParticipant],
+    memberIds: memberObjectIds,
+    invitedUserIds: isPrivate ? memberObjectIds : validInviteUsers.map((u) => u._id),
+    participants: startCall ? [selfParticipant] : [],
     maxParticipants,
     status: "active",
     provider: providerConfig.provider,
-    startedAt: new Date(),
+    startedAt: startCall ? new Date() : null,
   });
 
+  await ensureLinkedChatRoom(created, userDoc);
+
   const plain = created.toObject();
+  const memberUserMap = await hydrateRoomMembersMap([plain]);
   return {
-    room: serializeCallRoom(plain, uid),
+    room: serializeCallRoom(plain, uid, memberUserMap),
     transport: buildClientJoinTransportConfig({ room: plain, user: userDoc, env: process.env }),
   };
 }
@@ -421,8 +546,9 @@ async function joinRoomDocument(userDoc, room, { audioMuted = false, videoEnable
   );
   room.participants = activeParticipants;
 
+  const defaultMax = isOneOnOneCallMode(room.mode) ? 2 : 20;
   const existingIdx = room.participants.findIndex((p) => String(p.userId) === uid);
-  if (existingIdx < 0 && room.participants.length >= (room.maxParticipants || 6)) {
+  if (existingIdx < 0 && room.participants.length >= (room.maxParticipants || defaultMax)) {
     throw new AppError(409, "ROOM_FULL", "This call room is currently full.");
   }
 
@@ -442,8 +568,22 @@ async function joinRoomDocument(userDoc, room, { audioMuted = false, videoEnable
     });
   }
 
-  if (room.mode === "group_private" && !(room.invitedUserIds || []).some((id) => String(id) === uid)) {
-    room.invitedUserIds.push(userDoc._id);
+  if (!isOneOnOneCallMode(room.mode)) {
+    if (!Array.isArray(room.memberIds)) room.memberIds = [];
+    if (!room.memberIds.some((id) => String(id) === uid)) {
+      if (room.memberIds.length < (room.maxParticipants || 20)) {
+        room.memberIds.push(userDoc._id);
+      }
+    }
+    if (room.mode === "group_private" && !(room.invitedUserIds || []).some((id) => String(id) === uid)) {
+      room.invitedUserIds.push(userDoc._id);
+    }
+    if (room.linkedChatRoomId) {
+      await ChatRoom.updateOne(
+        { _id: room.linkedChatRoomId },
+        { $addToSet: { memberIds: userDoc._id } }
+      ).catch(() => {});
+    }
   }
   if (isOneOnOneCallMode(room.mode) && room.status === "ringing" && String(room.targetUserId) === uid) {
     room.status = "active";
@@ -452,8 +592,11 @@ async function joinRoomDocument(userDoc, room, { audioMuted = false, videoEnable
 
   await room.save();
   const plain = room.toObject();
+  const memberUserMap = isOneOnOneCallMode(plain.mode)
+    ? new Map()
+    : await hydrateRoomMembersMap([plain]);
   return {
-    room: serializeCallRoom(plain, uid),
+    room: serializeCallRoom(plain, uid, memberUserMap),
     transport: buildClientJoinTransportConfig({ room: plain, user: userDoc, env: process.env }),
   };
 }
@@ -605,16 +748,21 @@ export async function leaveCallRoom(userDoc, roomIdRaw, body = {}) {
 
   room.participants = remaining;
   const endRoomRequested = Boolean(body?.endRoom) && String(room.hostUserId) === uid;
-  if (isOneOnOneCallMode(room.mode) || endRoomRequested || remaining.length === 0) {
+  if (isOneOnOneCallMode(room.mode) || endRoomRequested) {
     room.status = "ended";
     room.endedReason = endRoomRequested ? "host_ended" : "completed";
     room.endedAt = new Date();
   }
   await room.save();
 
+  const plain = room.toObject();
+  const memberUserMap = isOneOnOneCallMode(plain.mode)
+    ? new Map()
+    : await hydrateRoomMembersMap([plain]);
+
   return {
     left: true,
-    room: serializeCallRoom(room.toObject(), uid),
+    room: serializeCallRoom(plain, uid, memberUserMap),
   };
 }
 
@@ -826,9 +974,14 @@ export async function pollCallRoomState(
     .limit(100)
     .lean();
 
+  const plain = room.toObject();
+  const memberUserMap = isOneOnOneCallMode(plain.mode)
+    ? new Map()
+    : await hydrateRoomMembersMap([plain]);
+
   return {
     serverTime: now.toISOString(),
-    room: serializeCallRoom(room.toObject(), uid),
+    room: serializeCallRoom(plain, uid, memberUserMap),
     signals: signals.map((s) => ({
       id: String(s._id),
       roomId: String(s.roomId),
@@ -884,4 +1037,182 @@ export async function sendCallSignal(userDoc, roomIdRaw, body = {}) {
     signalId: String(created._id),
     createdAt: created.createdAt ? new Date(created.createdAt).toISOString() : new Date().toISOString(),
   };
+}
+
+export async function addCallRoomMembers(userDoc, roomIdRaw, body = {}) {
+  const roomId = assertCallObjectId(roomIdRaw, "roomId");
+  const uid = String(userDoc._id);
+  const room = await CallRoom.findById(roomId);
+  if (!room) throw new AppError(404, "CALL_NOT_FOUND", "Talk room not found.");
+  if (isOneOnOneCallMode(room.mode)) {
+    throw new AppError(400, "INVALID_ROOM_MODE", "Cannot add members to a 1-on-1 call.");
+  }
+  if (room.status === "ended" || room.status === "declined" || room.status === "missed") {
+    throw new AppError(409, "CALL_ENDED", "This room has already ended.");
+  }
+
+  const allowed = room.mode === "group_public" || isRoomMemberOrInvited(room, uid);
+  if (!allowed) {
+    throw new AppError(403, "FORBIDDEN", "Only room members can invite students.");
+  }
+
+  const rawIds = Array.isArray(body?.userIds)
+    ? body.userIds
+    : body?.userId
+      ? [body.userId]
+      : [];
+  const currentIds = new Set(collectTalkRoomMemberIds(room));
+  const candidateIds = Array.from(
+    new Set(
+      rawIds
+        .map((id) => String(id || "").trim())
+        .filter((id) => id && !currentIds.has(id) && mongoose.Types.ObjectId.isValid(id))
+    )
+  );
+
+  const maxParticipants = room.maxParticipants || 20;
+  if (currentIds.size >= maxParticipants) {
+    throw new AppError(409, "ROOM_FULL", `This room already has the maximum ${maxParticipants} students.`);
+  }
+  if (currentIds.size + candidateIds.length > maxParticipants) {
+    throw new AppError(
+      409,
+      "ROOM_CAPACITY_EXCEEDED",
+      `You can add at most ${maxParticipants - currentIds.size} more student(s) to this room.`
+    );
+  }
+
+  const validUsers = candidateIds.length
+    ? await User.find({
+        _id: { $in: candidateIds.map((id) => new mongoose.Types.ObjectId(id)) },
+        status: "active",
+      })
+        .select("_id name learningLevel role")
+        .lean()
+    : [];
+
+  if (!Array.isArray(room.memberIds)) room.memberIds = [];
+  for (const existingStr of currentIds) {
+    if (
+      mongoose.Types.ObjectId.isValid(existingStr) &&
+      !room.memberIds.some((id) => String(id) === existingStr)
+    ) {
+      room.memberIds.push(new mongoose.Types.ObjectId(existingStr));
+    }
+  }
+  for (const u of validUsers) {
+    if (!room.memberIds.some((id) => String(id) === String(u._id))) {
+      room.memberIds.push(u._id);
+    }
+    if (room.mode === "group_private" && !(room.invitedUserIds || []).some((id) => String(id) === String(u._id))) {
+      room.invitedUserIds.push(u._id);
+    }
+  }
+
+  await ensureLinkedChatRoom(room, userDoc);
+  await room.save();
+
+  const plain = room.toObject();
+  const memberUserMap = await hydrateRoomMembersMap([plain]);
+  return {
+    addedCount: validUsers.length,
+    room: serializeCallRoom(plain, uid, memberUserMap),
+  };
+}
+
+export async function removeCallRoomMember(userDoc, roomIdRaw, targetUserIdRaw) {
+  const roomId = assertCallObjectId(roomIdRaw, "roomId");
+  const targetId = assertCallObjectId(targetUserIdRaw, "memberId");
+  const uid = String(userDoc._id);
+  const targetStr = String(targetId);
+
+  const room = await CallRoom.findById(roomId);
+  if (!room) throw new AppError(404, "CALL_NOT_FOUND", "Talk room not found.");
+  if (isOneOnOneCallMode(room.mode)) {
+    throw new AppError(400, "INVALID_ROOM_MODE", "Cannot remove members from a 1-on-1 call.");
+  }
+
+  const isHost = String(room.hostUserId) === uid;
+  if (!isHost && targetStr !== uid) {
+    throw new AppError(403, "FORBIDDEN", "Only the host can remove another student.");
+  }
+  if (targetStr === String(room.hostUserId)) {
+    throw new AppError(400, "INVALID_MEMBER_OPERATION", "Host cannot be removed from their own room.");
+  }
+
+  room.memberIds = (room.memberIds || []).filter((id) => String(id) !== targetStr);
+  room.invitedUserIds = (room.invitedUserIds || []).filter((id) => String(id) !== targetStr);
+  room.participants = (room.participants || []).filter((p) => String(p.userId) !== targetStr);
+  await room.save();
+
+  if (room.linkedChatRoomId) {
+    await ChatRoom.updateOne(
+      { _id: room.linkedChatRoomId },
+      { $pull: { memberIds: targetId } }
+    ).catch(() => {});
+  }
+
+  const plain = room.toObject();
+  const memberUserMap = await hydrateRoomMembersMap([plain]);
+  return {
+    removed: true,
+    room: serializeCallRoom(plain, uid, memberUserMap),
+  };
+}
+
+export async function getCallRoomMessages(userDoc, roomIdRaw, { afterIso, limit = 50 } = {}) {
+  const roomId = assertCallObjectId(roomIdRaw, "roomId");
+  const uid = String(userDoc._id);
+  const room = await CallRoom.findById(roomId);
+  if (!room) throw new AppError(404, "CALL_NOT_FOUND", "Talk room not found.");
+  if (isOneOnOneCallMode(room.mode)) {
+    throw new AppError(400, "INVALID_ROOM_MODE", "Room chat is only available in Talk rooms.");
+  }
+
+  const hasAccess = room.mode === "group_public" || isRoomMemberOrInvited(room, uid);
+  if (!hasAccess) {
+    throw new AppError(403, "FORBIDDEN", "You do not have access to this Talk room.");
+  }
+
+  const chatRoomId = await ensureLinkedChatRoom(room, userDoc);
+  const chatResult = await getRoomMessages(userDoc, chatRoomId, { afterIso, limit });
+  const plain = room.toObject();
+  const memberUserMap = await hydrateRoomMembersMap([plain]);
+
+  return {
+    ...chatResult,
+    callRoom: serializeCallRoom(plain, uid, memberUserMap),
+  };
+}
+
+export async function sendCallRoomMessage(userDoc, roomIdRaw, body = {}) {
+  const roomId = assertCallObjectId(roomIdRaw, "roomId");
+  const uid = String(userDoc._id);
+  const room = await CallRoom.findById(roomId);
+  if (!room) throw new AppError(404, "CALL_NOT_FOUND", "Talk room not found.");
+  if (isOneOnOneCallMode(room.mode)) {
+    throw new AppError(400, "INVALID_ROOM_MODE", "Room chat is only available in Talk rooms.");
+  }
+  if (room.status === "ended" || room.status === "declined" || room.status === "missed") {
+    throw new AppError(409, "CALL_ENDED", "This Talk room has ended.");
+  }
+
+  const hasAccess = room.mode === "group_public" || isRoomMemberOrInvited(room, uid);
+  if (!hasAccess) {
+    throw new AppError(403, "FORBIDDEN", "You do not have access to this Talk room.");
+  }
+
+  if (!Array.isArray(room.memberIds)) room.memberIds = [];
+  if (!room.memberIds.some((id) => String(id) === uid)) {
+    if (room.memberIds.length >= (room.maxParticipants || 20)) {
+      throw new AppError(409, "ROOM_FULL", "This Talk room has reached its member capacity.");
+    }
+    room.memberIds.push(userDoc._id);
+  }
+
+  const chatRoomId = await ensureLinkedChatRoom(room, userDoc);
+  room.updatedAt = new Date();
+  await room.save();
+
+  return sendChatMessage(userDoc, chatRoomId, body);
 }

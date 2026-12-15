@@ -20,8 +20,10 @@ import com.example.domain.model.CallProviderConfig
 import com.example.domain.model.CallProviderType
 import com.example.domain.model.CallRoomSummary
 import com.example.domain.model.CallTransportSession
+import com.example.domain.model.ChatMessageItem
 import com.example.domain.model.ChatStudentSummary
 import com.example.domain.model.RandomCallAvailabilitySnapshot
+import com.example.domain.model.TalkRoomDefaults
 import com.example.feature.call.engine.CallConnectionPhase
 import com.example.feature.call.engine.CallEngine
 import com.example.feature.call.engine.CallEngineFactory
@@ -66,6 +68,20 @@ data class ActiveCallUiState(
     val error: String? = null
 )
 
+data class TalkRoomUiState(
+    val room: CallRoomSummary? = null,
+    val messages: List<ChatMessageItem> = emptyList(),
+    val aiConfigured: Boolean = false,
+    val loadingMessages: Boolean = false,
+    val sendingMessage: Boolean = false,
+    val updatingMembers: Boolean = false,
+    val autoCorrectEnabled: Boolean = true,
+    val replyingTo: ChatMessageItem? = null,
+    val correctingIds: Set<String> = emptySet(),
+    val pendingChatRoomId: String? = null,
+    val error: String? = null
+)
+
 class CallViewModel(
     private val callRepo: CallRepository = CallRepository(),
     private val chatRepo: ChatRepository = ChatRepository()
@@ -77,6 +93,9 @@ class CallViewModel(
     private val _activeCall = MutableStateFlow(ActiveCallUiState())
     val activeCall: StateFlow<ActiveCallUiState> = _activeCall.asStateFlow()
 
+    private val _talkRoom = MutableStateFlow(TalkRoomUiState())
+    val talkRoom: StateFlow<TalkRoomUiState> = _talkRoom.asStateFlow()
+
     private val _activeEngine = MutableStateFlow<CallEngine?>(null)
     val activeEngine: StateFlow<CallEngine?> = _activeEngine.asStateFlow()
 
@@ -84,6 +103,7 @@ class CallViewModel(
     val randomAvailability: StateFlow<RandomCallAvailabilitySnapshot> = _randomAvailability.asStateFlow()
 
     private var pollJob: Job? = null
+    private var talkRoomPollJob: Job? = null
     private var timerJob: Job? = null
     private var engineStateJob: Job? = null
     private var engineByeJob: Job? = null
@@ -128,12 +148,28 @@ class CallViewModel(
                             error = null
                         )
                     }
+                    val currentTalkId = _talkRoom.value.room?.id
+                    if (!currentTalkId.isNullOrBlank()) {
+                        val updatedTalk = (snap.publicRooms + snap.privateRooms)
+                            .firstOrNull { it.id == currentTalkId }
+                        if (updatedTalk != null) {
+                            _talkRoom.update { it.copy(room = updatedTalk) }
+                        }
+                    }
+                    val pendingChatId = _talkRoom.value.pendingChatRoomId
+                    if (!pendingChatId.isNullOrBlank()) {
+                        val matched = (snap.publicRooms + snap.privateRooms)
+                            .firstOrNull { it.chatRoomId == pendingChatId || it.id == pendingChatId }
+                        if (matched != null) {
+                            openTalkRoom(matched)
+                        }
+                    }
                 }
                 .onFailure { err ->
                     _lobby.update {
                         it.copy(
                             loading = false,
-                            error = if (silent) it.error else (err.message ?: "Failed to load video rooms.")
+                            error = if (silent) it.error else (err.message ?: "Failed to load Talk rooms.")
                         )
                     }
                 }
@@ -388,6 +424,286 @@ class CallViewModel(
         }
     }
 
+    fun createTalkRoom(
+        mode: CallMode,
+        title: String,
+        topic: String,
+        learningLevel: String,
+        maxParticipants: Int,
+        selectedStudentIds: List<String>,
+        startCallNow: Boolean = false,
+        context: Context? = null,
+        videoEnabled: Boolean = true,
+        onCreated: () -> Unit = {}
+    ) {
+        if (_lobby.value.busy || title.trim().length < 2) return
+        resetRandomSessionState()
+        val capacity = TalkRoomDefaults.clampCapacity(maxParticipants)
+        val cappedInviteIds = selectedStudentIds
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take((capacity - 1).coerceAtLeast(0))
+
+        viewModelScope.launch {
+            _lobby.update { it.copy(busy = true, error = null) }
+            callRepo.createGroupRoom(
+                mode = mode,
+                title = title,
+                topic = topic,
+                learningLevel = learningLevel,
+                maxParticipants = capacity,
+                invitedUserIds = cappedInviteIds,
+                startCall = startCallNow,
+                audioMuted = false,
+                videoEnabled = videoEnabled
+            )
+                .onSuccess { joined ->
+                    _lobby.update { it.copy(busy = false) }
+                    onCreated()
+                    openTalkRoom(joined.room)
+                    loadLobby(silent = true)
+                    if (startCallNow && context != null) {
+                        beginEngineSession(
+                            appContext = context.applicationContext,
+                            room = joined.room,
+                            transport = joined.transport,
+                            audioMuted = false,
+                            videoEnabled = videoEnabled,
+                            isRandomSession = false
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _lobby.update {
+                        it.copy(busy = false, error = err.message ?: "Unable to create Talk room.")
+                    }
+                }
+        }
+    }
+
+    fun openTalkRoom(room: CallRoomSummary) {
+        val prevId = _talkRoom.value.room?.id
+        _talkRoom.update {
+            TalkRoomUiState(
+                room = room,
+                messages = if (prevId == room.id) it.messages else emptyList(),
+                aiConfigured = it.aiConfigured,
+                loadingMessages = prevId != room.id || it.messages.isEmpty(),
+                autoCorrectEnabled = it.autoCorrectEnabled,
+                replyingTo = if (prevId == room.id) it.replyingTo else null,
+                pendingChatRoomId = null
+            )
+        }
+        startTalkRoomPolling(room.id)
+    }
+
+    fun openTalkRoomByChatId(chatRoomId: String) {
+        val target = chatRoomId.trim()
+        if (target.isEmpty()) return
+        val existing = (_lobby.value.publicRooms + _lobby.value.privateRooms)
+            .firstOrNull { it.chatRoomId == target || it.id == target }
+        if (existing != null) {
+            openTalkRoom(existing)
+        } else {
+            _talkRoom.update { it.copy(pendingChatRoomId = target) }
+            loadLobby(silent = false)
+        }
+    }
+
+    fun closeTalkRoom() {
+        if (_activeCall.value.room == null) {
+            talkRoomPollJob?.cancel()
+            talkRoomPollJob = null
+        }
+        _talkRoom.value = TalkRoomUiState(autoCorrectEnabled = _talkRoom.value.autoCorrectEnabled)
+    }
+
+    private fun startTalkRoomPolling(roomId: String) {
+        talkRoomPollJob?.cancel()
+        talkRoomPollJob = viewModelScope.launch {
+            while (isActive && (_talkRoom.value.room?.id == roomId || _activeCall.value.room?.id == roomId)) {
+                val chatRoomId = _talkRoom.value.room?.chatRoomId ?: _activeCall.value.room?.chatRoomId
+                callRepo.fetchRoomMessages(roomId = roomId, chatRoomId = chatRoomId)
+                    .onSuccess { res ->
+                        _talkRoom.update { st ->
+                            val updatedRoom = res.callRoom ?: st.room
+                            st.copy(
+                                room = updatedRoom,
+                                messages = res.messages,
+                                aiConfigured = res.aiConfigured,
+                                loadingMessages = false
+                            )
+                        }
+                        res.callRoom?.let { updated -> updateRoomInLobbyList(updated) }
+                    }
+                    .onFailure { err ->
+                        _talkRoom.update { st ->
+                            st.copy(
+                                loadingMessages = false,
+                                error = if (st.messages.isEmpty()) (err.message ?: "Unable to load room messages.") else st.error
+                            )
+                        }
+                    }
+                delay(2500L)
+            }
+        }
+    }
+
+    fun addStudentsToSelectedRoom(userIds: List<String>, onDone: () -> Unit = {}) {
+        val room = _talkRoom.value.room ?: return
+        val cleaned = userIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty() || _talkRoom.value.updatingMembers) return
+        viewModelScope.launch {
+            _talkRoom.update { it.copy(updatingMembers = true, error = null) }
+            callRepo.addRoomMembers(room.id, cleaned)
+                .onSuccess { updatedRoom ->
+                    _talkRoom.update { it.copy(updatingMembers = false, room = updatedRoom) }
+                    updateRoomInLobbyList(updatedRoom)
+                    onDone()
+                }
+                .onFailure { err ->
+                    _talkRoom.update {
+                        it.copy(updatingMembers = false, error = err.message ?: "Could not add students.")
+                    }
+                }
+        }
+    }
+
+    fun removeMemberFromSelectedRoom(memberId: String) {
+        val room = _talkRoom.value.room ?: return
+        if (memberId.isBlank() || _talkRoom.value.updatingMembers) return
+        viewModelScope.launch {
+            _talkRoom.update { it.copy(updatingMembers = true, error = null) }
+            callRepo.removeRoomMember(room.id, memberId)
+                .onSuccess { updatedRoom ->
+                    _talkRoom.update { it.copy(updatingMembers = false, room = updatedRoom) }
+                    updateRoomInLobbyList(updatedRoom)
+                }
+                .onFailure { err ->
+                    _talkRoom.update {
+                        it.copy(updatingMembers = false, error = err.message ?: "Could not remove student.")
+                    }
+                }
+        }
+    }
+
+    fun sendTalkRoomMessage(text: String) {
+        val room = _talkRoom.value.room ?: _activeCall.value.room ?: return
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || _talkRoom.value.sendingMessage) return
+        val replyId = _talkRoom.value.replyingTo?.id
+        val autoCorrect = _talkRoom.value.autoCorrectEnabled
+
+        viewModelScope.launch {
+            _talkRoom.update { it.copy(sendingMessage = true, error = null) }
+            callRepo.sendRoomMessage(
+                roomId = room.id,
+                chatRoomId = room.chatRoomId,
+                text = trimmed,
+                replyToMessageId = replyId,
+                autoCorrect = autoCorrect
+            )
+                .onSuccess { msg ->
+                    _talkRoom.update { st ->
+                        val nextMsgs = if (st.messages.any { it.id == msg.id }) {
+                            st.messages.map { if (it.id == msg.id) msg else it }
+                        } else {
+                            st.messages + msg
+                        }
+                        st.copy(
+                            sendingMessage = false,
+                            messages = nextMsgs,
+                            replyingTo = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _talkRoom.update {
+                        it.copy(sendingMessage = false, error = err.message ?: "Failed to send message.")
+                    }
+                }
+        }
+    }
+
+    fun requestTalkRoomAiCorrection(messageId: String) {
+        if (messageId.isBlank() || _talkRoom.value.correctingIds.contains(messageId)) return
+        viewModelScope.launch {
+            _talkRoom.update { it.copy(correctingIds = it.correctingIds + messageId) }
+            callRepo.correctRoomMessage(messageId)
+                .onSuccess { updated ->
+                    _talkRoom.update { st ->
+                        st.copy(
+                            correctingIds = st.correctingIds - messageId,
+                            messages = st.messages.map { if (it.id == messageId) updated else it }
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _talkRoom.update {
+                        it.copy(
+                            correctingIds = it.correctingIds - messageId,
+                            error = err.message ?: "Grammar check unavailable."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun setTalkRoomReplyTarget(message: ChatMessageItem?) {
+        _talkRoom.update { it.copy(replyingTo = message) }
+    }
+
+    fun toggleTalkRoomAutoCorrect() {
+        _talkRoom.update { it.copy(autoCorrectEnabled = !it.autoCorrectEnabled) }
+    }
+
+    fun clearTalkRoomError() {
+        _talkRoom.update { it.copy(error = null) }
+    }
+
+    fun startOrJoinSelectedRoomCall(
+        context: Context,
+        videoEnabled: Boolean,
+        audioMuted: Boolean = false
+    ) {
+        val room = _talkRoom.value.room ?: return
+        joinRoom(
+            context = context,
+            roomId = room.id,
+            roomCode = room.roomCode.takeIf { it.isNotBlank() },
+            audioMuted = audioMuted,
+            videoEnabled = videoEnabled
+        )
+    }
+
+    fun endSelectedTalkRoom() {
+        val room = _talkRoom.value.room ?: return
+        viewModelScope.launch {
+            _lobby.update { it.copy(busy = true) }
+            callRepo.leaveRoom(room.id, endRoom = true)
+                .onSuccess {
+                    _lobby.update { it.copy(busy = false) }
+                    closeTalkRoom()
+                    loadLobby(silent = true)
+                }
+                .onFailure { err ->
+                    _lobby.update { it.copy(busy = false) }
+                    _talkRoom.update { it.copy(error = err.message ?: "Could not end room.") }
+                }
+        }
+    }
+
+    private fun updateRoomInLobbyList(updated: CallRoomSummary) {
+        _lobby.update { st ->
+            if (updated.mode == CallMode.GROUP_PRIVATE) {
+                st.copy(privateRooms = st.privateRooms.map { if (it.id == updated.id) updated else it })
+            } else if (updated.mode == CallMode.GROUP_PUBLIC) {
+                st.copy(publicRooms = st.publicRooms.map { if (it.id == updated.id) updated else it })
+            } else st
+        }
+    }
+
     fun createGroupRoom(
         context: Context,
         mode: CallMode,
@@ -398,37 +714,18 @@ class CallViewModel(
         videoEnabled: Boolean = true,
         onCreated: () -> Unit = {}
     ) {
-        if (_lobby.value.busy || title.trim().length < 2) return
-        resetRandomSessionState()
-        val appContext = context.applicationContext
-        viewModelScope.launch {
-            _lobby.update { it.copy(busy = true, error = null) }
-            callRepo.createGroupRoom(
-                mode = mode,
-                title = title,
-                topic = topic,
-                learningLevel = learningLevel,
-                audioMuted = audioMuted,
-                videoEnabled = videoEnabled
-            )
-                .onSuccess { joined ->
-                    _lobby.update { it.copy(busy = false) }
-                    onCreated()
-                    beginEngineSession(
-                        appContext = appContext,
-                        room = joined.room,
-                        transport = joined.transport,
-                        audioMuted = audioMuted,
-                        videoEnabled = videoEnabled,
-                        isRandomSession = false
-                    )
-                }
-                .onFailure { err ->
-                    _lobby.update {
-                        it.copy(busy = false, error = err.message ?: "Unable to create video room.")
-                    }
-                }
-        }
+        createTalkRoom(
+            mode = mode,
+            title = title,
+            topic = topic,
+            learningLevel = learningLevel,
+            maxParticipants = TalkRoomDefaults.MAX_CAPACITY,
+            selectedStudentIds = emptyList(),
+            startCallNow = true,
+            context = context,
+            videoEnabled = videoEnabled,
+            onCreated = onCreated
+        )
     }
 
     fun joinRoom(
@@ -692,6 +989,9 @@ class CallViewModel(
                             room = updatedRoom.copy(isRandom = it.room?.isRandom == true || updatedRoom.isRandom)
                         )
                     }
+                    if (_talkRoom.value.room?.id == updatedRoom.id) {
+                        _talkRoom.update { it.copy(room = updatedRoom) }
+                    }
 
                     // Auto-skip to next free student if random partner doesn't answer within timeout
                     if (isRandomSessionActive &&
@@ -940,6 +1240,8 @@ class CallViewModel(
     }
 
     override fun onCleared() {
+        talkRoomPollJob?.cancel()
+        talkRoomPollJob = null
         resetRandomSessionState()
         tearDownEngineOnly()
         super.onCleared()

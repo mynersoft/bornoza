@@ -245,49 +245,49 @@ class ChatRepository {
         )
     }
 
-    private fun parseMessage(o: JSONObject): ChatMessageItem {
-        val replyObj = o.optJSONObject("replyTo")
-        val reply = if (replyObj != null && !replyObj.optString("messageId").isNullOrBlank()) {
-            ChatReplyQuote(
-                messageId = replyObj.optString("messageId"),
-                senderName = replyObj.optString("senderName", "Learner"),
-                textPreview = replyObj.optString("textPreview")
+    companion object {
+        private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        fun parseMessage(o: JSONObject): ChatMessageItem {
+            val replyObj = o.optJSONObject("replyTo")
+            val reply = if (replyObj != null && !replyObj.optString("messageId").isNullOrBlank()) {
+                ChatReplyQuote(
+                    messageId = replyObj.optString("messageId"),
+                    senderName = replyObj.optString("senderName", "Learner"),
+                    textPreview = replyObj.optString("textPreview")
+                )
+            } else null
+
+            val aiObj = o.optJSONObject("aiCorrection")
+            val tokensArr = aiObj?.optJSONArray("tokens") ?: JSONArray()
+            val ai = if (aiObj != null) {
+                ChatAiCorrection(
+                    status = aiObj.optString("status", "none"),
+                    hasMistake = aiObj.optBoolean("hasMistake", false),
+                    correctedText = aiObj.optString("correctedText"),
+                    tokens = List(tokensArr.length()) { i ->
+                        val t = tokensArr.getJSONObject(i)
+                        ChatCorrectionToken(
+                            text = t.optString("text"),
+                            changed = t.optBoolean("changed", false)
+                        )
+                    },
+                    explanationBn = aiObj.optString("explanationBn")
+                )
+            } else ChatAiCorrection()
+
+            return ChatMessageItem(
+                id = o.optString("id"),
+                roomId = o.optString("roomId"),
+                senderId = o.optString("senderId"),
+                senderName = o.optString("senderName", "Learner"),
+                senderBadge = o.optString("senderBadge"),
+                isMine = o.optBoolean("isMine", false),
+                text = o.optString("text"),
+                replyTo = reply,
+                aiCorrection = ai,
+                createdAt = o.optString("createdAt")
             )
-        } else null
-
-        val aiObj = o.optJSONObject("aiCorrection")
-        val tokensArr = aiObj?.optJSONArray("tokens") ?: JSONArray()
-        val ai = if (aiObj != null) {
-            ChatAiCorrection(
-                status = aiObj.optString("status", "none"),
-                hasMistake = aiObj.optBoolean("hasMistake", false),
-                correctedText = aiObj.optString("correctedText"),
-                tokens = List(tokensArr.length()) { i ->
-                    val t = tokensArr.getJSONObject(i)
-                    ChatCorrectionToken(
-                        text = t.optString("text"),
-                        changed = t.optBoolean("changed", false)
-                    )
-                },
-                explanationBn = aiObj.optString("explanationBn")
-            )
-        } else ChatAiCorrection()
-
-        return ChatMessageItem(
-            id = o.optString("id"),
-            roomId = o.optString("roomId"),
-            senderId = o.optString("senderId"),
-            senderName = o.optString("senderName", "Learner"),
-            senderBadge = o.optString("senderBadge"),
-            isMine = o.optBoolean("isMine", false),
-            text = o.optString("text"),
-            replyTo = reply,
-            aiCorrection = ai,
-            createdAt = o.optString("createdAt")
-        )
-    }
-
-    private companion object {
-        val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+        }
     }
 }

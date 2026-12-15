@@ -62,6 +62,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -71,6 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,16 +104,60 @@ import com.example.domain.model.CallRoomSummary
 import com.example.domain.model.ChatStudentSummary
 import com.example.ui.theme.LocalIsDarkTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoCallRoute(
     callViewModel: CallViewModel,
+    openCreateRoomInitially: Boolean = false,
+    onConsumeCreateRoomInitially: () -> Unit = {},
     onOpenRandomVideoCall: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val lobbyState by callViewModel.lobby.collectAsStateWithLifecycle()
     val activeState by callViewModel.activeCall.collectAsStateWithLifecycle()
+    val talkRoomState by callViewModel.talkRoom.collectAsStateWithLifecycle()
     val activeEngine by callViewModel.activeEngine.collectAsStateWithLifecycle()
+
+    var showInCallChatSheet by rememberSaveable { mutableStateOf(false) }
+    var showCallPermDialog by remember { mutableStateOf(false) }
+    var pendingCallWithPerms by remember { mutableStateOf<((videoEnabled: Boolean) -> Unit)?>(null) }
+
+    val routePermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val micGranted = result[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val camGranted = result[Manifest.permission.CAMERA] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val action = pendingCallWithPerms
+        pendingCallWithPerms = null
+        if (micGranted && action != null) {
+            action(camGranted)
+        } else if (!micGranted) {
+            showCallPermDialog = true
+        }
+    }
+
+    val runRouteWithCallPermissions: ((videoEnabled: Boolean) -> Unit) -> Unit = { action ->
+        val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val hasCam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (hasMic && hasCam) {
+            action(true)
+        } else {
+            val micPermanent = !hasMic && isPermissionPermanentlyDenied(context, Manifest.permission.RECORD_AUDIO)
+            if (micPermanent) {
+                showCallPermDialog = true
+            } else {
+                pendingCallWithPerms = action
+                markPermissionRequested(context, Manifest.permission.RECORD_AUDIO)
+                markPermissionRequested(context, Manifest.permission.CAMERA)
+                routePermissionsLauncher.launch(
+                    arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+                )
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         callViewModel.loadLobby()
@@ -119,6 +165,7 @@ fun VideoCallRoute(
     }
 
     if ((activeState.room != null || activeState.isSearchingNextRandom) && !activeState.isMinimized) {
+        val activeRoom = activeState.room
         ActiveCallScreen(
             state = activeState,
             engine = activeEngine,
@@ -127,11 +174,97 @@ fun VideoCallRoute(
             onSwitchCamera = { callViewModel.switchCamera() },
             onToggleSpeaker = { callViewModel.toggleSpeakerphone() },
             onSkipNextRandom = { callViewModel.skipToNextRandomPartner() },
+            onOpenRoomChat = if (activeRoom != null && !activeRoom.mode.isOneOnOne) {
+                {
+                    if (talkRoomState.room?.id != activeRoom.id) {
+                        callViewModel.openTalkRoom(activeRoom)
+                    }
+                    showInCallChatSheet = true
+                }
+            } else null,
             onMinimizeCall = {
+                showInCallChatSheet = false
                 callViewModel.minimizeCall()
                 onBack()
             },
-            onLeaveCall = { endForAll -> callViewModel.leaveActiveCall(endRoomForAll = endForAll) }
+            onLeaveCall = { endForAll ->
+                showInCallChatSheet = false
+                callViewModel.leaveActiveCall(endRoomForAll = endForAll)
+            }
+        )
+
+        if (showInCallChatSheet && activeRoom != null && !activeRoom.mode.isOneOnOne) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val isDark = LocalIsDarkTheme.current
+            ModalBottomSheet(
+                onDismissRequest = { showInCallChatSheet = false },
+                sheetState = sheetState,
+                containerColor = if (isDark) Color(0xFF0B141A) else Color(0xFFF6F8F7)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(520.dp)
+                ) {
+                    Text(
+                        text = "${activeRoom.title} · Room Chat",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                    HorizontalDivider()
+                    TalkRoomChatBody(
+                        state = talkRoomState,
+                        room = talkRoomState.room ?: activeRoom,
+                        isDark = isDark,
+                        waGreen = Color(0xFF25D366),
+                        waEmerald = Color(0xFF00A884),
+                        onSendMessage = { callViewModel.sendTalkRoomMessage(it) },
+                        onReply = { callViewModel.setTalkRoomReplyTarget(it) },
+                        onRequestAiCorrection = { callViewModel.requestTalkRoomAiCorrection(it) },
+                        onToggleAutoCorrect = { callViewModel.toggleTalkRoomAutoCorrect() },
+                        onClearError = { callViewModel.clearTalkRoomError() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                }
+            }
+        }
+    } else if (talkRoomState.room != null) {
+        TalkRoomScreen(
+            state = talkRoomState,
+            allStudents = lobbyState.students,
+            loadingStudents = lobbyState.loadingStudents,
+            busy = lobbyState.busy,
+            onBack = { callViewModel.closeTalkRoom() },
+            onSearchStudents = { callViewModel.searchStudents(it) },
+            onAddStudents = { ids, done -> callViewModel.addStudentsToSelectedRoom(ids, done) },
+            onRemoveMember = { callViewModel.removeMemberFromSelectedRoom(it) },
+            onStartAudioCall = {
+                runRouteWithCallPermissions { _ ->
+                    callViewModel.startOrJoinSelectedRoomCall(
+                        context = context,
+                        videoEnabled = false,
+                        audioMuted = false
+                    )
+                }
+            },
+            onStartVideoCall = {
+                runRouteWithCallPermissions { camGranted ->
+                    callViewModel.startOrJoinSelectedRoomCall(
+                        context = context,
+                        videoEnabled = camGranted,
+                        audioMuted = false
+                    )
+                }
+            },
+            onSendMessage = { callViewModel.sendTalkRoomMessage(it) },
+            onReply = { callViewModel.setTalkRoomReplyTarget(it) },
+            onRequestAiCorrection = { callViewModel.requestTalkRoomAiCorrection(it) },
+            onToggleAutoCorrect = { callViewModel.toggleTalkRoomAutoCorrect() },
+            onEndRoom = { callViewModel.endSelectedTalkRoom() },
+            onClearError = { callViewModel.clearTalkRoomError() }
         )
     } else {
         val minimizedTitle = if (activeState.isMinimized) {
@@ -140,6 +273,8 @@ fun VideoCallRoute(
         CallLobbyScreen(
             state = lobbyState,
             minimizedCallTitle = minimizedTitle,
+            openCreateRoomInitially = openCreateRoomInitially,
+            onConsumeCreateRoomInitially = onConsumeCreateRoomInitially,
             onRestoreMinimizedCall = { callViewModel.restoreCall() },
             endedNotice = activeState.endedNotice,
             onDismissNotice = { callViewModel.clearEndedNotice() },
@@ -164,17 +299,19 @@ fun VideoCallRoute(
                 )
             },
             onOpenRandomVideoCall = onOpenRandomVideoCall,
-            onCreateGroupRoom = { mode, title, topic, level, videoEnabled, done ->
-                callViewModel.createGroupRoom(
-                    context = context,
+            onCreateTalkRoom = { mode, title, topic, level, maxParticipants, selectedStudentIds, done ->
+                callViewModel.createTalkRoom(
                     mode = mode,
                     title = title,
                     topic = topic,
                     learningLevel = level,
-                    videoEnabled = videoEnabled,
+                    maxParticipants = maxParticipants,
+                    selectedStudentIds = selectedStudentIds,
+                    startCallNow = false,
                     onCreated = done
                 )
             },
+            onOpenTalkRoom = { room -> callViewModel.openTalkRoom(room) },
             onJoinRoom = { roomId, videoEnabled ->
                 callViewModel.joinRoom(
                     context = context,
@@ -193,6 +330,19 @@ fun VideoCallRoute(
             onClearError = { callViewModel.clearLobbyError() }
         )
     }
+
+    if (showCallPermDialog) {
+        PermissionPromptDialog(
+            title = "Microphone & Camera Required",
+            message = "Calls in Bornoza Talk need microphone (and camera) permission. Please allow them in App Settings to join or start a call.",
+            icon = Icons.Filled.Videocam,
+            onAllow = {
+                showCallPermDialog = false
+                openAppPermissionSettings(context)
+            },
+            onCancel = { showCallPermDialog = false }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -200,6 +350,8 @@ fun VideoCallRoute(
 private fun CallLobbyScreen(
     state: CallLobbyUiState,
     minimizedCallTitle: String?,
+    openCreateRoomInitially: Boolean,
+    onConsumeCreateRoomInitially: () -> Unit,
     onRestoreMinimizedCall: () -> Unit,
     endedNotice: String?,
     onDismissNotice: () -> Unit,
@@ -209,13 +361,13 @@ private fun CallLobbyScreen(
     onStartDirectCall: (studentId: String, videoEnabled: Boolean) -> Unit,
     onStartRandomCall: (videoEnabled: Boolean) -> Unit,
     onOpenRandomVideoCall: () -> Unit,
-    onCreateGroupRoom: (CallMode, String, String, String, Boolean, () -> Unit) -> Unit,
+    onCreateTalkRoom: (CallMode, String, String, String, Int, List<String>, () -> Unit) -> Unit,
+    onOpenTalkRoom: (CallRoomSummary) -> Unit,
     onJoinRoom: (roomId: String, videoEnabled: Boolean) -> Unit,
     onJoinByCode: (code: String, videoEnabled: Boolean, () -> Unit) -> Unit,
     onClearError: () -> Unit
 ) {
     val context = LocalContext.current
-    // Filter chips: 0 = All, 1 = Random Call, 2 = Groups (no Unread, no Favorites)
     var selectedChip by rememberSaveable { mutableIntStateOf(0) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
@@ -223,6 +375,14 @@ private fun CallLobbyScreen(
     var showJoinCodeDialog by rememberSaveable { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var pendingCallAction by remember { mutableStateOf<((videoEnabled: Boolean) -> Unit)?>(null) }
+
+    LaunchedEffect(openCreateRoomInitially) {
+        if (openCreateRoomInitially) {
+            createDefaultPrivate = false
+            showCreateDialog = true
+            onConsumeCreateRoomInitially()
+        }
+    }
 
     val callPermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -355,7 +515,7 @@ private fun CallLobbyScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("New Group Call") },
+                                text = { Text("Create Room (10–20 Students)") },
                                 leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
                                 onClick = {
                                     showOverflowMenu = false
@@ -369,7 +529,6 @@ private fun CallLobbyScreen(
             )
         },
         floatingActionButton = {
-            // Single WhatsApp-style green FAB only (no floating AI icon above it)
             FloatingActionButton(
                 onClick = {
                     createDefaultPrivate = false
@@ -384,7 +543,7 @@ private fun CallLobbyScreen(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Add,
-                    contentDescription = "New Group Call"
+                    contentDescription = "Create Room"
                 )
             }
         }
@@ -488,7 +647,7 @@ private fun CallLobbyScreen(
                     modifier = Modifier.testTag("call_tab_random")
                 )
                 WhatsAppFilterChip(
-                    label = "Groups ${allGroupRooms.size}",
+                    label = "Rooms ${allGroupRooms.size}",
                     selected = selectedChip == 2,
                     activeBg = chipActiveBg,
                     activeFg = chipActiveFg,
@@ -499,7 +658,7 @@ private fun CallLobbyScreen(
                 )
                 Surface(
                     shape = CircleShape,
-                    color = chipInactiveBg,
+                    color = chipActiveBg,
                     modifier = Modifier
                         .height(34.dp)
                         .clip(CircleShape)
@@ -509,15 +668,22 @@ private fun CallLobbyScreen(
                         }
                         .testTag("call_chip_add_group")
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier.padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Add,
-                            contentDescription = "Create Group Call",
-                            tint = chipInactiveFg,
-                            modifier = Modifier.size(18.dp)
+                            contentDescription = "Create Room",
+                            tint = chipActiveFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Create Room",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = chipActiveFg
                         )
                     }
                 }
@@ -700,9 +866,14 @@ private fun CallLobbyScreen(
                                             modifier = Modifier.size(38.dp)
                                         )
                                         Text(
-                                            text = "No active group video rooms right now",
+                                            text = "No Bornoza Talk rooms right now",
                                             color = primaryText,
                                             fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Create a room for 10–20 students to chat and make voice or video calls.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = mutedText
                                         )
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Button(
@@ -717,7 +888,7 @@ private fun CallLobbyScreen(
                                                 shape = CircleShape,
                                                 modifier = Modifier.minimumInteractiveComponentSize()
                                             ) {
-                                                Text("New Group", fontWeight = FontWeight.Bold)
+                                                Text("Create Room", fontWeight = FontWeight.Bold)
                                             }
                                             OutlinedButton(
                                                 onClick = { showJoinCodeDialog = true },
@@ -741,7 +912,8 @@ private fun CallLobbyScreen(
                                     waGreen = waGreen,
                                     waEmerald = waEmerald,
                                     busy = state.busy,
-                                    onJoin = {
+                                    onOpenRoom = { onOpenTalkRoom(room) },
+                                    onQuickCall = {
                                         runWithCallPermissions { vid -> onJoinRoom(room.id, vid) }
                                     },
                                     onCopyCode = { copyCode(context, it) }
@@ -756,19 +928,27 @@ private fun CallLobbyScreen(
     }
 
     if (showCreateDialog) {
-        CreateVideoRoomDialog(
+        CreateTalkRoomDialog(
             initialPrivate = createDefaultPrivate,
+            students = state.students,
+            loadingStudents = state.loadingStudents,
             busy = state.busy,
+            onSearchStudents = onSearchStudents,
             onDismiss = { showCreateDialog = false },
             onOpenJoinByCode = {
                 showCreateDialog = false
                 showJoinCodeDialog = true
             },
-            onCreate = { mode, title, topic, level ->
-                runWithCallPermissions { videoEnabled ->
-                    onCreateGroupRoom(mode, title, topic, level, videoEnabled) {
-                        showCreateDialog = false
-                    }
+            onCreate = { mode, title, topic, level, maxParticipants, selectedStudentIds ->
+                onCreateTalkRoom(
+                    mode,
+                    title,
+                    topic,
+                    level,
+                    maxParticipants,
+                    selectedStudentIds
+                ) {
+                    showCreateDialog = false
                 }
             }
         )
@@ -972,14 +1152,16 @@ private fun WhatsAppGroupRoomRow(
     waGreen: Color,
     waEmerald: Color,
     busy: Boolean,
-    onJoin: () -> Unit,
+    onOpenRoom: () -> Unit,
+    onQuickCall: () -> Unit,
     onCopyCode: (String) -> Unit
 ) {
     val isPrivate = room.mode == CallMode.GROUP_PRIVATE
+    val liveCall = room.callActive || room.participantCount > 0
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = !busy && room.participantCount < room.maxParticipants, onClick = onJoin)
+            .clickable(enabled = !busy, onClick = onOpenRoom)
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("call_room_card_${room.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1019,15 +1201,19 @@ private fun WhatsAppGroupRoomRow(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(waGreen)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                        .background(if (liveCall) waGreen else waEmerald.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "${room.participantCount}",
+                        text = if (liveCall) {
+                            "${room.participantCount} live · ${room.effectiveMemberCount}/${room.maxParticipants}"
+                        } else {
+                            "${room.effectiveMemberCount}/${room.maxParticipants}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0B141A)
+                        color = if (liveCall) Color(0xFF0B141A) else waGreen
                     )
                 }
             }
@@ -1037,7 +1223,7 @@ private fun WhatsAppGroupRoomRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Host: ${room.hostName}${if (room.topic.isNotBlank()) " · ${room.topic}" else ""}",
+                    text = "Chat & Call · Host: ${room.hostName}${if (room.topic.isNotBlank()) " · ${room.topic}" else ""}",
                     style = MaterialTheme.typography.bodySmall,
                     color = mutedText,
                     maxLines = 1,
@@ -1069,6 +1255,20 @@ private fun WhatsAppGroupRoomRow(
                     }
                 }
             }
+        }
+
+        IconButton(
+            onClick = onQuickCall,
+            enabled = !busy && room.participantCount < room.maxParticipants,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("call_room_quick_call_${room.id}")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Videocam,
+                contentDescription = "Call ${room.title}",
+                tint = waGreen
+            )
         }
     }
 }
@@ -1180,107 +1380,6 @@ private fun EmptyListMessage(
             color = mutedText
         )
     }
-}
-
-@Composable
-private fun CreateVideoRoomDialog(
-    initialPrivate: Boolean,
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onOpenJoinByCode: () -> Unit,
-    onCreate: (mode: CallMode, title: String, topic: String, level: String) -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var topic by remember { mutableStateOf("") }
-    var isPrivate by remember { mutableStateOf(initialPrivate) }
-    var level by remember { mutableStateOf("all") }
-    val levels = listOf(
-        "all" to "All Levels",
-        "beginner" to "Beginner",
-        "intermediate" to "Intermediate",
-        "advanced" to "Advanced"
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New Group Video Call") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !isPrivate,
-                        onClick = { isPrivate = false },
-                        leadingIcon = { Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Public Room") }
-                    )
-                    FilterChip(
-                        selected = isPrivate,
-                        onClick = { isPrivate = true },
-                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Private (Code)") }
-                    )
-                }
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Room Title*") },
-                    placeholder = { Text("Daily Spoken English Club") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("create_call_room_title_input")
-                )
-                OutlinedTextField(
-                    value = topic,
-                    onValueChange = { topic = it },
-                    label = { Text("Practice Topic") },
-                    placeholder = { Text("Introducing yourself & daily routine") },
-                    maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Level", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    levels.take(2).forEach { (key, label) ->
-                        FilterChip(
-                            selected = level == key,
-                            onClick = { level = key },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    levels.drop(2).forEach { (key, label) ->
-                        FilterChip(
-                            selected = level == key,
-                            onClick = { level = key },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-                TextButton(
-                    onClick = onOpenJoinByCode,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text("Or join a private room with a code")
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val mode = if (isPrivate) CallMode.GROUP_PRIVATE else CallMode.GROUP_PUBLIC
-                    onCreate(mode, title, topic, level)
-                },
-                enabled = !busy && title.trim().length >= 2,
-                modifier = Modifier.testTag("confirm_create_call_room_button")
-            ) {
-                Text(if (busy) "Starting..." else "Start Call")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
 }
 
 @Composable

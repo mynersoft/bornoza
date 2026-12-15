@@ -29,10 +29,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LightMode
@@ -138,8 +138,8 @@ fun DashboardScreen(
     onOpenVocabulary: () -> Unit = {},
     onOpenReading: () -> Unit = {},
     onOpenCourses: () -> Unit = {},
-    onOpenChat: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
+    onCreateTalkRoom: () -> Unit = {},
     onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
     onRetryBackendSync: () -> Unit = {},
@@ -226,8 +226,8 @@ fun DashboardScreen(
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
                                 onOpenCourses = onOpenCourses,
-                                onOpenChat = onOpenChat,
                                 onOpenVideoCalls = onOpenVideoCalls,
+                                onCreateTalkRoom = onCreateTalkRoom,
                                 onOpenRandomVideoCalls = onOpenRandomVideoCalls,
                                 onOpenProgress = onOpenProgress
                             )
@@ -303,8 +303,8 @@ fun DashboardScreen(
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
                                 onOpenCourses = onOpenCourses,
-                                onOpenChat = onOpenChat,
                                 onOpenVideoCalls = onOpenVideoCalls,
+                                onCreateTalkRoom = onCreateTalkRoom,
                                 onOpenRandomVideoCalls = onOpenRandomVideoCalls,
                                 onOpenProgress = onOpenProgress
                             )
@@ -511,8 +511,8 @@ private fun AllHomeFeaturesSection(
     onOpenVocabulary: () -> Unit,
     onOpenReading: () -> Unit,
     onOpenCourses: () -> Unit = {},
-    onOpenChat: () -> Unit,
     onOpenVideoCalls: () -> Unit = {},
+    onCreateTalkRoom: () -> Unit = {},
     onOpenRandomVideoCalls: () -> Unit = {},
     onOpenProgress: () -> Unit
 ) {
@@ -957,20 +957,7 @@ private fun AllHomeFeaturesSection(
             }
         }
 
-        // 5. Student English Chat
-        val isDark = LocalIsDarkTheme.current
-        HomeFeatureGridCard(
-            icon = Icons.Filled.Forum,
-            title = "Student Chat",
-            subtitle = "Study groups, 1-on-1 & handwriting OCR",
-            accent = homeAccentEmerald(),
-            accentBg = if (isDark) Color(0xFF133A29) else Color(0xFFD1FAE5),
-            testTag = "quick_nav_chat_button",
-            onClick = onOpenChat,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // 7. Live Video Calls Card (1-on-1 + Public/Private Group Rooms)
+        // 5. Bornoza Talk (10–20 Student Rooms with Chat & Call + Random Match)
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = Color.Transparent,
@@ -1000,9 +987,9 @@ private fun AllHomeFeaturesSection(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            HeroPillBadge(text = "1-on-1 & Group", bg = Color.White, fg = Color(0xFF7C3AED))
+                            HeroPillBadge(text = "10–20 Students", bg = Color.White, fg = Color(0xFF7C3AED))
                             HeroPillBadge(
-                                text = "Public · Private Code",
+                                text = "Chat · Call",
                                 bg = Color.White.copy(alpha = 0.2f),
                                 fg = Color.White
                             )
@@ -1014,9 +1001,9 @@ private fun AllHomeFeaturesSection(
                             color = Color.White
                         )
                         Text(
-                            text = "Practice face-to-face English with WhatsApp-style video calls, online random match, or group rooms",
+                            text = "Create rooms for 10–20 students to text chat, practice speaking, and join voice or video calls together",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f)
+                            color = Color.White.copy(alpha = 0.92f)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Row(
@@ -1024,7 +1011,7 @@ private fun AllHomeFeaturesSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
-                                onClick = onOpenRandomVideoCalls,
+                                onClick = onCreateTalkRoom,
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color(0xFF25D366),
@@ -1033,15 +1020,15 @@ private fun AllHomeFeaturesSection(
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .testTag("quick_nav_random_video_button")
+                                    .testTag("quick_nav_create_talk_room_button")
                             ) {
                                 Icon(
-                                    Icons.Filled.Shuffle,
+                                    Icons.Filled.Add,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.width(5.dp))
-                                Text("Random Call", fontWeight = FontWeight.ExtraBold)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Create Room", fontWeight = FontWeight.ExtraBold)
                             }
                             Button(
                                 onClick = onOpenVideoCalls,
@@ -1061,6 +1048,21 @@ private fun AllHomeFeaturesSection(
                                     Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = onOpenRandomVideoCalls,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("quick_nav_random_video_button")
+                            ) {
+                                Icon(
+                                    Icons.Filled.Shuffle,
+                                    contentDescription = "Random Video Call",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

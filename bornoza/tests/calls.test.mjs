@@ -8,10 +8,12 @@ import {
   buildCallInvitePushPayload,
   buildClientJoinTransportConfig,
   collectBusyUserIdsFromRooms,
+  collectTalkRoomMemberIds,
   createLiveKitAccessToken,
   generateSecureRoomCode,
   isOneOnOneCallMode,
   normalizeRoomCode,
+  normalizeTalkRoomCapacity,
   pickRandomFreeCandidate,
   resolveCallProviderConfig,
   resolveIceServers,
@@ -126,9 +128,11 @@ test("All video call Next.js handlers wrap handlers with withAuth and never trus
   const callsHandlerFile = path.join(backendRoot, "src/lib/handlers/calls.handlers.js");
   const src = fs.readFileSync(callsHandlerFile, "utf8");
   const handlerMatches = src.match(/withAuth\(/g) || [];
-  assert.ok(handlerMatches.length >= 11, "Expected all call handlers including random & join-by-code wrapped with withAuth");
+  assert.ok(handlerMatches.length >= 15, "Expected all call handlers including Talk room members & messages wrapped with withAuth");
   assert.ok(fs.existsSync(path.join(backendRoot, "src/app/api/calls/random/route.js")));
   assert.ok(fs.existsSync(path.join(backendRoot, "src/app/api/calls/rooms/join-by-code/route.js")));
+  assert.ok(fs.existsSync(path.join(backendRoot, "src/app/api/calls/rooms/[id]/members/route.js")));
+  assert.ok(fs.existsSync(path.join(backendRoot, "src/app/api/calls/rooms/[id]/messages/route.js")));
   assert.ok(
     !src.includes('searchParams.get("userId")') && !src.includes("body.userId"),
     "calls.handlers.js must not trust client-supplied userId"
@@ -216,5 +220,30 @@ test("buildCallEndedPushPayload and call.service.js dispatch instant call_ended 
   );
   assert.ok(serviceSrc.includes("dispatchCallEndedPush"));
   assert.ok(serviceSrc.includes('type: "bye"'));
+});
+
+test("Talk Room capacity enforces 10-20 students and deduplicates member IDs cleanly", () => {
+  assert.equal(normalizeTalkRoomCapacity(undefined), 20);
+  assert.equal(normalizeTalkRoomCapacity(0), 20);
+  assert.equal(normalizeTalkRoomCapacity(4), 10);
+  assert.equal(normalizeTalkRoomCapacity(10), 10);
+  assert.equal(normalizeTalkRoomCapacity(15), 15);
+  assert.equal(normalizeTalkRoomCapacity(20), 20);
+  assert.equal(normalizeTalkRoomCapacity(99), 20);
+
+  const memberIds = collectTalkRoomMemberIds({
+    hostUserId: "u1",
+    memberIds: ["u1", "u2", "u3"],
+    invitedUserIds: ["u3", "u4"],
+    participants: [{ userId: "u2" }, { userId: "u5" }],
+  });
+  assert.deepEqual(memberIds, ["u1", "u2", "u3", "u4", "u5"]);
+
+  const serviceSrc = fs.readFileSync(
+    path.join(backendRoot, "src/modules/calls/call.service.js"),
+    "utf8"
+  );
+  assert.ok(serviceSrc.includes("ensureLinkedChatRoom"));
+  assert.ok(serviceSrc.includes('mode: { $in: ["direct", "random"] }'));
 });
 

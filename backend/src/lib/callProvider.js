@@ -236,6 +236,30 @@ export function buildClientJoinTransportConfig({ room, user, env = process.env }
   };
 }
 
+export const TALK_ROOM_MIN_MEMBERS = 10;
+export const TALK_ROOM_MAX_MEMBERS = 20;
+
+export function normalizeTalkRoomCapacity(requestedMax) {
+  const num = Number(requestedMax);
+  if (!Number.isFinite(num) || num <= 0) return TALK_ROOM_MAX_MEMBERS;
+  return Math.max(TALK_ROOM_MIN_MEMBERS, Math.min(TALK_ROOM_MAX_MEMBERS, Math.round(num)));
+}
+
+export function collectTalkRoomMemberIds(room) {
+  if (!room) return [];
+  const seen = new Set();
+  const pushId = (raw) => {
+    const str = String(raw || "").trim();
+    if (str && !seen.has(str)) seen.add(str);
+  };
+  pushId(room.hostUserId);
+  if (room.targetUserId) pushId(room.targetUserId);
+  for (const id of room.memberIds || []) pushId(id);
+  for (const id of room.invitedUserIds || []) pushId(id);
+  for (const p of room.participants || []) pushId(p?.userId);
+  return Array.from(seen);
+}
+
 export function isOneOnOneCallMode(mode) {
   return mode === "direct" || mode === "random";
 }

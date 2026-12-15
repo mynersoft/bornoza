@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
@@ -111,7 +110,7 @@ fun StudentSidebarContainer(
     currentDay: Int,
     dailyGoalMin: Int,
     activeSessionsCount: Int,
-    activeChatRoomsCount: Int,
+    activeTalkRoomsCount: Int = 0,
     gesturesEnabled: Boolean = true,
     onSelectTab: (AppMainTab) -> Unit,
     onOpenCommunity: () -> Unit = {},
@@ -161,7 +160,7 @@ fun StudentSidebarContainer(
                 currentDay = currentDay,
                 dailyGoalMin = dailyGoalMin,
                 activeSessionsCount = activeSessionsCount,
-                activeChatRoomsCount = activeChatRoomsCount,
+                activeTalkRoomsCount = activeTalkRoomsCount,
                 onSelectTab = { tab -> closeIfModal { onSelectTab(tab) } },
                 onOpenCommunity = { closeIfModal(onOpenCommunity) },
                 onOpenReading = { closeIfModal(onOpenReading) },
@@ -249,7 +248,7 @@ private fun StudentSidebarDrawerContent(
     currentDay: Int,
     dailyGoalMin: Int,
     activeSessionsCount: Int,
-    activeChatRoomsCount: Int,
+    activeTalkRoomsCount: Int = 0,
     onSelectTab: (AppMainTab) -> Unit,
     onOpenCommunity: () -> Unit = {},
     onOpenReading: () -> Unit,
@@ -440,19 +439,11 @@ private fun StudentSidebarDrawerContent(
                     onClick = onOpenCourses
                 ),
                 StudentSidebarEntry(
-                    label = "Student Chat",
-                    icon = Icons.Filled.Forum,
-                    selected = selectedTab == AppMainTab.CHAT,
-                    badge = if (activeChatRoomsCount > 0) "$activeChatRoomsCount" else null,
-                    badgeHighlight = activeChatRoomsCount > 0,
-                    tag = "student_drawer_chat",
-                    onClick = { onSelectTab(AppMainTab.CHAT) }
-                ),
-                StudentSidebarEntry(
                     label = "Bornoza Talk",
                     icon = Icons.Filled.Videocam,
                     selected = false,
-                    badge = "1-on-1 · Group",
+                    badge = if (activeTalkRoomsCount > 0) "$activeTalkRoomsCount rooms" else "10–20 · Chat & Call",
+                    badgeHighlight = activeTalkRoomsCount > 0,
                     tag = "student_drawer_video_calls",
                     onClick = onOpenVideoCalls
                 ),

@@ -61,11 +61,22 @@ const callRoomSchema = new mongoose.Schema(
       default: [],
       index: true,
     },
+    memberIds: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      default: [],
+      index: true,
+    },
+    linkedChatRoomId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ChatRoom",
+      default: null,
+      index: true,
+    },
     participants: {
       type: [callParticipantSchema],
       default: [],
     },
-    maxParticipants: { type: Number, default: 6, min: 2, max: 50 },
+    maxParticipants: { type: Number, default: 20, min: 2, max: 50 },
     status: {
       type: String,
       enum: ["ringing", "active", "ended", "declined", "missed"],
@@ -88,5 +99,6 @@ callRoomSchema.index({ mode: 1, status: 1, updatedAt: -1 });
 callRoomSchema.index({ targetUserId: 1, status: 1, createdAt: -1 });
 callRoomSchema.index({ hostUserId: 1, status: 1, createdAt: -1 });
 callRoomSchema.index({ invitedUserIds: 1, status: 1, updatedAt: -1 });
+callRoomSchema.index({ memberIds: 1, status: 1, updatedAt: -1 });
 
 export default mongoose.models.CallRoom || mongoose.model("CallRoom", callRoomSchema);

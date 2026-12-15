@@ -3,15 +3,19 @@ import { ok } from "../lib/response.js";
 import { toExpressHandler } from "../lib/expressAdapter.js";
 import { withAuth } from "../middleware/auth.js";
 import {
+  addCallRoomMembers,
   createCallRoom,
   getCallProviderConfigForUser,
+  getCallRoomMessages,
   getIncomingInvites,
   joinCallRoom,
   joinPrivateRoomByCode,
   leaveCallRoom,
   listCallLobby,
   pollCallRoomState,
+  removeCallRoomMember,
   respondToCall,
+  sendCallRoomMessage,
   sendCallSignal,
   startRandomCall,
 } from "../modules/calls/call.service.js";
@@ -186,6 +190,88 @@ router.post(
         return ok(data, 201);
       },
       { limit: 300 }
+    )
+  )
+);
+
+// POST /api/calls/rooms/:id/members
+router.post(
+  "/rooms/:id/members",
+  toExpressHandler(
+    withAuth(
+      async (request, { params, user }) => {
+        const { id } = await params;
+        const body = await readJson(request);
+        const data = await addCallRoomMembers(user, id, body);
+        return ok(data);
+      },
+      { limit: 40 }
+    )
+  )
+);
+
+// DELETE /api/calls/rooms/:id/members?memberId=...
+router.delete(
+  "/rooms/:id/members",
+  toExpressHandler(
+    withAuth(
+      async (request, { params, user }) => {
+        const { id } = await params;
+        const { searchParams } = new URL(request.url);
+        const memberId = searchParams.get("memberId") || "";
+        const data = await removeCallRoomMember(user, id, memberId);
+        return ok(data);
+      },
+      { limit: 40 }
+    )
+  )
+);
+
+// DELETE /api/calls/rooms/:id/members/:memberId
+router.delete(
+  "/rooms/:id/members/:memberId",
+  toExpressHandler(
+    withAuth(
+      async (_request, { params, user }) => {
+        const { id, memberId } = await params;
+        const data = await removeCallRoomMember(user, id, memberId);
+        return ok(data);
+      },
+      { limit: 40 }
+    )
+  )
+);
+
+// GET /api/calls/rooms/:id/messages
+router.get(
+  "/rooms/:id/messages",
+  toExpressHandler(
+    withAuth(
+      async (request, { params, user }) => {
+        const { id } = await params;
+        const { searchParams } = new URL(request.url);
+        const afterIso = searchParams.get("after") || undefined;
+        const limit = Number(searchParams.get("limit") || 50) || 50;
+        const data = await getCallRoomMessages(user, id, { afterIso, limit });
+        return ok(data);
+      },
+      { limit: 180 }
+    )
+  )
+);
+
+// POST /api/calls/rooms/:id/messages
+router.post(
+  "/rooms/:id/messages",
+  toExpressHandler(
+    withAuth(
+      async (request, { params, user }) => {
+        const { id } = await params;
+        const body = await readJson(request);
+        const data = await sendCallRoomMessage(user, id, body);
+        return ok(data, 201);
+      },
+      { limit: 120 }
     )
   )
 );

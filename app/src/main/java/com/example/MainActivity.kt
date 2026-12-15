@@ -119,8 +119,6 @@ import com.example.feature.call.IncomingCallBanner
 import com.example.feature.call.MinimizedCallFloatingWindow
 import com.example.feature.call.RandomVideoCallRoute
 import com.example.feature.call.VideoCallRoute
-import com.example.feature.chat.ChatRoute
-import com.example.feature.chat.ChatViewModel
 import com.example.feature.community.CommunityRoute
 import com.example.feature.community.CommunityViewModel
 import com.example.feature.community.StudentPublicProfileRoute
@@ -526,7 +524,6 @@ private fun AuthenticatedNavGraph(
     val studentDashboardViewModel: StudentProfileDashboardViewModel = viewModel(key = "student_$currentUserId")
     val vocabularyViewModel: VocabularyViewModel = viewModel(key = "vocab_$currentUserId")
     val patternViewModel: PatternViewModel = viewModel(key = "pattern_$currentUserId")
-    val chatViewModel: ChatViewModel = viewModel(key = "chat_$currentUserId")
     val callViewModel: CallViewModel = viewModel(key = "call_$currentUserId")
     val notificationsViewModel: NotificationsViewModel = viewModel(key = "notif_$currentUserId")
     val communityViewModel: CommunityViewModel = viewModel(key = "community_$currentUserId")
@@ -536,7 +533,6 @@ private fun AuthenticatedNavGraph(
     val actionState by dashboardViewModel.actionState.collectAsStateWithLifecycle()
     val studentDashboardState by studentDashboardViewModel.state.collectAsStateWithLifecycle()
     val studentDashboardRefreshing by studentDashboardViewModel.isRefreshing.collectAsStateWithLifecycle()
-    val chatLobbyState by chatViewModel.lobby.collectAsStateWithLifecycle()
     val callLobbyState by callViewModel.lobby.collectAsStateWithLifecycle()
     val activeCallState by callViewModel.activeCall.collectAsStateWithLifecycle()
     val activeCallEngine by callViewModel.activeEngine.collectAsStateWithLifecycle()
@@ -562,7 +558,6 @@ private fun AuthenticatedNavGraph(
         }
         dashboardViewModel.hydrateAvatar(context)
         dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)
-        chatViewModel.loadLobby()
         callViewModel.loadLobby(silent = true)
         notificationsViewModel.refresh(silent = true)
         communityViewModel.prefetch()
@@ -585,7 +580,6 @@ private fun AuthenticatedNavGraph(
         if (isOnline && wasOffline) {
             offlineEntryPoint?.offlineSyncManager()?.triggerPendingSyncNow()
             dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)
-            chatViewModel.loadLobby()
             callViewModel.loadLobby(silent = true)
             studentDashboardViewModel.loadDashboard(silent = true)
             launch { AdMobManager.refreshRemoteAdConfig(context) }
@@ -637,6 +631,7 @@ private fun AuthenticatedNavGraph(
     val navController = rememberNavController()
     var selectedTab by rememberSaveable { mutableStateOf(AppMainTab.HOME) }
     var patternFullscreen by remember { mutableStateOf(false) }
+    var openCreateTalkRoomOnLobby by remember { mutableStateOf(false) }
 
     var showCallPermissionDialog by remember { mutableStateOf(false) }
     var pendingGlobalCallAction by remember { mutableStateOf<((videoEnabled: Boolean) -> Unit)?>(null) }
@@ -675,16 +670,13 @@ private fun AuthenticatedNavGraph(
 
     LaunchedEffect(chatDeepLinkTarget) {
         val target = chatDeepLinkTarget ?: return@LaunchedEffect
-        if (navController.currentDestination?.route != AppRoutes.MAIN_TABS) {
-            navController.popBackStack(AppRoutes.MAIN_TABS, inclusive = false)
-        }
         dashboardViewModel.clearBanner()
-        selectedTab = AppMainTab.CHAT
-        chatViewModel.openRoomById(
-            roomId = target.roomId,
-            highlightMessageId = target.messageId,
-            context = context
-        )
+        if (navController.currentDestination?.route != AppRoutes.VIDEO_CALLS) {
+            navController.navigate(AppRoutes.VIDEO_CALLS) {
+                launchSingleTop = true
+            }
+        }
+        callViewModel.openTalkRoomByChatId(target.roomId)
         onConsumeChatDeepLink()
     }
 
@@ -712,15 +704,14 @@ private fun AuthenticatedNavGraph(
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: AppRoutes.MAIN_TABS
-    val isOnCallOrChatRoute = currentRoute == AppRoutes.VIDEO_CALLS ||
-        currentRoute == AppRoutes.RANDOM_VIDEO_CALL ||
-        (currentRoute == AppRoutes.MAIN_TABS && selectedTab == AppMainTab.CHAT)
+    val isOnCallRoute = currentRoute == AppRoutes.VIDEO_CALLS ||
+        currentRoute == AppRoutes.RANDOM_VIDEO_CALL
 
     LaunchedEffect(
         currentUserId,
         isOnline,
         lifecycleOwner,
-        isOnCallOrChatRoute,
+        isOnCallRoute,
         activeCallState.room?.id,
         activeCallState.isSearchingNextRandom,
         callLobbyState.incomingInvites.isNotEmpty()
@@ -728,11 +719,11 @@ private fun AuthenticatedNavGraph(
         if (isOnline && activeCallState.room == null && !activeCallState.isSearchingNextRandom) {
             val pollInterval = when {
                 callLobbyState.incomingInvites.isNotEmpty() -> 3_000L
-                isOnCallOrChatRoute -> 15_000L
+                isOnCallRoute -> 15_000L
                 else -> 45_000L
             }
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                if (!isOnCallOrChatRoute && callLobbyState.incomingInvites.isEmpty()) {
+                if (!isOnCallRoute && callLobbyState.incomingInvites.isEmpty()) {
                     delay(8_000L)
                 }
                 while (isActive) {
@@ -760,14 +751,13 @@ private fun AuthenticatedNavGraph(
         lightNavigationBars = lightNavigationBars
     )
 
-    val activeChatRoomsCount = remember(chatLobbyState.groupRooms, chatLobbyState.directRooms) {
-        (chatLobbyState.groupRooms + chatLobbyState.directRooms).count { it.onlineCount > 0 }
+    val activeTalkRoomsCount = remember(callLobbyState.publicRooms, callLobbyState.privateRooms) {
+        callLobbyState.publicRooms.size + callLobbyState.privateRooms.size
     }
 
     val sharedBottomBar: @Composable () -> Unit = {
         MainBottomNavBar(
             selectedTab = selectedTab,
-            chatBadgeCount = activeChatRoomsCount,
             onSelectTab = { tab ->
                 dashboardViewModel.clearBanner()
                 selectedTab = tab
@@ -808,7 +798,7 @@ private fun AuthenticatedNavGraph(
                 currentDay = sidebarCurrentDay,
                 dailyGoalMin = sidebarDailyGoalMin,
                 activeSessionsCount = sidebarActiveSessions,
-                activeChatRoomsCount = activeChatRoomsCount,
+                activeTalkRoomsCount = activeTalkRoomsCount,
                 gesturesEnabled = !patternFullscreen &&
                     (selectedTab == AppMainTab.HOME || selectedTab == AppMainTab.PROGRESS),
                 onSelectTab = { tab ->
@@ -908,13 +898,16 @@ private fun AuthenticatedNavGraph(
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.COURSES)
                                 },
-                                onOpenChat = {
-                                    dashboardViewModel.clearBanner()
-                                    selectedTab = AppMainTab.CHAT
-                                },
                                 onOpenVideoCalls = {
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.VIDEO_CALLS)
+                                },
+                                onCreateTalkRoom = {
+                                    dashboardViewModel.clearBanner()
+                                    openCreateTalkRoomOnLobby = true
+                                    navController.navigate(AppRoutes.VIDEO_CALLS) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onOpenRandomVideoCalls = {
                                     dashboardViewModel.clearBanner()
@@ -949,30 +942,6 @@ private fun AuthenticatedNavGraph(
                             )
                         }
 
-                        AppMainTab.CHAT -> {
-                            ChatRoute(
-                                vm = chatViewModel,
-                                bottomBar = effectiveBottomBar,
-                                onOpenVideoCalls = {
-                                    dashboardViewModel.clearBanner()
-                                    navController.navigate(AppRoutes.VIDEO_CALLS)
-                                },
-                                onStartDirectVideoCall = { peerUserId ->
-                                    runWithGlobalCallPermissions { videoEnabled ->
-                                        callViewModel.startDirectCall(
-                                            context = context,
-                                            targetUserId = peerUserId,
-                                            videoEnabled = videoEnabled
-                                        )
-                                        navController.navigate(AppRoutes.VIDEO_CALLS) {
-                                            launchSingleTop = true
-                                        }
-                                    }
-                                },
-                                onBack = { selectedTab = AppMainTab.HOME }
-                            )
-                        }
-
                         AppMainTab.PROGRESS -> {
                             StudentProfileDashboardScreen(
                                 state = studentDashboardState,
@@ -990,10 +959,10 @@ private fun AuthenticatedNavGraph(
                                     when (route.lowercase()) {
                                         "vocabulary", "vocab" -> selectedTab = AppMainTab.VOCABULARY
                                         "patterns", "spoken" -> selectedTab = AppMainTab.PATTERNS
-                                        "chat", "group" -> selectedTab = AppMainTab.CHAT
+                                        "chat", "group", "calls", "video_calls", "video" ->
+                                            navController.navigate(AppRoutes.VIDEO_CALLS)
                                         "reading" -> navController.navigate(AppRoutes.READING)
                                         "courses", "course" -> navController.navigate(AppRoutes.COURSES)
-                                        "calls", "video_calls", "video" -> navController.navigate(AppRoutes.VIDEO_CALLS)
                                         else -> selectedTab = AppMainTab.HOME
                                     }
                                 },
@@ -1028,7 +997,7 @@ private fun AuthenticatedNavGraph(
                         onRetry = {
                             if (NetworkMonitor.isDeviceOnline(context)) {
                                 dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)
-                                chatViewModel.loadLobby()
+                                callViewModel.loadLobby(silent = true)
                                 studentDashboardViewModel.loadDashboard(silent = true)
                             }
                         },
@@ -1098,6 +1067,8 @@ private fun AuthenticatedNavGraph(
             Box(modifier = Modifier.fillMaxSize()) {
                 VideoCallRoute(
                     callViewModel = callViewModel,
+                    openCreateRoomInitially = openCreateTalkRoomOnLobby,
+                    onConsumeCreateRoomInitially = { openCreateTalkRoomOnLobby = false },
                     onOpenRandomVideoCall = {
                         navController.navigate(AppRoutes.RANDOM_VIDEO_CALL) {
                             launchSingleTop = true
@@ -1351,13 +1322,10 @@ private fun AuthenticatedNavGraph(
                     route.contains("course") -> {
                         navController.navigate(AppRoutes.COURSES)
                     }
-                    route.contains("chat") -> {
-                        selectedTab = AppMainTab.CHAT
-                    }
                     route.contains("random") -> {
                         navController.navigate(AppRoutes.RANDOM_VIDEO_CALL)
                     }
-                    route.contains("call") || route.contains("video") -> {
+                    route.contains("chat") || route.contains("call") || route.contains("video") -> {
                         navController.navigate(AppRoutes.VIDEO_CALLS)
                     }
                     route.contains("progress") || route.contains("dashboard") -> {

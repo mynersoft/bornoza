@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +36,9 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.Camera1Enumerator
 import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraEnumerator
 import org.webrtc.CameraVideoCapturer
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
@@ -90,6 +93,9 @@ class WebRtcMeshCallEngine(
     private var audioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
     private var isCapturingVideo: Boolean = false
+    private var currentCameraName: String? = null
+    private var usingCamera2Enumerator: Boolean = true
+    private val cameraSwitchInFlight = AtomicBoolean(false)
 
     private var signalingBridge: CallSignalingBridge? = null
     private var rtcIceServers: List<PeerConnection.IceServer> = emptyList()
@@ -218,14 +224,16 @@ class WebRtcMeshCallEngine(
             return true
         }
 
-        val capturer = createCameraCapturer(preferFront = _state.value.isFrontCamera) ?: return false
-        videoCapturer = capturer
+        val created = createCameraCapturer(preferFront = _state.value.isFrontCamera) ?: return false
+        videoCapturer = created.capturer
+        currentCameraName = created.cameraName
+        usingCamera2Enumerator = created.isCamera2
         val helper = SurfaceTextureHelper.create("EngAiCapture", egl.eglBaseContext)
         surfaceTextureHelper = helper
-        val vSource = pcFactory.createVideoSource(capturer.isScreencast)
+        val vSource = pcFactory.createVideoSource(created.capturer.isScreencast)
         videoSource = vSource
-        capturer.initialize(helper, appContext, vSource.capturerObserver)
-        runCatching { capturer.startCapture(640, 480, 24) }
+        created.capturer.initialize(helper, appContext, vSource.capturerObserver)
+        runCatching { created.capturer.startCapture(640, 480, 24) }
         isCapturingVideo = true
         val track = pcFactory.createVideoTrack("ENGAI_VIDEO_${System.currentTimeMillis()}", vSource)?.apply {
             setEnabled(true)
@@ -248,21 +256,48 @@ class WebRtcMeshCallEngine(
         _state.update {
             it.copy(
                 hasCameraCapture = true,
+                isFrontCamera = created.isFront,
                 remoteStreamsVersion = it.remoteStreamsVersion + 1
             )
         }
         return true
     }
 
-    private fun createCameraCapturer(preferFront: Boolean): CameraVideoCapturer? {
-        return runCatching {
-            val enumerator = Camera2Enumerator(appContext)
-            val names = enumerator.deviceNames
-            val preferred = names.firstOrNull {
-                if (preferFront) enumerator.isFrontFacing(it) else enumerator.isBackFacing(it)
-            } ?: names.firstOrNull()
-            preferred?.let { enumerator.createCapturer(it, null) }
-        }.getOrNull()
+    private data class CreatedCapturer(
+        val capturer: CameraVideoCapturer,
+        val cameraName: String,
+        val isFront: Boolean,
+        val isCamera2: Boolean
+    )
+
+    private fun createCameraCapturer(
+        preferFront: Boolean,
+        preferCamera2: Boolean = Camera2Enumerator.isSupported(appContext)
+    ): CreatedCapturer? {
+        val enumeratorOrder: List<Pair<CameraEnumerator, Boolean>> = if (preferCamera2) {
+            listOf(Camera2Enumerator(appContext) to true, Camera1Enumerator(true) to false)
+        } else {
+            listOf(Camera1Enumerator(true) to false, Camera2Enumerator(appContext) to true)
+        }
+
+        for ((enumerator, isCamera2) in enumeratorOrder) {
+            val names = runCatching { enumerator.deviceNames.toList() }.getOrDefault(emptyList())
+            val picked = selectCameraName(
+                deviceNames = names,
+                preferFront = preferFront,
+                isFrontFacing = { enumerator.isFrontFacing(it) },
+                isBackFacing = { enumerator.isBackFacing(it) }
+            ) ?: continue
+            val capturer = runCatching { enumerator.createCapturer(picked, null) }.getOrNull() ?: continue
+            val actualIsFront = runCatching { enumerator.isFrontFacing(picked) }.getOrDefault(preferFront)
+            return CreatedCapturer(
+                capturer = capturer,
+                cameraName = picked,
+                isFront = actualIsFront,
+                isCamera2 = isCamera2
+            )
+        }
+        return null
     }
 
     override fun syncParticipants(participants: List<CallParticipantSummary>, selfUserId: String) {
@@ -689,16 +724,113 @@ class WebRtcMeshCallEngine(
     }
 
     override fun switchCamera() {
-        val capturer = videoCapturer ?: return
-        capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+        if (released.get()) return
+        val desiredFront = !_state.value.isFrontCamera
+        val capturer = videoCapturer
+        if (capturer == null || !isCapturingVideo) {
+            _state.update { it.copy(isFrontCamera = desiredFront) }
+            if (_state.value.localVideoEnabled && videoCapturer == null) {
+                ensureCameraTrackStarted()
+            }
+            return
+        }
+        if (!cameraSwitchInFlight.compareAndSet(false, true)) return
+
+        val enumerator: CameraEnumerator = if (usingCamera2Enumerator) {
+            Camera2Enumerator(appContext)
+        } else {
+            Camera1Enumerator(true)
+        }
+        val names = runCatching { enumerator.deviceNames.toList() }.getOrDefault(emptyList())
+        val targetName = selectOppositeCameraName(
+            deviceNames = names,
+            currentName = currentCameraName,
+            targetFront = desiredFront,
+            isFrontFacing = { enumerator.isFrontFacing(it) },
+            isBackFacing = { enumerator.isBackFacing(it) }
+        )
+
+        if (targetName == null) {
+            // Current enumerator could not find an opposite camera; try rebuilding via fallback enumerator
+            scope.launch(Dispatchers.Main) {
+                try {
+                    rebuildCapturerForFacing(desiredFront, preferCamera2 = !usingCamera2Enumerator)
+                } finally {
+                    cameraSwitchInFlight.set(false)
+                }
+            }
+            return
+        }
+
+        val handler = object : CameraVideoCapturer.CameraSwitchHandler {
             override fun onCameraSwitchDone(isFront: Boolean) {
-                _state.update { it.copy(isFrontCamera = isFront) }
+                currentCameraName = targetName
+                val resolvedFront = runCatching { enumerator.isFrontFacing(targetName) }.getOrDefault(isFront)
+                _state.update {
+                    it.copy(
+                        isFrontCamera = resolvedFront,
+                        remoteStreamsVersion = it.remoteStreamsVersion + 1
+                    )
+                }
+                cameraSwitchInFlight.set(false)
             }
 
             override fun onCameraSwitchError(errorDescription: String?) {
-                Log.w(TAG, "Camera switch error: $errorDescription")
+                Log.w(TAG, "Camera switch error ($targetName): $errorDescription — rebuilding capturer")
+                scope.launch(Dispatchers.Main) {
+                    try {
+                        rebuildCapturerForFacing(desiredFront, preferCamera2 = !usingCamera2Enumerator)
+                    } finally {
+                        cameraSwitchInFlight.set(false)
+                    }
+                }
             }
-        })
+        }
+
+        runCatching {
+            capturer.switchCamera(handler, targetName)
+        }.onFailure { err ->
+            Log.w(TAG, "switchCamera(handler, targetName) threw: ${err.message}", err)
+            scope.launch(Dispatchers.Main) {
+                try {
+                    rebuildCapturerForFacing(desiredFront, preferCamera2 = !usingCamera2Enumerator)
+                } finally {
+                    cameraSwitchInFlight.set(false)
+                }
+            }
+        }
+    }
+
+    private fun rebuildCapturerForFacing(targetFront: Boolean, preferCamera2: Boolean) {
+        if (released.get()) return
+        val egl = eglBase ?: return
+        val vSource = videoSource ?: return
+        val next = createCameraCapturer(preferFront = targetFront, preferCamera2 = preferCamera2) ?: return
+
+        if (isCapturingVideo) {
+            runCatching { videoCapturer?.stopCapture() }
+            isCapturingVideo = false
+        }
+        runCatching { videoCapturer?.dispose() }
+        videoCapturer = null
+        runCatching { surfaceTextureHelper?.dispose() }
+        surfaceTextureHelper = null
+
+        val helper = SurfaceTextureHelper.create("EngAiCapture", egl.eglBaseContext)
+        surfaceTextureHelper = helper
+        videoCapturer = next.capturer
+        currentCameraName = next.cameraName
+        usingCamera2Enumerator = next.isCamera2
+        next.capturer.initialize(helper, appContext, vSource.capturerObserver)
+        runCatching { next.capturer.startCapture(640, 480, 24) }
+        isCapturingVideo = true
+        _state.update {
+            it.copy(
+                hasCameraCapture = true,
+                isFrontCamera = next.isFront,
+                remoteStreamsVersion = it.remoteStreamsVersion + 1
+            )
+        }
     }
 
     override fun setSpeakerphone(enabled: Boolean) {
@@ -718,7 +850,8 @@ class WebRtcMeshCallEngine(
     ) {
         val egl = eglBase ?: return
         val track = localVideoTrack ?: return
-        val isFront = _state.value.isFrontCamera
+        val engState by state.collectAsState()
+        val isFront = engState.isFrontCamera
         key(track, isFloatingOverlay, isMediaOverlay) {
             WebRtcVideoView(
                 eglContext = egl.eglBaseContext,
@@ -782,11 +915,38 @@ class WebRtcMeshCallEngine(
         scope.cancel()
     }
 
-    private companion object {
-        const val TAG = "WebRtcMeshCallEngine"
-        val factoryInitOnce = AtomicBoolean(false)
+    companion object {
+        private const val TAG = "WebRtcMeshCallEngine"
+        private val factoryInitOnce = AtomicBoolean(false)
 
-        fun ensureFactoryInitialized(context: Context) {
+        fun selectCameraName(
+            deviceNames: List<String>,
+            preferFront: Boolean,
+            isFrontFacing: (String) -> Boolean,
+            isBackFacing: (String) -> Boolean
+        ): String? {
+            if (deviceNames.isEmpty()) return null
+            return deviceNames.firstOrNull { name ->
+                if (preferFront) isFrontFacing(name) else isBackFacing(name)
+            } ?: deviceNames.firstOrNull()
+        }
+
+        fun selectOppositeCameraName(
+            deviceNames: List<String>,
+            currentName: String?,
+            targetFront: Boolean,
+            isFrontFacing: (String) -> Boolean,
+            isBackFacing: (String) -> Boolean
+        ): String? {
+            if (deviceNames.size <= 1) return null
+            val matchingFacing = deviceNames.firstOrNull { name ->
+                name != currentName && if (targetFront) isFrontFacing(name) else isBackFacing(name)
+            }
+            if (matchingFacing != null) return matchingFacing
+            return deviceNames.firstOrNull { it != currentName }
+        }
+
+        private fun ensureFactoryInitialized(context: Context) {
             if (factoryInitOnce.compareAndSet(false, true)) {
                 PeerConnectionFactory.initialize(
                     PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)

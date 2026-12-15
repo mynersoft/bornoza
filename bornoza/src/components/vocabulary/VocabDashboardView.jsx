@@ -13,16 +13,24 @@ import {
   PenLine,
   Play,
   RotateCcw,
+  Search,
   Settings,
+  SlidersHorizontal,
   Sparkles,
+  Volume2,
+  X,
 } from "lucide-react";
 import { formatSyncTimeLabel } from "@/lib/dailySyncUtils";
+import { speakText } from "@/lib/speech";
 import {
+  isVocabWordFavorite,
+  isVocabWordMasteredOrKnown,
   VocabEmptyState,
   VocabErrorState,
   VocabFeedbackBanner,
   VocabLoadingSkeleton,
   VocabTopBar,
+  VocabVerbFormsLine,
 } from "./VocabUi";
 
 const VOCAB_CEFR_OPTIONS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
@@ -34,6 +42,18 @@ export function VocabDashboardView({
   activeLevel = "A1",
   onSelectTempLevel,
   onSelectCategory,
+  searchQuery = "",
+  debouncedSearchQuery = "",
+  searchWords = [],
+  searchTotal = 0,
+  searchLoading = false,
+  searchError = null,
+  onSearchQueryChange,
+  onClearSearch,
+  onRetrySearch,
+  onOpenSearchBrowser,
+  onOpenSearchResultDeck,
+  onToggleBookmark,
   loading,
   error,
   banner,
@@ -60,6 +80,11 @@ export function VocabDashboardView({
     }
     return list;
   }, [categories, dash?.categories]);
+
+  const trimmedSearch = searchQuery.trim();
+  const isSearchActive = trimmedSearch.length > 0;
+  const isDebouncing = isSearchActive && debouncedSearchQuery !== trimmedSearch;
+
   return (
     <div className="space-y-4">
       <VocabTopBar
@@ -67,6 +92,16 @@ export function VocabDashboardView({
         subtitle="Flashcards, Quizzes & Smart Review"
         actions={
           <>
+            {onOpenSearchBrowser && (
+              <button
+                type="button"
+                onClick={() => onOpenSearchBrowser(trimmedSearch)}
+                className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#0E6B3B] transition hover:bg-[#D1FAE5]/60 dark:text-[#52B788] dark:hover:bg-[#163D28]/60"
+                aria-label="Search vocabulary"
+              >
+                <Search className="h-5 w-5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenBookmarks}
@@ -91,6 +126,167 @@ export function VocabDashboardView({
           </>
         }
       />
+
+      {onSearchQueryChange && (
+        <div className="space-y-2.5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (onOpenSearchBrowser) onOpenSearchBrowser(trimmedSearch);
+            }}
+            className="flex items-center gap-2"
+          >
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280] dark:text-[#A7BDB0]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => onSearchQueryChange(e.target.value)}
+                placeholder="Search English word, Bangla meaning, or verb form..."
+                aria-label="Search vocabulary words"
+                className="h-12 w-full rounded-[16px] border border-[#E5E7EB] bg-white pl-10 pr-10 text-sm text-[#111827] outline-none transition focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2] dark:focus:border-[#52B788]"
+              />
+              {isSearchActive && (
+                <button
+                  type="button"
+                  onClick={() => (onClearSearch ? onClearSearch() : onSearchQueryChange(""))}
+                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-[#6B7280] transition hover:bg-black/5 dark:text-[#A7BDB0] dark:hover:bg-white/10"
+                  aria-label="Clear vocabulary search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {onOpenSearchBrowser && (
+              <button
+                type="button"
+                onClick={() => onOpenSearchBrowser(trimmedSearch)}
+                className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-[16px] border border-[#E5E7EB] bg-white px-3.5 text-xs font-bold text-[#111827] transition hover:border-[#0E6B3B]/50 dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2] dark:hover:border-[#52B788]/50"
+                aria-label="Browse all vocabulary with filters"
+              >
+                <SlidersHorizontal className="h-4 w-4 text-[#0E6B3B] dark:text-[#52B788]" />
+                <span className="hidden sm:inline">Filter</span>
+              </button>
+            )}
+          </form>
+
+          {isSearchActive && (
+            <div className="space-y-2.5 rounded-[20px] border border-[#E5E7EB] bg-white p-3.5 shadow-xs dark:border-[#263B2E] dark:bg-[#15221A]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#111827] dark:text-[#F0F7F2]">
+                  {isDebouncing || searchLoading
+                    ? `Searching for "${trimmedSearch}"...`
+                    : `${searchTotal} matching word(s) across all levels`}
+                </p>
+                {onOpenSearchBrowser && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenSearchBrowser(trimmedSearch)}
+                    className="text-xs font-bold text-[#0E6B3B] hover:underline dark:text-[#52B788]"
+                  >
+                    Open full browser →
+                  </button>
+                )}
+              </div>
+
+              {isDebouncing || searchLoading ? (
+                <VocabLoadingSkeleton lines={2} />
+              ) : searchError ? (
+                <VocabErrorState message={searchError} onRetry={onRetrySearch} />
+              ) : searchWords.length === 0 ? (
+                <VocabEmptyState
+                  title={`No words matched "${trimmedSearch}"`}
+                  subtitle="Try searching an English word, Bangla meaning, synonym, or verb form (V1/V2/V3)."
+                  icon={Search}
+                  actionLabel="Clear Search"
+                  onAction={() => (onClearSearch ? onClearSearch() : onSearchQueryChange(""))}
+                />
+              ) : (
+                <div className="space-y-2">
+                  {searchWords.map((word, index) => {
+                    const known = isVocabWordMasteredOrKnown(word);
+                    const fav = isVocabWordFavorite(word);
+                    return (
+                      <div
+                        key={word.id}
+                        className="flex items-center justify-between gap-2.5 rounded-[14px] border border-[#E5E7EB] bg-[#F8FAF9] p-3 transition hover:border-[#0E6B3B]/40 dark:border-[#263B2E] dark:bg-[#0D1510]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onOpenSearchResultDeck?.(searchWords, index)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">
+                              {word.word}
+                            </span>
+                            <span className="rounded-[8px] bg-[#D1FAE5] px-1.5 py-0.5 text-[11px] font-semibold text-[#0E6B3B] dark:bg-[#163D28] dark:text-[#52B788]">
+                              {word.level}
+                            </span>
+                            {word.partOfSpeech && (
+                              <span className="rounded-[8px] bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-medium text-[#D97706] dark:bg-[#3E2B0D] dark:text-[#F3B44B]">
+                                {word.partOfSpeech}
+                              </span>
+                            )}
+                            {known && (
+                              <span className="rounded-[8px] bg-[#0E6B3B] px-1.5 py-0.5 text-[11px] font-bold text-white dark:bg-[#52B788] dark:text-[#072214]">
+                                Known
+                              </span>
+                            )}
+                          </div>
+                          <VocabVerbFormsLine word={word} compact />
+                          <p className="mt-0.5 truncate text-sm text-[#6B7280] dark:text-[#A7BDB0]">
+                            {word.meaning}
+                          </p>
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => speakText(word.word)}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl text-[#0E6B3B] transition hover:bg-[#D1FAE5]/60 dark:text-[#52B788] dark:hover:bg-[#163D28]/60"
+                            aria-label={`Listen ${word.word}`}
+                          >
+                            <Volume2 className="h-4 w-4" />
+                          </button>
+                          {onToggleBookmark && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleBookmark(word)}
+                              className="flex h-9 w-9 items-center justify-center rounded-xl text-[#D97706] transition hover:bg-[#FEF3C7]/70 dark:text-[#F3B44B] dark:hover:bg-[#3E2B0D]/60"
+                              aria-label={fav ? `Remove ${word.word} bookmark` : `Bookmark ${word.word}`}
+                            >
+                              <Bookmark className={`h-4 w-4 ${fav ? "fill-current" : ""}`} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onOpenSearchResultDeck?.(searchWords, index)}
+                            className="flex h-9 w-8 items-center justify-center rounded-xl text-[#6B7280] dark:text-[#A7BDB0]"
+                            aria-label={`Open ${word.word}`}
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {searchTotal > searchWords.length && onOpenSearchBrowser && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenSearchBrowser(trimmedSearch)}
+                      className="flex min-h-[44px] w-full items-center justify-center rounded-[12px] border border-[#0E6B3B]/35 bg-[#D1FAE5]/45 px-4 py-2 text-xs font-bold text-[#0E6B3B] transition hover:bg-[#D1FAE5]/75 dark:border-[#52B788]/35 dark:bg-[#163D28]/50 dark:text-[#52B788]"
+                    >
+                      View all {searchTotal} matching words
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {banner && (
         <VocabFeedbackBanner

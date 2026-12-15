@@ -662,13 +662,22 @@ export async function registerPushToken(userDoc, tokenRaw) {
 
 export async function unregisterPushToken(userDoc, tokenRaw) {
   const token = sanitizeFcmToken(tokenRaw);
-  if (!token) {
-    return { unregistered: false };
-  }
   const current = await User.findById(userDoc._id).select("fcmTokens").lean();
-  const nextTokens = removeUserFcmToken(current?.fcmTokens, token);
-  await User.updateOne({ _id: userDoc._id }, { $set: { fcmTokens: nextTokens } });
-  return { unregistered: true, tokenCount: nextTokens.length };
+  const nextTokens = token ? removeUserFcmToken(current?.fcmTokens, token) : current?.fcmTokens || [];
+  await Promise.all([
+    User.updateOne(
+      { _id: userDoc._id },
+      {
+        $set: {
+          fcmTokens: nextTokens,
+          lastActiveAt: null,
+          randomSearchExpiresAt: null,
+        },
+      }
+    ),
+    ChatPresence.deleteMany({ userId: userDoc._id }).catch(() => {}),
+  ]);
+  return { unregistered: Boolean(token), tokenCount: nextTokens.length };
 }
 
 export async function getRecentIncomingMessages(userDoc, { afterIso, limit = 25 } = {}) {

@@ -63,6 +63,10 @@ export function VocabularyPage() {
   const [tempCategoryId, setTempCategoryId] = useState("");
   const [tempBrowserLevel, setTempBrowserLevel] = useState(null);
 
+  // Dashboard instant search (300ms debounced, queries across ALL CEFR levels)
+  const [dashboardSearch, setDashboardSearch] = useState("");
+  const [debouncedDashboardSearch, setDebouncedDashboardSearch] = useState("");
+
   // Browser state (with 300ms debounced search)
   const [browserTitle, setBrowserTitle] = useState("All Words");
   const [browserCategoryId, setBrowserCategoryId] = useState("");
@@ -112,6 +116,18 @@ export function VocabularyPage() {
       return copy;
     });
   };
+
+  useEffect(() => {
+    const trimmed = dashboardSearch.trim();
+    if (!trimmed) {
+      setDebouncedDashboardSearch("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedDashboardSearch(trimmed);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [dashboardSearch]);
 
   useEffect(() => {
     const trimmed = browserSearch.trim();
@@ -224,6 +240,32 @@ export function VocabularyPage() {
     enabled: Boolean(firebaseUser?.uid && screen === "review"),
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
+
+  const dashboardSearchQuery = useQuery({
+    queryKey: queryKeys.vocabWords(uid, {
+      scope: "dashboard_search",
+      level: "ALL",
+      search: debouncedDashboardSearch,
+    }),
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({
+        page: "1",
+        limit: "15",
+        level: "ALL",
+        search: debouncedDashboardSearch,
+      });
+      return apiRequest(`/api/vocabulary/words?${params.toString()}`, { signal });
+    },
+    enabled: Boolean(
+      firebaseUser?.uid && screen === "dashboard" && debouncedDashboardSearch.length > 0
+    ),
+    ...SESSION_CACHE_QUERY_OPTIONS,
+  });
+
+  const dashboardSearchWords = React.useMemo(
+    () => applyPendingVocabCacheToWords(uid, dashboardSearchQuery.data?.items || []),
+    [uid, dashboardSearchQuery.data]
+  );
 
   const browserQuery = useQuery({
     queryKey: queryKeys.vocabWords(uid, {
@@ -513,6 +555,10 @@ export function VocabularyPage() {
 
     setDeck((prev) => prev.map(patchWord));
     setBrowserWords((prev) => prev.map(patchWord));
+    queryClient.setQueriesData({ queryKey: ["user", uid, "vocabulary", "words"] }, (old) => {
+      if (!old || !Array.isArray(old.items)) return old;
+      return { ...old, items: old.items.map(patchWord) };
+    });
     if (!nextFav) {
       setBookmarks((prev) => prev.filter((w) => w.id !== word.id));
     } else {
@@ -763,6 +809,17 @@ export function VocabularyPage() {
     navigateTo("browser");
   };
 
+  const openSearchBrowser = (initialSearch = "") => {
+    const clean = String(initialSearch || "").trim();
+    setBrowserTitle(clean ? "Search Vocabulary" : "All Words");
+    setBrowserCategoryId("");
+    setBrowserSearch(clean);
+    setDebouncedBrowserSearch(clean);
+    setTempBrowserLevel("ALL");
+    setBrowserPage(1);
+    navigateTo("browser");
+  };
+
   const saveSettings = async (nextSettings) => {
     setSettingsSaving(true);
     setBanner(null);
@@ -862,6 +919,32 @@ export function VocabularyPage() {
           activeLevel={effectiveVocabLevel}
           onSelectTempLevel={handleSelectTempCefr}
           onSelectCategory={openCategoryWords}
+          searchQuery={dashboardSearch}
+          debouncedSearchQuery={debouncedDashboardSearch}
+          searchWords={dashboardSearchWords}
+          searchTotal={dashboardSearchQuery.data?.total || 0}
+          searchLoading={dashboardSearchQuery.isLoading}
+          searchError={
+            dashboardSearchQuery.isError
+              ? dashboardSearchQuery.error instanceof Error
+                ? dashboardSearchQuery.error.message
+                : "Could not search vocabulary."
+              : null
+          }
+          onSearchQueryChange={setDashboardSearch}
+          onClearSearch={() => {
+            setDashboardSearch("");
+            setDebouncedDashboardSearch("");
+          }}
+          onRetrySearch={() => void dashboardSearchQuery.refetch()}
+          onOpenSearchBrowser={openSearchBrowser}
+          onOpenSearchResultDeck={(wordsList, index) => {
+            setDeckSource("custom");
+            setDeck(wordsList);
+            setDeckIndex(index);
+            navigateTo("word_detail");
+          }}
+          onToggleBookmark={handleToggleBookmark}
           loading={loadingDash}
           error={dashError}
           banner={banner}
@@ -1049,6 +1132,7 @@ export function VocabularyPage() {
         <VocabWordBrowserView
           title={browserTitle}
           words={browserWords}
+          totalWords={browserQuery.data?.total ?? null}
           page={browserPage}
           totalPages={browserTotalPages}
           search={browserSearch}
@@ -1064,7 +1148,7 @@ export function VocabularyPage() {
             setBrowserPage(1);
           }}
           onLevelChange={(lvl) => {
-            setTempBrowserLevel(lvl === effectiveVocabLevel ? null : lvl);
+            setTempBrowserLevel(lvl);
             setBrowserPage(1);
           }}
           onCategoryChange={(nextCategoryId, nextTitle) => {

@@ -198,8 +198,13 @@ class CallViewModel(
         }
     }
 
-    fun searchStudents(query: String) {
-        _lobby.update { it.copy(studentSearch = query, loadingStudents = true) }
+    fun searchStudents(query: String, silent: Boolean = false) {
+        _lobby.update {
+            it.copy(
+                studentSearch = query,
+                loadingStudents = if (silent) it.loadingStudents else true
+            )
+        }
         viewModelScope.launch {
             chatRepo.searchStudents(query)
                 .onSuccess { list ->
@@ -207,10 +212,22 @@ class CallViewModel(
                 }
                 .onFailure { err ->
                     _lobby.update {
-                        it.copy(loadingStudents = false, error = err.message ?: "Failed to load students.")
+                        it.copy(
+                            loadingStudents = false,
+                            error = if (silent) it.error else (err.message ?: "Failed to load students.")
+                        )
                     }
                 }
         }
+    }
+
+    fun reportDirectCallUnavailable(student: ChatStudentSummary) {
+        val reason = when {
+            student.inCall -> "${student.name} is currently in another call. Try again when they are free."
+            !student.isOnline -> "${student.name} is offline right now. Video calls only connect to online students."
+            else -> "${student.name} is unavailable right now."
+        }
+        _lobby.update { it.copy(error = reason) }
     }
 
     fun startDirectCall(
@@ -221,6 +238,17 @@ class CallViewModel(
         videoEnabled: Boolean = true
     ) {
         if (_lobby.value.busy) return
+        if (_activeCall.value.room != null) {
+            _lobby.update {
+                it.copy(error = "You are already in a call. End your current call before starting another one.")
+            }
+            return
+        }
+        val knownStudent = _lobby.value.students.firstOrNull { it.id == targetUserId }
+        if (knownStudent != null && !CallRepository.canInitiateDirectCall(knownStudent)) {
+            reportDirectCallUnavailable(knownStudent)
+            return
+        }
         resetRandomSessionState()
         val appContext = context.applicationContext
         viewModelScope.launch {
@@ -246,6 +274,7 @@ class CallViewModel(
                     _lobby.update {
                         it.copy(busy = false, error = err.message ?: "Unable to start 1-on-1 call.")
                     }
+                    searchStudents(_lobby.value.studentSearch, silent = true)
                 }
         }
     }
@@ -257,6 +286,12 @@ class CallViewModel(
         keepWaiting: Boolean = true
     ) {
         if (_lobby.value.busy || _activeCall.value.isSearchingNextRandom) return
+        if (_activeCall.value.room != null) {
+            _lobby.update {
+                it.copy(error = "You are already in a call. End your current call before starting a random match.")
+            }
+            return
+        }
         resetRandomSessionState()
         isRandomSessionActive = true
         randomAppContext = context.applicationContext
@@ -736,6 +771,12 @@ class CallViewModel(
         videoEnabled: Boolean = true
     ) {
         if (_lobby.value.busy || roomId.isBlank()) return
+        if (_activeCall.value.room != null) {
+            _lobby.update {
+                it.copy(error = "You are already in a call. End your current call first.")
+            }
+            return
+        }
         resetRandomSessionState()
         val appContext = context.applicationContext
         viewModelScope.launch {
@@ -774,6 +815,12 @@ class CallViewModel(
         onSuccessCloseDialog: () -> Unit = {}
     ) {
         if (_lobby.value.busy || roomCode.trim().length < 4) return
+        if (_activeCall.value.room != null) {
+            _lobby.update {
+                it.copy(error = "You are already in a call. End your current call first.")
+            }
+            return
+        }
         resetRandomSessionState()
         val appContext = context.applicationContext
         viewModelScope.launch {
@@ -809,6 +856,12 @@ class CallViewModel(
         audioMuted: Boolean = false,
         videoEnabled: Boolean = true
     ) {
+        if (_activeCall.value.room != null) {
+            _lobby.update {
+                it.copy(error = "End your current call before answering another call.")
+            }
+            return
+        }
         resetRandomSessionState()
         val appContext = context.applicationContext
         if (room.effectiveRandom) {

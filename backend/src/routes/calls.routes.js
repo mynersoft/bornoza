@@ -8,6 +8,7 @@ import {
   getCallProviderConfigForUser,
   getCallRoomMessages,
   getIncomingInvites,
+  getRandomCallAvailability,
   joinCallRoom,
   joinPrivateRoomByCode,
   leaveCallRoom,
@@ -41,6 +42,23 @@ router.get(
     withAuth(
       async (_request, { user }) => {
         const data = await getIncomingInvites(user);
+        return ok(data);
+      },
+      { limit: 120 }
+    )
+  )
+);
+
+// GET /api/calls/random
+router.get(
+  "/random",
+  toExpressHandler(
+    withAuth(
+      async (request, { user }) => {
+        const { searchParams } = new URL(request.url);
+        const searching =
+          searchParams.get("searching") === "1" || searchParams.get("searching") === "true";
+        const data = await getRandomCallAvailability(user, { searching });
         return ok(data);
       },
       { limit: 120 }

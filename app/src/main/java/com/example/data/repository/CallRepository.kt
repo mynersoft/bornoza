@@ -16,6 +16,7 @@ import com.example.domain.model.CallSfuSessionConfig
 import com.example.domain.model.CallSignalMessage
 import com.example.domain.model.CallTransportSession
 import com.example.domain.model.ChatMessageItem
+import com.example.domain.model.ChatStudentSummary
 import com.example.domain.model.RandomCallAvailabilitySnapshot
 import com.example.domain.model.TalkRoomDefaults
 import com.example.domain.model.TalkRoomMessagesResult
@@ -117,11 +118,20 @@ class CallRepository {
         val lobbyData = requestJson("GET", "/api/calls/rooms")
         val lobby = parseLobbySnapshot(lobbyData)
 
+        val allActiveRooms = lobby.publicRooms + lobby.privateRooms + lobby.directCalls
+
         // If someone is already calling us in a random/direct invite not excluded, connect immediately
         val matchingInvite = lobby.incomingInvites.firstOrNull { invite ->
+            val hostId = invite.hostUserId
+            val busyElsewhere = if (hostId.isBlank()) {
+                false
+            } else {
+                collectBusyUserIds(allActiveRooms.filter { it.id != invite.id }).contains(hostId)
+            }
             invite.status == "ringing" &&
-                invite.hostUserId.isNotBlank() &&
-                !excluded.contains(invite.hostUserId) &&
+                hostId.isNotBlank() &&
+                !excluded.contains(hostId) &&
+                !busyElsewhere &&
                 invite.effectiveRandom
         }
         if (matchingInvite != null) {
@@ -136,30 +146,35 @@ class CallRepository {
             }
         }
 
-        val busyIds = collectBusyUserIds(
-            lobby.publicRooms + lobby.privateRooms + lobby.directCalls
-        )
+        val busyIds = collectBusyUserIds(allActiveRooms)
         excluded.addAll(busyIds)
 
         val studentsData = requestJson("GET", "/api/chat/students")
         val studentsArr = studentsData.optJSONArray("students") ?: JSONArray()
-        val candidates = buildList {
+        val parsedStudents = buildList {
             for (i in 0 until studentsArr.length()) {
                 val obj = studentsArr.optJSONObject(i) ?: continue
-                val id = obj.optString("id").trim()
-                if (id.isNotEmpty() && !excluded.contains(id)) {
-                    add(id)
-                }
+                add(
+                    ChatStudentSummary(
+                        id = obj.optString("id").trim(),
+                        name = obj.optString("name", "Student"),
+                        badge = obj.optString("badge", "Student"),
+                        learningLevel = obj.optString("learningLevel", "beginner"),
+                        isOnline = obj.optBoolean("isOnline", false),
+                        inCall = obj.optBoolean("inCall", false)
+                    )
+                )
             }
         }
+        val candidates = filterRandomCallCandidates(parsedStudents, excluded)
         if (candidates.isEmpty()) {
             throw BackendApiException(
-                "No free students available right now. Everyone else is in another call or declined.",
+                "No online free students available right now. Everyone online is in another call or offline.",
                 "NO_FREE_PARTNER",
                 404
             )
         }
-        val pickedId = candidates.random()
+        val pickedId = candidates.random().id
         val directPayload = JSONObject()
             .put("mode", CallMode.DIRECT.apiValue)
             .put("targetUserId", pickedId)
@@ -549,6 +564,24 @@ class CallRepository {
             )
         }
 
+        fun canInitiateDirectCall(student: ChatStudentSummary): Boolean {
+            return student.id.isNotBlank() && student.isOnline && !student.inCall
+        }
+
+        fun filterRandomCallCandidates(
+            students: List<ChatStudentSummary>,
+            excludedIds: Set<String> = emptySet(),
+            busyIds: Set<String> = emptySet()
+        ): List<ChatStudentSummary> {
+            return students.filter { student ->
+                student.id.isNotBlank() &&
+                    student.isOnline &&
+                    !student.inCall &&
+                    !excludedIds.contains(student.id) &&
+                    !busyIds.contains(student.id)
+            }
+        }
+
         fun collectBusyUserIds(rooms: List<CallRoomSummary>): Set<String> {
             val busy = mutableSetOf<String>()
             for (room in rooms) {
@@ -560,7 +593,7 @@ class CallRepository {
                     if (room.hostUserId.isNotBlank()) busy.add(room.hostUserId)
                 }
                 val targetId = room.targetUserId
-                if (!targetId.isNullOrBlank() && (room.status == "ringing" || room.mode.isOneOnOne)) {
+                if (!targetId.isNullOrBlank() && (room.status == "ringing" || (room.mode.isOneOnOne && room.participants.isNotEmpty()))) {
                     busy.add(targetId)
                 }
             }

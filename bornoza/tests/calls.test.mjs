@@ -247,3 +247,48 @@ test("Talk Room capacity enforces 10-20 students and deduplicates member IDs cle
   assert.ok(serviceSrc.includes('mode: { $in: ["direct", "random"] }'));
 });
 
+test("Direct & random video calls enforce online-only and not-in-another-call across both backends", () => {
+  // Active 1-on-1 room where heartbeats all expired (participants empty) must not stay falsely busy
+  const staleBusy = collectBusyUserIdsFromRooms([
+    {
+      mode: "direct",
+      status: "active",
+      hostUserId: "u1",
+      targetUserId: "u2",
+      participants: [],
+    },
+  ]);
+  assert.equal(staleBusy.has("u1"), false);
+  assert.equal(staleBusy.has("u2"), false);
+
+  // Active 1-on-1 room with live participants marks both host and target busy
+  const liveBusy = collectBusyUserIdsFromRooms([
+    {
+      mode: "direct",
+      status: "active",
+      hostUserId: "u1",
+      targetUserId: "u2",
+      participants: [{ userId: "u1" }],
+    },
+  ]);
+  assert.equal(liveBusy.has("u1"), true);
+  assert.equal(liveBusy.has("u2"), true);
+
+  const bornozaCallSrc = fs.readFileSync(
+    path.join(backendRoot, "src/modules/calls/call.service.js"),
+    "utf8"
+  );
+  const expressRoot = path.resolve(backendRoot, "..", "backend");
+  const expressCallSrc = fs.readFileSync(
+    path.join(expressRoot, "src/modules/calls/call.service.js"),
+    "utf8"
+  );
+
+  for (const src of [bornozaCallSrc, expressCallSrc]) {
+    assert.ok(src.includes("STUDENT_OFFLINE"));
+    assert.ok(src.includes("STUDENT_BUSY"));
+    assert.ok(src.includes("CALLER_BUSY"));
+    assert.ok(src.includes("requireOnline: true"));
+  }
+});
+

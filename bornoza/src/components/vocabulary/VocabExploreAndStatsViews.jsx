@@ -11,6 +11,7 @@ import {
   Search,
   Trash2,
   Volume2,
+  X,
 } from "lucide-react";
 import { speakText } from "@/lib/speech";
 import { DataSyncSettingsCard } from "@/components/common/DataSyncSettingsCard";
@@ -135,6 +136,7 @@ export function VocabCategoriesView({
 export function VocabWordBrowserView({
   title,
   words,
+  totalWords = null,
   page,
   totalPages,
   search,
@@ -163,19 +165,35 @@ export function VocabWordBrowserView({
     return out;
   }, [categories]);
 
+  const subtitle =
+    typeof totalWords === "number"
+      ? `${totalWords} word${totalWords === 1 ? "" : "s"} found`
+      : null;
+
   return (
     <div className="space-y-2.5">
-      <VocabTopBar title={title} onBack={onBack} />
+      <VocabTopBar title={title} subtitle={subtitle} onBack={onBack} />
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280] dark:text-[#A7BDB0]" />
         <input
-          type="text"
+          type="search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search English word or Bangla meaning..."
-          className="h-12 w-full rounded-[14px] border border-[#E5E7EB] bg-white pl-10 pr-4 text-sm text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2] dark:focus:border-[#52B788]"
+          placeholder="Search English word, Bangla meaning, or verb form..."
+          aria-label="Search vocabulary"
+          className="h-12 w-full rounded-[14px] border border-[#E5E7EB] bg-white pl-10 pr-10 text-sm text-[#111827] outline-none focus:border-[#0E6B3B] dark:border-[#263B2E] dark:bg-[#15221A] dark:text-[#F0F7F2] dark:focus:border-[#52B788]"
         />
+        {search.trim().length > 0 && (
+          <button
+            type="button"
+            onClick={() => onSearchChange("")}
+            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-[#6B7280] transition hover:bg-black/5 dark:text-[#A7BDB0] dark:hover:bg-white/10"
+            aria-label="Clear search"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       <div className="space-y-1.5">
@@ -236,13 +254,15 @@ export function VocabWordBrowserView({
           {words.map((word, index) => {
             const known = isVocabWordMasteredOrKnown(word);
             return (
-              <button
+              <div
                 key={word.id}
-                type="button"
-                onClick={() => onOpenDeck(words, index)}
-                className="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-[16px] border border-[#E5E7EB] bg-white p-3.5 text-left transition hover:border-[#0E6B3B]/40 dark:border-[#263B2E] dark:bg-[#15221A]"
+                className="flex min-h-[60px] w-full items-center justify-between gap-2.5 rounded-[16px] border border-[#E5E7EB] bg-white p-3.5 transition hover:border-[#0E6B3B]/40 dark:border-[#263B2E] dark:bg-[#15221A]"
               >
-                <div className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => onOpenDeck(words, index)}
+                  className="min-w-0 flex-1 text-left"
+                >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">
                       {word.word}
@@ -250,6 +270,11 @@ export function VocabWordBrowserView({
                     <span className="rounded-[8px] bg-[#D1FAE5] px-1.5 py-0.5 text-[11px] font-semibold text-[#0E6B3B] dark:bg-[#163D28] dark:text-[#52B788]">
                       {word.level}
                     </span>
+                    {word.partOfSpeech && (
+                      <span className="rounded-[8px] bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-medium text-[#D97706] dark:bg-[#3E2B0D] dark:text-[#F3B44B]">
+                        {word.partOfSpeech}
+                      </span>
+                    )}
                     {known && (
                       <span className="rounded-[8px] bg-[#0E6B3B] px-1.5 py-0.5 text-[11px] font-bold text-white dark:bg-[#52B788] dark:text-[#072214]">
                         Known
@@ -260,9 +285,26 @@ export function VocabWordBrowserView({
                   <p className="mt-0.5 truncate text-sm text-[#6B7280] dark:text-[#A7BDB0]">
                     {word.meaning}
                   </p>
+                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => speakText(word.word)}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0E6B3B] transition hover:bg-[#D1FAE5]/60 dark:text-[#52B788] dark:hover:bg-[#163D28]/60"
+                    aria-label={`Listen ${word.word}`}
+                  >
+                    <Volume2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenDeck(words, index)}
+                    className="flex h-10 w-8 items-center justify-center rounded-xl text-[#6B7280] dark:text-[#A7BDB0]"
+                    aria-label={`Open ${word.word}`}
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
                 </div>
-                <ChevronRight className="h-5 w-5 shrink-0 text-[#6B7280] dark:text-[#A7BDB0]" />
-              </button>
+              </div>
             );
           })}
 

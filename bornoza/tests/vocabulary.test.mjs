@@ -415,3 +415,39 @@ test("Vocabulary model, normalizer, CSV parser, and UI support verb three forms 
   assert.match(deckSrc, /<VocabVerbFormsLine/);
 });
 
+test("/vocabulary route provides live vocabulary search across English, Bangla, synonyms, and verb forms", () => {
+  const pageSrc = fs.readFileSync(
+    path.join(backendRoot, "src/features/dashboard/VocabularyPage.jsx"),
+    "utf8"
+  );
+  const dashSrc = fs.readFileSync(
+    path.join(backendRoot, "src/components/vocabulary/VocabDashboardView.jsx"),
+    "utf8"
+  );
+  const nextHandlersSrc = fs.readFileSync(
+    path.join(backendRoot, "src/lib/handlers/vocabulary.handlers.js"),
+    "utf8"
+  );
+  const expressWordsRouteSrc = fs.readFileSync(
+    path.resolve(backendRoot, "../backend/src/app/api/vocabulary/words/route.js"),
+    "utf8"
+  );
+
+  assert.match(dashSrc, /aria-label="Search vocabulary words"/);
+  assert.match(dashSrc, /aria-label="Search vocabulary"/);
+  assert.match(pageSrc, /dashboardSearchQuery/);
+  assert.match(pageSrc, /scope:\s*"dashboard_search"/);
+  assert.match(pageSrc, /openSearchBrowser/);
+  assert.match(pageSrc, /debouncedDashboardSearch\.length > 0/);
+
+  for (const apiSrc of [nextHandlersSrc, expressWordsRouteSrc]) {
+    assert.match(apiSrc, /"verbForms\.v1":\s*rx/);
+    assert.match(apiSrc, /"verbForms\.v2":\s*rx/);
+    assert.match(apiSrc, /"verbForms\.v3":\s*rx/);
+    assert.match(apiSrc, /synonyms:\s*rx/);
+    assert.match(apiSrc, /wLower === searchLower/);
+    assert.match(apiSrc, /wLower\.startsWith\(searchLower\)/);
+  }
+});
+
+

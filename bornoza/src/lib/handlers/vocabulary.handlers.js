@@ -543,7 +543,15 @@ export const getVocabWords = withAuth(async (request, { decoded }) => {
   if (search) {
     const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const rx = new RegExp(escaped, "i");
-    query.$or = [{ word: rx }, { meaning: rx }, { tags: rx }];
+    query.$or = [
+      { word: rx },
+      { meaning: rx },
+      { tags: rx },
+      { synonyms: rx },
+      { "verbForms.v1": rx },
+      { "verbForms.v2": rx },
+      { "verbForms.v3": rx },
+    ];
   }
 
   const skip = (page - 1) * limit;
@@ -600,6 +608,26 @@ export const getVocabWords = withAuth(async (request, { decoded }) => {
         : null,
     };
   });
+
+  if (search) {
+    const searchLower = search.toLowerCase();
+    const scoreWord = (item) => {
+      const wLower = String(item.word || "").toLowerCase();
+      if (wLower === searchLower) return 0;
+      if (wLower.startsWith(searchLower)) return 1;
+      if (wLower.includes(searchLower)) return 2;
+      if (String(item.meaning || "").toLowerCase().includes(searchLower)) return 3;
+      return 4;
+    };
+    items.sort((a, b) => scoreWord(a) - scoreWord(b));
+    return ok({
+      items,
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    });
+  }
 
   const unknownItems = [];
   const knownItems = [];

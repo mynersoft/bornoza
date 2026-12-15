@@ -94,15 +94,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.core.ui.PermissionPromptDialog
 import com.example.core.ui.isPermissionPermanentlyDenied
 import com.example.core.ui.markPermissionRequested
 import com.example.core.ui.openAppPermissionSettings
+import com.example.data.repository.CallRepository
 import com.example.domain.model.CallMode
 import com.example.domain.model.CallRoomSummary
 import com.example.domain.model.ChatStudentSummary
 import com.example.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,9 +165,29 @@ fun VideoCallRoute(
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     LaunchedEffect(Unit) {
         callViewModel.loadLobby()
         callViewModel.searchStudents("")
+    }
+
+    LaunchedEffect(
+        activeState.room?.id,
+        activeState.isSearchingNextRandom,
+        talkRoomState.room?.id,
+        lobbyState.studentSearch,
+        lifecycleOwner
+    ) {
+        if (activeState.room == null && !activeState.isSearchingNextRandom && talkRoomState.room == null) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    delay(12_000L)
+                    callViewModel.loadLobby(silent = true)
+                    callViewModel.searchStudents(lobbyState.studentSearch, silent = true)
+                }
+            }
+        }
     }
 
     if ((activeState.room != null || activeState.isSearchingNextRandom) && !activeState.isMinimized) {
@@ -291,6 +317,9 @@ fun VideoCallRoute(
                     videoEnabled = videoEnabled
                 )
             },
+            onUnavailableDirectCall = { student ->
+                callViewModel.reportDirectCallUnavailable(student)
+            },
             onStartRandomCall = { videoEnabled ->
                 callViewModel.startRandomCall(
                     context = context,
@@ -359,6 +388,7 @@ private fun CallLobbyScreen(
     onRefresh: () -> Unit,
     onSearchStudents: (String) -> Unit,
     onStartDirectCall: (studentId: String, videoEnabled: Boolean) -> Unit,
+    onUnavailableDirectCall: (ChatStudentSummary) -> Unit,
     onStartRandomCall: (videoEnabled: Boolean) -> Unit,
     onOpenRandomVideoCall: () -> Unit,
     onCreateTalkRoom: (CallMode, String, String, String, Int, List<String>, () -> Unit) -> Unit,
@@ -840,7 +870,11 @@ private fun CallLobbyScreen(
                                     waGreen = waGreen,
                                     busy = state.busy,
                                     onCall = {
-                                        runWithCallPermissions { vid -> onStartDirectCall(student.id, vid) }
+                                        if (CallRepository.canInitiateDirectCall(student)) {
+                                            runWithCallPermissions { vid -> onStartDirectCall(student.id, vid) }
+                                        } else {
+                                            onUnavailableDirectCall(student)
+                                        }
                                     }
                                 )
                                 HorizontalDivider(color = dividerColor, modifier = Modifier.padding(start = 76.dp))
@@ -1034,6 +1068,7 @@ private fun WhatsAppStudentRow(
     busy: Boolean,
     onCall: () -> Unit
 ) {
+    val canDirectCall = CallRepository.canInitiateDirectCall(student)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1048,12 +1083,12 @@ private fun WhatsAppStudentRow(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF103529)),
+                    .background(if (canDirectCall) Color(0xFF103529) else Color(0xFF1F2C34)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = student.name.take(2).uppercase(),
-                    color = waGreen,
+                    color = if (canDirectCall) waGreen else mutedText,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleSmall
                 )
@@ -1064,7 +1099,7 @@ private fun WhatsAppStudentRow(
                         .align(Alignment.BottomEnd)
                         .size(13.dp)
                         .clip(CircleShape)
-                        .background(waGreen)
+                        .background(if (student.inCall) Color(0xFFF59E0B) else waGreen)
                         .border(2.dp, Color(0xFF0B141A), CircleShape)
                 )
             }
@@ -1080,7 +1115,7 @@ private fun WhatsAppStudentRow(
                     text = student.name,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = primaryText,
+                    color = if (canDirectCall) primaryText else primaryText.copy(alpha = 0.72f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -1088,7 +1123,7 @@ private fun WhatsAppStudentRow(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = when {
-                        student.inCall -> "Busy"
+                        student.inCall -> "In Call"
                         student.isOnline -> "Online"
                         else -> "Offline"
                     },
@@ -1109,15 +1144,15 @@ private fun WhatsAppStudentRow(
                 Icon(
                     imageVector = Icons.Filled.DoneAll,
                     contentDescription = null,
-                    tint = if (student.isOnline) Color(0xFF53BDEB) else mutedText,
+                    tint = if (canDirectCall) Color(0xFF53BDEB) else mutedText,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = "${student.badge} · ${
                         when {
                             student.inCall -> "In another call"
-                            student.isOnline -> "Free for speaking call"
-                            else -> "Tap to ring"
+                            student.isOnline -> "Free for video call"
+                            else -> "Offline · Unavailable for call"
                         }
                     }",
                     style = MaterialTheme.typography.bodySmall,
@@ -1137,8 +1172,12 @@ private fun WhatsAppStudentRow(
         ) {
             Icon(
                 imageVector = Icons.Filled.Videocam,
-                contentDescription = "Video call ${student.name}",
-                tint = waGreen
+                contentDescription = if (canDirectCall) {
+                    "Video call ${student.name}"
+                } else {
+                    "${student.name} unavailable for video call"
+                },
+                tint = if (canDirectCall) waGreen else mutedText.copy(alpha = 0.42f)
             )
         }
     }

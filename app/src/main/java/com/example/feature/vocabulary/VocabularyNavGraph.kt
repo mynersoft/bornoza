@@ -147,6 +147,10 @@ fun VocabularyRoute(
                 onOpenFavorites = {
                     vm.clearFeedback()
                     nav.navigate(VocabRoutes.FAVORITES)
+                },
+                onOpenSearch = {
+                    vm.clearFeedback()
+                    nav.navigate("${VocabRoutes.BROWSER}?categoryId=")
                 }
             )
         }

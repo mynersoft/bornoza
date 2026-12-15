@@ -278,7 +278,7 @@ export function collectBusyUserIdsFromRooms(rooms = []) {
     if (status === "ringing" || participants.length > 0) {
       if (room.hostUserId) busy.add(String(room.hostUserId));
     }
-    if (room.targetUserId && (status === "ringing" || isOneOnOneCallMode(room.mode))) {
+    if (room.targetUserId && (status === "ringing" || (isOneOnOneCallMode(room.mode) && participants.length > 0))) {
       busy.add(String(room.targetUserId));
     }
   }

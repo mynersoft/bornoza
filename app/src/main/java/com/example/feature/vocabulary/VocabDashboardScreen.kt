@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -109,7 +110,8 @@ fun VocabularyDashboardScreen(
     onOpenCategoryWords: (String) -> Unit,
     onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenFavorites: () -> Unit
+    onOpenFavorites: () -> Unit,
+    onOpenSearch: (() -> Unit)? = null
 ) {
     val pal = vocabPalette()
     Scaffold(
@@ -122,6 +124,16 @@ fun VocabularyDashboardScreen(
                 subtitle = "Flashcards, Quizzes & Smart Review",
                 onBack = onBack,
                 actions = {
+                    if (onOpenSearch != null) {
+                        IconButton(
+                            onClick = onOpenSearch,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("vocab_search_icon")
+                        ) {
+                            Icon(Icons.Filled.Search, contentDescription = "Search vocabulary", tint = pal.primary)
+                        }
+                    }
                     val bookmarkCount = (dashboardState as? UiState.Success)?.data?.bookmarksCount ?: 0
                     IconButton(
                         onClick = onOpenFavorites,
@@ -200,6 +212,43 @@ fun VocabularyDashboardScreen(
                                     message = "Showing saved offline progress. Tap retry when online.",
                                     isError = false
                                 )
+                            }
+                        }
+
+                        if (onOpenSearch != null) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = pal.card,
+                                    border = BorderStroke(1.dp, pal.border),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable(onClick = onOpenSearch)
+                                        .testTag("vocab_search_bar")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Search,
+                                            contentDescription = "Search vocabulary",
+                                            tint = pal.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "Search English word, Bangla meaning, or verb form...",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = pal.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -798,11 +847,27 @@ fun WordBrowserScreen(
                         page = 1
                         onLoadWords(1, level, initialCategoryId, it)
                     },
-                    placeholder = { Text("Search English word or Bangla meaning...") },
+                    placeholder = { Text("Search English word, Bangla meaning, or verb form...") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    search = ""
+                                    page = 1
+                                    onLoadWords(1, level, initialCategoryId, "")
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vocab_browser_search_input")
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

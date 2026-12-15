@@ -11,11 +11,13 @@ import {
 import { slugify } from "../../lib/vocabSrs.js";
 import { correctEnglishChatMessage } from "../../lib/chatCorrection.js";
 import { isActiveAiConfigured } from "../ai/aiConfig.service.js";
+import { collectBusyUserIdsFromRooms } from "../../lib/callProvider.js";
 import User from "../../models/User.js";
 import Pattern from "../../models/Pattern.js";
 import ChatRoom from "../../models/ChatRoom.js";
 import ChatMessage from "../../models/ChatMessage.js";
 import ChatPresence from "../../models/ChatPresence.js";
+import CallRoom from "../../models/CallRoom.js";
 
 const ONLINE_WINDOW_MS = 120_000;
 let starterRoomsEnsured = false;
@@ -337,18 +339,47 @@ export async function searchStudents(userDoc, search = "") {
     const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
     filter.name = regex;
   }
-  const users = await User.find(filter)
-    .sort({ lastLoginAt: -1, createdAt: -1 })
-    .select("_id name learningLevel role lastLoginAt")
-    .limit(30)
-    .lean();
 
-  return users.map((u) => ({
-    id: String(u._id),
-    name: u.name,
-    badge: userBadgeLabel(u) || "Student",
-    learningLevel: u.learningLevel || "beginner",
-  }));
+  const presenceCutoff = new Date(Date.now() - 180_000);
+  const [users, chatPresenceDocs, activeRooms] = await Promise.all([
+    User.find(filter)
+      .sort({ lastActiveAt: -1, lastLoginAt: -1, createdAt: -1 })
+      .select("_id name learningLevel role lastLoginAt lastActiveAt")
+      .limit(36)
+      .lean(),
+    ChatPresence.find({ lastSeenAt: { $gte: presenceCutoff } })
+      .select("userId")
+      .lean(),
+    CallRoom.find({ status: { $in: ["ringing", "active"] } })
+      .select("mode status hostUserId targetUserId participants.userId")
+      .lean(),
+  ]);
+
+  const chatOnlineIds = new Set(chatPresenceDocs.map((p) => String(p.userId)));
+  const busyIds = collectBusyUserIdsFromRooms(activeRooms);
+  const cutoffMs = presenceCutoff.getTime();
+
+  const mapped = users.map((u) => {
+    const id = String(u._id);
+    const activeMs = u.lastActiveAt ? new Date(u.lastActiveAt).getTime() : 0;
+    const isOnline = activeMs >= cutoffMs || chatOnlineIds.has(id);
+    const inCall = busyIds.has(id);
+    return {
+      id,
+      name: u.name,
+      badge: userBadgeLabel(u) || "Student",
+      learningLevel: u.learningLevel || "beginner",
+      isOnline,
+      inCall,
+    };
+  });
+
+  mapped.sort((a, b) => {
+    const score = (item) => (item.isOnline && !item.inCall ? 2 : item.isOnline ? 1 : 0);
+    return score(b) - score(a);
+  });
+
+  return mapped;
 }
 
 export async function toggleRoomMembership(userDoc, roomIdRaw, action = "join") {
@@ -622,13 +653,22 @@ export async function registerPushToken(userDoc, tokenRaw) {
 
 export async function unregisterPushToken(userDoc, tokenRaw) {
   const token = sanitizeFcmToken(tokenRaw);
-  if (!token) {
-    return { unregistered: false };
-  }
   const current = await User.findById(userDoc._id).select("fcmTokens").lean();
-  const nextTokens = removeUserFcmToken(current?.fcmTokens, token);
-  await User.updateOne({ _id: userDoc._id }, { $set: { fcmTokens: nextTokens } });
-  return { unregistered: true, tokenCount: nextTokens.length };
+  const nextTokens = token ? removeUserFcmToken(current?.fcmTokens, token) : current?.fcmTokens || [];
+  await Promise.all([
+    User.updateOne(
+      { _id: userDoc._id },
+      {
+        $set: {
+          fcmTokens: nextTokens,
+          lastActiveAt: null,
+          randomSearchExpiresAt: null,
+        },
+      }
+    ),
+    ChatPresence.deleteMany({ userId: userDoc._id }).catch(() => {}),
+  ]);
+  return { unregistered: Boolean(token), tokenCount: nextTokens.length };
 }
 
 export async function getRecentIncomingMessages(userDoc, { afterIso, limit = 25 } = {}) {

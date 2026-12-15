@@ -54,6 +54,29 @@ async function collectOnlineUserIdSet(presenceCutoff) {
   return onlineIds;
 }
 
+function isUserActivelyInAnotherRoom(rooms = [], userIdStr, excludeRoomId = null) {
+  if (!userIdStr) return false;
+  const excl = excludeRoomId ? String(excludeRoomId) : null;
+  for (const r of rooms || []) {
+    if (!r) continue;
+    if (excl && String(r._id) === excl) continue;
+    const status = String(r.status || "");
+    if (status !== "ringing" && status !== "active") continue;
+    const parts = Array.isArray(r.participants) ? r.participants : [];
+    if (parts.some((p) => String(p?.userId) === userIdStr)) return true;
+    if (status === "ringing" && String(r.hostUserId) === userIdStr) return true;
+    if (
+      isOneOnOneCallMode(r.mode) &&
+      status === "active" &&
+      parts.length > 0 &&
+      String(r.targetUserId) === userIdStr
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function assertCallObjectId(id, label = "ID") {
   if (!id || !mongoose.Types.ObjectId.isValid(String(id))) {
     throw new AppError(400, "INVALID_ID", `Invalid ${label}.`);
@@ -501,12 +524,21 @@ export async function createCallRoom(userDoc, body = {}) {
     if (String(targetId) === uid) {
       throw new AppError(400, "INVALID_PEER", "Choose another student to call.");
     }
-    const targetUser = await User.findOne({ _id: targetId, status: "active" })
-      .select("_id name learningLevel role")
-      .lean();
+    const presenceCutoff = new Date(Date.now() - ONLINE_PRESENCE_WINDOW_MS);
+    const [targetUser, activeRooms, onlineUserIds] = await Promise.all([
+      User.findOne({ _id: targetId, status: "active" })
+        .select("_id name learningLevel role")
+        .lean(),
+      CallRoom.find({ status: { $in: ["ringing", "active"] } })
+        .select("_id mode status hostUserId targetUserId participants.userId")
+        .lean(),
+      collectOnlineUserIdSet(presenceCutoff),
+    ]);
     if (!targetUser) {
       throw new AppError(404, "STUDENT_NOT_FOUND", "Student account not found.");
     }
+
+    const targetIdStr = String(targetUser._id);
 
     // Reuse existing active or ringing call between these two students if one exists
     const existing = await CallRoom.findOne({
@@ -518,13 +550,44 @@ export async function createCallRoom(userDoc, body = {}) {
       ],
     });
 
+    const otherActiveRooms = activeRooms.filter(
+      (r) => String(r._id) !== String(existing?._id || "")
+    );
+    if (isUserActivelyInAnotherRoom(otherActiveRooms, uid)) {
+      throw new AppError(
+        409,
+        "CALLER_BUSY",
+        "You are already in another call. End your current call first."
+      );
+    }
+    const busyOtherIds = collectBusyUserIdsFromRooms(otherActiveRooms);
+    if (busyOtherIds.has(targetIdStr)) {
+      throw new AppError(
+        409,
+        "STUDENT_BUSY",
+        `${targetUser.name || "This student"} is currently in another call.`
+      );
+    }
+
     if (existing) {
       const existingParticipants = Array.isArray(existing.participants) ? existing.participants : [];
-      if (existingParticipants.length === 0) {
+      const targetIsInitiating =
+        existing.status === "ringing" &&
+        String(existing.hostUserId) === uid &&
+        !onlineUserIds.has(targetIdStr);
+      if (existingParticipants.length === 0 || targetIsInitiating) {
         existing.status = "ended";
-        existing.endedReason = "superseded";
+        existing.endedReason = targetIsInitiating ? "offline" : "superseded";
         existing.endedAt = new Date();
+        existing.participants = [];
         await existing.save();
+        if (targetIsInitiating) {
+          throw new AppError(
+            409,
+            "STUDENT_OFFLINE",
+            `${targetUser.name || "This student"} is offline right now. Video calls only connect to online students.`
+          );
+        }
       } else {
         const alreadyJoined = existingParticipants.some((p) => String(p.userId) === uid);
         if (!alreadyJoined) {
@@ -548,6 +611,14 @@ export async function createCallRoom(userDoc, body = {}) {
           transport: buildClientJoinTransportConfig({ room: plain, user: userDoc, env: process.env }),
         };
       }
+    }
+
+    if (!onlineUserIds.has(targetIdStr)) {
+      throw new AppError(
+        409,
+        "STUDENT_OFFLINE",
+        `${targetUser.name || "This student"} is offline right now. Video calls only connect to online students.`
+      );
     }
 
     const created = await CallRoom.create({
@@ -649,6 +720,20 @@ export async function createCallRoom(userDoc, body = {}) {
 async function joinRoomDocument(userDoc, room, { audioMuted = false, videoEnabled = true } = {}) {
   const uid = String(userDoc._id);
   const now = new Date();
+  const otherRooms = await CallRoom.find({
+    _id: { $ne: room._id },
+    status: { $in: ["ringing", "active"] },
+  })
+    .select("_id mode status hostUserId targetUserId participants.userId")
+    .lean();
+  if (isUserActivelyInAnotherRoom(otherRooms, uid, room._id)) {
+    throw new AppError(
+      409,
+      "CALLER_BUSY",
+      "You are already in another call. End your current call first."
+    );
+  }
+
   const activeParticipants = (room.participants || []).filter(
     (p) => Date.now() - new Date(p.lastHeartbeatAt || now).getTime() <= PARTICIPANT_HEARTBEAT_TTL_MS
   );
@@ -791,6 +876,17 @@ export async function respondToCall(userDoc, roomIdRaw, body = {}) {
       }
       if (room.status === "ended" || room.status === "declined" || room.status === "missed") {
         throw new AppError(409, "CALL_ENDED", "This call is no longer active.");
+      }
+      const freshParticipants = (room.participants || []).filter(
+        (p) => Date.now() - new Date(p.lastHeartbeatAt || 0).getTime() <= PARTICIPANT_HEARTBEAT_TTL_MS
+      );
+      if (freshParticipants.length === 0) {
+        room.status = "ended";
+        room.endedReason = "cancelled";
+        room.endedAt = new Date();
+        room.participants = [];
+        await room.save();
+        throw new AppError(409, "CALL_ENDED", "Caller is no longer waiting on the line.");
       }
       return joinRoomDocument(userDoc, room, {
         audioMuted: Boolean(body?.audioMuted),
@@ -1092,24 +1188,46 @@ export async function startRandomCall(userDoc, body = {}) {
     }
   }
 
-  // If another free online student is already ringing us in a random call, connect immediately
-  const incomingRandom = await CallRoom.findOne({
-    mode: "random",
-    targetUserId: userDoc._id,
-    status: "ringing",
-  }).sort({ createdAt: -1 });
+  const presenceCutoff = new Date(now.getTime() - ONLINE_PRESENCE_WINDOW_MS);
+  const [activeRooms, onlineUserIds, incomingRandom] = await Promise.all([
+    CallRoom.find({
+      status: { $in: ["ringing", "active"] },
+    })
+      .select("_id mode status hostUserId targetUserId participants.userId")
+      .lean(),
+    collectOnlineUserIdSet(presenceCutoff),
+    CallRoom.findOne({
+      mode: "random",
+      targetUserId: userDoc._id,
+      status: "ringing",
+    }).sort({ createdAt: -1 }),
+  ]);
 
+  if (isUserActivelyInAnotherRoom(activeRooms, uid, incomingRandom?._id || null)) {
+    throw new AppError(
+      409,
+      "CALLER_BUSY",
+      "You are already in another call. End your current call first."
+    );
+  }
+
+  // If another online free student is already ringing us in a random call, connect immediately
   if (incomingRandom && !excludedSet.has(String(incomingRandom.hostUserId))) {
-    return joinRoomDocument(userDoc, incomingRandom, { audioMuted, videoEnabled });
+    const incomingHostId = String(incomingRandom.hostUserId);
+    const freshHostStillWaiting = (incomingRandom.participants || []).some(
+      (p) =>
+        String(p?.userId) === incomingHostId &&
+        now.getTime() - new Date(p?.lastHeartbeatAt || incomingRandom.createdAt || now).getTime() <=
+          PARTICIPANT_HEARTBEAT_TTL_MS
+    );
+    const otherActiveRooms = activeRooms.filter((r) => String(r._id) !== String(incomingRandom._id));
+    const hostBusyElsewhere = collectBusyUserIdsFromRooms(otherActiveRooms).has(incomingHostId);
+    if (freshHostStillWaiting && onlineUserIds.has(incomingHostId) && !hostBusyElsewhere) {
+      return joinRoomDocument(userDoc, incomingRandom, { audioMuted, videoEnabled });
+    }
   }
 
   // Collect every user currently busy in any ringing or active call (1-on-1, random, or group)
-  const activeRooms = await CallRoom.find({
-    status: { $in: ["ringing", "active"] },
-  })
-    .select("mode status hostUserId targetUserId participants.userId")
-    .lean();
-
   const busyUserIds = collectBusyUserIdsFromRooms(activeRooms);
   for (const busyId of busyUserIds) {
     excludedSet.add(busyId);
@@ -1119,8 +1237,6 @@ export async function startRandomCall(userDoc, body = {}) {
     .filter((id) => mongoose.Types.ObjectId.isValid(id))
     .map((id) => new mongoose.Types.ObjectId(id));
 
-  const presenceCutoff = new Date(now.getTime() - ONLINE_PRESENCE_WINDOW_MS);
-  const onlineUserIds = await collectOnlineUserIdSet(presenceCutoff);
   const onlineCandidateIds = Array.from(onlineUserIds)
     .filter((id) => !excludedSet.has(id) && mongoose.Types.ObjectId.isValid(id))
     .map((id) => new mongoose.Types.ObjectId(id));

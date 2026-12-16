@@ -3,7 +3,7 @@ package com.example
 import com.example.core.network.sanitizeForBackendFailure
 import com.example.core.network.toUserFriendlyBackendMessage
 import com.example.data.repository.BackendApiException
-import com.example.feature.chat.ChatThreadUiState
+
 import com.example.feature.vocabulary.SpeakingPracticeUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -86,10 +86,5 @@ class AiFeedbackAndErrorTest {
         assertNull(vocabSpeakingState.error)
         assertNull(vocabSpeakingState.successMessage)
         assertNull(vocabSpeakingState.lastSavedSessionId)
-
-        val chatThreadState = ChatThreadUiState()
-        assertNull(chatThreadState.aiNotice)
-        assertFalse(chatThreadState.aiNoticeIsError)
-        assertFalse(chatThreadState.aiConfigured)
     }
 }

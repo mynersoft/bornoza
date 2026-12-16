@@ -12,6 +12,7 @@ import {
   CreditCard,
   FileText,
   GraduationCap,
+  Headphones,
   LayoutDashboard,
   Moon,
   Puzzle,
@@ -74,6 +75,9 @@ const AdminPaymentsSection = lazy(() =>
 const AdminReadingSection = lazy(() =>
   import("./AdminReadingSection").then((m) => ({ default: m.AdminReadingSection }))
 );
+const AdminListeningSection = lazy(() =>
+  import("./AdminListeningSection").then((m) => ({ default: m.AdminListeningSection }))
+);
 const AdminSettingsSection = lazy(() =>
   import("./AdminSettingsSection").then((m) => ({ default: m.AdminSettingsSection }))
 );
@@ -95,6 +99,7 @@ const ADMIN_NAV_ITEMS = [
   { id: "courses", label: "Course Management", icon: GraduationCap },
   { id: "vocabulary", label: "Vocabulary Management", icon: BookOpen },
   { id: "reading", label: "Reading Management", icon: FileText },
+  { id: "listening", label: "Listening (YouTube)", icon: Headphones },
   { id: "patterns", label: "Sentence Patterns", icon: Puzzle },
   { id: "users", label: "User Management", icon: Users },
   { id: "payments", label: "Payments & Subscriptions", icon: CreditCard },
@@ -235,6 +240,7 @@ export function AdminDashboardPage() {
               {section === "courses" && <AdminCoursesSection />}
               {section === "vocabulary" && <AdminVocabularySection />}
               {section === "reading" && <AdminReadingSection />}
+              {section === "listening" && <AdminListeningSection />}
               {section === "patterns" && <AdminPatternsSection />}
               {section === "users" && <AdminUsersSection />}
               {section === "payments" && <AdminPaymentsSection />}

@@ -72,6 +72,7 @@ export const queryKeys = {
   readingDashboard: (uid) => ["user", uid, "reading", "dashboard"],
   readingPassages: (uid, params) => ["user", uid, "reading", "passages", params],
   readingPassageDetail: (uid, passageId) => ["user", uid, "reading", "passage", passageId],
+  listeningVideos: (uid, params) => ["user", uid, "listening", "videos", params],
   patternsList: (uid) => ["user", uid, "patterns", "list"],
   patternDetail: (uid, id) => ["user", uid, "patterns", "detail", id],
   coursesList: (uid, params) => ["user", uid, "courses", "list", params],

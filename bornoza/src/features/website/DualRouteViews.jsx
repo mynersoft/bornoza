@@ -39,6 +39,14 @@ const CallsPage = dynamic(
   () => import("@/features/dashboard/CallsPage").then((m) => m.CallsPage),
   { ssr: false, loading: () => <BornozaLoadingScreen /> }
 );
+const PublicListeningPage = dynamic(
+  () => import("@/features/website/PublicSeoPages").then((m) => m.PublicListeningPage),
+  { loading: () => <BornozaLoadingScreen /> }
+);
+const ListeningPage = dynamic(
+  () => import("@/features/dashboard/ListeningPage").then((m) => m.ListeningPage),
+  { ssr: false, loading: () => <BornozaLoadingScreen /> }
+);
 
 function useHasSessionHint() {
   const [hasHint, setHasHint] = useState(false);
@@ -184,4 +192,27 @@ export function BornozaTalkDualView() {
   }
 
   return <CallsPage />;
+}
+
+export function ListeningDualView() {
+  const { firebaseUser, initializing, requiresVerification, isDeactivated } = useAuth();
+  const hasSessionHint = useHasSessionHint();
+
+  if (initializing) {
+    return hasSessionHint ? <BornozaLoadingScreen /> : <PublicListeningPage />;
+  }
+
+  if (!firebaseUser) {
+    return <PublicListeningPage />;
+  }
+
+  if (requiresVerification) {
+    return <EmailVerificationScreen />;
+  }
+
+  if (isDeactivated) {
+    return <DeactivatedAccountScreen />;
+  }
+
+  return <ListeningPage />;
 }

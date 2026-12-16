@@ -491,4 +491,24 @@ export const adminApi = {
     apiRequest(`/api/v1/admin/notifications/${id}`, {
       method: "DELETE",
     }),
+
+  // 13. Listening Practice (YouTube Videos)
+  listListeningVideos: (params) => apiRequest(`/api/v1/admin/listening${qs(params)}`),
+
+  createListeningVideo: (body) =>
+    apiRequest("/api/v1/admin/listening", {
+      method: "POST",
+      body,
+    }),
+
+  updateListeningVideo: (id, body) =>
+    apiRequest(`/api/v1/admin/listening/${id}`, {
+      method: "PATCH",
+      body,
+    }),
+
+  deleteListeningVideo: (id) =>
+    apiRequest(`/api/v1/admin/listening/${id}`, {
+      method: "DELETE",
+    }),
 };

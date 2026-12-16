@@ -156,6 +156,7 @@ export const RESERVED_USERNAMES = new Set([
   "profile",
   "progress",
   "reading",
+  "listening",
   "vocabulary",
   "patterns",
   "courses",

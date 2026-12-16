@@ -8,9 +8,9 @@ import {
   BookOpen,
   FileText,
   GraduationCap,
+  Headphones,
   Laptop,
   Loader2,
-  MessageSquare,
   PenSquare,
   Puzzle,
   ShieldCheck,
@@ -298,38 +298,36 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Student English Chat Banner */}
+      {/* Listening Practice Banner */}
       <section>
         <button
           type="button"
           disabled={isNavPending}
-          onClick={() => navigateTo("/chat", "Loading study rooms...")}
-          className="group flex w-full items-center justify-between gap-4 rounded-3xl border border-cyan-200/80 bg-gradient-to-r from-cyan-50 to-sky-50 p-5 text-left transition hover:border-cyan-300 disabled:opacity-80 dark:border-cyan-900/40 dark:from-cyan-950/30 dark:to-sky-950/20"
+          onClick={() => navigateTo("/listening", "Loading listening videos...")}
+          className="group flex w-full items-center justify-between gap-4 rounded-3xl border border-rose-200/80 bg-gradient-to-r from-rose-50 to-orange-50 p-5 text-left transition hover:border-rose-300 disabled:opacity-80 dark:border-rose-900/40 dark:from-rose-950/30 dark:to-orange-950/20"
         >
           <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-500/20">
-              <MessageSquare className="h-6 w-6" />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#BE123C] to-[#EA580C] text-white shadow-md shadow-rose-500/20">
+              <Headphones className="h-6 w-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-                  Student English Chat
+                  Listening Practice
                 </h3>
-                {(dashboard?.stats?.activeChatRooms ?? 0) > 0 && (
-                  <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                    {dashboard?.stats?.activeChatRooms} Active
-                  </span>
-                )}
+                <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                  YouTube Videos
+                </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                Join study rooms, AI-correct peer messages & scan handwriting OCR
+                Watch curated YouTube English lessons with Bangla notes &amp; transcripts
               </p>
             </div>
           </div>
-          {isTarget("/chat") ? (
-            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-cyan-700 dark:text-cyan-400" />
+          {isTarget("/listening") ? (
+            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-rose-700 dark:text-rose-400" />
           ) : (
-            <ArrowRight className="h-5 w-5 shrink-0 text-cyan-700 transition-transform group-hover:translate-x-1 dark:text-cyan-400" />
+            <ArrowRight className="h-5 w-5 shrink-0 text-rose-700 transition-transform group-hover:translate-x-1 dark:text-rose-400" />
           )}
         </button>
       </section>

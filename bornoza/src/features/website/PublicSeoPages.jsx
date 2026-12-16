@@ -11,9 +11,9 @@ import {
   FileText,
   Globe2,
   GraduationCap,
+  Headphones,
   MapPin,
   MessageSquare,
-  Mic,
   Moon,
   Puzzle,
   Sparkles,
@@ -25,7 +25,7 @@ import { AuthFormCard } from "@/components/auth/AuthScreens";
 import { AdBanner } from "@/components/ads/AdBanner";
 import { useAuth } from "@/components/providers/AuthContext";
 import { useTheme } from "@/components/providers/ThemeContext";
-import { BORNOZA_TALK_FAQS } from "@/constants/seo";
+import { BORNOZA_TALK_FAQS, LISTENING_FAQS } from "@/constants/seo";
 import { STARTER_COURSES } from "@/data/starterContent";
 import { speakText } from "@/lib/speech";
 
@@ -226,15 +226,54 @@ const TOPIC_GUIDES = {
     ],
     faqs: BORNOZA_TALK_FAQS,
   },
+  "/listening": {
+    slug: "/listening",
+    breadcrumbLabel: "Listening Practice",
+    badge: "YOUTUBE ENGLISH LISTENING • লিসেনিং প্র্যাকটিস",
+    title: "English Listening Practice with Curated YouTube Videos & Bangla Notes",
+    subtitle:
+      "Train your ears to understand natural English with focused A1–C2 YouTube lessons, Bangla study notes, full transcripts, and synced watched progress on web and Android.",
+    banglaSubtitle:
+      "সহজ বাংলা নোট ও ট্রান্সক্রিপ্টসহ বাছাই করা YouTube ভিডিও দিয়ে প্রতিদিন ইংরেজি লিসেনিং প্র্যাকটিস করুন।",
+    highlights: [
+      "Curated YouTube English videos organized by CEFR level (A1–C2) and topic",
+      "Distraction-free privacy-enhanced player with optional Open on YouTube link",
+      "Bangla study notes, summaries, and readable transcripts with Read Aloud support",
+      "Mark videos as watched and sync progress across Web and Android",
+    ],
+    sections: [
+      {
+        heading: "Focused Listening Without Endless Scrolling",
+        body: "Instead of losing time searching across playlists, every lesson inside Bornoza Listening Practice is organized by level and everyday topic—from daily conversations and pronunciation to IELTS listening and interviews.",
+      },
+      {
+        heading: "Learn Faster with Bangla Notes & Transcripts",
+        body: "Watch once for general meaning, then check the Bangla study note and English transcript to catch phrases you missed. Mark each lesson watched to track your progress over time.",
+      },
+    ],
+    examples: [
+      {
+        en: "Listen for key words first instead of pausing on every unfamiliar word.",
+        bn: "প্রতিটি অপরিচিত শব্দে না থেমে প্রথমে মূল শব্দগুলো বোঝার চেষ্টা করুন।",
+        note: "Active listening habit",
+      },
+      {
+        en: "Replay a short clip while reading the transcript aloud to boost pronunciation.",
+        bn: "উচ্চারণ উন্নত করতে ট্রান্সক্রিপ্ট পড়ে ছোট ক্লিপটি আবার শুনুন।",
+        note: "Shadowing tip",
+      },
+    ],
+    faqs: LISTENING_FAQS,
+  },
 };
 
 const CORE_MODULES = [
   {
-    title: "AI Speaking Partner",
-    desc: "Natural voice & text conversation with instant Bangla grammar explanations.",
-    to: "/ai-speaking-practice",
-    icon: Mic,
-    color: "from-orange-500 to-amber-500",
+    title: "Listening Practice",
+    desc: "Curated YouTube English lessons with Bangla notes, transcripts & watched tracking.",
+    to: "/listening",
+    icon: Headphones,
+    color: "from-rose-600 to-orange-500",
   },
   {
     title: "SM-2 Vocabulary Builder",
@@ -276,19 +315,19 @@ const CORE_MODULES = [
 const FAQS = [
   {
     q: "How does Bornoza help learners in Bangladesh speak fluent English?",
-    a: "Bornoza pairs practical spoken English sentence patterns and SM-2 spaced-repetition vocabulary with an AI Speaking Partner that explains grammar mistakes clearly in Bangla—plus live student chat rooms and 1-on-1 practice calls.",
+    a: "Bornoza pairs practical spoken English sentence patterns, SM-2 spaced-repetition vocabulary, interactive reading, and YouTube listening practice with Bornoza Talk rooms and 1-on-1 practice calls.",
   },
   {
     q: "Is Bornoza useful for students and professionals outside Bangladesh?",
-    a: "Yes. Learners globally use Bornoza for CEFR A1–C1 reading comprehension, US/UK pronunciation practice, IELTS & job interview speaking coaching, and live peer English conversations.",
+    a: "Yes. Learners globally use Bornoza for CEFR A1–C2 reading and listening comprehension, US/UK pronunciation practice, IELTS & job interview preparation, and live peer English conversations.",
   },
   {
     q: "Does my progress sync between the Bornoza Website and Android App?",
-    a: "Yes. Sign in with the same Google or Email account on both Web and Android to keep your streak, vocabulary SRS schedule, courses, chat history, and calls synchronized.",
+    a: "Yes. Sign in with the same Google or Email account on both Web and Android to keep your streak, vocabulary SRS schedule, reading, listening progress, courses, and Bornoza Talk calls synchronized.",
   },
   {
     q: "Is Bornoza free to start, and what payment methods work in Bangladesh?",
-    a: "Core modules—including daily vocabulary, spoken patterns, AI speaking, reading passages, chat rooms, and peer calls—are free to start. Optional premium courses support local Bangladesh checkout via SSLCOMMERZ (bKash, Nagad, Rocket, and cards).",
+    a: "Core modules—including daily vocabulary, spoken patterns, reading passages, listening practice, and Bornoza Talk rooms—are free to start. Optional premium courses support local Bangladesh checkout via SSLCOMMERZ (bKash, Nagad, Rocket, and cards).",
   },
 ];
 
@@ -334,8 +373,8 @@ export function PublicHeader() {
           <Link href="/sentence-patterns" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Patterns
           </Link>
-          <Link href="/ai-speaking-practice" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
-            AI Speaking
+          <Link href="/listening" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+            Listening
           </Link>
           <Link href="/bornoza-talk" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Bornoza Talk
@@ -423,7 +462,7 @@ export function PublicFooter() {
             </span>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            AI-powered English learning platform designed for Bangladesh and global learners. Learn speaking, vocabulary, patterns, reading, and live peer conversation.
+            English learning platform designed for Bangladesh and global learners. Learn vocabulary, patterns, reading, listening, courses, and live peer conversation on Bornoza Talk.
           </p>
         </div>
 
@@ -460,6 +499,11 @@ export function PublicFooter() {
             <li>
               <Link href="/reading-practice" prefetch={false} className="hover:text-[#0E6B3B]">
                 CEFR Reading Practice
+              </Link>
+            </li>
+            <li>
+              <Link href="/listening" prefetch={false} className="hover:text-[#0E6B3B]">
+                Listening Practice (YouTube)
               </Link>
             </li>
             <li>
@@ -1063,4 +1107,8 @@ export function PublicTopicPage({ path }) {
 
 export function PublicBornozaTalkPage() {
   return <PublicTopicPage path="/bornoza-talk" />;
+}
+
+export function PublicListeningPage() {
+  return <PublicTopicPage path="/listening" />;
 }

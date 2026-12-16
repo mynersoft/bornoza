@@ -136,6 +136,7 @@ import com.example.feature.dashboard.StudentProfileDashboardViewModel
 import com.example.feature.dashboard.StudentSidebarContainer
 import com.example.feature.notifications.NotificationsBottomSheet
 import com.example.feature.notifications.NotificationsViewModel
+import com.example.feature.listening.ListeningRoute
 import com.example.feature.pattern.PatternViewModel
 import com.example.feature.reading.ui.ReadingRoute
 import com.example.feature.vocabulary.VocabularyRoute
@@ -161,6 +162,7 @@ private object AppRoutes {
     const val SESSIONS = "sessions"
     const val SECURITY = "security"
     const val READING = "reading"
+    const val LISTENING = "listening"
     const val COURSES = "courses"
     const val COURSE_DETAIL = "courses/{courseId}"
     const val VIDEO_CALLS = "video_calls"
@@ -816,6 +818,10 @@ private fun AuthenticatedNavGraph(
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.READING)
                 },
+                onOpenListening = {
+                    dashboardViewModel.clearBanner()
+                    navController.navigate(AppRoutes.LISTENING)
+                },
                 onOpenCourses = {
                     dashboardViewModel.clearBanner()
                     navController.navigate(AppRoutes.COURSES)
@@ -894,6 +900,10 @@ private fun AuthenticatedNavGraph(
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.READING)
                                 },
+                                onOpenListening = {
+                                    dashboardViewModel.clearBanner()
+                                    navController.navigate(AppRoutes.LISTENING)
+                                },
                                 onOpenCourses = {
                                     dashboardViewModel.clearBanner()
                                     navController.navigate(AppRoutes.COURSES)
@@ -962,6 +972,7 @@ private fun AuthenticatedNavGraph(
                                         "chat", "group", "calls", "video_calls", "video" ->
                                             navController.navigate(AppRoutes.VIDEO_CALLS)
                                         "reading" -> navController.navigate(AppRoutes.READING)
+                                        "listening", "listen" -> navController.navigate(AppRoutes.LISTENING)
                                         "courses", "course" -> navController.navigate(AppRoutes.COURSES)
                                         else -> selectedTab = AppMainTab.HOME
                                     }
@@ -1010,6 +1021,24 @@ private fun AuthenticatedNavGraph(
         composable(AppRoutes.READING) {
             Box(modifier = Modifier.fillMaxSize()) {
                 ReadingRoute(
+                    onBack = { navController.popBackStack() }
+                )
+                OfflineFloatingBanner(
+                    visible = !isOnline,
+                    isReconnecting = actionState.isSyncingBackend,
+                    onRetry = {
+                        if (NetworkMonitor.isDeviceOnline(context)) {
+                            dashboardViewModel.syncBackendUser(preferredName = loadedProfile?.displayName)
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
+        }
+
+        composable(AppRoutes.LISTENING) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                ListeningRoute(
                     onBack = { navController.popBackStack() }
                 )
                 OfflineFloatingBanner(
@@ -1319,13 +1348,16 @@ private fun AuthenticatedNavGraph(
                     route.contains("read") -> {
                         navController.navigate(AppRoutes.READING)
                     }
+                    route.contains("listen") -> {
+                        navController.navigate(AppRoutes.LISTENING)
+                    }
                     route.contains("course") -> {
                         navController.navigate(AppRoutes.COURSES)
                     }
                     route.contains("random") -> {
                         navController.navigate(AppRoutes.RANDOM_VIDEO_CALL)
                     }
-                    route.contains("chat") || route.contains("call") || route.contains("video") -> {
+                    route.contains("chat") || route.contains("call") || route.contains("video") || route.contains("talk") -> {
                         navController.navigate(AppRoutes.VIDEO_CALLS)
                     }
                     route.contains("progress") || route.contains("dashboard") -> {

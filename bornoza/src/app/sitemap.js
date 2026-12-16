@@ -15,11 +15,19 @@ export default async function sitemap() {
       url: `${SITE_URL}${cleanPath || "/"}`,
       lastModified: now,
       changeFrequency:
-        route === "/" || route === "/courses" || route === "/bornoza-talk" ? "daily" : "weekly",
+        route === "/" ||
+        route === "/courses" ||
+        route === "/bornoza-talk" ||
+        route === "/listening"
+          ? "daily"
+          : "weekly",
       priority:
         route === "/"
           ? 1.0
-          : route === "/courses" || route === "/bornoza-talk" || route === "/download"
+          : route === "/courses" ||
+              route === "/bornoza-talk" ||
+              route === "/listening" ||
+              route === "/download"
             ? 0.9
             : 0.8,
     });

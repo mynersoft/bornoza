@@ -74,6 +74,16 @@ export const PUBLIC_SEO_MAP = {
     lang: "en",
     breadcrumbName: "Bornoza Talk",
   },
+  "/listening": {
+    title: "English Listening Practice with YouTube Videos & Bangla Notes | Bornoza",
+    description:
+      "Improve your English listening skills with curated A1–C2 YouTube lessons, Bangla study notes, transcripts, and watched progress tracking on web and Android.",
+    keywords:
+      "English listening practice, English listening practice Bangladesh, YouTube English lessons Bangla, IELTS listening practice, CEFR listening A1 C2, Bornoza listening",
+    canonicalPath: "/listening",
+    lang: "en",
+    breadcrumbName: "Listening Practice",
+  },
   "/reading-practice": {
     title: "CEFR A1–C2 Interactive English Reading Practice | Bornoza",
     description:
@@ -179,7 +189,7 @@ export function buildPublicMetadata(routeKey, overrides = {}) {
           "bn-BD": `${SITE_URL}/english-learning-bangladesh`,
           "x-default": `${SITE_URL}/`,
         }
-      : canonicalPath === "/bornoza-talk"
+      : canonicalPath === "/bornoza-talk" || canonicalPath === "/listening"
         ? {
             en: canonicalUrl,
             "en-BD": canonicalUrl,
@@ -242,7 +252,7 @@ export function buildPrivateMetadata(title, description) {
     title,
     description:
       description ||
-      "Bornoza student workspace for AI English speaking, vocabulary, patterns, reading, courses, chat, and live calls.",
+      "Bornoza student workspace for vocabulary, patterns, reading, listening, courses, and Bornoza Talk.",
     robots: {
       index: false,
       follow: false,

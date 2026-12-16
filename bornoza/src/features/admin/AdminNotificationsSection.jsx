@@ -86,6 +86,8 @@ const ROUTE_OPTIONS = [
   { value: "/vocabulary", label: "Vocabulary Hub (/vocabulary)" },
   { value: "/patterns", label: "Spoken Patterns (/patterns)" },
   { value: "/reading", label: "Reading Practice (/reading)" },
+  { value: "/listening", label: "Listening Practice (/listening)" },
+  { value: "/bornoza-talk", label: "Bornoza Talk (/bornoza-talk)" },
   { value: "/progress", label: "My Progress (/progress)" },
   { value: "/profile", label: "Profile Settings (/profile)" },
 ];

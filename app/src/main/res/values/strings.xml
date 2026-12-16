@@ -33,5 +33,66 @@
     <string name="chat_messages_channel_desc">Notifications when a classmate sends you a direct or group message.</string>
     <string name="call_invites_channel_name">Bornoza Talk Invites</string>
     <string name="call_invites_channel_desc">Alerts when another learner invites you to a 1-on-1 Bornoza Talk call.</string>
+
+    <!-- Listening Practice -->
+    <string name="listening_title">Listening Practice</string>
+    <string name="listening_subtitle">Curated YouTube lessons with Bangla notes</string>
+    <string name="listening_back_cd">Navigate back</string>
+    <string name="listening_refresh_cd">Refresh listening videos</string>
+    <string name="listening_search_label">Search videos or topics</string>
+    <string name="listening_search_clear_cd">Clear search</string>
+    <string name="listening_filter_all">All</string>
+    <string name="listening_progress_title">Your Listening Progress</string>
+    <string name="listening_progress_summary">%1$d of %2$d watched</string>
+    <string name="listening_mark_watched">Mark Watched</string>
+    <string name="listening_watched">Watched</string>
+    <string name="listening_open_youtube">Open in YouTube</string>
+    <string name="listening_open_youtube_error">Could not open YouTube on this device.</string>
+    <string name="listening_bangla_note">Bangla Note</string>
+    <string name="listening_transcript">Transcript</string>
+    <string name="listening_about">About this video</string>
+    <string name="listening_playlist_title">Practice Playlist (%1$d)</string>
+    <string name="listening_now_playing">Now Playing</string>
+    <string name="listening_thumbnail_cd">Video thumbnail for %1$s</string>
+    <string name="listening_empty_title">No listening videos yet</string>
+    <string name="listening_empty_body">Try clearing your search or level filter, or check back after new YouTube lessons are published.</string>
+    <string name="listening_retry">Try Again</string>
+    <string name="listening_player_hint">If a video does not play here, tap Open in YouTube below.</string>
+    <string name="listening_toggle_expand_cd">Toggle section</string>
+    <string name="listening_card_title">Listening Practice</string>
+    <string name="listening_card_subtitle">Watch curated YouTube lessons with Bangla notes, transcripts, and watched tracking.</string>
+    <string name="listening_card_cta">Start Listening</string>
+    <string name="listening_drawer_badge">YouTube</string>
+
+    <!-- Admin Listening -->
+    <string name="admin_listening_title">Listening (YouTube)</string>
+    <string name="admin_listening_add">Add YouTube Video</string>
+    <string name="admin_listening_edit">Edit Video</string>
+    <string name="admin_listening_search">Search title, topic, or video ID</string>
+    <string name="admin_listening_status_all">All</string>
+    <string name="admin_listening_status_published">Published</string>
+    <string name="admin_listening_status_draft">Draft</string>
+    <string name="admin_listening_empty">No listening videos match your filters. Tap Add YouTube Video to publish your first lesson.</string>
+    <string name="admin_listening_field_title">Title</string>
+    <string name="admin_listening_field_url">YouTube URL or Video ID</string>
+    <string name="admin_listening_field_url_valid">Valid YouTube ID: %1$s</string>
+    <string name="admin_listening_field_url_invalid">Paste a valid YouTube link or 11-character video ID.</string>
+    <string name="admin_listening_field_level">Level</string>
+    <string name="admin_listening_field_category">Topic / Category</string>
+    <string name="admin_listening_field_duration">Duration (e.g. 6:30)</string>
+    <string name="admin_listening_field_order">Sort Order</string>
+    <string name="admin_listening_field_description">Description (English)</string>
+    <string name="admin_listening_field_bangla">Bangla Note</string>
+    <string name="admin_listening_field_transcript">Transcript (optional)</string>
+    <string name="admin_listening_field_publish">Published (visible to students)</string>
+    <string name="admin_listening_save">Save Video</string>
+    <string name="admin_listening_cancel">Cancel</string>
+    <string name="admin_listening_delete">Delete</string>
+    <string name="admin_listening_delete_title">Delete listening video?</string>
+    <string name="admin_listening_delete_body">This permanently removes \"%1$s\" and its student completion records.</string>
+    <string name="admin_listening_publish_cd">Publish video</string>
+    <string name="admin_listening_hide_cd">Unpublish video</string>
+    <string name="admin_listening_edit_cd">Edit video</string>
+    <string name="admin_listening_delete_cd">Delete video</string>
 </resources>
 

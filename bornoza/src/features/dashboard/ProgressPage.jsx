@@ -34,9 +34,9 @@ function mapBackendRoute(route) {
   if (route.includes("vocab")) return "/vocabulary";
   if (route.includes("pattern") || route.includes("sentence")) return "/patterns";
   if (route.includes("read")) return "/reading";
+  if (route.includes("listen")) return "/listening";
   if (route.includes("course")) return "/courses";
-  if (route.includes("chat")) return "/chat";
-  if (route.includes("call") || route.includes("talk")) return "/bornoza-talk";
+  if (route.includes("chat") || route.includes("call") || route.includes("talk")) return "/bornoza-talk";
   return "/";
 }
 

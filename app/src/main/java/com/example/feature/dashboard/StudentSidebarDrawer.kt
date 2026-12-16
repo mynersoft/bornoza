@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -115,6 +116,7 @@ fun StudentSidebarContainer(
     onSelectTab: (AppMainTab) -> Unit,
     onOpenCommunity: () -> Unit = {},
     onOpenReading: () -> Unit,
+    onOpenListening: () -> Unit = {},
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
     onOpenProfile: () -> Unit,
@@ -164,6 +166,7 @@ fun StudentSidebarContainer(
                 onSelectTab = { tab -> closeIfModal { onSelectTab(tab) } },
                 onOpenCommunity = { closeIfModal(onOpenCommunity) },
                 onOpenReading = { closeIfModal(onOpenReading) },
+                onOpenListening = { closeIfModal(onOpenListening) },
                 onOpenCourses = { closeIfModal(onOpenCourses) },
                 onOpenVideoCalls = { closeIfModal(onOpenVideoCalls) },
                 onOpenProfile = { closeIfModal(onOpenProfile) },
@@ -252,6 +255,7 @@ private fun StudentSidebarDrawerContent(
     onSelectTab: (AppMainTab) -> Unit,
     onOpenCommunity: () -> Unit = {},
     onOpenReading: () -> Unit,
+    onOpenListening: () -> Unit = {},
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
     onOpenProfile: () -> Unit,
@@ -421,6 +425,14 @@ private fun StudentSidebarDrawerContent(
                     badge = "A1–C2",
                     tag = "student_drawer_reading",
                     onClick = onOpenReading
+                ),
+                StudentSidebarEntry(
+                    label = "Listening Practice",
+                    icon = Icons.Filled.Headphones,
+                    selected = false,
+                    badge = "YouTube",
+                    tag = "student_drawer_listening",
+                    onClick = onOpenListening
                 ),
                 StudentSidebarEntry(
                     label = "Community & XP",

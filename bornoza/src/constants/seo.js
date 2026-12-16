@@ -6,6 +6,7 @@ export const PUBLIC_SEO_ROUTES = [
   "/",
   "/courses",
   "/bornoza-talk",
+  "/listening",
   "/reading-practice",
   "/pricing",
   "/about",
@@ -56,5 +57,20 @@ export const BORNOZA_TALK_FAQS = [
   {
     q: "Does Bornoza Talk work on slower mobile internet in Bangladesh?",
     a: "Yes. You can switch to audio-only mode or toggle your camera at any time so conversations stay clear on 3G/4G mobile connections across Bangladesh and worldwide.",
+  },
+];
+
+export const LISTENING_FAQS = [
+  {
+    q: "How does Bornoza Listening Practice work?",
+    a: "Bornoza curates focused YouTube English listening lessons organized by CEFR level (A1 to C2) and topic. Watch directly inside the distraction-free player, review Bangla study notes and transcripts, and mark each video as watched.",
+  },
+  {
+    q: "Can I practice English listening with Bangla notes?",
+    a: "Yes. Lessons include helpful Bangla notes and key takeaways alongside English transcripts so learners in Bangladesh and worldwide can understand natural spoken English faster.",
+  },
+  {
+    q: "Is Listening Practice available on both web and Android?",
+    a: "Yes. Your watched listening progress syncs automatically with your free Bornoza account across the web app and Android app.",
   },
 ];

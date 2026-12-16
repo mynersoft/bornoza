@@ -195,12 +195,12 @@ export async function apiRequest(path, options = {}) {
   if (envelope && typeof envelope === "object" && "success" in envelope) {
     if (!envelope.success) {
       throw new ApiError(
-        envelope.error?.message || "Request failed.",
-        envelope.error?.code || "API_ERROR",
+        envelope.error?.message || envelope.message || "Request failed.",
+        envelope.error?.code || envelope.code || "API_ERROR",
         res.status
       );
     }
-    return envelope.data;
+    return "data" in envelope ? envelope.data : envelope;
   }
 
   return envelope;

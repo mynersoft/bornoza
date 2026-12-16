@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -73,6 +74,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +97,8 @@ import com.example.ui.theme.LocalIsDarkTheme
 private val HomeEmerald = Color(0xFF0E6B3B)
 private val HomeEmeraldBright = Color(0xFF15803D)
 private val HomeFlameOrange = Color(0xFFF97316)
+private val HomeListeningRose = Color(0xFFBE123C)
+private val HomeListeningOrange = Color(0xFFEA580C)
 
 @Composable
 private fun homeBgColor(): Color = if (LocalIsDarkTheme.current) Color(0xFF0B1120) else Color(0xFFF8FAF9)
@@ -137,6 +141,7 @@ fun DashboardScreen(
     onOpenSentenceLearning: () -> Unit = {},
     onOpenVocabulary: () -> Unit = {},
     onOpenReading: () -> Unit = {},
+    onOpenListening: () -> Unit = {},
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
     onCreateTalkRoom: () -> Unit = {},
@@ -225,6 +230,7 @@ fun DashboardScreen(
                                 onOpenSentenceLearning = onOpenSentenceLearning,
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
+                                onOpenListening = onOpenListening,
                                 onOpenCourses = onOpenCourses,
                                 onOpenVideoCalls = onOpenVideoCalls,
                                 onCreateTalkRoom = onCreateTalkRoom,
@@ -302,6 +308,7 @@ fun DashboardScreen(
                                 onOpenSentenceLearning = onOpenSentenceLearning,
                                 onOpenVocabulary = onOpenVocabulary,
                                 onOpenReading = onOpenReading,
+                                onOpenListening = onOpenListening,
                                 onOpenCourses = onOpenCourses,
                                 onOpenVideoCalls = onOpenVideoCalls,
                                 onCreateTalkRoom = onCreateTalkRoom,
@@ -510,6 +517,7 @@ private fun AllHomeFeaturesSection(
     onOpenSentenceLearning: () -> Unit,
     onOpenVocabulary: () -> Unit,
     onOpenReading: () -> Unit,
+    onOpenListening: () -> Unit = {},
     onOpenCourses: () -> Unit = {},
     onOpenVideoCalls: () -> Unit = {},
     onCreateTalkRoom: () -> Unit = {},
@@ -859,6 +867,95 @@ private fun AllHomeFeaturesSection(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AutoStories,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3b. Listening Practice Card (Rose-Orange Gradient Card)
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color.Transparent,
+            shadowElevation = 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .clickable(onClick = onOpenListening)
+                .testTag("nav_listening_card")
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(
+                        Brush.linearGradient(
+                            listOf(HomeListeningRose, HomeListeningOrange)
+                        )
+                    )
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HeroPillBadge(text = "YouTube Videos", bg = Color.White, fg = HomeListeningRose)
+                            HeroPillBadge(
+                                text = "Bangla Notes",
+                                bg = Color.White.copy(alpha = 0.2f),
+                                fg = Color.White
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.listening_card_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = stringResource(R.string.listening_card_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Button(
+                            onClick = onOpenListening,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = HomeListeningRose
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("quick_nav_listening_button")
+                        ) {
+                            Text(stringResource(R.string.listening_card_cta), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Headphones,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(32.dp)

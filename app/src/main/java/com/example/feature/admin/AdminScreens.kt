@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.People
@@ -145,7 +146,8 @@ fun AdminRoute(
     studentsAdminVm: AdminStudentsViewModel = viewModel(),
     courseAdminVm: AdminCourseViewModel = viewModel(),
     aiAdminVm: AdminAiManagementViewModel = viewModel(),
-    purchasesAdminVm: AdminPurchasesViewModel = viewModel()
+    purchasesAdminVm: AdminPurchasesViewModel = viewModel(),
+    listeningAdminVm: AdminListeningViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val access by vm.access.collectAsStateWithLifecycle()
@@ -160,9 +162,10 @@ fun AdminRoute(
     val lessonEditorState by courseAdminVm.editorState.collectAsStateWithLifecycle()
     val aiState by aiAdminVm.state.collectAsStateWithLifecycle()
     val purchasesState by purchasesAdminVm.state.collectAsStateWithLifecycle()
+    val listeningState by listeningAdminVm.state.collectAsStateWithLifecycle()
 
     var showPatternEditor by rememberSaveable { mutableStateOf(false) }
-    var activeSectionTab by rememberSaveable { mutableIntStateOf(0) } // 0=Overview, 1=Patterns, 2=Vocabulary, 3=Reading, 4=Students, 5=Courses, 6=AI, 7=Purchases
+    var activeSectionTab by rememberSaveable { mutableIntStateOf(0) } // 0=Overview, 1=Patterns, 2=Vocabulary, 3=Reading, 4=Students, 5=Courses, 6=AI, 7=Purchases, 8=Listening
     var vocabSubTab by rememberSaveable { mutableIntStateOf(0) }
     var openAddWordTrigger by remember { mutableIntStateOf(0) }
     var openCreateCourseTrigger by remember { mutableIntStateOf(0) }
@@ -180,6 +183,7 @@ fun AdminRoute(
             courseAdminVm.loadInitial()
             aiAdminVm.loadInitial()
             purchasesAdminVm.loadInitial()
+            listeningAdminVm.loadInitial()
         }
     }
 
@@ -318,6 +322,7 @@ fun AdminRoute(
                         courseListState = courseListState,
                         aiState = aiState,
                         purchasesState = purchasesState,
+                        listeningState = listeningState,
                         vocabSubTab = vocabSubTab,
                         openAddWordTrigger = openAddWordTrigger,
                         openCreateCourseTrigger = openCreateCourseTrigger,
@@ -333,6 +338,7 @@ fun AdminRoute(
                             courseAdminVm.loadInitial()
                             aiAdminVm.loadInitial(forceRefresh = true)
                             purchasesAdminVm.refresh()
+                            listeningAdminVm.refresh()
                         },
                         onNewPattern = {
                             vm.openNew()
@@ -397,7 +403,8 @@ fun AdminRoute(
                         studentsAdminVm = studentsAdminVm,
                         courseAdminVm = courseAdminVm,
                         aiAdminVm = aiAdminVm,
-                        purchasesAdminVm = purchasesAdminVm
+                        purchasesAdminVm = purchasesAdminVm,
+                        listeningAdminVm = listeningAdminVm
                     )
                 }
             }
@@ -495,6 +502,7 @@ private fun AdminDashboardHub(
     courseListState: AdminCourseListUiState,
     aiState: AdminAiManagementUiState,
     purchasesState: AdminPurchasesUiState,
+    listeningState: AdminListeningUiState,
     vocabSubTab: Int,
     openAddWordTrigger: Int,
     openCreateCourseTrigger: Int,
@@ -527,7 +535,8 @@ private fun AdminDashboardHub(
     studentsAdminVm: AdminStudentsViewModel,
     courseAdminVm: AdminCourseViewModel,
     aiAdminVm: AdminAiManagementViewModel,
-    purchasesAdminVm: AdminPurchasesViewModel
+    purchasesAdminVm: AdminPurchasesViewModel,
+    listeningAdminVm: AdminListeningViewModel
 ) {
     val snackbar = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -586,6 +595,14 @@ private fun AdminDashboardHub(
         }
     }
 
+    LaunchedEffect(listeningState.message, listeningState.error) {
+        val msg = listeningState.message ?: listeningState.error
+        if (!msg.isNullOrBlank()) {
+            snackbar.showSnackbar(msg)
+            listeningAdminVm.clearBanner()
+        }
+    }
+
     LaunchedEffect(dashboardState.adsControlMessage) {
         dashboardState.adsControlMessage?.let { msg ->
             snackbar.showSnackbar(msg)
@@ -604,6 +621,7 @@ private fun AdminDashboardHub(
                 patternCount = patternState.patterns.size,
                 vocabCount = vocabState.total,
                 readingCount = readingState.total,
+                listeningCount = listeningState.summary.total,
                 studentCount = studentsState.counts.totalStudents,
                 courseCount = courseListState.pagination.total,
                 purchasesBadge = "${purchasesState.summary.paidCount}",
@@ -653,6 +671,7 @@ private fun AdminDashboardHub(
                                         5 -> "Courses & Lessons"
                                         6 -> "AI Management & Costs"
                                         7 -> "Course Purchase History"
+                                        8 -> "Listening (YouTube)"
                                         else -> "Overview & Quick Actions"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -778,6 +797,12 @@ private fun AdminDashboardHub(
                                 onClick = { onSelectTab(7) },
                                 text = { Text("Purchases (${purchasesState.summary.totalOrders})") },
                                 modifier = Modifier.testTag("admin_tab_purchases")
+                            )
+                            Tab(
+                                selected = activeTab == 8,
+                                onClick = { onSelectTab(8) },
+                                text = { Text("Listening (${listeningState.summary.total})") },
+                                modifier = Modifier.testTag("admin_tab_listening")
                             )
                         }
                     }
@@ -949,6 +974,12 @@ private fun AdminDashboardHub(
                                 }
                             )
                         }
+                        8 -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            AdminListeningPanel(vm = listeningAdminVm)
+                        }
                     }
                 }
             }
@@ -1030,6 +1061,7 @@ private fun AdminSidebarDrawerContent(
     patternCount: Int,
     vocabCount: Int,
     readingCount: Int,
+    listeningCount: Int,
     studentCount: Int,
     courseCount: Int,
     purchasesBadge: String,
@@ -1129,6 +1161,7 @@ private fun AdminSidebarDrawerContent(
                 NavEntry(1, "Sentence Patterns", Icons.AutoMirrored.Filled.MenuBook, "$patternCount", "admin_drawer_patterns"),
                 NavEntry(2, "Vocabulary", Icons.Filled.Translate, "$vocabCount", "admin_drawer_vocabulary"),
                 NavEntry(3, "Reading Practice", Icons.Filled.AutoStories, "$readingCount", "admin_drawer_reading"),
+                NavEntry(8, "Listening (YouTube)", Icons.Filled.Headphones, "$listeningCount", "admin_drawer_listening"),
                 NavEntry(4, "Students", Icons.Filled.People, "$studentCount", "admin_drawer_students"),
                 NavEntry(6, "AI Management", Icons.Filled.AutoAwesome, aiBadge, "admin_drawer_ai")
             )

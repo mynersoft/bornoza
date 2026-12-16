@@ -132,9 +132,11 @@ object NetworkClient {
 
                     if (!res.isSuccessful || json?.optBoolean("success", true) == false) {
                         val errObj = json?.optJSONObject("error")
-                        val code = errObj?.optString("code")?.takeIf { it.isNotBlank() }
-                        val message = errObj?.optString("message")?.takeIf { it.isNotBlank() }
-                            ?: json?.optString("error")?.takeIf { it.isNotBlank() }
+                        val code = errObj?.optString("code")?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: json?.optString("code")?.takeIf { it.isNotBlank() && it != "null" }
+                        val message = errObj?.optString("message")?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: json?.optString("message")?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: json?.optString("error")?.takeIf { it.isNotBlank() && it != "null" }
                             ?: when {
                                 res.code == 404 && trimmed.startsWith("<") && !notFoundHint.isNullOrBlank() ->
                                     notFoundHint

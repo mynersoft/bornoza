@@ -12,13 +12,13 @@ import {
   FileText,
   Flame,
   GraduationCap,
+  Headphones,
   Home,
   Laptop,
   LayoutDashboard,
   Loader2,
   LogOut,
   Menu,
-  MessageSquare,
   Moon,
   PenSquare,
   Puzzle,
@@ -44,10 +44,10 @@ const NAV_LEARNING_ITEMS = [
   { to: "/vocabulary", label: "Vocabulary", icon: BookOpen },
   { to: "/patterns", label: "Spoken Patterns", icon: Puzzle },
   { to: "/reading", label: "Reading Practice", icon: FileText },
+  { to: "/listening", label: "Listening Practice", icon: Headphones },
   { to: "/courses", label: "Structured Courses", icon: GraduationCap },
-  { to: "/community", label: "Community Feed", icon: PenSquare },
-  { to: "/chat", label: "Student Chat", icon: MessageSquare },
   { to: "/bornoza-talk", label: "Bornoza Talk", icon: Video },
+  { to: "/community", label: "Community Feed", icon: PenSquare },
   { to: "/progress", label: "My Progress", icon: BarChart3 },
 ];
 
@@ -135,7 +135,7 @@ const SidebarContent = memo(function SidebarContent({
                     )}
                     <span>{isNavigating ? `Opening ${label}...` : label}</span>
                   </span>
-                  {to === "/chat" && activeChatRooms > 0 && (
+                  {to === "/bornoza-talk" && activeChatRooms > 0 && (
                     <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
                       {activeChatRooms}
                     </span>
@@ -573,7 +573,7 @@ export function AppShell({ children }) {
             { to: "/", label: "Home", icon: Home, exact: true },
             { to: "/vocabulary", label: "Vocab", icon: BookOpen },
             { to: "/patterns", label: "Patterns", icon: Puzzle },
-            { to: "/chat", label: "Chat", icon: MessageSquare, badge: activeChatRooms },
+            { to: "/bornoza-talk", label: "Talk", icon: Video, badge: activeChatRooms },
             { to: "/progress", label: "Progress", icon: Activity },
           ].map(({ to, label, icon: Icon, badge, exact }) => {
             const active = exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);

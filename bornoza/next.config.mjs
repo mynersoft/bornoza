@@ -24,6 +24,8 @@ const nextConfig = {
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
       { protocol: "https", hostname: "*.public.blob.vercel-storage.com" },
+      { protocol: "https", hostname: "i.ytimg.com" },
+      { protocol: "https", hostname: "img.youtube.com" },
     ],
   },
   serverExternalPackages: ["mongoose", "firebase-admin", "@google-cloud/text-to-speech", "cloudinary"],
@@ -62,6 +64,16 @@ const nextConfig = {
       },
       {
         source: "/calls/:path*",
+        destination: "/bornoza-talk",
+        permanent: true,
+      },
+      {
+        source: "/chat",
+        destination: "/bornoza-talk",
+        permanent: true,
+      },
+      {
+        source: "/chat/:path*",
         destination: "/bornoza-talk",
         permanent: true,
       },

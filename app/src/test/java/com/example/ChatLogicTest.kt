@@ -3,8 +3,6 @@ package com.example
 import com.example.domain.model.ChatAiCorrection
 import com.example.domain.model.ChatCorrectionToken
 import com.example.domain.model.ChatMessageItem
-import com.example.feature.chat.ChatThreadUiState
-import com.example.feature.chat.HandwritingImageHelper
 import com.example.feature.chat.displayTextForViewer
 import com.example.feature.chat.formatDateDivider
 import com.example.feature.chat.formatMessageTime
@@ -47,13 +45,6 @@ class ChatLogicTest {
         assertTrue(correction.hasMistake)
         assertFalse(correction.tokens[0].changed)
         assertTrue(correction.tokens[1].changed)
-
-        val state = ChatThreadUiState()
-        assertTrue(state.autoCorrectEnabled)
-        assertTrue(state.messages.isEmpty())
-        assertFalse(state.extractingHandwriting)
-        assertNull(state.extractedHandwritingText)
-        assertNull(state.ocrError)
     }
 
     @Test
@@ -76,12 +67,5 @@ class ChatLogicTest {
 
         assertEquals("I'm planning to go to Dhaka", incomingFromPeer.displayTextForViewer())
         assertEquals("I'm planning to going Dhaka", outgoingFromMe.displayTextForViewer())
-    }
-
-    @Test
-    fun `calculateSampleSize scales large images cleanly without overshrinking`() {
-        assertEquals(1, HandwritingImageHelper.calculateSampleSize(1000, 800, maxDim = 1400))
-        assertEquals(2, HandwritingImageHelper.calculateSampleSize(4000, 3000, maxDim = 1400))
-        assertEquals(4, HandwritingImageHelper.calculateSampleSize(6000, 6000, maxDim = 1400))
     }
 }

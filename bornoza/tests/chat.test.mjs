@@ -86,11 +86,11 @@ test("correctEnglishChatMessage with force=true still reports clear unavailable 
 });
 
 test("Web AI screens surface error/success banners and retry actions", () => {
-  const chatPage = fs.readFileSync(path.join(backendRoot, "src/features/dashboard/ChatPage.jsx"), "utf8");
-  assert.ok(chatPage.includes("AI grammar correction added!"));
-  assert.ok(chatPage.includes("Retry AI Check"));
-  assert.ok(chatPage.includes("Handwriting scanned! Review and insert it into chat below."));
-  assert.ok(chatPage.includes("setAiConfigured"));
+  assert.equal(
+    fs.existsSync(path.join(backendRoot, "src/features/dashboard/ChatPage.jsx")),
+    false,
+    "Standalone ChatPage.jsx should be removed in favor of Bornoza Talk rooms"
+  );
 
   const vocabSpeaking = fs.readFileSync(path.join(backendRoot, "src/components/vocabulary/VocabSpeakingPanel.jsx"), "utf8");
   assert.ok(vocabSpeaking.includes("Retry Loading Sessions"));

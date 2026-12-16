@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthContext";
 import { BornozaLoadingScreen } from "@/components/common/AuthGate";
@@ -9,11 +10,27 @@ import {
   DeactivatedAccountScreen,
   EmailVerificationScreen,
 } from "@/components/auth/AuthScreens";
-import { PublicHomePage } from "@/features/website/PublicSeoPages";
-import { PublicCoursesCatalogPage } from "@/features/website/PublicWebsitePages";
-import { HomePage } from "@/features/dashboard/HomePage";
-import { CoursesPage } from "@/features/dashboard/CoursesPage";
-import { AdminDashboardPage } from "@/features/admin/AdminDashboardPage";
+
+const PublicHomePage = dynamic(
+  () => import("@/features/website/PublicSeoPages").then((m) => m.PublicHomePage),
+  { loading: () => <BornozaLoadingScreen /> }
+);
+const PublicCoursesCatalogPage = dynamic(
+  () => import("@/features/website/PublicWebsitePages").then((m) => m.PublicCoursesCatalogPage),
+  { loading: () => <BornozaLoadingScreen /> }
+);
+const HomePage = dynamic(
+  () => import("@/features/dashboard/HomePage").then((m) => m.HomePage),
+  { ssr: false, loading: () => <BornozaLoadingScreen /> }
+);
+const CoursesPage = dynamic(
+  () => import("@/features/dashboard/CoursesPage").then((m) => m.CoursesPage),
+  { ssr: false, loading: () => <BornozaLoadingScreen /> }
+);
+const AdminDashboardPage = dynamic(
+  () => import("@/features/admin/AdminDashboardPage").then((m) => m.AdminDashboardPage),
+  { ssr: false, loading: () => <BornozaLoadingScreen /> }
+);
 
 function useHasSessionHint() {
   const [hasHint, setHasHint] = useState(false);

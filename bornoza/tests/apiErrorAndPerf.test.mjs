@@ -94,3 +94,36 @@ test("Backend performance optimizations preserve required indexes and exclude he
   assert.equal(vercelCfg.functions, undefined);
   assert.match(sampleApiRoute, /export const maxDuration = 30;/);
 });
+
+test("Homepage loading uses lean timeout-bounded catalog queries, lazy-loaded views, and gated ad settings fetch", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const homePageSrc = fs.readFileSync(path.join(root, "src/app/page.js"), "utf8");
+  const catalogSrc = fs.readFileSync(path.join(root, "src/modules/public/publicCatalog.service.js"), "utf8");
+  const dualViewsSrc = fs.readFileSync(path.join(root, "src/features/website/DualRouteViews.jsx"), "utf8");
+  const persistentSrc = fs.readFileSync(path.join(root, "src/components/layout/PersistentAppShell.jsx"), "utf8");
+  const authGateSrc = fs.readFileSync(path.join(root, "src/components/common/AuthGate.jsx"), "utf8");
+  const adBannerSrc = fs.readFileSync(path.join(root, "src/components/ads/AdBanner.jsx"), "utf8");
+
+  assert.match(homePageSrc, /getServerHomeFeaturedCourses/);
+  assert.doesNotMatch(homePageSrc, /getServerPublicCatalog/);
+  assert.match(catalogSrc, /export async function getServerHomeFeaturedCourses/);
+  assert.match(catalogSrc, /withTimeout\(/);
+  assert.match(catalogSrc, /runBounded\(/);
+  assert.match(catalogSrc, /sentenceCount:\s*\{\s*\$size/);
+  assert.match(catalogSrc, /questionCount:\s*\{\s*\$size/);
+  assert.doesNotMatch(catalogSrc, /^import\s+.*adminApk\.service/m);
+  assert.match(catalogSrc, /import\("\.\.\/admin\/adminApk\.service\.js"\)/);
+
+  assert.match(dualViewsSrc, /from\s+["']next\/dynamic["']/);
+  assert.doesNotMatch(dualViewsSrc, /^import\s+\{[^}]*AdminDashboardPage/m);
+  assert.doesNotMatch(dualViewsSrc, /^import\s+\{[^}]*CoursesPage/m);
+  assert.doesNotMatch(dualViewsSrc, /^import\s+\{[^}]*HomePage/m);
+  assert.match(persistentSrc, /from\s+["']next\/dynamic["']/);
+  assert.doesNotMatch(persistentSrc, /^import\s+\{[^}]*GlobalCallOverlay/m);
+  assert.doesNotMatch(persistentSrc, /^import\s+\{[^}]*AppShell/m);
+  assert.match(authGateSrc, /from\s+["']next\/dynamic["']/);
+  assert.doesNotMatch(authGateSrc, /^import\s+\{[^}]*GlobalCallOverlay/m);
+  assert.doesNotMatch(authGateSrc, /^import\s+\{[^}]*AppShell/m);
+
+  assert.match(adBannerSrc, /enabled:\s*canShowAds/);
+});

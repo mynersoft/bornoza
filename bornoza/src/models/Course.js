@@ -26,6 +26,7 @@ const courseSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+courseSchema.index({ isPublished: 1, isPremium: 1, createdAt: -1 });
 courseSchema.index({ isPublished: 1, level: 1, category: 1, createdAt: -1 });
 courseSchema.index({ isPublished: 1, updatedAt: -1 });
 courseSchema.index({ title: "text", subtitle: "text", description: "text", category: "text" });

@@ -11,15 +11,17 @@ export function AdBanner({
   slot = process.env.NEXT_PUBLIC_ADSENSE_BANNER_SLOT || "",
   className = "",
 }) {
+  const canShowAds = Boolean(ADSENSE_CLIENT_ID && slot);
   const { data: siteSettings } = useQuery({
     queryKey: queryKeys.publicSiteSettings(),
     queryFn: () => apiRequest("/api/v1/site-settings", { skipAuth: true }),
     ...SESSION_CACHE_QUERY_OPTIONS,
+    enabled: canShowAds,
     retry: false,
   });
 
   const adsEnabled = siteSettings?.features?.adsEnabled !== false;
-  if (!ADSENSE_CLIENT_ID || !slot || !adsEnabled) return null;
+  if (!canShowAds || !adsEnabled) return null;
 
   return (
     <aside

@@ -1,12 +1,12 @@
 import React from "react";
 import { HomeDualView } from "@/features/website/DualRouteViews";
-import { getServerPublicCatalog } from "@/modules/public/publicCatalog.service";
+import { getServerHomeFeaturedCourses } from "@/modules/public/publicCatalog.service";
 import { buildPublicMetadata } from "@/lib/seoMetadata";
 
 export const metadata = buildPublicMetadata("/");
-export const revalidate = 300;
+export const revalidate = 600;
 
 export default async function Page() {
-  const initialCatalog = await getServerPublicCatalog();
+  const initialCatalog = await getServerHomeFeaturedCourses();
   return <HomeDualView initialCatalog={initialCatalog} />;
 }

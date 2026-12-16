@@ -1,10 +1,21 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthContext";
-import { GlobalCallOverlay } from "@/components/calls/ActiveCallStage";
-import { AppShell } from "@/components/layout/AppShell";
+
+const GlobalCallOverlay = dynamic(
+  () => import("@/components/calls/ActiveCallStage").then((m) => m.GlobalCallOverlay),
+  { ssr: false }
+);
+const AppShell = dynamic(
+  () => import("@/components/layout/AppShell").then((m) => m.AppShell),
+  {
+    ssr: false,
+    loading: () => <div className="min-h-screen bg-[#F8FAF9] dark:bg-[#0B1120]" />,
+  }
+);
 
 const SHELL_PATH_PREFIXES = [
   "/vocabulary",

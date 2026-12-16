@@ -1,17 +1,28 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthContext";
-import { GlobalCallOverlay } from "@/components/calls/ActiveCallStage";
 import {
   AuthPortal,
   DeactivatedAccountScreen,
   EmailVerificationScreen,
 } from "@/components/auth/AuthScreens";
-import { AppShell } from "@/components/layout/AppShell";
 import { isPersistentShellPath } from "@/components/layout/PersistentAppShell";
+
+const GlobalCallOverlay = dynamic(
+  () => import("@/components/calls/ActiveCallStage").then((m) => m.GlobalCallOverlay),
+  { ssr: false }
+);
+const AppShell = dynamic(
+  () => import("@/components/layout/AppShell").then((m) => m.AppShell),
+  {
+    ssr: false,
+    loading: () => <BornozaLoadingScreen />,
+  }
+);
 
 export function BornozaLoadingScreen() {
   return (

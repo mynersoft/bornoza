@@ -47,7 +47,7 @@ const NAV_LEARNING_ITEMS = [
   { to: "/courses", label: "Structured Courses", icon: GraduationCap },
   { to: "/community", label: "Community Feed", icon: PenSquare },
   { to: "/chat", label: "Student Chat", icon: MessageSquare },
-  { to: "/calls", label: "Bornoza Talk", icon: Video },
+  { to: "/bornoza-talk", label: "Bornoza Talk", icon: Video },
   { to: "/progress", label: "My Progress", icon: BarChart3 },
 ];
 

@@ -292,3 +292,44 @@ test("Direct & random video calls enforce online-only and not-in-another-call ac
   }
 });
 
+test("/bornoza-talk replaces /calls with permanent redirect, SEO metadata, structured data, and internal links", () => {
+  const newRouteFile = path.join(backendRoot, "src/app/(website)/bornoza-talk/page.js");
+  const oldRouteFile = path.join(backendRoot, "src/app/(dashboard)/calls/page.js");
+  assert.ok(fs.existsSync(newRouteFile), "Expected /bornoza-talk route under (website)");
+  assert.equal(fs.existsSync(oldRouteFile), false, "Old /calls route should be removed");
+
+  const newRouteSrc = fs.readFileSync(newRouteFile, "utf8");
+  assert.match(newRouteSrc, /buildPublicMetadata\("\/bornoza-talk"\)/);
+  assert.match(newRouteSrc, /buildBreadcrumbJsonLd\("\/bornoza-talk"\)/);
+  assert.match(newRouteSrc, /buildBornozaTalkJsonLd\(\)/);
+  assert.match(newRouteSrc, /buildFaqJsonLd\(/);
+  assert.match(newRouteSrc, /BornozaTalkDualView/);
+
+  const seoConstantsSrc = fs.readFileSync(path.join(backendRoot, "src/constants/seo.js"), "utf8");
+  const publicRoutesMatch = seoConstantsSrc.match(/PUBLIC_SEO_ROUTES\s*=\s*\[([\s\S]*?)\]/);
+  const disallowedMatch = seoConstantsSrc.match(/DISALLOWED_CRAWL_ROUTES\s*=\s*\[([\s\S]*?)\]/);
+  assert.match(publicRoutesMatch[1], /"\/bornoza-talk"/);
+  assert.doesNotMatch(disallowedMatch[1], /"\/bornoza-talk"/);
+  assert.doesNotMatch(disallowedMatch[1], /"\/calls"/);
+
+  const seoMetaSrc = fs.readFileSync(path.join(backendRoot, "src/lib/seoMetadata.js"), "utf8");
+  assert.match(seoMetaSrc, /"\/bornoza-talk":\s*\{/);
+
+  const nextCfgSrc = fs.readFileSync(path.join(backendRoot, "next.config.mjs"), "utf8");
+  assert.match(nextCfgSrc, /source:\s*"\/calls"[\s\S]*destination:\s*"\/bornoza-talk"[\s\S]*permanent:\s*true/);
+
+  for (const rel of [
+    "src/components/layout/AppShell.jsx",
+    "src/components/layout/PersistentAppShell.jsx",
+    "src/features/dashboard/HomePage.jsx",
+    "src/features/dashboard/RandomVideoCallPage.jsx",
+    "src/features/dashboard/ProgressPage.jsx",
+    "src/components/calls/ActiveCallStage.jsx",
+    "src/components/providers/CallSessionContext.jsx",
+  ]) {
+    const src = fs.readFileSync(path.join(backendRoot, rel), "utf8");
+    assert.ok(src.includes('"/bornoza-talk"'), `${rel} should reference "/bornoza-talk"`);
+    assert.equal(src.includes('"/calls"'), false, `${rel} should no longer reference "/calls"`);
+  }
+});
+

@@ -830,8 +830,7 @@ private fun CallLobbyScreen(
                                 busy = state.busy,
                                 onStartRandom = {
                                     runWithCallPermissions { vid -> onStartRandomCall(vid) }
-                                },
-                                onOpenRandomScreen = onOpenRandomVideoCall
+                                }
                             )
                             HorizontalDivider(color = dividerColor)
                         }
@@ -1320,8 +1319,7 @@ private fun RandomCallQuickCard(
     primaryText: Color,
     mutedText: Color,
     busy: Boolean,
-    onStartRandom: () -> Unit,
-    onOpenRandomScreen: () -> Unit
+    onStartRandom: () -> Unit
 ) {
     Surface(
         color = if (isDark) Color(0xFF111B21) else Color(0xFFECFDF5),
@@ -1364,39 +1362,23 @@ private fun RandomCallQuickCard(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Button(
+                onClick = onStartRandom,
+                enabled = !busy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = waGreen,
+                    contentColor = Color(0xFF0B141A)
+                ),
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .testTag("call_random_start_button")
             ) {
-                OutlinedButton(
-                    onClick = onOpenRandomScreen,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("call_open_random_screen_button")
-                ) {
-                    Text("Match Hub", fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-                Button(
-                    onClick = onStartRandom,
-                    enabled = !busy,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = waGreen,
-                        contentColor = Color(0xFF0B141A)
-                    ),
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .weight(1.35f)
-                        .height(48.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("call_random_start_button")
-                ) {
-                    Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Start Match", fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                }
+                Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Start Match", fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
         }
     }

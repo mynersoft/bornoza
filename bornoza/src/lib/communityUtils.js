@@ -162,6 +162,7 @@ export const RESERVED_USERNAMES = new Set([
   "speaking",
   "chat",
   "calls",
+  "bornoza-talk",
   "sessions",
   "security",
   "daily-plan",

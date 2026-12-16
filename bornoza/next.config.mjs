@@ -53,6 +53,20 @@ const nextConfig = {
       "",
     NEXT_PUBLIC_ADSENSE_CLIENT_ID: process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID || "",
   },
+  async redirects() {
+    return [
+      {
+        source: "/calls",
+        destination: "/bornoza-talk",
+        permanent: true,
+      },
+      {
+        source: "/calls/:path*",
+        destination: "/bornoza-talk",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

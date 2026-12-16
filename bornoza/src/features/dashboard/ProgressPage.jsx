@@ -36,7 +36,7 @@ function mapBackendRoute(route) {
   if (route.includes("read")) return "/reading";
   if (route.includes("course")) return "/courses";
   if (route.includes("chat")) return "/chat";
-  if (route.includes("call")) return "/calls";
+  if (route.includes("call") || route.includes("talk")) return "/bornoza-talk";
   return "/";
 }
 

@@ -14,8 +14,14 @@ export default async function sitemap() {
     entries.set(route, {
       url: `${SITE_URL}${cleanPath || "/"}`,
       lastModified: now,
-      changeFrequency: route === "/" || route === "/courses" ? "daily" : "weekly",
-      priority: route === "/" ? 1.0 : route === "/courses" || route === "/download" ? 0.9 : 0.8,
+      changeFrequency:
+        route === "/" || route === "/courses" || route === "/bornoza-talk" ? "daily" : "weekly",
+      priority:
+        route === "/"
+          ? 1.0
+          : route === "/courses" || route === "/bornoza-talk" || route === "/download"
+            ? 0.9
+            : 0.8,
     });
   }
 

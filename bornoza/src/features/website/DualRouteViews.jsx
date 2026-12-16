@@ -31,6 +31,14 @@ const AdminDashboardPage = dynamic(
   () => import("@/features/admin/AdminDashboardPage").then((m) => m.AdminDashboardPage),
   { ssr: false, loading: () => <BornozaLoadingScreen /> }
 );
+const PublicBornozaTalkPage = dynamic(
+  () => import("@/features/website/PublicSeoPages").then((m) => m.PublicBornozaTalkPage),
+  { loading: () => <BornozaLoadingScreen /> }
+);
+const CallsPage = dynamic(
+  () => import("@/features/dashboard/CallsPage").then((m) => m.CallsPage),
+  { ssr: false, loading: () => <BornozaLoadingScreen /> }
+);
 
 function useHasSessionHint() {
   const [hasHint, setHasHint] = useState(false);
@@ -153,4 +161,27 @@ export function AdminRouteView() {
   }
 
   return <AdminDashboardPage />;
+}
+
+export function BornozaTalkDualView() {
+  const { firebaseUser, initializing, requiresVerification, isDeactivated } = useAuth();
+  const hasSessionHint = useHasSessionHint();
+
+  if (initializing) {
+    return hasSessionHint ? <BornozaLoadingScreen /> : <PublicBornozaTalkPage />;
+  }
+
+  if (!firebaseUser) {
+    return <PublicBornozaTalkPage />;
+  }
+
+  if (requiresVerification) {
+    return <EmailVerificationScreen />;
+  }
+
+  if (isDeactivated) {
+    return <DeactivatedAccountScreen />;
+  }
+
+  return <CallsPage />;
 }

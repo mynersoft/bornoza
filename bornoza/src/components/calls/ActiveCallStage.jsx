@@ -961,7 +961,7 @@ export function GlobalCallOverlay() {
   } = useCallSession();
 
   const onCallsRoute =
-    pathname.startsWith("/calls") || pathname.startsWith("/random-video-call");
+    pathname.startsWith("/bornoza-talk") || pathname.startsWith("/random-video-call");
   const showMinimizedWindow =
     Boolean(activeRoom || isSearchingRandom) && (isMinimized || !onCallsRoute);
 

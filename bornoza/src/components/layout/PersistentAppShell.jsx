@@ -23,7 +23,7 @@ const SHELL_PATH_PREFIXES = [
   "/reading",
   "/community",
   "/chat",
-  "/calls",
+  "/bornoza-talk",
   "/random-video-call",
   "/progress",
   "/profile",

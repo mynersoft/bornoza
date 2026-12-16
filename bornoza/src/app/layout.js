@@ -220,7 +220,7 @@ const ROOT_GRAPH_JSON_LD = {
         "SM-2 Spaced Repetition Vocabulary Builder & Quizzes",
         "Daily Spoken English Sentence Patterns",
         "Interactive Reading Comprehension with Bangla Translations",
-        "Live Peer Chat Rooms & HD WebRTC Video/Audio Practice Calls",
+        "Bornoza Talk — Live 10–20 Student Rooms, Chat & WebRTC Video/Audio Practice Calls",
         "60-Day Guided English Mastery & Structured Courses",
       ],
 

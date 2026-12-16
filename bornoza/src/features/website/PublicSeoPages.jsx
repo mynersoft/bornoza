@@ -25,6 +25,7 @@ import { AuthFormCard } from "@/components/auth/AuthScreens";
 import { AdBanner } from "@/components/ads/AdBanner";
 import { useAuth } from "@/components/providers/AuthContext";
 import { useTheme } from "@/components/providers/ThemeContext";
+import { BORNOZA_TALK_FAQS } from "@/constants/seo";
 import { STARTER_COURSES } from "@/data/starterContent";
 import { speakText } from "@/lib/speech";
 
@@ -177,6 +178,54 @@ const TOPIC_GUIDES = {
       },
     ],
   },
+  "/bornoza-talk": {
+    slug: "/bornoza-talk",
+    breadcrumbLabel: "Bornoza Talk",
+    badge: "BORNOZA TALK • LIVE ENGLISH SPEAKING ROOMS",
+    title: "Bornoza Talk — Free Live English Speaking Practice & Video Calls",
+    subtitle:
+      "Stop practicing English alone in your head. Join Bornoza Talk to speak live with online learners who are free right now—through 1-on-1 calls, instant random matches, or 10–20 student group rooms with built-in chat and calling.",
+    banglaSubtitle:
+      "বর্নজা টক (Bornoza Talk)-এ ফ্রি ও অনলাইন শিক্ষার্থীদের সাথে সরাসরি ইংরেজিতে কথা বলুন। ১-টু-১ অডিও/ভিডিও কল, র‍্যান্ডম ম্যাচ এবং ১০–২০ জনের গ্রুপ টক রুমে চ্যাট ও কল—সব একসাথে ওয়েব ও অ্যান্ড্রয়েডে।",
+    highlights: [
+      "1-on-1 live English audio & video practice calls directly in your browser or Android app",
+      "Smart random match that connects only with online students who are not already in a call",
+      "Create public or private talk rooms for 10–20 students with built-in room chat and group calls",
+      "Audio-only mode and camera switching designed for smooth 3G/4G calls across Bangladesh and globally",
+    ],
+    sections: [
+      {
+        heading: "Practice with Real Online English Partners Anytime",
+        body: "Fluency grows fastest when you listen and respond to real people. Bornoza Talk shows active learners who are currently online and free, so you can start a friendly 1-on-1 call or tap Start Match to pair up without calling someone who is busy or offline.",
+      },
+      {
+        heading: "10–20 Student Talk Rooms with Chat & Calling",
+        body: "Preparing for IELTS Speaking, a university presentation, or a job interview with friends? Spin up a Bornoza Talk room for 10 to 20 students, share your room code for private sessions, exchange notes or vocabulary in the room chat, and jump into a live call together.",
+      },
+      {
+        heading: "Built for Bangladesh & International Learners",
+        body: "Whether you are joining from Dhaka, Chattogram, Sylhet, Rajshahi, Khulna, or anywhere in the world, Bornoza Talk adapts to everyday mobile networks. Toggle between video and low-bandwidth audio-only calls while syncing seamlessly with your Bornoza Android app.",
+      },
+    ],
+    examples: [
+      {
+        en: "Hi! Nice to meet you on Bornoza Talk. What topic would you like to practice today?",
+        bn: "হাই! বর্নজা টকে আপনার সাথে পরিচিত হয়ে ভালো লাগলো। আজ কোন বিষয়ে কথা বলার প্র্যাকটিস করতে চান?",
+        note: "Friendly 1-on-1 call icebreaker",
+      },
+      {
+        en: "Could you speak a little more slowly? I am practicing my listening and pronunciation.",
+        bn: "আপনি কি একটু ধীরে বলতে পারবেন? আমি আমার লিসেনিং এবং উচ্চারণ প্র্যাকটিস করছি।",
+        note: "Polite phrase for beginners on live calls",
+      },
+      {
+        en: "Let's take turns answering an IELTS Part 2 cue card for two minutes each.",
+        bn: "চলুন পালাক্রমে প্রত্যেকে দুই মিনিট করে একটি IELTS Part 2 কিউ কার্ডের উত্তর দিই।",
+        note: "Great prompt for IELTS & group talk rooms",
+      },
+    ],
+    faqs: BORNOZA_TALK_FAQS,
+  },
 };
 
 const CORE_MODULES = [
@@ -216,9 +265,9 @@ const CORE_MODULES = [
     color: "from-blue-600 to-indigo-600",
   },
   {
-    title: "Live Chat & HD Calls",
-    desc: "Practice with peers in real-time rooms, handwriting OCR & 1-on-1 WebRTC calls.",
-    to: "/english-learning-bangladesh",
+    title: "Bornoza Talk — Live Calls",
+    desc: "Practice live in 1-on-1 calls, random matches, and 10–20 student talk rooms with chat.",
+    to: "/bornoza-talk",
     icon: Video,
     color: "from-purple-600 to-pink-600",
   },
@@ -287,6 +336,9 @@ export function PublicHeader() {
           </Link>
           <Link href="/ai-speaking-practice" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             AI Speaking
+          </Link>
+          <Link href="/bornoza-talk" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
+            Bornoza Talk
           </Link>
           <Link href="/pricing" prefetch={false} className="hover:text-[#0E6B3B] dark:hover:text-emerald-400">
             Pricing
@@ -393,6 +445,11 @@ export function PublicFooter() {
             <li>
               <Link href="/ai-speaking-practice" prefetch={false} className="hover:text-[#0E6B3B]">
                 AI Speaking Partner
+              </Link>
+            </li>
+            <li>
+              <Link href="/bornoza-talk" prefetch={false} className="hover:text-[#0E6B3B]">
+                Bornoza Talk (Live Calls)
               </Link>
             </li>
             <li>
@@ -888,7 +945,9 @@ export function PublicTopicPage({ path }) {
             Home
           </Link>
           <span>/</span>
-          <span className="font-bold text-slate-800 dark:text-slate-200">{guide.title}</span>
+          <span className="font-bold text-slate-800 dark:text-slate-200">
+            {guide.breadcrumbLabel || guide.title}
+          </span>
         </nav>
 
         <div className="grid items-start gap-8 lg:grid-cols-12">
@@ -963,6 +1022,28 @@ export function PublicTopicPage({ path }) {
                 ))}
               </div>
             </section>
+            {Array.isArray(guide.faqs) && guide.faqs.length > 0 && (
+              <section
+                aria-label="Frequently asked questions"
+                className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]"
+              >
+                <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                  Frequently Asked Questions
+                </h2>
+                <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+                  {guide.faqs.map((item) => (
+                    <div key={item.q} className="py-3.5 first:pt-0 last:pb-0">
+                      <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                        {item.q}
+                      </h3>
+                      <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                        {item.a}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
 
           <aside className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-[#131C31] sm:p-8 lg:sticky lg:top-24 lg:col-span-5">
@@ -978,4 +1059,8 @@ export function PublicTopicPage({ path }) {
       <PublicFooter />
     </div>
   );
+}
+
+export function PublicBornozaTalkPage() {
+  return <PublicTopicPage path="/bornoza-talk" />;
 }

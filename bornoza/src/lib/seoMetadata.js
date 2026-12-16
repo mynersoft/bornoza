@@ -2,7 +2,7 @@ import { APP_DOWNLOAD_CONFIG } from "@/config/appDownload";
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/constants/seo";
 
 export const DEFAULT_KEYWORDS =
-  "Bornoza, English learning platform Bangladesh, spoken English Bangladesh, Bangla to English app, AI English tutor, IELTS speaking practice, English vocabulary Bangla, sentence patterns, live English practice call";
+  "Bornoza, Bornoza Talk, English learning platform Bangladesh, spoken English Bangladesh, Bangla to English app, AI English tutor, IELTS speaking practice, English vocabulary Bangla, sentence patterns, live English practice call";
 
 export const PUBLIC_SEO_MAP = {
   "/": {
@@ -63,6 +63,16 @@ export const PUBLIC_SEO_MAP = {
     canonicalPath: "/courses",
     lang: "en",
     breadcrumbName: "Courses",
+  },
+  "/bornoza-talk": {
+    title: "Bornoza Talk — Free Live English Speaking Practice & Video Calls | Bornoza",
+    description:
+      "Practice spoken English live on Bornoza Talk. Match with online learners or join 10–20 student rooms for voice, video & chat—free in Bangladesh & worldwide.",
+    keywords:
+      "Bornoza Talk, live English speaking practice, free English speaking partner, English video call practice, spoken English practice Bangladesh, IELTS speaking partner online, random English call, English speaking rooms, ইংরেজি কথা বলার অ্যাপ",
+    canonicalPath: "/bornoza-talk",
+    lang: "en",
+    breadcrumbName: "Bornoza Talk",
   },
   "/reading-practice": {
     title: "CEFR A1–C2 Interactive English Reading Practice | Bornoza",
@@ -169,10 +179,16 @@ export function buildPublicMetadata(routeKey, overrides = {}) {
           "bn-BD": `${SITE_URL}/english-learning-bangladesh`,
           "x-default": `${SITE_URL}/`,
         }
-      : {
-          en: canonicalUrl,
-          "x-default": canonicalUrl,
-        };
+      : canonicalPath === "/bornoza-talk"
+        ? {
+            en: canonicalUrl,
+            "en-BD": canonicalUrl,
+            "x-default": canonicalUrl,
+          }
+        : {
+            en: canonicalUrl,
+            "x-default": canonicalUrl,
+          };
 
   return {
     title,
@@ -336,5 +352,54 @@ export function buildDownloadAppJsonLd() {
       name: APP_DOWNLOAD_CONFIG.appName,
       url: APP_DOWNLOAD_CONFIG.githubRepoUrl,
     },
+  };
+}
+
+export function buildFaqJsonLd(faqs) {
+  if (!Array.isArray(faqs) || faqs.length === 0) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a,
+      },
+    })),
+  };
+}
+
+export function buildBornozaTalkJsonLd() {
+  const meta = PUBLIC_SEO_MAP["/bornoza-talk"];
+  const url = `${SITE_URL}/bornoza-talk`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "@id": `${url}#app`,
+    name: "Bornoza Talk",
+    alternateName: "Bornoza Live English Speaking Practice",
+    url,
+    applicationCategory: "EducationalApplication",
+    operatingSystem: "Web, Android",
+    browserRequirements: "Requires JavaScript and WebRTC-compatible browser for audio/video calls",
+    inLanguage: ["en", "bn"],
+    description: meta.description,
+    image: DEFAULT_OG_IMAGE,
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "BDT",
+    },
+    featureList: [
+      "1-on-1 live English audio and video practice calls",
+      "Random match connecting only online students not in another call",
+      "Group talk rooms for 10 to 20 students with built-in chat and calling",
+      "Low-bandwidth audio-only mode for mobile connections",
+      "Cross-platform sync between Web and Android",
+    ],
+    isPartOf: { "@id": `${SITE_URL}/#website` },
+    publisher: { "@id": `${SITE_URL}/#organization` },
   };
 }

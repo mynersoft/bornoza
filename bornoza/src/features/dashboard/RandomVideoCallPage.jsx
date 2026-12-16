@@ -240,7 +240,7 @@ export function RandomVideoCallPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/calls"
+          href="/bornoza-talk"
           prefetch={false}
           className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-[#131C31] dark:text-slate-200"
         >

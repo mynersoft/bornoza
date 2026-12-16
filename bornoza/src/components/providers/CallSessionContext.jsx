@@ -192,7 +192,7 @@ export function CallSessionProvider({ children }) {
     };
   }, [uid]);
 
-  const onCallsRoute = pathname.startsWith("/calls") || pathname.startsWith("/random-video-call");
+  const onCallsRoute = pathname.startsWith("/bornoza-talk") || pathname.startsWith("/random-video-call");
   const onChatRoute = pathname.startsWith("/chat");
 
   useEffect(() => {
@@ -347,8 +347,8 @@ export function CallSessionProvider({ children }) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.callLobby(uid) });
       if (pathname.startsWith("/random-video-call") && getRoomParamFromBrowser()) {
         router.replace("/random-video-call");
-      } else if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
-        router.replace("/calls");
+      } else if (pathname.startsWith("/bornoza-talk") && getRoomParamFromBrowser()) {
+        router.replace("/bornoza-talk");
       }
     },
     [cleanupMediaAndPeers, pathname, router, uid]
@@ -665,7 +665,7 @@ export function CallSessionProvider({ children }) {
       const baseRoute =
         pathname.startsWith("/random-video-call") || randomFlag
           ? "/random-video-call"
-          : "/calls";
+          : "/bornoza-talk";
       const targetUrl = `${baseRoute}?room=${encodeURIComponent(joined.room.id)}${withVideo ? "" : "&audioOnly=1"}`;
       if (`${pathname}${getBrowserSearch()}` !== targetUrl) {
         router.push(targetUrl);
@@ -681,7 +681,7 @@ export function CallSessionProvider({ children }) {
       pendingExpandRoomIdRef.current = null;
       return;
     }
-    const onCallsPath = pathname.startsWith("/calls") || pathname.startsWith("/random-video-call");
+    const onCallsPath = pathname.startsWith("/bornoza-talk") || pathname.startsWith("/random-video-call");
     const urlRoom = getRoomParamFromBrowser();
     if (activeRoom && pendingExpandRoomIdRef.current === activeRoom.id) {
       if (onCallsPath && urlRoom === activeRoom.id) {
@@ -700,11 +700,11 @@ export function CallSessionProvider({ children }) {
     setIsMinimized(true);
     if (pathname.startsWith("/random-video-call") && getRoomParamFromBrowser()) {
       router.replace("/random-video-call");
-    } else if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
+    } else if (pathname.startsWith("/bornoza-talk") && getRoomParamFromBrowser()) {
       if (typeof window !== "undefined" && window.history.length > 1) {
         router.back();
       } else {
-        router.replace("/calls");
+        router.replace("/bornoza-talk");
       }
     }
   }, [isSearchingRandom, pathname, router]);
@@ -714,13 +714,13 @@ export function CallSessionProvider({ children }) {
     if (!room && !isSearchingRandom) return;
     setIsMinimized(false);
     const isRandom = isRandomSessionRef.current || room?.isRandom || room?.mode === "random";
-    const baseRoute = isRandom ? "/random-video-call" : "/calls";
+    const baseRoute = isRandom ? "/random-video-call" : "/bornoza-talk";
     if (room) {
       const targetUrl = `${baseRoute}?room=${encodeURIComponent(room.id)}${videoEnabledRef.current ? "" : "&audioOnly=1"}`;
       if (`${pathname}${getBrowserSearch()}` !== targetUrl) {
         router.push(targetUrl);
       }
-    } else if (!pathname.startsWith("/calls") && !pathname.startsWith("/random-video-call")) {
+    } else if (!pathname.startsWith("/bornoza-talk") && !pathname.startsWith("/random-video-call")) {
       router.push(baseRoute);
     }
   }, [isSearchingRandom, pathname, router]);
@@ -745,8 +745,8 @@ export function CallSessionProvider({ children }) {
 
       if (pathname.startsWith("/random-video-call") && getRoomParamFromBrowser()) {
         router.replace("/random-video-call");
-      } else if (pathname.startsWith("/calls") && getRoomParamFromBrowser()) {
-        router.replace("/calls");
+      } else if (pathname.startsWith("/bornoza-talk") && getRoomParamFromBrowser()) {
+        router.replace("/bornoza-talk");
       }
 
       if (!room) {

@@ -280,10 +280,10 @@ export function HomePage() {
             <button
               type="button"
               disabled={isNavPending}
-              onClick={() => navigateTo("/calls", "Opening Bornoza Talk...")}
+              onClick={() => navigateTo("/bornoza-talk", "Opening Bornoza Talk...")}
               className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-white/25 disabled:opacity-75"
             >
-              {isTarget("/calls") ? (
+              {isTarget("/bornoza-talk") ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Loading...

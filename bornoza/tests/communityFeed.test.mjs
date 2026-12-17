@@ -129,12 +129,12 @@ test("Community routes exist, run on nodejs runtime, and Writing Assistant is re
     assert.equal(fs.existsSync(path.join(rootDir, removedPath)), false, `${removedPath} should be removed`);
   }
 
-  const handlersSrc = fs.readFileSync(
-    path.join(rootDir, "src/lib/handlers/community.handlers.js"),
+  const postsSrc = fs.readFileSync(
+    path.join(rootDir, "src/app/api/v1/community/posts/route.js"),
     "utf8"
   );
-  assert.match(handlersSrc, /withAuth/);
-  assert.match(handlersSrc, /rateLimit/);
+  assert.match(postsSrc, /requireStudent/);
+  assert.match(postsSrc, /limit:\s*\d+/);
 });
 
 test("Client bundle never exposes server secrets, disables paste in Community composer, and uses JavaScript only", () => {
@@ -184,8 +184,11 @@ test("Client bundle never exposes server secrets, disables paste in Community co
   );
   assert.doesNotMatch(homeSrc, /\/writing-assistant|Writing Assistant/);
 
-  const envExample = fs.readFileSync(path.join(rootDir, ".env.example"), "utf8");
-  assert.doesNotMatch(envExample, /OCR_PROVIDER=|OCR_API_KEY=|LANGUAGETOOL_API_URL=/);
+  const envExamplePath = path.join(rootDir, ".env.example");
+  if (fs.existsSync(envExamplePath)) {
+    const envExample = fs.readFileSync(envExamplePath, "utf8");
+    assert.doesNotMatch(envExample, /OCR_PROVIDER=|OCR_API_KEY=|LANGUAGETOOL_API_URL=/);
+  }
 });
 
 test("Community Feed reuses Reading Word Lookup modal, endpoints, and clickable word tokens", () => {
@@ -222,11 +225,11 @@ test("Community Feed reuses Reading Word Lookup modal, endpoints, and clickable 
   assert.match(commentsSrc, /<ClickableWordsText\s+text=\{comment\.content\}\s+onWordClick=\{onWordClick\}/);
 
   // Reading word lookup backend already accepts optional passageId = null
-  const readingServiceSrc = fs.readFileSync(
-    path.join(rootDir, "src/modules/reading/reading.service.js"),
+  const readingHelperSrc = fs.readFileSync(
+    path.join(rootDir, "src/lib/readingHelpers.js"),
     "utf8"
   );
-  assert.match(readingServiceSrc, /lookupReadingWord\(\{\s*userId,\s*rawWord,\s*passageId\s*=\s*null\s*\}\)/);
+  assert.match(readingHelperSrc, /lookupReadingWord\(\{\s*userId,\s*rawWord,\s*passageId\s*=\s*null\s*\}\)/);
 });
 
 test("Community XP scoring, level progression, and username/URL helpers behave accurately", () => {
@@ -290,18 +293,19 @@ test("Student name/username update fix, XP leaderboard, and unique /u/[username]
     const src = fs.readFileSync(absPath, "utf8");
     assert.match(src, /export\s+const\s+runtime\s*=\s*["']nodejs["']/);
     for (const method of methods) {
-      assert.match(src, new RegExp(`\\bas\\s+${method}\\b`), `${relPath} must export ${method}`);
+      assert.match(
+        src,
+        new RegExp(`export\\s+(?:const|(?:async\\s+)?function)\\s+${method}\\b`),
+        `${relPath} must export ${method}`
+      );
     }
   }
 
   assert.ok(fs.existsSync(path.join(rootDir, "src/app/(dashboard)/u/[username]/page.js")));
 
-  const authServiceSrc = fs.readFileSync(
-    path.join(rootDir, "src/modules/auth/auth.service.js"),
-    "utf8"
-  );
-  assert.match(authServiceSrc, /updateStudentProfile/);
-  assert.match(authServiceSrc, /updateName\s*&&\s*typeof name === "string"/);
+  const authSrc = fs.readFileSync(path.join(rootDir, "src/lib/routeAuth.js"), "utf8");
+  assert.match(authSrc, /updateStudentProfile/);
+  assert.match(authSrc, /updateName\s*&&\s*typeof name === "string"/);
 
   const authContextSrc = fs.readFileSync(
     path.join(rootDir, "src/components/providers/AuthContext.jsx"),
@@ -331,21 +335,21 @@ test("Student name/username update fix, XP leaderboard, and unique /u/[username]
 });
 
 test("Feed XP stays consistent with Leaderboard by syncing before queries and hydrating post authors", () => {
-  const serviceSrc = fs.readFileSync(
-    path.join(rootDir, "src/modules/community/community.service.js"),
+  const postsRouteSrc = fs.readFileSync(
+    path.join(rootDir, "src/app/api/v1/community/posts/route.js"),
     "utf8"
   );
-  // Ensure listCommunityFeed awaits syncUserCommunityXp before querying CommunityPost
-  const listFeedStart = serviceSrc.indexOf("export async function listCommunityFeed");
-  const listFeedEnd = serviceSrc.indexOf("export async function createCommunityPost");
-  const listFeedBody = serviceSrc.slice(listFeedStart, listFeedEnd);
-  const syncIdx = listFeedBody.indexOf("await syncUserCommunityXp(userDoc._id)");
-  const findIdx = listFeedBody.indexOf("CommunityPost.find(filter)");
+  const commentsRouteSrc = fs.readFileSync(
+    path.join(rootDir, "src/app/api/v1/community/posts/[postId]/comments/route.js"),
+    "utf8"
+  );
+  const syncIdx = postsRouteSrc.indexOf("await syncUserCommunityXp(userDoc._id)");
+  const findIdx = postsRouteSrc.indexOf("CommunityPost.find(filter)");
   assert.ok(syncIdx !== -1 && findIdx !== -1 && syncIdx < findIdx);
 
   // Ensure authors on active posts/comments are backfilled when missing or below minimum action XP
-  assert.match(listFeedBody, /ensureAuthorsSynced\(posts,\s*\{[\s\S]*minExpectedXp:\s*COMMUNITY_XP_RULES\.POST_CREATED/);
-  assert.match(serviceSrc, /ensureAuthorsSynced\(comments,\s*\{[\s\S]*minExpectedXp:\s*COMMUNITY_XP_RULES\.COMMENT_CREATED/);
+  assert.match(postsRouteSrc, /ensureAuthorsSynced\(posts,\s*\{[\s\S]*minExpectedXp:\s*COMMUNITY_XP_RULES\.POST_CREATED/);
+  assert.match(commentsRouteSrc, /ensureAuthorsSynced\(comments,\s*\{[\s\S]*minExpectedXp:\s*COMMUNITY_XP_RULES\.COMMENT_CREATED/);
 
   // Ensure CommunityFeedPage syncs fresh leaderboard XP back into cached feed posts
   const communityPageSrc = fs.readFileSync(

@@ -1,6 +1,6 @@
 import React from "react";
 import { CoursesDualView } from "@/features/website/DualRouteViews";
-import { getServerPublicCatalog } from "@/modules/public/publicCatalog.service";
+import { getServerPublicCatalog } from "@/lib/publicCatalog";
 import {
   buildBreadcrumbJsonLd,
   buildPublicMetadata,

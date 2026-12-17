@@ -45,14 +45,16 @@ test("buildMonthCalendar extracts active days for current month", () => {
   assert.deepEqual(cal.activeDaysOfMonth, [5, 25]);
 });
 
-test("Student dashboard, activity, avatar & pattern progress Next.js handlers enforce withAuth", () => {
-  const handlers = [
-    "../src/lib/handlers/student.handlers.js",
-    "../src/lib/handlers/patterns.handlers.js",
+test("Student dashboard, activity, avatar & pattern progress Next.js routes enforce requireStudent", () => {
+  const routes = [
+    ["../src/app/api/v1/student/dashboard/route.js", 1],
+    ["../src/app/api/v1/student/activity/route.js", 1],
+    ["../src/app/api/v1/student/avatar/route.js", 2],
+    ["../src/app/api/v1/patterns/[id]/progress/route.js", 1],
   ];
-  for (const rel of handlers) {
+  for (const [rel, expected] of routes) {
     const src = fs.readFileSync(path.join(__dirname, rel), "utf8");
-    assert.match(src, /withAuth/, `${rel} must use withAuth`);
+    assert.ok((src.match(/\bawait\s+requireStudent\(/g) || []).length >= expected, `${rel} must use requireStudent`);
     assert.ok(!/body\.userId|searchParams\.get\(["']userId/.test(src), `${rel} must not trust client userId`);
   }
 });
@@ -81,8 +83,8 @@ test("validateStudentAvatarUpload enforces image MIME/extension and file size li
   );
 });
 
-test("Student dashboard service computes readingReport, recentActivities, videoCalls, and modules", () => {
-  const src = fs.readFileSync(path.join(__dirname, "../src/modules/student/student.service.js"), "utf8");
+test("Student dashboard helper computes readingReport, recentActivities, videoCalls, and modules", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../src/lib/studentHelpers.js"), "utf8");
   assert.match(src, /readingReport\s*:/);
   assert.match(src, /readingActive\s*:/);
   assert.match(src, /videoCallActive\s*:/);
@@ -96,7 +98,7 @@ test("Student dashboard service computes readingReport, recentActivities, videoC
 });
 
 test("Performance architecture: non-blocking auth, lazy Firestore, DB reconnect pool, and SSR public views", () => {
-  const dbSrc = fs.readFileSync(path.join(__dirname, "../src/lib/db.js"), "utf8");
+  const dbSrc = fs.readFileSync(path.join(__dirname, "../src/lib/connectDB.js"), "utf8");
   assert.match(dbSrc, /readyState !== 1 && .*readyState !== 2/);
   assert.match(dbSrc, /maxPoolSize:\s*3/);
   assert.match(dbSrc, /minPoolSize:\s*0/);
@@ -111,8 +113,10 @@ test("Performance architecture: non-blocking auth, lazy Firestore, DB reconnect 
   assert.ok(!/await\s+syncWithBackendAndFirestore\(user\)/.test(authCtxSrc), "onAuthStateChanged must not block initializing on server sync");
 
   const dualSrc = fs.readFileSync(path.join(__dirname, "../src/features/website/DualRouteViews.jsx"), "utf8");
-  assert.match(dualSrc, /if\s*\(initializing\s*\|\|\s*!firebaseUser\)\s*\{\s*return\s*<PublicHomePage/);
-  assert.match(dualSrc, /if\s*\(initializing\s*\|\|\s*!firebaseUser\)\s*\{\s*return\s*<PublicCoursesCatalogPage/);
+  assert.match(dualSrc, /if\s*\(initializing\)\s*\{[\s\S]*?<PublicHomePage/);
+  assert.match(dualSrc, /if\s*\(!firebaseUser\)\s*\{\s*return\s*<PublicHomePage/);
+  assert.match(dualSrc, /if\s*\(initializing\)\s*\{[\s\S]*?<PublicCoursesCatalogPage/);
+  assert.match(dualSrc, /if\s*\(!firebaseUser\)\s*\{\s*return\s*<PublicCoursesCatalogPage/);
 
   const nextCfgSrc = fs.readFileSync(path.join(__dirname, "../next.config.mjs"), "utf8");
   assert.match(nextCfgSrc, /compress:\s*true/);

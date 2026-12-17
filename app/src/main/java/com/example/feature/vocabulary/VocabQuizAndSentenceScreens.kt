@@ -788,7 +788,7 @@ fun VocabSentenceBuildingScreen(
                                 if (state.checking) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = pal.onPrimary)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Checking with AI...", fontWeight = FontWeight.Bold)
+                                    Text("Checking sentence...", fontWeight = FontWeight.Bold)
                                 } else {
                                     Icon(Icons.Filled.Spellcheck, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
@@ -801,11 +801,7 @@ fun VocabSentenceBuildingScreen(
                             state.result?.let { res ->
                                 item {
                                     VocabFeedbackBanner(
-                                        message = if (res.usesAi) {
-                                            "AI Teacher checked your sentence (Score: ${res.score}/100)."
-                                        } else {
-                                            "Offline rule check completed (Score: ${res.score}/100)."
-                                        },
+                                        message = "Sentence check completed (Score: ${res.score}/100).",
                                         isError = false
                                     )
                                 }
@@ -918,7 +914,6 @@ fun VocabSentenceBuildingScreen(
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 res.issues.forEach { issue ->
                                                     val sourceLabel = when (issue.source) {
-                                                        "ai" -> "AI Teacher"
                                                         "languagetool" -> "LanguageTool"
                                                         "dictionary_api" -> "Dictionary API"
                                                         "custom_grammar" -> "Grammar Rule"
@@ -1025,20 +1020,12 @@ fun VocabSentenceBuildingScreen(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            val statusChips = if (res.usesAi) {
-                                                listOf(
-                                                    "AI Teacher" to res.toolsUsed.aiTeacher.ifBlank { "active" },
-                                                    "Word Check" to res.toolsUsed.ruleValidator,
-                                                    "Grammar" to res.toolsUsed.customGrammar
-                                                )
-                                            } else {
-                                                listOf(
-                                                    "Rules" to res.toolsUsed.ruleValidator,
-                                                    "Grammar" to res.toolsUsed.customGrammar,
-                                                    "LanguageTool" to res.toolsUsed.languageTool,
-                                                    "Dictionary API" to res.toolsUsed.dictionaryApi
-                                                )
-                                            }
+                                            val statusChips = listOf(
+                                                "Rules" to res.toolsUsed.ruleValidator,
+                                                "Grammar" to res.toolsUsed.customGrammar,
+                                                "LanguageTool" to res.toolsUsed.languageTool,
+                                                "Dictionary API" to res.toolsUsed.dictionaryApi
+                                            )
                                             statusChips.forEach { (label, status) ->
                                                 val isActive = status == "active"
                                                 Surface(

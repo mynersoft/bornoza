@@ -123,31 +123,21 @@ test("normalizeCoursePayload and normalizeLessonPayload validate syllabus day ra
   assert.equal(goodLesson.data.attachments.length, 1);
 });
 
-test("All admin course & lesson routes enforce withAdmin guard", () => {
+test("All admin course & lesson routes enforce requireAdmin guard", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const src = fs.readFileSync(path.join(root, "src/lib/handlers/adminV1.handlers.js"), "utf8");
-  for (const handlerName of [
-    "getAdminV1Courses",
-    "postAdminV1Course",
-    "postAdminV1CourseUpload",
-    "getAdminV1CourseById",
-    "postAdminV1CourseLessons",
-    "postAdminV1CourseLessonsImport",
-    "getAdminV1LessonById",
+  for (const [routeFile, methods] of [
+    ["src/app/api/v1/admin/courses/route.js", ["GET", "POST"]],
+    ["src/app/api/v1/admin/courses/[id]/route.js", ["GET", "PATCH", "DELETE"]],
+    ["src/app/api/v1/admin/courses/[id]/lessons/route.js", ["POST"]],
+    ["src/app/api/v1/admin/courses/[id]/lessons/import/route.js", ["POST"]],
+    ["src/app/api/v1/admin/courses/[id]/lessons/[lessonId]/route.js", ["GET", "PATCH", "DELETE"]],
+    ["src/app/api/v1/admin/courses/upload/route.js", ["POST"]],
   ]) {
-    const idx = src.indexOf(handlerName);
-    assert.notEqual(idx, -1, `adminV1.handlers.js must define ${handlerName}`);
-    assert.match(src.slice(idx, idx + 120), /withAdmin\(/, `${handlerName} must use withAdmin`);
-  }
-  for (const routeFile of [
-    "src/app/api/v1/admin/courses/route.js",
-    "src/app/api/v1/admin/courses/[id]/route.js",
-    "src/app/api/v1/admin/courses/[id]/lessons/route.js",
-    "src/app/api/v1/admin/courses/[id]/lessons/import/route.js",
-    "src/app/api/v1/admin/courses/[id]/lessons/[lessonId]/route.js",
-    "src/app/api/v1/admin/courses/upload/route.js",
-  ]) {
-    assert.ok(fs.existsSync(path.join(root, routeFile)), `Missing route ${routeFile}`);
+    const full = path.join(root, routeFile);
+    assert.ok(fs.existsSync(full), `Missing route ${routeFile}`);
+    const src = fs.readFileSync(full, "utf8");
+    const guardCount = (src.match(/\bawait\s+requireAdmin\(/g) || []).length;
+    assert.ok(guardCount >= methods.length, `${routeFile} must guard all handlers with requireAdmin`);
   }
 });
 

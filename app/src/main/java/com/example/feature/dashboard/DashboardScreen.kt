@@ -393,10 +393,10 @@ private fun HomeTopHeader(
                 Text(
                     text = buildAnnotatedString {
                         withStyle(SpanStyle(color = homeAccentEmerald(), fontWeight = FontWeight.ExtraBold)) {
-                            append("English")
+                            append("Borno")
                         }
                         withStyle(SpanStyle(color = homeTextPrimary(), fontWeight = FontWeight.ExtraBold)) {
-                            append(" AI")
+                            append("za")
                         }
                     },
                     style = MaterialTheme.typography.titleLarge,

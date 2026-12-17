@@ -247,8 +247,6 @@ fun VideoCallRoute(
                         waEmerald = Color(0xFF00A884),
                         onSendMessage = { callViewModel.sendTalkRoomMessage(it) },
                         onReply = { callViewModel.setTalkRoomReplyTarget(it) },
-                        onRequestAiCorrection = { callViewModel.requestTalkRoomAiCorrection(it) },
-                        onToggleAutoCorrect = { callViewModel.toggleTalkRoomAutoCorrect() },
                         onClearError = { callViewModel.clearTalkRoomError() },
                         modifier = Modifier
                             .weight(1f)
@@ -287,8 +285,6 @@ fun VideoCallRoute(
             },
             onSendMessage = { callViewModel.sendTalkRoomMessage(it) },
             onReply = { callViewModel.setTalkRoomReplyTarget(it) },
-            onRequestAiCorrection = { callViewModel.requestTalkRoomAiCorrection(it) },
-            onToggleAutoCorrect = { callViewModel.toggleTalkRoomAutoCorrect() },
             onEndRoom = { callViewModel.endSelectedTalkRoom() },
             onClearError = { callViewModel.clearTalkRoomError() }
         )

@@ -500,7 +500,7 @@ export function AdminApkSection() {
               value={releaseNotes}
               onChange={(e) => setReleaseNotes(e.target.value)}
               maxLength={1000}
-              placeholder="e.g. Improved AI speaking speed, updated offline vocabulary flashcards, and bug fixes."
+              placeholder="e.g. Improved Bornoza Talk call stability, updated vocabulary flashcards, and bug fixes."
               className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>

@@ -8,11 +8,7 @@ import {
   sentenceContainsTargetWord,
   validateSentenceWithRules,
 } from "../src/lib/sentenceRules.js";
-import {
-  evaluateSentenceWithAi,
-  evaluateSentenceWithTools,
-} from "../src/lib/sentenceChecker.js";
-import { buildVocabSentenceSystemPrompt } from "../src/lib/aiConfigUtils.js";
+import { evaluateSentenceWithTools } from "../src/lib/sentenceChecker.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const backendRoot = path.resolve(__dirname, "..");
@@ -130,7 +126,6 @@ test("evaluateSentenceWithTools combines rules, LanguageTool API, and Dictionary
     enableExternalApis: true,
   });
 
-  assert.equal(out.usesAi, false);
   assert.equal(out.checkerMode, "rule_and_tool");
   assert.equal(out.containsWord, true);
   assert.equal(out.isCorrect, false);
@@ -159,102 +154,26 @@ test("evaluateSentenceWithTools combines rules, LanguageTool API, and Dictionary
     },
     enableExternalApis: true,
   });
-  assert.equal(cleanOut.usesAi, false);
   assert.equal(cleanOut.isCorrect, true);
   assert.equal(cleanOut.score, 100);
 });
 
-test("Vocabulary sentence check handler uses existing AI engine and web UI renders AI badges", () => {
-  const handlerSrc = fs.readFileSync(
-    path.join(backendRoot, "src/lib/handlers/vocabulary.handlers.js"),
+test("Vocabulary sentence check route uses rule-and-tool checker and web UI omits AI badges", () => {
+  const routeSrc = fs.readFileSync(
+    path.join(backendRoot, "src/app/api/vocabulary/sentence-check/route.js"),
     "utf8"
   );
-  assert.match(handlerSrc, /evaluateSentenceWithAi/);
+  assert.match(routeSrc, /evaluateSentenceWithTools/);
+  assert.match(routeSrc, /\bawait\s+requireStudent\(/);
+  assert.doesNotMatch(routeSrc, /evaluateSentenceWithAi/);
 
   const practiceSrc = fs.readFileSync(
     path.join(backendRoot, "src/components/vocabulary/VocabPracticeViews.jsx"),
     "utf8"
   );
-  assert.match(practiceSrc, /AI Teacher/);
-  assert.match(practiceSrc, /Checking Sentence with AI/);
-});
-
-test("evaluateSentenceWithAi uses existing AI provider & prompt config to catch wrong sentences and reward correct ones", async () => {
-  const prompt = buildVocabSentenceSystemPrompt(undefined, {
-    word: "teacher",
-    meaning: "শিক্ষক",
-    partOfSpeech: "noun",
-    level: "A1",
-  });
-  assert.match(prompt, /teacher/);
-  assert.match(prompt, /শিক্ষক/);
-  assert.match(prompt, /"isCorrect"/);
-
-  let capturedCall = null;
-  const brokenAiResult = await evaluateSentenceWithAi({
-    userId: "user-123",
-    isPremium: true,
-    wordObj: { word: "teacher", meaning: "শিক্ষক", partOfSpeech: "noun", level: "A1" },
-    sentence: "I not have go teacher.",
-    deps: {
-      getEffectiveAiConfig: async () => ({
-        provider: "gemini",
-        model: "gemini-2.0-flash",
-        temperature: 0.2,
-        maxOutputTokens: 500,
-        instructions: {
-          vocabSentencePrompt: 'Evaluate "{{word}}" ({{meaning}})',
-        },
-        conversation: { includeBanglaExplanation: true },
-      }),
-      isAiProviderConfigured: () => true,
-      generateText: async (opts) => {
-        capturedCall = opts;
-        return JSON.stringify({
-          isCorrect: false,
-          containsWord: true,
-          score: 25,
-          correctedSentence: "I do not have to go to the teacher.",
-          feedbackBn: "বাক্যটিতে সহায়ক ক্রিয়া 'do', 'to' এবং আর্টিকেল 'the' বাদ পড়েছে।",
-          issues: [
-            {
-              category: "Grammar",
-              title: "Missing auxiliary and prepositions",
-              message: "Use 'do not have to go to the teacher'.",
-              messageBn: "'not have go teacher' সঠিক নয়; লিখুন 'do not have to go to the teacher'।",
-              original: "I not have go teacher.",
-              suggestion: "I do not have to go to the teacher.",
-              severity: "error",
-            },
-          ],
-        });
-      },
-    },
-  });
-
-  assert.equal(capturedCall?.feature, "vocab_sentence");
-  assert.equal(capturedCall?.userId, "user-123");
-  assert.equal(capturedCall?.isPremium, true);
-  assert.equal(brokenAiResult.usesAi, true);
-  assert.equal(brokenAiResult.checkerMode, "ai");
-  assert.equal(brokenAiResult.isCorrect, false);
-  assert.equal(brokenAiResult.score, 25);
-  assert.equal(brokenAiResult.correctedSentence, "I do not have to go to the teacher.");
-  assert.equal(brokenAiResult.toolsUsed.aiTeacher, "active");
-  assert.equal(brokenAiResult.issues[0].source, "ai");
-
-  await assert.rejects(
-    () =>
-      evaluateSentenceWithAi({
-        wordObj: { word: "teacher", meaning: "শিক্ষক" },
-        sentence: "My teacher is kind.",
-        deps: {
-          getEffectiveAiConfig: async () => ({ provider: "gemini", model: "gemini-2.0-flash" }),
-          isAiProviderConfigured: () => false,
-        },
-      }),
-    (err) => err?.code === "AI_NOT_CONFIGURED"
-  );
+  assert.doesNotMatch(practiceSrc, /AI Teacher|Checking Sentence with AI/);
+  assert.match(practiceSrc, /Checking Sentence\.\.\./);
+  assert.match(practiceSrc, /LanguageTool/);
 });
 
 test("Custom grammar catches broken ESL literal translations while preserving valid sentences", async () => {
@@ -372,7 +291,6 @@ test("evaluateSentenceWithTools falls back to Datamuse when dictionaryapi.dev re
     enableExternalApis: true,
   });
 
-  assert.equal(out.usesAi, false);
   assert.equal(out.toolsUsed.languageTool, "active");
   assert.equal(out.toolsUsed.dictionaryApi, "active");
   assert.equal(out.dictionaryInfo?.word, "teacher");

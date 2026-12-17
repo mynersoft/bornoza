@@ -35,19 +35,6 @@ data class ChatReplyQuote(
     val textPreview: String
 )
 
-data class ChatCorrectionToken(
-    val text: String,
-    val changed: Boolean = false
-)
-
-data class ChatAiCorrection(
-    val status: String = "none", // "none" | "corrected" | "correct" | "unavailable"
-    val hasMistake: Boolean = false,
-    val correctedText: String = "",
-    val tokens: List<ChatCorrectionToken> = emptyList(),
-    val explanationBn: String = ""
-)
-
 data class ChatMessageItem(
     val id: String,
     val roomId: String,
@@ -57,19 +44,16 @@ data class ChatMessageItem(
     val isMine: Boolean = false,
     val text: String,
     val replyTo: ChatReplyQuote? = null,
-    val aiCorrection: ChatAiCorrection = ChatAiCorrection(),
     val createdAt: String = ""
 )
 
 data class ChatRoomsSnapshot(
-    val aiConfigured: Boolean = false,
     val groupRooms: List<ChatRoomSummary> = emptyList(),
     val directRooms: List<ChatRoomSummary> = emptyList(),
     val starterChips: List<String> = emptyList()
 )
 
 data class ChatThreadSnapshot(
-    val aiConfigured: Boolean = false,
     val room: ChatRoomSummary,
     val members: List<ChatMemberSummary> = emptyList(),
     val messages: List<ChatMessageItem> = emptyList()

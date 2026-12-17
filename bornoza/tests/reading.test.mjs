@@ -21,13 +21,14 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-test("ReadingPassage model and reading.service omit removed audioUrl and summary keys", () => {
+test("ReadingPassage model and reading helpers/routes omit removed audioUrl and summary keys", () => {
   const modelSrc = fs.readFileSync(path.join(__dirname, "../src/models/ReadingPassage.js"), "utf8");
-  const serviceSrc = fs.readFileSync(path.join(__dirname, "../src/modules/reading/reading.service.js"), "utf8");
+  const helperSrc = fs.readFileSync(path.join(__dirname, "../src/lib/readingHelpers.js"), "utf8");
+  const passagesSrc = fs.readFileSync(path.join(__dirname, "../src/app/api/v1/admin/reading/passages/route.js"), "utf8");
   assert.ok(!/\baudioUrl\b/.test(modelSrc), "ReadingPassage schema must not define audioUrl");
   assert.ok(!/\bsummary\b/.test(modelSrc), "ReadingPassage schema must not define summary");
-  assert.ok(!/\baudioUrl\b|\bhasAudioUrl\b/.test(serviceSrc), "reading.service must not read/write audioUrl");
-  assert.ok(!/body\.summary|norm\.summary/.test(serviceSrc), "reading.service must not read/write summary");
+  assert.ok(!/\baudioUrl\b|\bhasAudioUrl\b/.test(helperSrc + passagesSrc), "reading code must not read/write audioUrl");
+  assert.ok(!/body\.summary|norm\.summary/.test(helperSrc + passagesSrc), "reading code must not read/write summary");
 });
 
 test("splitTextIntoSentences creates stable IDs and preserves abbreviations", () => {
@@ -133,42 +134,36 @@ test("parseReadingCsv & normalizeReadingCsvPayload handle quoted passages, vocab
   assert.equal(second.isPublished, false);
 });
 
-test("All student & admin reading routes enforce withAuth / withAdmin and never trust client userId", () => {
-  const studentHandlerSrc = fs.readFileSync(
-    path.join(__dirname, "../src/lib/handlers/reading.handlers.js"),
-    "utf8"
-  );
-  const authMatches = studentHandlerSrc.match(/withAuth\(/g) || [];
-  assert.ok(authMatches.length >= 9, "reading.handlers.js must protect all 9 student reading handlers with withAuth");
-  assert.ok(!/body\.userId|searchParams\.get\(["']userId/.test(studentHandlerSrc), "reading.handlers.js must not trust client userId");
-
+test("All student & admin reading routes enforce requireStudent / requireAdmin and never trust client userId", () => {
   const expectedStudentRoutes = [
-    "../src/app/api/v1/reading/dashboard/route.js",
-    "../src/app/api/v1/reading/passages/route.js",
-    "../src/app/api/v1/reading/passages/[id]/route.js",
-    "../src/app/api/v1/reading/passages/[id]/progress/route.js",
-    "../src/app/api/v1/reading/passages/[id]/attempt/route.js",
-    "../src/app/api/v1/reading/word-lookup/route.js",
-    "../src/app/api/v1/reading/vocabulary/save/route.js",
-    "../src/app/api/v1/reading/settings/route.js",
+    ["../src/app/api/v1/reading/dashboard/route.js", 1],
+    ["../src/app/api/v1/reading/passages/route.js", 1],
+    ["../src/app/api/v1/reading/passages/[id]/route.js", 1],
+    ["../src/app/api/v1/reading/passages/[id]/progress/route.js", 1],
+    ["../src/app/api/v1/reading/passages/[id]/attempt/route.js", 1],
+    ["../src/app/api/v1/reading/word-lookup/route.js", 1],
+    ["../src/app/api/v1/reading/vocabulary/save/route.js", 1],
+    ["../src/app/api/v1/reading/settings/route.js", 2],
   ];
-  for (const routeFile of expectedStudentRoutes) {
-    assert.ok(fs.existsSync(path.join(__dirname, routeFile)), `Missing student reading route ${routeFile}`);
+  for (const [routeFile, expected] of expectedStudentRoutes) {
+    const full = path.join(__dirname, routeFile);
+    assert.ok(fs.existsSync(full), `Missing student reading route ${routeFile}`);
+    const src = fs.readFileSync(full, "utf8");
+    assert.ok((src.match(/\bawait\s+requireStudent\(/g) || []).length >= expected, `${routeFile} must use requireStudent`);
+    assert.ok(!/body\.userId|searchParams\.get\(["']userId/.test(src), `${routeFile} must not trust client userId`);
   }
 
-  const adminHandlerSrc = fs.readFileSync(
-    path.join(__dirname, "../src/lib/handlers/adminV1.handlers.js"),
-    "utf8"
-  );
-  assert.match(adminHandlerSrc, /withAdmin\(/, "adminV1.handlers.js must use withAdmin");
-  for (const routeFile of [
-    "../src/app/api/v1/admin/reading/passages/route.js",
-    "../src/app/api/v1/admin/reading/passages/import/route.js",
-    "../src/app/api/v1/admin/reading/passages/[id]/route.js",
-    "../src/app/api/v1/admin/reading/categories/route.js",
-    "../src/app/api/v1/admin/reading/categories/[id]/route.js",
+  for (const [routeFile, expected] of [
+    ["../src/app/api/v1/admin/reading/passages/route.js", 2],
+    ["../src/app/api/v1/admin/reading/passages/import/route.js", 1],
+    ["../src/app/api/v1/admin/reading/passages/[id]/route.js", 3],
+    ["../src/app/api/v1/admin/reading/categories/route.js", 2],
+    ["../src/app/api/v1/admin/reading/categories/[id]/route.js", 2],
   ]) {
-    assert.ok(fs.existsSync(path.join(__dirname, routeFile)), `Missing admin reading route ${routeFile}`);
+    const full = path.join(__dirname, routeFile);
+    assert.ok(fs.existsSync(full), `Missing admin reading route ${routeFile}`);
+    const src = fs.readFileSync(full, "utf8");
+    assert.ok((src.match(/\bawait\s+requireAdmin\(/g) || []).length >= expected, `${routeFile} must use requireAdmin`);
   }
 });
 

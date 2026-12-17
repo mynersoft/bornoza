@@ -29,7 +29,6 @@ private object VocabRoutes {
     const val QUIZ = "vocab_quiz"
     const val SENTENCE_BUILDING = "vocab_sentence_building"
     const val REVIEW = "vocab_review"
-    const val SPEAKING = "vocab_speaking"
     const val PROGRESS = "vocab_progress"
     const val SETTINGS = "vocab_settings"
     const val FAVORITES = "vocab_favorites"
@@ -53,7 +52,6 @@ fun VocabularyRoute(
     val selectedReviewTab by vm.selectedReviewTab.collectAsStateWithLifecycle()
     val quizState by vm.quizState.collectAsStateWithLifecycle()
     val sentenceState by vm.sentenceState.collectAsStateWithLifecycle()
-    val speakingState by vm.speakingState.collectAsStateWithLifecycle()
     val progressState by vm.progressState.collectAsStateWithLifecycle()
     val settingsState by vm.settingsState.collectAsStateWithLifecycle()
     val favoritesState by vm.favoritesState.collectAsStateWithLifecycle()
@@ -121,11 +119,6 @@ fun VocabularyRoute(
                     vm.clearFeedback()
                     vm.loadSentencePracticeWords()
                     nav.navigate(VocabRoutes.SENTENCE_BUILDING)
-                },
-                onOpenSpeaking = {
-                    vm.clearFeedback()
-                    vm.loadSpeakingPractice()
-                    nav.navigate(VocabRoutes.SPEAKING)
                 },
                 onOpenCategories = {
                     vm.loadCategories()
@@ -266,15 +259,6 @@ fun VocabularyRoute(
                 onBack = { nav.popBackStack() },
                 onSelectTab = { tab -> vm.loadReviewTab(tab) },
                 onSubmitReview = { vid, q -> vm.submitWordReview(vid, q) }
-            )
-        }
-
-        composable(VocabRoutes.SPEAKING) {
-            VocabSpeakingPracticeScreen(
-                state = speakingState,
-                onBack = { nav.popBackStack() },
-                onRetryLoad = { vm.loadSpeakingPractice() },
-                onSubmitTranscript = { text, sec -> vm.submitSpeakingTranscript(text, sec) }
             )
         }
 

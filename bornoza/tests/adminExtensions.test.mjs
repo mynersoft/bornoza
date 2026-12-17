@@ -48,7 +48,7 @@ test("normalizeSiteSettingsPatch validates SEO fields, supportEmail, ogImageUrl,
     registrationEnabled: false,
     features: {
       coursesEnabled: false,
-      aiSpeakingEnabled: true,
+      communityEnabled: false,
       unknownKeyShouldBeIgnored: true,
     },
   });
@@ -60,7 +60,8 @@ test("normalizeSiteSettingsPatch validates SEO fields, supportEmail, ogImageUrl,
   assert.equal(updated.maintenanceMode, true);
   assert.equal(updated.registrationEnabled, false);
   assert.equal(updated.features.coursesEnabled, false);
-  assert.equal(updated.features.aiSpeakingEnabled, true);
+  assert.equal(updated.features.communityEnabled, false);
+  assert.equal("aiSpeakingEnabled" in updated.features, false);
   assert.equal("unknownKeyShouldBeIgnored" in updated.features, false);
 
   assert.throws(
@@ -105,27 +106,24 @@ test("buildAnalyticsBuckets builds 14 daily, 8 weekly, and 6 monthly buckets", (
   assert.equal(monthly.buckets[5].key, "2026-06");
 });
 
-test("Admin role, analytics, and settings routes are protected by withAdmin", () => {
-  const src = fs.readFileSync(path.join(__dirname, "../src/lib/handlers/adminV1.handlers.js"), "utf8");
-  for (const handlerName of [
-    "patchAdminV1StudentRole",
-    "getAdminV1Analytics",
-    "getAdminV1Settings",
-    "patchAdminV1Settings",
+test("Admin role, analytics, and settings routes are protected by requireAdmin", () => {
+  for (const [rel, expectedGuards] of [
+    ["../src/app/api/v1/admin/students/[id]/role/route.js", 1],
+    ["../src/app/api/v1/admin/analytics/route.js", 1],
+    ["../src/app/api/v1/admin/settings/route.js", 2],
   ]) {
-    const idx = src.indexOf(handlerName);
-    assert.notEqual(idx, -1, `Expected handler ${handlerName} in adminV1.handlers.js`);
-    const slice = src.slice(idx, idx + 220);
-    assert.match(slice, /withAdmin\(/, `Handler ${handlerName} must enforce withAdmin`);
+    const src = fs.readFileSync(path.join(__dirname, rel), "utf8");
+    const count = (src.match(/\bawait\s+requireAdmin\(/g) || []).length;
+    assert.ok(count >= expectedGuards, `${rel} must enforce requireAdmin on all handlers`);
   }
 });
 
-test("Auth middleware classifies project mismatch, expired, and revoked tokens cleanly", () => {
-  const authSrc = fs.readFileSync(path.join(__dirname, "../src/middleware/auth.js"), "utf8");
+test("routeAuth classifies project mismatch, expired, and revoked tokens cleanly", () => {
+  const authSrc = fs.readFileSync(path.join(__dirname, "../src/lib/routeAuth.js"), "utf8");
   assert.match(authSrc, /FIREBASE_PROJECT_MISMATCH/);
   assert.match(authSrc, /TOKEN_EXPIRED/);
   assert.match(authSrc, /TOKEN_REVOKED/);
 
-  const healthSrc = fs.readFileSync(path.join(__dirname, "../src/lib/handlers/health.handlers.js"), "utf8");
+  const healthSrc = fs.readFileSync(path.join(__dirname, "../src/app/api/v1/health/route.js"), "utf8");
   assert.match(healthSrc, /firebaseProjectId/);
 });

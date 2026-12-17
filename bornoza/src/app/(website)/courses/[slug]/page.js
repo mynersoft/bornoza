@@ -2,9 +2,9 @@ import React, { cache } from "react";
 import { PublicCourseDetailPage } from "@/features/website/PublicWebsitePages";
 import { STARTER_COURSES } from "@/data/starterContent";
 import { SITE_URL } from "@/constants/seo";
-import { connectDB } from "@/lib/db/mongoose";
+import { connectDB } from "@/lib/connectDB";
 import Course from "@/models/Course";
-import { getServerPublicCatalog } from "@/modules/public/publicCatalog.service";
+import { getServerPublicCatalog } from "@/lib/publicCatalog";
 import { buildCourseJsonLd, buildPublicMetadata } from "@/lib/seoMetadata";
 
 export const revalidate = 300;

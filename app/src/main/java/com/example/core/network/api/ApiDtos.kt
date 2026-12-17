@@ -288,21 +288,12 @@ data class VocabQuizStatsDto(
 )
 
 @Serializable
-data class VocabSpeakingStatsDto(
-    val totalSessions: Int = 0,
-    val avgGrammarScore: Int = 0,
-    val avgVocabularyScore: Int = 0,
-    val avgFluencyScore: Int = 0
-)
-
-@Serializable
 data class VocabProgressAnalyticsDto(
     val timezone: String = "Asia/Dhaka",
     val streak: Int = 0,
     val weeklyActivity: List<WeeklyActivityPointDto> = emptyList(),
     val statusBreakdown: VocabStatusBreakdownDto = VocabStatusBreakdownDto(),
-    val quizStats: VocabQuizStatsDto = VocabQuizStatsDto(),
-    val speakingStats: VocabSpeakingStatsDto = VocabSpeakingStatsDto()
+    val quizStats: VocabQuizStatsDto = VocabQuizStatsDto()
 )
 
 @Serializable

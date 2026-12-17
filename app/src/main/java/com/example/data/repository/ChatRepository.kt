@@ -2,8 +2,6 @@ package com.example.data.repository
 
 import com.example.core.network.NetworkClient
 import com.example.core.network.sanitizeForBackendFailure
-import com.example.domain.model.ChatAiCorrection
-import com.example.domain.model.ChatCorrectionToken
 import com.example.domain.model.ChatIncomingNotification
 import com.example.domain.model.ChatMemberSummary
 import com.example.domain.model.ChatMessageItem
@@ -35,7 +33,6 @@ class ChatRepository {
         val directArr = data.optJSONArray("directRooms") ?: JSONArray()
         val startersArr = data.optJSONArray("starterChips") ?: JSONArray()
         ChatRoomsSnapshot(
-            aiConfigured = data.optBoolean("aiConfigured", false),
             groupRooms = List(groupArr.length()) { i -> parseRoom(groupArr.getJSONObject(i)) },
             directRooms = List(directArr.length()) { i -> parseRoom(directArr.getJSONObject(i)) },
             starterChips = List(startersArr.length()) { i -> startersArr.optString(i) }
@@ -102,7 +99,6 @@ class ChatRepository {
         val membersArr = data.optJSONArray("members") ?: JSONArray()
         val msgArr = data.optJSONArray("messages") ?: JSONArray()
         ChatThreadSnapshot(
-            aiConfigured = data.optBoolean("aiConfigured", false),
             room = parseRoom(data.getJSONObject("room")),
             members = List(membersArr.length()) { i ->
                 val m = membersArr.getJSONObject(i)
@@ -119,38 +115,15 @@ class ChatRepository {
     suspend fun sendMessage(
         roomId: String,
         text: String,
-        replyToMessageId: String? = null,
-        autoCorrect: Boolean = true
-    ): Result<ChatMessageItem> = safeCall(NetworkClient.speaking) {
+        replyToMessageId: String? = null
+    ): Result<ChatMessageItem> = safeCall {
         val payload = JSONObject()
             .put("text", text.trim())
-            .put("autoCorrect", autoCorrect)
         if (!replyToMessageId.isNullOrBlank()) {
             payload.put("replyToMessageId", replyToMessageId)
         }
-        val data = requestJson("POST", "/api/chat/rooms/$roomId/messages", payload, NetworkClient.speaking)
+        val data = requestJson("POST", "/api/chat/rooms/$roomId/messages", payload)
         parseMessage(data.getJSONObject("message"))
-    }
-
-    suspend fun correctMessage(messageId: String): Result<ChatMessageItem> =
-        safeCall(NetworkClient.speaking) {
-            val data = requestJson("POST", "/api/chat/messages/$messageId/correct", JSONObject(), NetworkClient.speaking)
-            parseMessage(data.getJSONObject("message"))
-        }
-
-    suspend fun extractHandwritingText(
-        imageBase64: String,
-        mimeType: String = "image/jpeg"
-    ): Result<String> = safeCall(NetworkClient.speaking) {
-        val payload = JSONObject()
-            .put("imageBase64", imageBase64)
-            .put("mimeType", mimeType)
-        val data = requestJson("POST", "/api/chat/ocr", payload, NetworkClient.speaking)
-        val text = data.optString("text").trim()
-        if (text.isEmpty()) {
-            throw BackendApiException("No readable handwriting text found.", "NO_TEXT_FOUND", 422)
-        }
-        text
     }
 
     suspend fun fetchIncomingNotifications(
@@ -258,24 +231,6 @@ class ChatRepository {
                 )
             } else null
 
-            val aiObj = o.optJSONObject("aiCorrection")
-            val tokensArr = aiObj?.optJSONArray("tokens") ?: JSONArray()
-            val ai = if (aiObj != null) {
-                ChatAiCorrection(
-                    status = aiObj.optString("status", "none"),
-                    hasMistake = aiObj.optBoolean("hasMistake", false),
-                    correctedText = aiObj.optString("correctedText"),
-                    tokens = List(tokensArr.length()) { i ->
-                        val t = tokensArr.getJSONObject(i)
-                        ChatCorrectionToken(
-                            text = t.optString("text"),
-                            changed = t.optBoolean("changed", false)
-                        )
-                    },
-                    explanationBn = aiObj.optString("explanationBn")
-                )
-            } else ChatAiCorrection()
-
             return ChatMessageItem(
                 id = o.optString("id"),
                 roomId = o.optString("roomId"),
@@ -285,7 +240,6 @@ class ChatRepository {
                 isMine = o.optBoolean("isMine", false),
                 text = o.optString("text"),
                 replyTo = reply,
-                aiCorrection = ai,
                 createdAt = o.optString("createdAt")
             )
         }

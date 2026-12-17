@@ -152,14 +152,15 @@ test("validateAdminPurchaseActionInput and validateManualGrantInput enforce allo
   assert.equal(validateManualGrantInput({ studentEmail: "a@b.com", courseId: "c1", amount: -10 }).ok, false);
 });
 
-test("Admin purchase API routes enforce withAdmin authentication", () => {
-  const adminV1Src = fs.readFileSync(
-    path.join(__dirname, "../src/lib/handlers/adminV1.handlers.js"),
+test("Admin purchase API routes enforce requireAdmin authentication", () => {
+  const listSrc = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/v1/admin/purchases/route.js"),
     "utf8"
   );
-  assert.match(adminV1Src, /export const getAdminV1Purchases = withAdmin\(/);
-  assert.match(adminV1Src, /export const postAdminV1Purchase = withAdmin\(/);
-  assert.match(adminV1Src, /export const patchAdminV1PurchaseById = withAdmin\(/);
-  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/purchases/route.js")));
-  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/admin/purchases/[id]/route.js")));
+  const byIdSrc = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/v1/admin/purchases/[id]/route.js"),
+    "utf8"
+  );
+  assert.ok((listSrc.match(/\bawait\s+requireAdmin\(/g) || []).length >= 2);
+  assert.match(byIdSrc, /\bawait\s+requireAdmin\(/);
 });

@@ -51,13 +51,6 @@ object NetworkClient {
             .build()
     }
 
-    val speaking: OkHttpClient by lazy {
-        standard.newBuilder()
-            .readTimeout(35, TimeUnit.SECONDS)
-            .callTimeout(60, TimeUnit.SECONDS)
-            .build()
-    }
-
     val admin: OkHttpClient by lazy {
         standard.newBuilder()
             .connectTimeout(12, TimeUnit.SECONDS)

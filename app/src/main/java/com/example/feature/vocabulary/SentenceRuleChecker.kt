@@ -1585,8 +1585,6 @@ object SentenceRuleChecker {
         }
 
         return SentenceCheckResult(
-            aiConfigured = true,
-            usesAi = false,
             checkerMode = "rule_and_tool",
             score = score,
             isValidBasic = local.isValidBasic,

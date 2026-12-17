@@ -71,13 +71,10 @@ data class ActiveCallUiState(
 data class TalkRoomUiState(
     val room: CallRoomSummary? = null,
     val messages: List<ChatMessageItem> = emptyList(),
-    val aiConfigured: Boolean = false,
     val loadingMessages: Boolean = false,
     val sendingMessage: Boolean = false,
     val updatingMembers: Boolean = false,
-    val autoCorrectEnabled: Boolean = true,
     val replyingTo: ChatMessageItem? = null,
-    val correctingIds: Set<String> = emptySet(),
     val pendingChatRoomId: String? = null,
     val error: String? = null
 )
@@ -523,9 +520,7 @@ class CallViewModel(
             TalkRoomUiState(
                 room = room,
                 messages = if (prevId == room.id) it.messages else emptyList(),
-                aiConfigured = it.aiConfigured,
                 loadingMessages = prevId != room.id || it.messages.isEmpty(),
-                autoCorrectEnabled = it.autoCorrectEnabled,
                 replyingTo = if (prevId == room.id) it.replyingTo else null,
                 pendingChatRoomId = null
             )
@@ -551,7 +546,7 @@ class CallViewModel(
             talkRoomPollJob?.cancel()
             talkRoomPollJob = null
         }
-        _talkRoom.value = TalkRoomUiState(autoCorrectEnabled = _talkRoom.value.autoCorrectEnabled)
+        _talkRoom.value = TalkRoomUiState()
     }
 
     private fun startTalkRoomPolling(roomId: String) {
@@ -566,7 +561,6 @@ class CallViewModel(
                             st.copy(
                                 room = updatedRoom,
                                 messages = res.messages,
-                                aiConfigured = res.aiConfigured,
                                 loadingMessages = false
                             )
                         }
@@ -628,7 +622,6 @@ class CallViewModel(
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _talkRoom.value.sendingMessage) return
         val replyId = _talkRoom.value.replyingTo?.id
-        val autoCorrect = _talkRoom.value.autoCorrectEnabled
 
         viewModelScope.launch {
             _talkRoom.update { it.copy(sendingMessage = true, error = null) }
@@ -636,8 +629,7 @@ class CallViewModel(
                 roomId = room.id,
                 chatRoomId = room.chatRoomId,
                 text = trimmed,
-                replyToMessageId = replyId,
-                autoCorrect = autoCorrect
+                replyToMessageId = replyId
             )
                 .onSuccess { msg ->
                     _talkRoom.update { st ->
@@ -661,36 +653,8 @@ class CallViewModel(
         }
     }
 
-    fun requestTalkRoomAiCorrection(messageId: String) {
-        if (messageId.isBlank() || _talkRoom.value.correctingIds.contains(messageId)) return
-        viewModelScope.launch {
-            _talkRoom.update { it.copy(correctingIds = it.correctingIds + messageId) }
-            callRepo.correctRoomMessage(messageId)
-                .onSuccess { updated ->
-                    _talkRoom.update { st ->
-                        st.copy(
-                            correctingIds = st.correctingIds - messageId,
-                            messages = st.messages.map { if (it.id == messageId) updated else it }
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _talkRoom.update {
-                        it.copy(
-                            correctingIds = it.correctingIds - messageId,
-                            error = err.message ?: "Grammar check unavailable."
-                        )
-                    }
-                }
-        }
-    }
-
     fun setTalkRoomReplyTarget(message: ChatMessageItem?) {
         _talkRoom.update { it.copy(replyingTo = message) }
-    }
-
-    fun toggleTalkRoomAutoCorrect() {
-        _talkRoom.update { it.copy(autoCorrectEnabled = !it.autoCorrectEnabled) }
     }
 
     fun clearTalkRoomError() {

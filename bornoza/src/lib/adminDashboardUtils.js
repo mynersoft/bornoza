@@ -1,9 +1,3 @@
-import {
-  PROVIDER_CATALOG,
-  isAiProviderConfigured,
-  normalizeAiProviderId,
-} from "./aiConfigUtils.js";
-
 const SUBSCRIPTION_STATUS_META = [
   { key: "active", label: "Active Paid" },
   { key: "trial", label: "Trial" },
@@ -35,19 +29,6 @@ export function formatUptimeLabel(uptimeSeconds) {
   if (hours > 0) return `${hours}h ${mins}m`;
   if (mins > 0) return `${mins}m`;
   return `${secs}s`;
-}
-
-export function resolveSafeAiDescriptor(env = process.env, liveAiConfig = null) {
-  const provider =
-    normalizeAiProviderId(liveAiConfig?.provider || env.AI_PROVIDER || "gemini") || "gemini";
-  const model =
-    String(liveAiConfig?.model || "").trim() ||
-    String(env.AI_MODEL || "").trim() ||
-    PROVIDER_CATALOG[provider]?.defaultModel ||
-    "configured-model";
-  const configured =
-    isAiProviderConfigured(provider, env) && liveAiConfig?.isEnabled !== false;
-  return { provider, model, configured };
 }
 
 export function buildLastNDays(todayStr, daysCount = 7) {
@@ -129,9 +110,6 @@ export function evaluateSystemHealth({
   mongoPingMs = null,
   firebaseAdminReady = false,
   fcmReady = false,
-  aiConfigured = false,
-  aiProvider = "gemini",
-  aiModel = "gemini-2.0-flash",
   uptimeSeconds = 0,
   memoryUsedMb = 0,
   memoryRssMb = 0,
@@ -143,7 +121,6 @@ export function evaluateSystemHealth({
       : "healthy"
     : "issue";
   const authStatus = firebaseAdminReady ? "healthy" : "issue";
-  const aiStatus = aiConfigured ? "healthy" : "degraded";
   const pushStatus = firebaseAdminReady && fcmReady ? "healthy" : "degraded";
 
   let overallStatus = "healthy";
@@ -151,9 +128,9 @@ export function evaluateSystemHealth({
   if (dbStatus === "issue" || authStatus === "issue") {
     overallStatus = "issue";
     summaryLabel = "Core Service Attention Needed";
-  } else if (dbStatus === "degraded" || aiStatus === "degraded" || pushStatus === "degraded") {
+  } else if (dbStatus === "degraded" || pushStatus === "degraded") {
     overallStatus = "degraded";
-    summaryLabel = aiConfigured ? "Degraded Performance" : "AI Provider Key Not Configured";
+    summaryLabel = "Degraded Performance";
   }
 
   return {
@@ -182,12 +159,6 @@ export function evaluateSystemHealth({
         label: "Firebase Auth Admin",
         status: authStatus,
         detail: firebaseAdminReady ? "Token verification ready" : "Admin SDK unavailable",
-      },
-      {
-        key: "ai_service",
-        label: "AI Engine",
-        status: aiStatus,
-        detail: aiConfigured ? `${aiProvider} (${aiModel}) ready` : "API key not configured",
       },
       {
         key: "fcm_push",

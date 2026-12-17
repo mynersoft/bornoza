@@ -176,32 +176,6 @@ fun VocabProgressAnalyticsScreen(
                                 }
                             }
                         }
-
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = pal.card,
-                                border = BorderStroke(1.dp, pal.border),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "Speaking Practice Summary (${data.totalSpeakingSessions} sessions)",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = pal.textPrimary
-                                    )
-                                    Text(
-                                        text = "Average Grammar: ${data.avgGrammarScore}% · Vocabulary: ${data.avgVocabularyScore}% · Fluency: ${data.avgFluencyScore}%",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = pal.textSecondary
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }

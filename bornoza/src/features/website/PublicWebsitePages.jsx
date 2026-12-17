@@ -608,7 +608,7 @@ export function PublicAboutPage() {
             Helping Bengali &amp; Global Learners Think and Speak in English
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-            Bornoza bridges the gap between knowing grammar rules on paper and speaking confidently in job interviews, university classrooms, IELTS exams, and global remote teams. Every feature—from Bangla-explained AI coaching to SM-2 flashcards and low-bandwidth peer practice calls—synchronizes seamlessly between Website and Android.
+            Bornoza bridges the gap between knowing grammar rules on paper and speaking confidently in job interviews, university classrooms, IELTS exams, and global remote teams. Every feature—from Bangla-guided lessons and SM-2 flashcards to listening practice and low-bandwidth peer practice calls—synchronizes seamlessly between Website and Android.
           </p>
         </div>
 
@@ -616,7 +616,7 @@ export function PublicAboutPage() {
           {[
             {
               title: "Bangla Clarity",
-              desc: "AI speaking feedback, pattern notes, and reading definitions always give clear Bengali context.",
+              desc: "Listening study notes, pattern guides, and reading definitions always give clear Bengali context.",
             },
             {
               title: "Science-Backed Memory",
@@ -732,7 +732,7 @@ export function PublicContactPage() {
               >
                 <option>Course &amp; Payment Help</option>
                 <option>Account &amp; Sync Support</option>
-                <option>AI Speaking Feedback</option>
+                <option>Bornoza Talk &amp; Listening</option>
                 <option>Partnership &amp; Institutional Access</option>
               </select>
             </div>
@@ -796,7 +796,7 @@ export function PublicTermsPage() {
         <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-[#131C31]">
           <h1 className="font-display text-3xl font-extrabold">Terms of Service</h1>
           <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-            By using Bornoza on the web or Android, you agree to participate respectfully in student chat rooms and peer voice/video practice calls, avoid automated scraping or abuse of AI endpoints, and keep your account credentials secure.
+            By using Bornoza on the web or Android, you agree to participate respectfully in student chat rooms and peer voice/video practice calls, avoid automated scraping or abuse of platform APIs, and keep your account credentials secure.
           </p>
           <section className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
             <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">

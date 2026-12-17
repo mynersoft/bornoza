@@ -159,29 +159,49 @@ test("Due words filter selects only user-owned items with nextReviewAt <= now", 
   assert.ok(dueA.every((r) => r.userId === "uid-A"));
 });
 
-test("All user vocabulary routes enforce withAuth and never trust client-sent userId", () => {
-  const src = fs.readFileSync(path.join(backendRoot, "src/lib/handlers/vocabulary.handlers.js"), "utf8");
-  const authHandlers = src.match(/withAuth\(/g) || [];
-  assert.ok(authHandlers.length >= 15, "Expected all vocabulary user route handlers wrapped in withAuth");
-  assert.ok(
-    !src.includes("searchParams.get(\"userId\")") && !src.includes("body.userId"),
-    "vocabulary.handlers.js must not accept client-supplied userId"
-  );
+test("All user vocabulary routes enforce requireStudent and never trust client-sent userId", () => {
+  const routes = [
+    ["src/app/api/vocabulary/dashboard/route.js", 1],
+    ["src/app/api/vocabulary/daily/route.js", 1],
+    ["src/app/api/vocabulary/learn/route.js", 1],
+    ["src/app/api/vocabulary/review/route.js", 1],
+    ["src/app/api/vocabulary/review/due/route.js", 1],
+    ["src/app/api/vocabulary/quiz/route.js", 2],
+    ["src/app/api/vocabulary/sentence-check/route.js", 1],
+    ["src/app/api/vocabulary/word-of-the-day/route.js", 1],
+    ["src/app/api/vocabulary/favorites/route.js", 3],
+    ["src/app/api/vocabulary/history/route.js", 1],
+    ["src/app/api/vocabulary/progress/route.js", 1],
+    ["src/app/api/vocabulary/settings/route.js", 2],
+    ["src/app/api/vocabulary/categories/route.js", 1],
+    ["src/app/api/vocabulary/words/route.js", 1],
+    ["src/app/api/vocabulary/words/[id]/route.js", 1],
+  ];
+  for (const [rel, expected] of routes) {
+    const src = fs.readFileSync(path.join(backendRoot, rel), "utf8");
+    assert.ok((src.match(/\bawait\s+requireStudent\(/g) || []).length >= expected, `${rel} must use requireStudent`);
+    assert.ok(
+      !src.includes('searchParams.get("userId")') && !src.includes("body.userId"),
+      `${rel} must not accept client-supplied userId`
+    );
+  }
 });
 
-test("All admin vocabulary routes enforce withAdmin and adminGuard blocks non-admin / unauthenticated callers", () => {
-  const src = fs.readFileSync(path.join(backendRoot, "src/lib/handlers/admin.handlers.js"), "utf8");
-  const adminHandlers = src.match(/withAdmin\(/g) || [];
-  assert.ok(adminHandlers.length >= 10, "Expected admin handlers wrapped in withAdmin");
-  for (const routeFile of [
-    "src/app/api/admin/vocabulary/words/route.js",
-    "src/app/api/admin/vocabulary/categories/route.js",
-    "src/app/api/admin/vocabulary/import/route.js",
+test("All admin vocabulary routes enforce requireAdmin and routeAuth blocks non-admin / unauthenticated callers", () => {
+  for (const [routeFile, expected] of [
+    ["src/app/api/admin/vocabulary/words/route.js", 2],
+    ["src/app/api/admin/vocabulary/words/[id]/route.js", 2],
+    ["src/app/api/admin/vocabulary/categories/route.js", 2],
+    ["src/app/api/admin/vocabulary/categories/[id]/route.js", 2],
+    ["src/app/api/admin/vocabulary/import/route.js", 1],
   ]) {
-    assert.ok(fs.existsSync(path.join(backendRoot, routeFile)), `Missing route ${routeFile}`);
+    const full = path.join(backendRoot, routeFile);
+    assert.ok(fs.existsSync(full), `Missing route ${routeFile}`);
+    const src = fs.readFileSync(full, "utf8");
+    assert.ok((src.match(/\bawait\s+requireAdmin\(/g) || []).length >= expected, `${routeFile} must use requireAdmin`);
   }
 
-  const guardSrc = fs.readFileSync(path.join(backendRoot, "src/lib/adminGuard.js"), "utf8");
+  const guardSrc = fs.readFileSync(path.join(backendRoot, "src/lib/routeAuth.js"), "utf8");
   assert.ok(guardSrc.includes("401") && guardSrc.includes("UNAUTHORIZED"));
   assert.ok(guardSrc.includes("403") && guardSrc.includes("FORBIDDEN"));
 });
@@ -211,14 +231,14 @@ test("selectWordOfTheDayFromPool selects unlearned words first, formats Bangla m
   assert.equal(new Set([picked.wordOfTheDay.word, ...picked.upcoming.map((u) => u.word)]).size, 4);
 });
 
-test("Vocabulary model and service omit audioUrl field", () => {
+test("Vocabulary model and helper omit audioUrl field", () => {
   const modelSrc = fs.readFileSync(path.join(backendRoot, "src/models/Vocabulary.js"), "utf8");
-  const serviceSrc = fs.readFileSync(
-    path.join(backendRoot, "src/modules/vocabulary/vocabulary.service.js"),
+  const helperSrc = fs.readFileSync(
+    path.join(backendRoot, "src/lib/vocabHelpers.js"),
     "utf8"
   );
   assert.doesNotMatch(modelSrc, /\baudioUrl\b/);
-  assert.doesNotMatch(serviceSrc, /\baudioUrl\b/);
+  assert.doesNotMatch(helperSrc, /\baudioUrl\b/);
 });
 
 test("Vocabulary CSV supports exampleEn/exampleBn aliases, boolean variants, and multipart file upload guards", async () => {
@@ -239,11 +259,11 @@ test("Vocabulary CSV supports exampleEn/exampleBn aliases, boolean variants, and
   assert.deepEqual(second.examples, [{ en: "Stay calm.", bn: "শান্ত থাকো।" }]);
   assert.equal(second.isPublished, false);
 
-  const adminSrc = fs.readFileSync(path.join(backendRoot, "src/lib/handlers/admin.handlers.js"), "utf8");
-  assert.match(adminSrc, /multipart\/form-data/);
-  assert.match(adminSrc, /VOCAB_CSV_MAX_BYTES/);
-  assert.match(adminSrc, /VOCAB_CSV_MAX_ROWS/);
-  assert.match(adminSrc, /INVALID_FILE_TYPE/);
+  const importSrc = fs.readFileSync(path.join(backendRoot, "src/app/api/admin/vocabulary/import/route.js"), "utf8");
+  assert.match(importSrc, /multipart\/form-data/);
+  assert.match(importSrc, /VOCAB_CSV_MAX_BYTES/);
+  assert.match(importSrc, /VOCAB_CSV_MAX_ROWS/);
+  assert.match(importSrc, /INVALID_FILE_TYPE/);
 
   const form = new FormData();
   const csvBytes = new TextEncoder().encode(`\uFEFF${csv}`);
@@ -288,12 +308,12 @@ test("Vocabulary CSV and normalizer support 3 example pairs", () => {
 });
 
 test("Known words never persist to MongoDB while bookmarks save and DELETE/remove cleanly", () => {
-  const serviceSrc = fs.readFileSync(
-    path.join(backendRoot, "src/modules/vocabulary/vocabulary.service.js"),
+  const helperSrc = fs.readFileSync(
+    path.join(backendRoot, "src/lib/vocabHelpers.js"),
     "utf8"
   );
-  const syncServiceSrc = fs.readFileSync(
-    path.join(backendRoot, "src/modules/student/studentSync.service.js"),
+  const syncRouteSrc = fs.readFileSync(
+    path.join(backendRoot, "src/app/api/v1/student/sync/route.js"),
     "utf8"
   );
   const favRouteSrc = fs.readFileSync(
@@ -302,14 +322,14 @@ test("Known words never persist to MongoDB while bookmarks save and DELETE/remov
   );
 
   // Known words short-circuit before any UserVocabularyProgress write
-  assert.match(serviceSrc, /if\s*\(knowsWord\s*!==\s*false\)[\s\S]*?savedToDatabase:\s*false/);
-  assert.match(syncServiceSrc, /if\s*\(item\?\.knowsWord\s*!==\s*false\)\s*\{\s*skippedCount\s*\+=\s*1;\s*continue;/);
+  assert.match(helperSrc, /if\s*\(knowsWord\s*!==\s*false\)[\s\S]*?savedToDatabase:\s*false/);
+  assert.match(syncRouteSrc, /if\s*\(item\?\.knowsWord\s*!==\s*false\)\s*\{\s*skippedCount\s*\+=\s*1;\s*continue;/);
 
   // Bookmarks upsert UserVocabularyProgress with isFavorite: true and DELETE removes clean docs
-  assert.match(serviceSrc, /export async function setWordBookmark/);
-  assert.match(serviceSrc, /export async function removeWordBookmark/);
-  assert.match(serviceSrc, /UserVocabularyProgress\.deleteOne\(\{\s*userId,\s*vocabularyId:\s*vocabObjId\s*\}\)/);
-  assert.match(favRouteSrc, /deleteVocabFavorites\s+as\s+DELETE/);
+  assert.match(helperSrc, /export async function setWordBookmark/);
+  assert.match(helperSrc, /UserVocabularyProgress\.deleteOne\(\{\s*userId,\s*vocabularyId:\s*vocabObjId\s*\}\)/);
+  assert.match(favRouteSrc, /export async function DELETE\b/);
+  assert.match(favRouteSrc, /isFavorite:\s*false/);
 });
 
 test("Vocabulary CSV supports multiple examples across all common header styles, duplicate columns, and semicolon delimiters", () => {
@@ -359,13 +379,13 @@ test("Vocabulary CSV supports multiple examples across all common header styles,
 });
 
 test("Admin CSV import updates existing vocabulary words via bulkWrite instead of skipping them", () => {
-  const adminSrc = fs.readFileSync(
-    path.join(backendRoot, "src/lib/handlers/admin.handlers.js"),
+  const importSrc = fs.readFileSync(
+    path.join(backendRoot, "src/app/api/admin/vocabulary/import/route.js"),
     "utf8"
   );
-  assert.match(adminSrc, /toUpdateBySlug\.set\(norm\.slug/);
-  assert.match(adminSrc, /Vocabulary\.bulkWrite\(bulkUpdates/);
-  assert.match(adminSrc, /updated,/);
+  assert.match(importSrc, /toUpdateBySlug\.set\(norm\.slug/);
+  assert.match(importSrc, /Vocabulary\.bulkWrite\(bulkUpdates/);
+  assert.match(importSrc, /updated,/);
 });
 
 test("Vocabulary model, normalizer, CSV parser, and UI support verb three forms (V1 - V2 - V3)", async () => {
@@ -424,12 +444,8 @@ test("/vocabulary route provides live vocabulary search across English, Bangla, 
     path.join(backendRoot, "src/components/vocabulary/VocabDashboardView.jsx"),
     "utf8"
   );
-  const nextHandlersSrc = fs.readFileSync(
-    path.join(backendRoot, "src/lib/handlers/vocabulary.handlers.js"),
-    "utf8"
-  );
-  const expressWordsRouteSrc = fs.readFileSync(
-    path.resolve(backendRoot, "../backend/src/app/api/vocabulary/words/route.js"),
+  const wordsRouteSrc = fs.readFileSync(
+    path.join(backendRoot, "src/app/api/vocabulary/words/route.js"),
     "utf8"
   );
 
@@ -440,14 +456,12 @@ test("/vocabulary route provides live vocabulary search across English, Bangla, 
   assert.match(pageSrc, /openSearchBrowser/);
   assert.match(pageSrc, /debouncedDashboardSearch\.length > 0/);
 
-  for (const apiSrc of [nextHandlersSrc, expressWordsRouteSrc]) {
-    assert.match(apiSrc, /"verbForms\.v1":\s*rx/);
-    assert.match(apiSrc, /"verbForms\.v2":\s*rx/);
-    assert.match(apiSrc, /"verbForms\.v3":\s*rx/);
-    assert.match(apiSrc, /synonyms:\s*rx/);
-    assert.match(apiSrc, /wLower === searchLower/);
-    assert.match(apiSrc, /wLower\.startsWith\(searchLower\)/);
-  }
+  assert.match(wordsRouteSrc, /"verbForms\.v1":\s*rx/);
+  assert.match(wordsRouteSrc, /"verbForms\.v2":\s*rx/);
+  assert.match(wordsRouteSrc, /"verbForms\.v3":\s*rx/);
+  assert.match(wordsRouteSrc, /synonyms:\s*rx/);
+  assert.match(wordsRouteSrc, /wLower === searchLower/);
+  assert.match(wordsRouteSrc, /wLower\.startsWith\(searchLower\)/);
 });
 
 

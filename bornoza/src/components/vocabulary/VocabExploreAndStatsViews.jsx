@@ -564,17 +564,6 @@ export function VocabAnalyticsView({
               </div>
             </div>
 
-            <div className="space-y-1.5 rounded-[20px] border border-[#E5E7EB] bg-white p-[18px] dark:border-[#263B2E] dark:bg-[#15221A]">
-              <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">
-                Speaking Practice Summary ({analytics.speakingStats.totalSessions} sessions)
-              </h2>
-              <p className="text-sm text-[#6B7280] dark:text-[#A7BDB0]">
-                Average Grammar: {analytics.speakingStats.avgGrammarScore}% · Vocabulary:{" "}
-                {analytics.speakingStats.avgVocabularyScore}% · Fluency:{" "}
-                {analytics.speakingStats.avgFluencyScore}%
-              </p>
-            </div>
-
             {historyData && historyData.quizzes.length > 0 && (
               <div className="space-y-2.5 rounded-[20px] border border-[#E5E7EB] bg-white p-[18px] dark:border-[#263B2E] dark:bg-[#15221A]">
                 <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F0F7F2]">

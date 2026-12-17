@@ -409,7 +409,7 @@ export function ProfilePage() {
           <div>
             <p className="text-sm font-bold">Bangla Grammar Explanations</p>
             <p className="text-xs text-slate-500">
-              Show Bangla guidance across AI Speaking & Reading
+              Show Bangla guidance across Reading, Patterns &amp; Listening
             </p>
           </div>
           <input

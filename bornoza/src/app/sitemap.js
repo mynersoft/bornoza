@@ -1,7 +1,5 @@
 import { PUBLIC_SEO_ROUTES, SITE_URL } from "../constants/seo.js";
 import { STARTER_COURSES } from "../data/starterContent.js";
-import { connectDB } from "../lib/db/mongoose.js";
-import Course from "../models/Course.js";
 
 export const revalidate = 3600;
 
@@ -47,6 +45,10 @@ export default async function sitemap() {
 
   if (process.env.MONGODB_URI) {
     try {
+      const [{ connectDB }, { default: Course }] = await Promise.all([
+        import("../lib/connectDB.js"),
+        import("../models/Course.js"),
+      ]);
       await connectDB();
       const published = await Course.find({ isPublished: true })
         .select("slug updatedAt")

@@ -275,8 +275,6 @@ secrets {
             "FIREBASE_CLIENT_EMAIL",
             "FIREBASE_PROJECT_ID",
             "MONGODB_URI",
-            "AI_PROVIDER",
-            "AI_API_KEY",
             "API_BASE_URL",
             "BACKEND_BASE_URL",
             "CLOUDINARY_API_KEY",

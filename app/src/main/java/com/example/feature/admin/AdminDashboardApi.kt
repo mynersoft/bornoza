@@ -56,23 +56,6 @@ data class AdminDashboardCourseCompletion(
 )
 
 @Immutable
-data class AdminDashboardAiUsage(
-    val configured: Boolean = false,
-    val provider: String = "gemini",
-    val model: String = "",
-    val totalInteractions: Int = 0,
-    val todayInteractions: Int = 0,
-    val speakingTurnsTotal: Int = 0,
-    val speakingTurnsToday: Int = 0,
-    val speakingEvaluationsTotal: Int = 0,
-    val speakingEvaluationsToday: Int = 0,
-    val avgSpeakingScore: Int = 0,
-    val chatGrammarChecksTotal: Int = 0,
-    val chatGrammarChecksToday: Int = 0,
-    val chatMistakesFixedTotal: Int = 0
-)
-
-@Immutable
 data class AdminSubscriptionBucket(
     val key: String,
     val label: String,
@@ -150,7 +133,6 @@ data class AdminDashboardOverview(
     val generatedAt: String = "",
     val students: AdminDashboardStudentsMetrics = AdminDashboardStudentsMetrics(),
     val courseCompletion: AdminDashboardCourseCompletion = AdminDashboardCourseCompletion(),
-    val aiUsage: AdminDashboardAiUsage = AdminDashboardAiUsage(),
     val subscriptions: AdminDashboardSubscriptions = AdminDashboardSubscriptions(),
     val purchases: AdminDashboardPurchases = AdminDashboardPurchases(),
     val systemHealth: AdminDashboardSystemHealth = AdminDashboardSystemHealth()
@@ -227,8 +209,6 @@ object AdminDashboardApi {
         val courseObj = data.optJSONObject("courseCompletion") ?: JSONObject()
         val modulesArr = courseObj.optJSONArray("modules") ?: JSONArray()
 
-        val aiObj = data.optJSONObject("aiUsage") ?: JSONObject()
-
         val subObj = data.optJSONObject("subscriptions") ?: JSONObject()
         val byStatusArr = subObj.optJSONArray("byStatus") ?: JSONArray()
         val byPlanArr = subObj.optJSONArray("byPlan") ?: JSONArray()
@@ -282,21 +262,6 @@ object AdminDashboardApi {
                         summary = m.optString("summary")
                     )
                 }
-            ),
-            aiUsage = AdminDashboardAiUsage(
-                configured = aiObj.optBoolean("configured", false),
-                provider = aiObj.optString("provider", "gemini"),
-                model = aiObj.optString("model"),
-                totalInteractions = aiObj.optInt("totalInteractions", 0),
-                todayInteractions = aiObj.optInt("todayInteractions", 0),
-                speakingTurnsTotal = aiObj.optInt("speakingTurnsTotal", 0),
-                speakingTurnsToday = aiObj.optInt("speakingTurnsToday", 0),
-                speakingEvaluationsTotal = aiObj.optInt("speakingEvaluationsTotal", 0),
-                speakingEvaluationsToday = aiObj.optInt("speakingEvaluationsToday", 0),
-                avgSpeakingScore = aiObj.optInt("avgSpeakingScore", 0),
-                chatGrammarChecksTotal = aiObj.optInt("chatGrammarChecksTotal", 0),
-                chatGrammarChecksToday = aiObj.optInt("chatGrammarChecksToday", 0),
-                chatMistakesFixedTotal = aiObj.optInt("chatMistakesFixedTotal", 0)
             ),
             subscriptions = AdminDashboardSubscriptions(
                 totalStudents = subObj.optInt("totalStudents", 0),

@@ -4,7 +4,6 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buildSpeakingSystemPrompt } from "../src/lib/aiConfigUtils.js";
 import {
   PLACEMENT_QUESTIONS,
   computeFluencyMetrics,
@@ -17,7 +16,6 @@ import {
   normalizeCefrChoice,
 } from "../src/lib/fourStrandsUtils.js";
 import { sortKnownWordsLast } from "../src/lib/dailySyncQueue.js";
-import { validateSpeakingTurn } from "../src/validators/speaking.validator.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -114,48 +112,20 @@ test("Speaking mistake scheduler applies 1d -> 3d -> resolved (7d) spacing", () 
   assert.equal(missed.resolvedAt, null);
 });
 
-test("Speaking validator accepts UI topics, targetWords, and targetPattern", () => {
-  const parsed = validateSpeakingTurn({
-    message: "I want to schedule a meeting tomorrow.",
-    level: "intermediate",
-    topic: "Office Meeting",
-    targetWords: ["schedule", "deadline", "feasible"],
-    targetPattern: "I would like to...",
-  });
-  assert.equal(parsed.topic, "Office Meeting");
-  assert.equal(parsed.level, "intermediate");
-  assert.deepEqual(parsed.targetWords, ["schedule", "deadline", "feasible"]);
-  assert.equal(parsed.targetPattern, "I would like to...");
+test("Student CEFR route maintains JS-only and Node runtime conventions while unused speaking routes/models are removed", () => {
+  const cefrSrc = fs.readFileSync(path.join(rootDir, "src/app/api/v1/student/cefr/route.js"), "utf8");
+  assert.match(cefrSrc, /export\s+const\s+runtime\s*=\s*["']nodejs["']/);
+  assert.match(cefrSrc, /\bawait\s+requireStudent\(/);
 
-  const prompt = buildSpeakingSystemPrompt(null, {
-    level: parsed.level,
-    topic: parsed.topic,
-    targetWords: parsed.targetWords,
-    targetPattern: parsed.targetPattern,
-  });
-  assert.match(prompt, /schedule, deadline, feasible/);
-  assert.match(prompt, /I would like to\.\.\./);
-});
-
-test("New Four Strands files maintain JS-only, Node runtime, and Mongoose index conventions", () => {
-  for (const rel of [
-    "src/app/api/v1/student/cefr/route.js",
+  for (const removed of [
     "src/app/api/v1/student/placement/route.js",
     "src/app/api/v1/student/mistakes/route.js",
+    "src/models/SpeakingMistake.js",
+    "src/lib/aiConfigUtils.js",
+    "src/validators/speaking.validator.js",
   ]) {
-    const src = fs.readFileSync(path.join(rootDir, rel), "utf8");
-    assert.match(src, /export\s+const\s+runtime\s*=\s*["']nodejs["']/);
+    assert.equal(fs.existsSync(path.join(rootDir, removed)), false, `${removed} should be removed`);
   }
-
-  const mistakeModel = fs.readFileSync(
-    path.join(rootDir, "src/models/SpeakingMistake.js"),
-    "utf8"
-  );
-  assert.match(mistakeModel, /unique\s*:\s*true/);
-  assert.match(
-    mistakeModel,
-    /mongoose\.models\.SpeakingMistake\s*\|\|\s*mongoose\.model\(\s*["']SpeakingMistake["']/
-  );
 });
 
 test("Profile CEFR normalization & learning-level derivation helpers follow rules", () => {
@@ -206,11 +176,11 @@ test("Reading omits search box and level/category filters use mobile-responsive 
   assert.match(readingPage, /aria-label="Filter by reading CEFR level"/);
   assert.match(readingPage, /aria-label="Filter by reading category"/);
 
-  const readingService = fs.readFileSync(
-    path.join(rootDir, "src/modules/reading/reading.service.js"),
+  const readingHelper = fs.readFileSync(
+    path.join(rootDir, "src/lib/readingHelpers.js"),
     "utf8"
   );
-  assert.match(readingService, /isBookmarked/);
+  assert.match(readingHelper, /isBookmarked/);
 
   for (const [rel, pattern] of [
     ["src/features/dashboard/PatternsPage.jsx", /aria-label="Filter patterns by CEFR level"/],
@@ -267,13 +237,13 @@ test("Video Calls feature is branded as Bornoza Talk across Web and Android", ()
   const homeSrc = fs.readFileSync(path.join(rootDir, "src/features/dashboard/HomePage.jsx"), "utf8");
   const callsSrc = fs.readFileSync(path.join(rootDir, "src/features/dashboard/CallsPage.jsx"), "utf8");
   const progressSrc = fs.readFileSync(path.join(rootDir, "src/features/dashboard/ProgressPage.jsx"), "utf8");
-  const studentSvcSrc = fs.readFileSync(path.join(rootDir, "src/modules/student/student.service.js"), "utf8");
+  const studentHelperSrc = fs.readFileSync(path.join(rootDir, "src/lib/studentHelpers.js"), "utf8");
 
   assert.match(shellSrc, /label:\s*"Bornoza Talk"/);
   assert.match(homeSrc, /Bornoza Talk/);
   assert.match(callsSrc, /Bornoza Talk/);
   assert.match(progressSrc, /label:\s*"Bornoza Talk"/);
-  assert.match(studentSvcSrc, /title:\s*"Bornoza Talk"/);
+  assert.match(studentHelperSrc, /title:\s*"Bornoza Talk"/);
 
   const androidRoot = path.resolve(rootDir, "..");
   const drawerKt = fs.readFileSync(

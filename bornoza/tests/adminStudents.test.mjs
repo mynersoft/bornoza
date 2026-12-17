@@ -82,24 +82,16 @@ test("Admin student search filter and summary serialization behave cleanly", () 
   assert.equal(summary.progressSummary.readingMinutes, 42);
 });
 
-test("All admin student management routes enforce withAdmin", () => {
-  const src = fs.readFileSync(path.join(__dirname, "../src/lib/handlers/adminV1.handlers.js"), "utf8");
-  for (const handlerName of [
-    "getAdminV1Students",
-    "getAdminV1StudentById",
-    "patchAdminV1StudentStatus",
-    "patchAdminV1StudentSubscription",
-  ]) {
-    const idx = src.indexOf(handlerName);
-    assert.notEqual(idx, -1, `adminV1.handlers.js must define ${handlerName}`);
-    assert.match(src.slice(idx, idx + 120), /withAdmin\(/, `${handlerName} must use withAdmin`);
-  }
+test("All admin student management routes enforce requireAdmin", () => {
   for (const routeFile of [
     "../src/app/api/v1/admin/students/route.js",
     "../src/app/api/v1/admin/students/[id]/route.js",
     "../src/app/api/v1/admin/students/[id]/status/route.js",
     "../src/app/api/v1/admin/students/[id]/subscription/route.js",
   ]) {
-    assert.ok(fs.existsSync(path.join(__dirname, routeFile)), `Missing route ${routeFile}`);
+    const full = path.join(__dirname, routeFile);
+    assert.ok(fs.existsSync(full), `Missing route ${routeFile}`);
+    const src = fs.readFileSync(full, "utf8");
+    assert.match(src, /\bawait\s+requireAdmin\(/, `${routeFile} must use requireAdmin`);
   }
 });

@@ -1,14 +1,11 @@
 package com.example
 
-import com.example.domain.model.ChatAiCorrection
-import com.example.domain.model.ChatCorrectionToken
 import com.example.domain.model.ChatMessageItem
 import com.example.feature.chat.displayTextForViewer
 import com.example.feature.chat.formatDateDivider
 import com.example.feature.chat.formatMessageTime
 import com.example.core.common.IsoTimeCompat
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,42 +27,18 @@ class ChatLogicTest {
     }
 
     @Test
-    fun `chat correction tokens and default thread state follow spec`() {
-        val correction = ChatAiCorrection(
-            status = "corrected",
-            hasMistake = true,
-            correctedText = "I feel like going",
-            tokens = listOf(
-                ChatCorrectionToken("I", changed = false),
-                ChatCorrectionToken("feel", changed = true),
-                ChatCorrectionToken("like", changed = false),
-                ChatCorrectionToken("going", changed = true)
-            )
-        )
-        assertTrue(correction.hasMistake)
-        assertFalse(correction.tokens[0].changed)
-        assertTrue(correction.tokens[1].changed)
-    }
-
-    @Test
-    fun `displayTextForViewer shows corrected text to other students and original to sender`() {
-        val correction = ChatAiCorrection(
-            status = "corrected",
-            hasMistake = true,
-            correctedText = "I'm planning to go to Dhaka"
-        )
+    fun `displayTextForViewer returns message text for incoming and outgoing messages`() {
         val incomingFromPeer = ChatMessageItem(
             id = "m1",
             roomId = "r1",
             senderId = "u2",
             senderName = "Peer",
             isMine = false,
-            text = "I'm planning to going Dhaka",
-            aiCorrection = correction
+            text = "I am planning to go to Dhaka"
         )
         val outgoingFromMe = incomingFromPeer.copy(isMine = true)
 
-        assertEquals("I'm planning to go to Dhaka", incomingFromPeer.displayTextForViewer())
-        assertEquals("I'm planning to going Dhaka", outgoingFromMe.displayTextForViewer())
+        assertEquals("I am planning to go to Dhaka", incomingFromPeer.displayTextForViewer())
+        assertEquals("I am planning to go to Dhaka", outgoingFromMe.displayTextForViewer())
     }
 }

@@ -189,7 +189,6 @@ data class SentenceCheckIssue(
 )
 
 data class SentenceToolsStatus(
-    val aiTeacher: String = "unavailable",
     val ruleValidator: String = "active",
     val customGrammar: String = "active",
     val languageTool: String = "unavailable",
@@ -204,8 +203,6 @@ data class SentenceDictionaryInfo(
 )
 
 data class SentenceCheckResult(
-    val aiConfigured: Boolean = true,
-    val usesAi: Boolean = false,
     val checkerMode: String = "rule_and_tool",
     val score: Int = 0,
     val isValidBasic: Boolean = false,
@@ -216,22 +213,6 @@ data class SentenceCheckResult(
     val issues: List<SentenceCheckIssue> = emptyList(),
     val toolsUsed: SentenceToolsStatus = SentenceToolsStatus(),
     val dictionaryInfo: SentenceDictionaryInfo? = null
-)
-
-data class VocabSpeakingSession(
-    val id: String,
-    val transcript: String,
-    val duration: Int,
-    val grammarScore: Int,
-    val vocabularyScore: Int,
-    val fluencyScore: Int,
-    val feedback: String,
-    val createdAt: String
-)
-
-data class VocabSpeakingOverview(
-    val aiConfigured: Boolean = false,
-    val sessions: List<VocabSpeakingSession> = emptyList()
 )
 
 data class WeeklyActivityPoint(
@@ -253,11 +234,7 @@ data class VocabProgressAnalytics(
     val masteredCount: Int = 0,
     val totalQuizzes: Int = 0,
     val averageQuizScore: Int = 0,
-    val quizAccuracyPercent: Int = 0,
-    val totalSpeakingSessions: Int = 0,
-    val avgGrammarScore: Int = 0,
-    val avgVocabularyScore: Int = 0,
-    val avgFluencyScore: Int = 0
+    val quizAccuracyPercent: Int = 0
 )
 
 data class VocabSettings(

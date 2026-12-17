@@ -254,7 +254,6 @@ class CallRepository {
         val msgArr = data.optJSONArray("messages") ?: JSONArray()
         val callRoomObj = data.optJSONObject("callRoom")
         TalkRoomMessagesResult(
-            aiConfigured = data.optBoolean("aiConfigured", false),
             chatRoomId = data.optJSONObject("room")?.optString("id")?.takeIf { it.isNotBlank() } ?: chatRoomId,
             callRoom = callRoomObj?.let { parseRoom(it) },
             messages = List(msgArr.length()) { i -> ChatRepository.parseMessage(msgArr.getJSONObject(i)) }
@@ -265,32 +264,24 @@ class CallRepository {
         roomId: String,
         chatRoomId: String? = null,
         text: String,
-        replyToMessageId: String? = null,
-        autoCorrect: Boolean = true
-    ): Result<ChatMessageItem> = safeCall(NetworkClient.speaking) {
+        replyToMessageId: String? = null
+    ): Result<ChatMessageItem> = safeCall {
         val payload = JSONObject()
             .put("text", text.trim())
-            .put("autoCorrect", autoCorrect)
         if (!replyToMessageId.isNullOrBlank()) {
             payload.put("replyToMessageId", replyToMessageId)
         }
         val data = try {
-            requestJson("POST", "/api/calls/rooms/$roomId/messages", payload, NetworkClient.speaking)
+            requestJson("POST", "/api/calls/rooms/$roomId/messages", payload)
         } catch (err: BackendApiException) {
             if (err.httpStatus == 404 && !chatRoomId.isNullOrBlank()) {
-                requestJson("POST", "/api/chat/rooms/$chatRoomId/messages", payload, NetworkClient.speaking)
+                requestJson("POST", "/api/chat/rooms/$chatRoomId/messages", payload)
             } else {
                 throw err
             }
         }
         ChatRepository.parseMessage(data.getJSONObject("message"))
     }
-
-    suspend fun correctRoomMessage(messageId: String): Result<ChatMessageItem> =
-        safeCall(NetworkClient.speaking) {
-            val data = requestJson("POST", "/api/chat/messages/$messageId/correct", JSONObject(), NetworkClient.speaking)
-            ChatRepository.parseMessage(data.getJSONObject("message"))
-        }
 
     suspend fun joinRoom(
         roomId: String,

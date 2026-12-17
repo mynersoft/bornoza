@@ -109,7 +109,6 @@ class TalkRoomLogicTest {
         val state = TalkRoomUiState()
         assertNull(state.room)
         assertTrue(state.messages.isEmpty())
-        assertTrue(state.autoCorrectEnabled)
         assertFalse(state.sendingMessage)
         assertFalse(state.updatingMembers)
     }

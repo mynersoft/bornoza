@@ -20,7 +20,6 @@ const vocabularyDailyActivitySchema = new mongoose.Schema(
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Pattern" }],
       default: [],
     },
-    aiSpeakingTurns: { type: Number, default: 0, min: 0 },
     dictationCount: { type: Number, default: 0, min: 0 },
     shadowingMinutes: { type: Number, default: 0, min: 0 },
     isGoalCompleted: { type: Boolean, default: false },

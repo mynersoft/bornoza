@@ -320,8 +320,6 @@ class CallArchitectureUnitTest {
                         onStartVideoCall = { videoCallsStarted += 1 },
                         onSendMessage = { sentMessage = it },
                         onReply = {},
-                        onRequestAiCorrection = {},
-                        onToggleAutoCorrect = {},
                         onEndRoom = {},
                         onClearError = {}
                     )

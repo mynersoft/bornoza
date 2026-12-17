@@ -1,13 +1,5 @@
 import mongoose from "mongoose";
 
-const correctionTokenSchema = new mongoose.Schema(
-  {
-    text: { type: String, required: true },
-    changed: { type: Boolean, default: false },
-  },
-  { _id: false }
-);
-
 const chatMessageSchema = new mongoose.Schema(
   {
     roomId: {
@@ -29,17 +21,6 @@ const chatMessageSchema = new mongoose.Schema(
       messageId: { type: mongoose.Schema.Types.ObjectId, ref: "ChatMessage", default: null },
       senderName: { type: String, default: "" },
       textPreview: { type: String, default: "" },
-    },
-    aiCorrection: {
-      status: {
-        type: String,
-        enum: ["none", "corrected", "correct", "unavailable"],
-        default: "none",
-      },
-      hasMistake: { type: Boolean, default: false },
-      correctedText: { type: String, default: "" },
-      tokens: { type: [correctionTokenSchema], default: [] },
-      explanationBn: { type: String, default: "" },
     },
   },
   { timestamps: true }

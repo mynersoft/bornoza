@@ -441,18 +441,7 @@ export const adminApi = {
   updatePurchaseStatus: (purchaseId, body) =>
     apiRequest(`/api/v1/admin/purchases/${purchaseId}`, { method: "PATCH", body }),
 
-  // 8. AI Settings
-  getAiOverview: (windowDays = 7) => apiRequest(`/api/admin/ai?window=${windowDays}`),
-
-  updateAiConfig: (body) => apiRequest("/api/admin/ai", { method: "PATCH", body }),
-
-  resetAiConfig: (section, windowDays = 7) =>
-    apiRequest("/api/admin/ai", {
-      method: "POST",
-      body: { action: "reset", section, windowDays },
-    }),
-
-  // 9. Analytics
+  // 8. Analytics
   getAnalytics: (range) => apiRequest(`/api/v1/admin/analytics?range=${range}`),
 
   // 10. Site Settings

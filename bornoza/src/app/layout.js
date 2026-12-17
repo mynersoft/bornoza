@@ -129,14 +129,14 @@ export const metadata = {
     title: homeMeta.title,
 
     description:
-      "Speak, read, and master English with Bornoza: AI grammar coaching with Bangla explanations, SM-2 vocabulary flashcards, sentence patterns, courses, and live peer practice calls.",
+      "Speak, read, and master English with Bornoza: SM-2 vocabulary flashcards with Bangla meanings, sentence patterns, reading & YouTube listening practice, courses, and live peer practice calls.",
 
     images: [
       {
         url: DEFAULT_OG_IMAGE,
         width: 1200,
         height: 630,
-        alt: "Bornoza English Learning Platform — AI Speaking, Vocabulary, Reading & Live Student Calls",
+        alt: "Bornoza English Learning Platform — Vocabulary, Patterns, Reading, Listening & Live Student Calls",
       },
     ],
   },
@@ -146,7 +146,7 @@ export const metadata = {
     title: homeMeta.title,
 
     description:
-      "AI Speaking Partner with Bangla explanations, SM-2 vocabulary builder, spoken sentence patterns, interactive reading & live English practice calls.",
+      "SM-2 vocabulary builder with Bangla meanings, spoken sentence patterns, interactive reading, YouTube listening & live English practice calls.",
 
     images: [DEFAULT_OG_IMAGE],
   },
@@ -168,14 +168,14 @@ const ROOT_GRAPH_JSON_LD = {
 
       alternateName: [
         "Bornoza English",
-        "Bornoza AI English Learning Platform",
+        "Bornoza English Learning Platform",
       ],
 
       url: `${SITE_URL}/`,
       logo: `${SITE_URL}/icon-512.png`,
 
       description:
-        "Bornoza is an AI-powered English learning platform tailored for Bangladesh and global learners, combining Bangla grammar coaching, spaced-repetition vocabulary, spoken sentence patterns, reading comprehension, structured courses, and live student calls.",
+        "Bornoza is an English learning platform tailored for Bangladesh and global learners, combining Bangla-guided lessons, spaced-repetition vocabulary, spoken sentence patterns, reading comprehension, listening practice, structured courses, and live student calls.",
 
       areaServed: [
         { "@type": "Country", name: "Bangladesh" },
@@ -216,7 +216,7 @@ const ROOT_GRAPH_JSON_LD = {
       },
 
       featureList: [
-        "AI Speaking Partner with Bangla Grammar Explanations",
+        "YouTube Listening Practice with Bangla Notes & Transcripts",
         "SM-2 Spaced Repetition Vocabulary Builder & Quizzes",
         "Daily Spoken English Sentence Patterns",
         "Interactive Reading Comprehension with Bangla Translations",
@@ -242,7 +242,7 @@ const ROOT_GRAPH_JSON_LD = {
           acceptedAnswer: {
             "@type": "Answer",
 
-            text: "Bornoza teaches practical spoken English sentence patterns, daily SM-2 vocabulary with Bangla meanings, and provides a real-time AI Speaking Partner that explains grammar mistakes clearly in Bangla alongside live student practice calls.",
+            text: "Bornoza teaches practical spoken English sentence patterns, daily SM-2 vocabulary with Bangla meanings, reading and listening practice, and live student practice calls on Bornoza Talk.",
           },
         },
 
@@ -254,7 +254,7 @@ const ROOT_GRAPH_JSON_LD = {
           acceptedAnswer: {
             "@type": "Answer",
 
-            text: "Yes. International learners worldwide use Bornoza for CEFR A1-C1 reading passages, AI conversation coaching for job interviews, travel, and IELTS speaking, spaced-repetition vocabulary mastery, and live peer English calls.",
+            text: "Yes. International learners worldwide use Bornoza for CEFR A1-C2 reading passages, curated listening lessons, spaced-repetition vocabulary mastery, spoken sentence patterns, and live peer English calls.",
           },
         },
 
@@ -278,7 +278,7 @@ const ROOT_GRAPH_JSON_LD = {
           acceptedAnswer: {
             "@type": "Answer",
 
-            text: "Yes. You can create a free account with Google or Email to start daily vocabulary, spoken patterns, AI speaking practice, reading passages, chat rooms, and peer practice calls.",
+            text: "Yes. You can create a free account with Google or Email to start daily vocabulary, spoken patterns, reading passages, listening lessons, and peer practice calls on Bornoza Talk.",
           },
         },
       ],

@@ -100,27 +100,29 @@ test("normalizePatternTitleKey normalizes spacing and case for deduplication", (
   assert.ok(PATTERN_CSV_MAX_ROWS >= 100);
 });
 
-test("Pattern CSV import route enforces withAdmin and size/row guards", () => {
-  const handlerSrc = fs.readFileSync(
-    path.join(__dirname, "../src/lib/handlers/patterns.handlers.js"),
+test("Pattern CSV import route enforces requireAdmin and size/row guards", () => {
+  const importSrc = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/v1/patterns/import/route.js"),
     "utf8"
   );
-  assert.ok(fs.existsSync(path.join(__dirname, "../src/app/api/v1/patterns/import/route.js")));
-  assert.match(handlerSrc, /withAdmin/);
-  assert.match(handlerSrc, /PATTERN_CSV_MAX_BYTES/);
-  assert.match(handlerSrc, /PATTERN_CSV_MAX_ROWS/);
-  assert.match(handlerSrc, /INVALID_FILE_TYPE/);
+  assert.match(importSrc, /\bawait\s+requireAdmin\(/);
+  assert.match(importSrc, /PATTERN_CSV_MAX_BYTES/);
+  assert.match(importSrc, /PATTERN_CSV_MAX_ROWS/);
+  assert.match(importSrc, /INVALID_FILE_TYPE/);
 });
 
 test("Pattern model and routes omit audio keys and audio endpoints", () => {
   const modelSrc = fs.readFileSync(path.join(__dirname, "../src/models/Pattern.js"), "utf8");
-  const handlerSrc = fs.readFileSync(
-    path.join(__dirname, "../src/lib/handlers/patterns.handlers.js"),
-    "utf8"
-  );
+  const routeSrc = [
+    "../src/app/api/v1/patterns/route.js",
+    "../src/app/api/v1/patterns/[id]/route.js",
+    "../src/app/api/v1/patterns/import/route.js",
+  ]
+    .map((rel) => fs.readFileSync(path.join(__dirname, rel), "utf8"))
+    .join("\n");
   const forbidden = /\b(titleAudio|meaningAudio|enAudio|bnAudio|audioTotal|audioReady|audioStale|titleAudioUrl|meaningAudioUrl)\b/;
   assert.doesNotMatch(modelSrc, forbidden);
-  assert.doesNotMatch(handlerSrc, forbidden);
+  assert.doesNotMatch(routeSrc, forbidden);
   assert.equal(fs.existsSync(path.join(__dirname, "../src/app/api/v1/patterns/[id]/audio/route.js")), false);
 });
 

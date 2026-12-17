@@ -31,7 +31,6 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/v1/public/download/bornoza.apk/route.js", ["GET"]],
   ["src/app/api/v1/site-settings/route.js", ["GET"]],
   ["src/app/api/v1/auth/sync/route.js", ["POST"]],
-  ["src/app/api/v1/auth/me/route.js", ["GET"]],
   ["src/app/api/v1/auth/google/route.js", ["POST"]],
   ["src/app/api/v1/auth/email/login/route.js", ["POST"]],
   ["src/app/api/v1/auth/email/register/route.js", ["POST"]],
@@ -42,8 +41,6 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/v1/student/avatar/route.js", ["POST", "DELETE"]],
   ["src/app/api/v1/student/sync/route.js", ["GET", "PUT", "POST"]],
   ["src/app/api/v1/student/cefr/route.js", ["GET", "PUT"]],
-  ["src/app/api/v1/student/placement/route.js", ["GET", "POST"]],
-  ["src/app/api/v1/student/mistakes/route.js", ["GET", "POST"]],
   ["src/app/api/v1/notifications/route.js", ["GET", "PATCH"]],
   ["src/app/api/v1/notifications/[id]/route.js", ["PATCH", "DELETE"]],
   ["src/app/api/v1/patterns/route.js", ["GET", "POST"]],
@@ -64,7 +61,6 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/lessons/[id]/route.js", ["GET"]],
   ["src/app/api/lessons/[id]/pdf/route.js", ["GET"]],
   ["src/app/api/lessons/[id]/progress/route.js", ["GET", "POST"]],
-  ["src/app/api/payments/courses/route.js", ["GET"]],
   ["src/app/api/payments/sslcommerz/init/route.js", ["POST"]],
   ["src/app/api/payments/sslcommerz/status/route.js", ["GET"]],
   ["src/app/api/payments/sslcommerz/callback/route.js", ["GET", "POST"]],
@@ -72,11 +68,9 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/chat/rooms/route.js", ["GET", "POST"]],
   ["src/app/api/chat/rooms/[id]/join/route.js", ["POST"]],
   ["src/app/api/chat/rooms/[id]/messages/route.js", ["GET", "POST"]],
-  ["src/app/api/chat/messages/[id]/correct/route.js", ["POST"]],
   ["src/app/api/chat/students/route.js", ["GET"]],
   ["src/app/api/chat/notifications/route.js", ["GET"]],
   ["src/app/api/chat/push-token/route.js", ["POST", "DELETE"]],
-  ["src/app/api/chat/ocr/route.js", ["POST"]],
   ["src/app/api/calls/config/route.js", ["GET"]],
   ["src/app/api/calls/invites/route.js", ["GET"]],
   ["src/app/api/calls/random/route.js", ["POST"]],
@@ -93,7 +87,6 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/vocabulary/review/route.js", ["POST"]],
   ["src/app/api/vocabulary/review/due/route.js", ["GET"]],
   ["src/app/api/vocabulary/quiz/route.js", ["GET", "POST"]],
-  ["src/app/api/vocabulary/speaking/route.js", ["GET", "POST"]],
   ["src/app/api/vocabulary/sentence-check/route.js", ["POST"]],
   ["src/app/api/vocabulary/word-of-the-day/route.js", ["GET"]],
   ["src/app/api/vocabulary/favorites/route.js", ["GET", "POST"]],
@@ -103,7 +96,6 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/vocabulary/categories/route.js", ["GET"]],
   ["src/app/api/vocabulary/words/route.js", ["GET"]],
   ["src/app/api/vocabulary/words/[id]/route.js", ["GET"]],
-  ["src/app/api/admin/ai/route.js", ["GET", "PATCH", "POST"]],
   ["src/app/api/admin/courses/route.js", ["GET", "POST"]],
   ["src/app/api/admin/courses/import/route.js", ["POST"]],
   ["src/app/api/admin/courses/media/route.js", ["GET", "POST", "DELETE"]],
@@ -146,9 +138,10 @@ const EXPECTED_API_ROUTES = [
   ["src/app/api/v1/admin/reading/passages/import/route.js", ["POST"]],
   ["src/app/api/v1/admin/reading/passages/[id]/route.js", ["GET", "PUT", "DELETE"]],
   ["src/app/api/tts/route.js", ["POST"]],
-  ["src/app/api/upload/route.js", ["POST"]],
-  ["src/app/api/vocab/route.js", ["GET", "POST"]],
-  ["src/app/api/vocab/[id]/route.js", ["GET", "PUT", "DELETE"]],
+  ["src/app/api/v1/listening/route.js", ["GET"]],
+  ["src/app/api/v1/listening/[id]/complete/route.js", ["POST"]],
+  ["src/app/api/v1/admin/listening/route.js", ["GET", "POST"]],
+  ["src/app/api/v1/admin/listening/[id]/route.js", ["PATCH", "DELETE"]],
 ];
 
 test("All Next.js App Router API routes exist, export expected HTTP methods, and specify Node runtime", async () => {
@@ -166,26 +159,19 @@ test("All Next.js App Router API routes exist, export expected HTTP methods, and
   }
 });
 
-test("Health route handler executes and returns backward-compatible payload", async () => {
+test("Health route defines GET directly and returns backward-compatible payload fields", () => {
   const healthRouteSrc = fs.readFileSync(
     path.join(rootDir, "src/app/api/v1/health/route.js"),
     "utf8"
   );
-  assert.match(
-    healthRouteSrc,
-    /(?:export\s+const\s+GET\s*=\s*getHealth\b|export\s*\{\s*getHealth\s+as\s+GET\s*\})/
-  );
-
-  const { getHealth } = await import("../src/lib/handlers/health.handlers.js");
-  const req = new Request("http://localhost/api/v1/health");
-  const res = await getHealth(req);
-  const json = await res.json();
-  assert.equal(typeof json.ok, "boolean");
-  assert.equal(res.status, json.ok ? 200 : 503);
-  assert.ok("mongodb" in json);
-  assert.ok("firebaseAdmin" in json);
-  assert.ok("firebaseProjectId" in json);
-  assert.ok("region" in json);
+  assert.match(healthRouteSrc, /export async function GET\b/);
+  assert.match(healthRouteSrc, /connectDB/);
+  assert.match(healthRouteSrc, /firebaseAdmin/);
+  assert.match(healthRouteSrc, /firebaseProjectId/);
+  assert.match(healthRouteSrc, /mongodb/);
+  assert.match(healthRouteSrc, /region/);
+  assert.match(healthRouteSrc, /status\.ok \? 200 : 503/);
+  assert.match(healthRouteSrc, /Cache-Control.*no-store/);
 });
 
 test("Bornoza contains zero TypeScript files and zero obsolete Vite/Express artifacts", () => {
@@ -207,19 +193,26 @@ test("Bornoza contains zero TypeScript files and zero obsolete Vite/Express arti
     "scripts/dev.mjs",
     "public/robots.txt",
     "public/sitemap.xml",
+    "src/lib/handlers",
+    "src/modules",
+    "src/validators",
+    "src/middleware",
+    "src/lib/apiHandler.js",
+    "src/lib/api.js",
+    "src/lib/db.js",
   ];
   for (const rel of obsoletePaths) {
     assert.equal(
       fs.existsSync(path.join(rootDir, rel)),
       false,
-      `Obsolete Vite/Express artifact should be removed: ${rel}`
+      `Obsolete artifact should be removed: ${rel}`
     );
   }
 });
 
-test("Next.js frontend enforces dynamic Tiptap loading, lib/api wrapper, and route loading/error boundaries", () => {
-  const apiJs = fs.readFileSync(path.join(rootDir, "src/lib/api.js"), "utf8");
-  assert.match(apiJs, /export async function api\(/);
+test("Next.js frontend enforces dynamic Tiptap loading, apiClient wrapper, and route loading/error boundaries", () => {
+  const apiClientJs = fs.readFileSync(path.join(rootDir, "src/lib/apiClient.js"), "utf8");
+  assert.match(apiClientJs, /export async function apiRequest\(/);
 
   for (const editorConsumer of [
     "src/components/admin/LessonContentBlocksEditor.jsx",

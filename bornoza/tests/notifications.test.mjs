@@ -25,20 +25,24 @@ test("AppShell removes header streak button and mounts NotificationBellButton", 
 });
 
 test("Course purchase flows emit student purchase notifications", () => {
-  const sslSrc = readSrc("src/modules/payments/sslcommerz.service.js");
-  assert.match(sslSrc, /createCoursePurchaseNotification\(/);
+  const paymentSrc = readSrc("src/lib/paymentHelpers.js");
+  assert.match(paymentSrc, /createCoursePurchaseNotification\(/);
 
-  const adminPurchasesSrc = readSrc("src/modules/admin/adminPurchases.service.js");
+  const adminPurchasesSrc = readSrc("src/app/api/v1/admin/purchases/route.js");
+  const adminPurchaseByIdSrc = readSrc("src/app/api/v1/admin/purchases/[id]/route.js");
   assert.match(adminPurchasesSrc, /createCoursePurchaseNotification\(/);
+  assert.match(adminPurchaseByIdSrc, /createCoursePurchaseNotification\(/);
 });
 
-test("Notification handlers enforce withAuth/withAdmin and AdminDashboardPage renders AdminNotificationsSection", () => {
-  const handlerSrc = readSrc("src/lib/handlers/notification.handlers.js");
-  assert.match(handlerSrc, /getStudentNotifications\s*=\s*withAuth\(/);
-  assert.match(handlerSrc, /patchStudentNotificationsReadAll\s*=\s*withAuth\(/);
-  assert.match(handlerSrc, /getAdminV1Notifications\s*=\s*withAdmin\(/);
-  assert.match(handlerSrc, /postAdminV1Notifications\s*=\s*withAdmin\(/);
-  assert.match(handlerSrc, /deleteAdminV1NotificationById\s*=\s*withAdmin\(/);
+test("Notification routes enforce requireStudent/requireAdmin and AdminDashboardPage renders AdminNotificationsSection", () => {
+  const studentList = readSrc("src/app/api/v1/notifications/route.js");
+  const studentById = readSrc("src/app/api/v1/notifications/[id]/route.js");
+  const adminList = readSrc("src/app/api/v1/admin/notifications/route.js");
+  const adminById = readSrc("src/app/api/v1/admin/notifications/[id]/route.js");
+  assert.ok((studentList.match(/\bawait\s+requireStudent\(/g) || []).length >= 2);
+  assert.ok((studentById.match(/\bawait\s+requireStudent\(/g) || []).length >= 2);
+  assert.ok((adminList.match(/\bawait\s+requireAdmin\(/g) || []).length >= 2);
+  assert.match(adminById, /\bawait\s+requireAdmin\(/);
 
   const adminDashSrc = readSrc("src/features/admin/AdminDashboardPage.jsx");
   assert.match(adminDashSrc, /AdminNotificationsSection/);

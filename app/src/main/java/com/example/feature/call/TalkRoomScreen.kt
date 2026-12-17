@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -111,8 +110,6 @@ fun TalkRoomScreen(
     onStartVideoCall: () -> Unit,
     onSendMessage: (String) -> Unit,
     onReply: (ChatMessageItem?) -> Unit,
-    onRequestAiCorrection: (String) -> Unit,
-    onToggleAutoCorrect: () -> Unit,
     onEndRoom: () -> Unit,
     onClearError: () -> Unit
 ) {
@@ -374,8 +371,6 @@ fun TalkRoomScreen(
                 waEmerald = waEmerald,
                 onSendMessage = onSendMessage,
                 onReply = onReply,
-                onRequestAiCorrection = onRequestAiCorrection,
-                onToggleAutoCorrect = onToggleAutoCorrect,
                 onClearError = onClearError,
                 onStartAudioCall = onStartAudioCall,
                 onStartVideoCall = onStartVideoCall,
@@ -449,8 +444,6 @@ fun TalkRoomChatBody(
     waEmerald: Color,
     onSendMessage: (String) -> Unit,
     onReply: (ChatMessageItem?) -> Unit,
-    onRequestAiCorrection: (String) -> Unit,
-    onToggleAutoCorrect: () -> Unit,
     onClearError: () -> Unit,
     onStartAudioCall: (() -> Unit)? = null,
     onStartVideoCall: (() -> Unit)? = null,
@@ -605,9 +598,7 @@ fun TalkRoomChatBody(
                             }
                             ChatMessageBubbleRow(
                                 msg = msg,
-                                isCorrecting = state.correctingIds.contains(msg.id),
-                                onReply = { onReply(msg) },
-                                onRequestAiCorrection = { onRequestAiCorrection(msg.id) }
+                                onReply = { onReply(msg) }
                             )
                         }
                     }
@@ -660,29 +651,6 @@ fun TalkRoomChatBody(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = state.autoCorrectEnabled,
-                        onClick = onToggleAutoCorrect,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = if (state.autoCorrectEnabled) "AI Grammar: On" else "AI Grammar: Off",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        },
-                        modifier = Modifier.testTag("talk_room_autocorrect_chip")
-                    )
-                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

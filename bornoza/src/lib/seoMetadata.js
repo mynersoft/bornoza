@@ -2,37 +2,27 @@ import { APP_DOWNLOAD_CONFIG } from "@/config/appDownload";
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/constants/seo";
 
 export const DEFAULT_KEYWORDS =
-  "Bornoza, Bornoza Talk, English learning platform Bangladesh, spoken English Bangladesh, Bangla to English app, AI English tutor, IELTS speaking practice, English vocabulary Bangla, sentence patterns, live English practice call";
+  "Bornoza, Bornoza Talk, English learning platform Bangladesh, spoken English Bangladesh, Bangla to English app, IELTS speaking practice, English vocabulary Bangla, sentence patterns, listening practice, live English practice call";
 
 export const PUBLIC_SEO_MAP = {
   "/": {
-    title: "Bornoza — AI English Learning Platform for Bangladesh & Worldwide",
+    title: "Bornoza — English Learning Platform for Bangladesh & Worldwide",
     description:
-      "Master spoken English with Bornoza. AI speaking partner with Bangla explanations, SM-2 vocabulary builder, sentence patterns, reading practice & live student calls.",
+      "Master spoken English with Bornoza. SM-2 vocabulary builder with Bangla meanings, sentence patterns, reading & YouTube listening practice, courses, and live student calls.",
     keywords: DEFAULT_KEYWORDS,
     canonicalPath: "/",
     lang: "en",
     breadcrumbName: "Home",
   },
   "/english-learning-bangladesh": {
-    title: "Learn Spoken English in Bangladesh (Bangla AI Tutor) | Bornoza",
+    title: "Learn Spoken English in Bangladesh (Bangla Guided) | Bornoza",
     description:
-      "বাংলাদেশি শিক্ষার্থীদের জন্য এআই ইংরেজি শেখার প্ল্যাটফর্ম Bornoza। বাংলা ব্যাখ্যাসহ স্পোকেন ইংলিশ, ভোকাবুলারি, IELTS ও চাকরির ইন্টারভিউ প্রস্তুতি এবং লাইভ প্র্যাকটিস কল।",
+      "বাংলাদেশি শিক্ষার্থীদের জন্য ইংরেজি শেখার প্ল্যাটফর্ম Bornoza। বাংলা ব্যাখ্যাসহ স্পোকেন ইংলিশ, ভোকাবুলারি, লিসেনিং, IELTS ও চাকরির ইন্টারভিউ প্রস্তুতি এবং লাইভ প্র্যাকটিস কল।",
     keywords:
       "spoken English Bangladesh, ইংরেজি শেখার অ্যাপ, Bangla to English speaking, IELTS Bangladesh, BCS English preparation, Bornoza Bangladesh, online English course BD",
     canonicalPath: "/english-learning-bangladesh",
     lang: "en-BD",
     breadcrumbName: "English Learning Bangladesh",
-  },
-  "/ai-speaking-practice": {
-    title: "AI English Speaking Partner & Grammar Coach | Bornoza",
-    description:
-      "Practice real-time English conversation with Bornoza AI Speaking Partner. Instant grammar correction in Bangla & English for interviews, travel, meetings & IELTS.",
-    keywords:
-      "AI English speaking partner, English conversation practice AI, IELTS speaking AI tutor, spoken English grammar correction Bangla, Bornoza AI speaking",
-    canonicalPath: "/ai-speaking-practice",
-    lang: "en",
-    breadcrumbName: "AI Speaking Practice",
   },
   "/vocabulary-builder": {
     title: "SM-2 English Vocabulary Builder with Bangla Meanings | Bornoza",
@@ -105,7 +95,7 @@ export const PUBLIC_SEO_MAP = {
   "/about": {
     title: "About Bornoza — English Fluency for Bangladesh & Global Learners",
     description:
-      "Learn about Bornoza's mission to combine Bangla-guided AI coaching, spaced repetition vocabulary, and peer speaking calls.",
+      "Learn about Bornoza's mission to combine Bangla-guided lessons, spaced repetition vocabulary, listening practice, and peer speaking calls.",
     canonicalPath: "/about",
     lang: "en",
     breadcrumbName: "About",
@@ -145,7 +135,7 @@ export const PUBLIC_SEO_MAP = {
   "/login": {
     title: "Sign In to Bornoza — English Learning Platform",
     description:
-      "Sign in to your Bornoza learner account to continue your 60-day English mastery streak, AI speaking, vocabulary, and live student calls.",
+      "Sign in to your Bornoza learner account to continue your 60-day English mastery streak, vocabulary, reading, listening, and live student calls.",
     canonicalPath: "/login",
     noindex: true,
     follow: true,
@@ -153,7 +143,7 @@ export const PUBLIC_SEO_MAP = {
   "/register": {
     title: "Create Free Account | Bornoza English Learning Platform",
     description:
-      "Join Bornoza for free and start learning spoken English with Bangla AI explanations, spaced-repetition vocabulary, and live student calls.",
+      "Join Bornoza for free and start learning spoken English with Bangla-guided lessons, spaced-repetition vocabulary, listening practice, and live student calls.",
     canonicalPath: "/register",
     noindex: true,
     follow: true,

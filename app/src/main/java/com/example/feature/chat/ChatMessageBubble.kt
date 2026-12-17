@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,10 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,39 +32,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.core.common.IsoTimeCompat
-import com.example.domain.model.ChatAiCorrection
 import com.example.domain.model.ChatMessageItem
 import com.example.domain.model.ChatReplyQuote
 import com.example.ui.theme.LocalIsDarkTheme
 import kotlin.math.abs
 
 private val OutgoingGreen = Color(0xFF0E7A3E)
-private val CreamBg = Color(0xFFFFF8EC)
-private val DashedAmber = Color(0xFFE5A446)
-private val HighlightOrange = Color(0xFFD97706)
-private val SparkleOrange = Color(0xFFEA8C1E)
 
 private val AvatarPalette = listOf(
     Color(0xFF0E5A3E),
@@ -111,20 +90,13 @@ fun ChatDateDivider(label: String) {
     }
 }
 
-fun ChatMessageItem.displayTextForViewer(): String {
-    if (!isMine && aiCorrection.hasMistake && aiCorrection.correctedText.isNotBlank()) {
-        return aiCorrection.correctedText
-    }
-    return text
-}
+fun ChatMessageItem.displayTextForViewer(): String = text
 
 @Composable
 fun ChatMessageBubbleRow(
     msg: ChatMessageItem,
-    isCorrecting: Boolean,
     isHighlighted: Boolean = false,
-    onReply: () -> Unit,
-    onRequestAiCorrection: () -> Unit
+    onReply: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
     val timeLabel = remember(msg.createdAt) { formatMessageTime(msg.createdAt) }
@@ -143,9 +115,7 @@ fun ChatMessageBubbleRow(
             OutgoingBubble(
                 msg = msg,
                 timeLabel = timeLabel,
-                isCorrecting = isCorrecting,
-                onReply = onReply,
-                onRequestAiCorrection = onRequestAiCorrection
+                onReply = onReply
             )
         } else {
             IncomingBubble(
@@ -321,9 +291,7 @@ private fun IncomingBubble(
 private fun OutgoingBubble(
     msg: ChatMessageItem,
     timeLabel: String,
-    isCorrecting: Boolean,
-    onReply: () -> Unit,
-    onRequestAiCorrection: () -> Unit
+    onReply: () -> Unit
 ) {
     val context = LocalContext.current
     Column(
@@ -361,12 +329,6 @@ private fun OutgoingBubble(
                         fontWeight = FontWeight.Normal
                     )
                 }
-
-                OutgoingAiSection(
-                    ai = msg.aiCorrection,
-                    isCorrecting = isCorrecting,
-                    onRequestAiCorrection = onRequestAiCorrection
-                )
             }
         }
 
@@ -395,195 +357,6 @@ private fun OutgoingBubble(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (LocalIsDarkTheme.current) Color(0xFF9CA3AF) else Color(0xFF6B7280)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OutgoingAiSection(
-    ai: ChatAiCorrection,
-    isCorrecting: Boolean,
-    onRequestAiCorrection: () -> Unit
-) {
-    var showExplanation by remember(ai.correctedText) { mutableStateOf(false) }
-
-    when {
-        isCorrecting -> {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                    color = Color(0xFFFDE68A)
-                )
-                Text(
-                    text = "Checking grammar...",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.9f)
-                )
-            }
-        }
-
-        ai.status == "corrected" && ai.hasMistake && ai.correctedText.isNotBlank() -> {
-            val annotated = remember(ai.tokens, ai.correctedText) {
-                buildAnnotatedString {
-                    if (ai.tokens.isEmpty()) {
-                        withStyle(SpanStyle(color = HighlightOrange, fontWeight = FontWeight.Bold)) {
-                            append(ai.correctedText)
-                        }
-                    } else {
-                        ai.tokens.forEachIndexed { idx, token ->
-                            if (idx > 0) append(" ")
-                            if (token.changed) {
-                                withStyle(SpanStyle(color = HighlightOrange, fontWeight = FontWeight.Bold)) {
-                                    append(token.text)
-                                }
-                            } else {
-                                withStyle(SpanStyle(color = Color(0xFF1F2937), fontWeight = FontWeight.Medium)) {
-                                    append(token.text)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CreamBg)
-                        .drawBehind {
-                            drawRoundRect(
-                                color = DashedAmber,
-                                cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-                                style = Stroke(
-                                    width = 1.4.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                                )
-                            )
-                        }
-                        .clickable(enabled = ai.explanationBn.isNotBlank()) {
-                            showExplanation = !showExplanation
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("chat_ai_correction_pill")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = "AI grammar correction",
-                            tint = SparkleOrange,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        SelectionContainer {
-                            Text(
-                                text = annotated,
-                                style = MaterialTheme.typography.bodyMedium,
-                                lineHeight = 20.sp
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(visible = showExplanation && ai.explanationBn.isNotBlank()) {
-                    SelectionContainer {
-                        Text(
-                            text = ai.explanationBn,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFEF3C7),
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        ai.status == "correct" -> {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CheckCircleOutline,
-                    contentDescription = null,
-                    tint = Color(0xFFBBF7D0),
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = "Natural English",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFBBF7D0)
-                )
-            }
-        }
-
-        ai.status == "unavailable" -> {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = ai.explanationBn.ifBlank { "AI correction temporarily unavailable." },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFFEE2E2)
-                )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.White.copy(alpha = 0.16f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onRequestAiCorrection)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = Color(0xFFFDE68A),
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "Retry AI grammar",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-        }
-
-        ai.status == "none" -> {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color.White.copy(alpha = 0.16f),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onRequestAiCorrection)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        tint = Color(0xFFFDE68A),
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "Check AI grammar",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White
-                    )
-                }
             }
         }
     }

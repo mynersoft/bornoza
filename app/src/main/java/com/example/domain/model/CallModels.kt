@@ -133,7 +133,6 @@ data class CallRoomSummary(
 }
 
 data class TalkRoomMessagesResult(
-    val aiConfigured: Boolean = false,
     val chatRoomId: String? = null,
     val callRoom: CallRoomSummary? = null,
     val messages: List<ChatMessageItem> = emptyList()

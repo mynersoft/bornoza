@@ -8,7 +8,6 @@ import {
   BarChart3,
   Bell,
   BookOpen,
-  Bot,
   CreditCard,
   FileText,
   GraduationCap,
@@ -57,9 +56,6 @@ class AdminSectionErrorBoundary extends React.Component {
   }
 }
 
-const AdminAiSettingsSection = lazy(() =>
-  import("./AdminAiSettingsSection").then((m) => ({ default: m.AdminAiSettingsSection }))
-);
 const AdminAnalyticsSection = lazy(() =>
   import("./AdminAnalyticsSection").then((m) => ({ default: m.AdminAnalyticsSection }))
 );
@@ -104,7 +100,6 @@ const ADMIN_NAV_ITEMS = [
   { id: "users", label: "User Management", icon: Users },
   { id: "payments", label: "Payments & Subscriptions", icon: CreditCard },
   { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "ai", label: "AI Settings", icon: Bot },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "apk", label: "Android App (APK)", icon: Smartphone },
   { id: "settings", label: "Settings", icon: Settings },
@@ -245,7 +240,6 @@ export function AdminDashboardPage() {
               {section === "users" && <AdminUsersSection />}
               {section === "payments" && <AdminPaymentsSection />}
               {section === "notifications" && <AdminNotificationsSection />}
-              {section === "ai" && <AdminAiSettingsSection />}
               {section === "analytics" && <AdminAnalyticsSection />}
               {section === "apk" && <AdminApkSection />}
               {section === "settings" && <AdminSettingsSection />}

@@ -170,10 +170,11 @@ test("formatListeningVideo returns canonical YouTube URLs and watched status", (
   assert.equal(formatted.completed, true);
 });
 
-test("connectDB re-exports the shared DB connector without hardcoded fallback URIs", () => {
+test("connectDB provides the shared cached DB connector without hardcoded fallback URIs", () => {
   const connectSrc = readWeb("src/lib/connectDB.js");
-  assert.match(connectSrc, /from\s+["']\.\/db\.js["']/);
-  assert.match(connectSrc, /export\s+\{\s*connectDB\s*\}/);
+  assert.equal(fs.existsSync(path.join(WEB_ROOT, "src/lib/db.js")), false);
+  assert.match(connectSrc, /export\s+async\s+function\s+connectDB\b/);
+  assert.match(connectSrc, /globalThis/);
   assert.doesNotMatch(connectSrc, /localhost|127\.0\.0\.1|shalbanfood/i);
 });
 

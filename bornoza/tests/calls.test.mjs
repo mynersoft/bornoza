@@ -124,19 +124,36 @@ test("buildCallInvitePushPayload builds safe call_invite payload", () => {
   assert.equal(payload.callerName, "Mahir");
 });
 
-test("All video call Next.js handlers wrap handlers with withAuth and never trust client userId", () => {
-  const callsHandlerFile = path.join(backendRoot, "src/lib/handlers/calls.handlers.js");
-  const src = fs.readFileSync(callsHandlerFile, "utf8");
-  const handlerMatches = src.match(/withAuth\(/g) || [];
-  assert.ok(handlerMatches.length >= 15, "Expected all call handlers including Talk room members & messages wrapped with withAuth");
-  assert.ok(fs.existsSync(path.join(backendRoot, "src/app/api/calls/random/route.js")));
-  assert.ok(fs.existsSync(path.join(backendRoot, "src/app/api/calls/rooms/join-by-code/route.js")));
-  assert.ok(fs.existsSync(path.join(backendRoot, "src/app/api/calls/rooms/[id]/members/route.js")));
-  assert.ok(fs.existsSync(path.join(backendRoot, "src/app/api/calls/rooms/[id]/messages/route.js")));
-  assert.ok(
-    !src.includes('searchParams.get("userId")') && !src.includes("body.userId"),
-    "calls.handlers.js must not trust client-supplied userId"
-  );
+test("All video call Next.js routes enforce requireStudent and never trust client userId", () => {
+  const routes = [
+    ["src/app/api/calls/config/route.js", 1],
+    ["src/app/api/calls/invites/route.js", 1],
+    ["src/app/api/calls/random/route.js", 1],
+    ["src/app/api/calls/rooms/route.js", 2],
+    ["src/app/api/calls/rooms/join-by-code/route.js", 1],
+    ["src/app/api/calls/rooms/[id]/route.js", 1],
+    ["src/app/api/calls/rooms/[id]/join/route.js", 1],
+    ["src/app/api/calls/rooms/[id]/leave/route.js", 1],
+    ["src/app/api/calls/rooms/[id]/respond/route.js", 1],
+    ["src/app/api/calls/rooms/[id]/signal/route.js", 1],
+    ["src/app/api/calls/rooms/[id]/members/route.js", 2],
+    ["src/app/api/calls/rooms/[id]/messages/route.js", 2],
+  ];
+  for (const [rel, expectedGuards] of routes) {
+    const full = path.join(backendRoot, rel);
+    assert.ok(fs.existsSync(full), `Missing call route ${rel}`);
+    const src = fs.readFileSync(full, "utf8");
+    const count = (src.match(/\bawait\s+requireStudent\(/g) || []).length;
+    assert.ok(count >= expectedGuards, `${rel} must guard handlers with requireStudent`);
+    assert.ok(!src.includes('searchParams.get("userId")'), `${rel} must not trust client-supplied userId`);
+    if (rel === "src/app/api/calls/rooms/[id]/members/route.js") {
+      // body.userId is the target student to invite; caller identity always comes from requireStudent (userDoc._id).
+      assert.ok(src.includes("const uid = String(userDoc._id);"), `${rel} must derive caller uid from userDoc._id`);
+      assert.ok(src.includes("addCallRoomMembers(user, id, body)"), `${rel} must pass authenticated user to addCallRoomMembers`);
+    } else {
+      assert.ok(!src.includes("body.userId"), `${rel} must not trust client-supplied userId`);
+    }
+  }
 });
 
 test("collectBusyUserIdsFromRooms identifies users currently in active or ringing calls", () => {
@@ -214,12 +231,15 @@ test("buildCallEndedPushPayload and call.service.js dispatch instant call_ended 
   assert.equal(payload.actorName, "Mahir");
   assert.ok(payload.endedAt);
 
-  const serviceSrc = fs.readFileSync(
-    path.join(backendRoot, "src/modules/calls/call.service.js"),
-    "utf8"
-  );
-  assert.ok(serviceSrc.includes("dispatchCallEndedPush"));
-  assert.ok(serviceSrc.includes('type: "bye"'));
+  const endSrc = [
+    "src/lib/callHelpers.js",
+    "src/app/api/calls/rooms/[id]/respond/route.js",
+    "src/app/api/calls/rooms/[id]/leave/route.js",
+  ]
+    .map((rel) => fs.readFileSync(path.join(backendRoot, rel), "utf8"))
+    .join("\n");
+  assert.ok(endSrc.includes("dispatchCallEndedPush"));
+  assert.ok(endSrc.includes('type: "bye"'));
 });
 
 test("Talk Room capacity enforces 10-20 students and deduplicates member IDs cleanly", () => {
@@ -239,12 +259,16 @@ test("Talk Room capacity enforces 10-20 students and deduplicates member IDs cle
   });
   assert.deepEqual(memberIds, ["u1", "u2", "u3", "u4", "u5"]);
 
-  const serviceSrc = fs.readFileSync(
-    path.join(backendRoot, "src/modules/calls/call.service.js"),
-    "utf8"
-  );
-  assert.ok(serviceSrc.includes("ensureLinkedChatRoom"));
-  assert.ok(serviceSrc.includes('mode: { $in: ["direct", "random"] }'));
+  const talkSrc = [
+    "src/lib/callHelpers.js",
+    "src/app/api/calls/rooms/route.js",
+    "src/app/api/calls/rooms/[id]/members/route.js",
+    "src/app/api/calls/rooms/[id]/messages/route.js",
+  ]
+    .map((rel) => fs.readFileSync(path.join(backendRoot, rel), "utf8"))
+    .join("\n");
+  assert.ok(talkSrc.includes("ensureLinkedChatRoom"));
+  assert.ok(talkSrc.includes('mode: { $in: ["direct", "random"] }'));
 });
 
 test("Direct & random video calls enforce online-only and not-in-another-call across both backends", () => {
@@ -274,22 +298,19 @@ test("Direct & random video calls enforce online-only and not-in-another-call ac
   assert.equal(liveBusy.has("u1"), true);
   assert.equal(liveBusy.has("u2"), true);
 
-  const bornozaCallSrc = fs.readFileSync(
-    path.join(backendRoot, "src/modules/calls/call.service.js"),
-    "utf8"
-  );
-  const expressRoot = path.resolve(backendRoot, "..", "backend");
-  const expressCallSrc = fs.readFileSync(
-    path.join(expressRoot, "src/modules/calls/call.service.js"),
-    "utf8"
-  );
+  const callSrc = [
+    "src/app/api/calls/rooms/route.js",
+    "src/app/api/calls/random/route.js",
+    "src/lib/callHelpers.js",
+  ]
+    .map((rel) => fs.readFileSync(path.join(backendRoot, rel), "utf8"))
+    .join("\n");
 
-  for (const src of [bornozaCallSrc, expressCallSrc]) {
-    assert.ok(src.includes("STUDENT_OFFLINE"));
-    assert.ok(src.includes("STUDENT_BUSY"));
-    assert.ok(src.includes("CALLER_BUSY"));
-    assert.ok(src.includes("requireOnline: true"));
-  }
+  assert.ok(callSrc.includes("STUDENT_OFFLINE"));
+  assert.ok(callSrc.includes("STUDENT_BUSY"));
+  assert.ok(callSrc.includes("CALLER_BUSY"));
+  assert.ok(callSrc.includes("requireOnline: true"));
+  assert.equal(fs.existsSync(path.resolve(backendRoot, "..", "backend")), false);
 });
 
 test("/bornoza-talk replaces /calls with permanent redirect, SEO metadata, structured data, and internal links", () => {

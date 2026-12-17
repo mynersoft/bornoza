@@ -20,7 +20,6 @@ import {
   VocabReviewView,
   VocabSentenceBuildView,
 } from "@/components/vocabulary/VocabPracticeViews";
-import { VocabSpeakingPanel } from "@/components/vocabulary/VocabSpeakingPanel";
 import { useAuth } from "@/components/providers/AuthContext";
 import { useDailySync } from "@/components/providers/DailySyncProvider";
 import { apiRequest } from "@/lib/apiClient";
@@ -198,7 +197,6 @@ export function VocabularyPage() {
   const dailyEnabled = Boolean(
     firebaseUser?.uid &&
       (screen === "sentence" ||
-        screen === "speaking" ||
         (deckSource === "daily" && (screen === "word_detail" || screen === "flashcards")))
   );
 
@@ -407,11 +405,6 @@ export function VocabularyPage() {
     setSentenceResult(null);
     setSentenceError(null);
     navigateTo("sentence");
-  };
-
-  const openSpeaking = () => {
-    setDeckSource("daily");
-    navigateTo("speaking");
   };
 
   const isTempFilterActive = Boolean(activeTempDailyParam || tempCategoryId);
@@ -752,12 +745,7 @@ export function VocabularyPage() {
         method: "POST",
         body: { vocabularyId, sentence: cleanSentence },
       });
-      if (
-        res &&
-        (res.usesAi === true ||
-          res.checkerMode === "ai" ||
-          res.checkerMode === "rule_and_tool")
-      ) {
+      if (res && res.checkerMode === "rule_and_tool") {
         setSentenceResult(res);
       } else {
         const localEval = await evaluateSentenceWithTools({
@@ -1086,20 +1074,6 @@ export function VocabularyPage() {
             setSentenceError(null);
           }}
           onCheckSentence={handleCheckSentence}
-        />
-      )}
-
-      {screen === "speaking" && (
-        <VocabSpeakingPanel
-          targetWords={dailySession?.words || []}
-          onBack={navigateBack}
-          onRetryLoadWords={() => void dailyQuery.refetch()}
-          onSessionSaved={() => {
-            void queryClient.invalidateQueries({ queryKey: queryKeys.vocabDashboard(uid) });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.vocabProgress(uid) });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.vocabHistory(uid) });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
-          }}
         />
       )}
 

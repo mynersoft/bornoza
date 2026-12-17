@@ -141,7 +141,7 @@ export function HomePage() {
                 Vocabulary Mastery
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-emerald-100/90">
-                Learn daily words with Bangla meanings, spaced-repetition flashcards, quizzes & AI sentence checker.
+                Learn daily words with Bangla meanings, spaced-repetition flashcards, quizzes &amp; sentence checker.
               </p>
               <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-extrabold text-[#064E3B] transition group-hover:bg-emerald-50">
                 {isTarget("/vocabulary") ? (

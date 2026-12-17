@@ -13,7 +13,6 @@ import com.example.core.ui.CelebrationRules
 import com.example.core.ui.CelebrationStyle
 import com.example.core.ui.DailyGoalCelebrationTracker
 import com.example.data.local.OfflineCoreProvider
-import com.example.data.repository.BackendApiException
 import com.example.data.repository.VocabularyRepository
 import com.example.data.sync.OfflineSyncUiState
 import com.example.domain.model.DailyWordsData
@@ -27,7 +26,6 @@ import com.example.domain.model.VocabCategorySummary
 import com.example.domain.model.VocabDashboardData
 import com.example.domain.model.VocabProgressAnalytics
 import com.example.domain.model.VocabSettings
-import com.example.domain.model.VocabSpeakingOverview
 import com.example.domain.model.VocabWord
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -74,16 +72,6 @@ data class SentenceUiState(
     val result: SentenceCheckResult? = null
 )
 
-data class SpeakingPracticeUiState(
-    val loading: Boolean = false,
-    val evaluating: Boolean = false,
-    val error: String? = null,
-    val successMessage: String? = null,
-    val lastSavedSessionId: String? = null,
-    val overview: VocabSpeakingOverview = VocabSpeakingOverview(),
-    val todayWords: List<VocabWord> = emptyList()
-)
-
 class VocabularyViewModel(
     application: Application,
     private val savedStateHandle: SavedStateHandle
@@ -124,9 +112,6 @@ class VocabularyViewModel(
 
     private val _sentenceState = MutableStateFlow(SentenceUiState())
     val sentenceState: StateFlow<SentenceUiState> = _sentenceState.asStateFlow()
-
-    private val _speakingState = MutableStateFlow(SpeakingPracticeUiState())
-    val speakingState: StateFlow<SpeakingPracticeUiState> = _speakingState.asStateFlow()
 
     private val _progressState = MutableStateFlow<UiState<VocabProgressAnalytics>>(UiState.Loading)
     val progressState: StateFlow<UiState<VocabProgressAnalytics>> = _progressState.asStateFlow()
@@ -789,59 +774,6 @@ class VocabularyViewModel(
             )
                 .onSuccess { res -> _sentenceState.update { it.copy(checking = false, result = res) } }
                 .onFailure { err -> _sentenceState.update { it.copy(checking = false, error = err.message ?: "Check failed.") } }
-        }
-    }
-
-    // ---------- Speaking Practice ----------
-
-    fun loadSpeakingPractice() {
-        viewModelScope.launch {
-            _speakingState.update { it.copy(loading = true, error = null, successMessage = null) }
-            val dailyRes = repo.fetchDailyWords()
-            val overviewRes = repo.fetchSpeakingOverview()
-            _speakingState.update { s ->
-                s.copy(
-                    loading = false,
-                    todayWords = dailyRes.getOrNull()?.words.orEmpty(),
-                    overview = overviewRes.getOrElse { s.overview },
-                    error = overviewRes.exceptionOrNull()?.message ?: dailyRes.exceptionOrNull()?.message
-                )
-            }
-        }
-    }
-
-    fun submitSpeakingTranscript(transcript: String, durationSeconds: Int) {
-        val wordIds = _speakingState.value.todayWords.map { it.id }
-        viewModelScope.launch {
-            _speakingState.update { it.copy(evaluating = true, error = null, successMessage = null) }
-            repo.submitSpeakingPractice(transcript, durationSeconds, wordIds)
-                .onSuccess { session ->
-                    _speakingState.update { s ->
-                        s.copy(
-                            evaluating = false,
-                            successMessage = "Speaking evaluated & saved! Grammar ${session.grammarScore}% · Vocab ${session.vocabularyScore}% · Fluency ${session.fluencyScore}%",
-                            lastSavedSessionId = session.id,
-                            overview = s.overview.copy(
-                                aiConfigured = true,
-                                sessions = listOf(session) + s.overview.sessions
-                            )
-                        )
-                    }
-                    loadDashboard()
-                }
-                .onFailure { err ->
-                    val errCode = (err as? BackendApiException)?.code
-                    val aiUnavailable = errCode == "AI_NOT_CONFIGURED" ||
-                        errCode == "AI_DISABLED" ||
-                        errCode == "AI_FEATURE_DISABLED"
-                    _speakingState.update { s ->
-                        s.copy(
-                            evaluating = false,
-                            overview = if (aiUnavailable) s.overview.copy(aiConfigured = false) else s.overview,
-                            error = err.message ?: "Evaluation failed."
-                        )
-                    }
-                }
         }
     }
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { DownloadPage } from "@/features/website/DownloadPage";
-import { getServerPublicAppRelease } from "@/modules/public/publicCatalog.service";
+import { getServerPublicAppRelease } from "@/lib/publicCatalog";
 import {
   buildBreadcrumbJsonLd,
   buildDownloadAppJsonLd,

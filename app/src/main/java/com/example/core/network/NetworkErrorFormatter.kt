@@ -58,26 +58,6 @@ fun Throwable.toUserFriendlyBackendMessage(fallback: String = MSG_CONNECTION_ERR
     if (apiError != null) {
         val rawMsg = apiError.message.orEmpty().trim()
         val isTechnical = rawMsg.isBlank() || TECHNICAL_ERROR_REGEX.containsMatchIn(rawMsg)
-        when (apiError.code) {
-            "AI_NOT_CONFIGURED" ->
-                return "AI feedback is not configured on the server yet. Please contact the admin."
-            "AI_DISABLED" ->
-                return if (!isTechnical) rawMsg else "AI features are temporarily paused by the admin."
-            "AI_FEATURE_DISABLED" ->
-                return if (!isTechnical) rawMsg else "This AI feature is currently disabled by the admin."
-            "AI_TIMEOUT" ->
-                return "The AI coach took too long to respond. Please try again."
-            "AI_UNAVAILABLE" ->
-                return if (!isTechnical) rawMsg else "The AI service is temporarily unavailable. Please try again."
-            "AI_DAILY_LIMIT_REACHED",
-            "AI_DAILY_BUDGET_REACHED",
-            "AI_RATE_LIMITED",
-            "AI_BUSY" ->
-                return if (!isTechnical) rawMsg else MSG_RATE_LIMITED
-            "VISION_NOT_SUPPORTED",
-            "NO_TEXT_FOUND" ->
-                return if (!isTechnical) rawMsg else fallback
-        }
         return when (apiError.httpStatus) {
             400, 409, 422 -> if (!isTechnical) rawMsg else fallback
             401 -> MSG_SESSION_EXPIRED

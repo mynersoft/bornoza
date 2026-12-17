@@ -34,11 +34,11 @@ import { queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 
 const FEATURES = [
   {
-    title: "AI Speaking Partner",
+    title: "Listening Practice",
     description:
-      "Speak naturally on daily life, IELTS, or job interviews and get real-time grammar & phrasing feedback explained in simple Bangla.",
-    icon: Mic,
-    tag: "Voice & Chat",
+      "Watch curated CEFR A1–C2 YouTube English lessons with Bangla study notes, full transcripts, and synced watched progress.",
+    icon: Headphones,
+    tag: "YouTube & Notes",
     accent: "green",
   },
   {
@@ -117,7 +117,7 @@ const FAQ_ITEMS = [
   {
     question: "Is Bornoza free to download and use?",
     answer:
-      "Yes. Downloading bornoza.apk is completely free, and you get daily vocabulary flashcards, Word of the Day, sentence patterns, reading practice, and AI speaking sessions right away.",
+      "Yes. Downloading bornoza.apk is completely free, and you get daily vocabulary flashcards, Word of the Day, sentence patterns, reading & listening practice, and Bornoza Talk calls right away.",
   },
   {
     question: "Where does bornoza.apk download from?",
@@ -377,8 +377,8 @@ export function DownloadPage({ initialRelease = null }) {
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                Practice spoken English daily with Bangla-guided AI coaching, smart SM-2 flashcards,
-                graded reading audio, and live peer speaking rooms — built for fast mobile learning.
+                Practice spoken English daily with Bangla-guided lessons, smart SM-2 flashcards,
+                graded reading, YouTube listening, and live peer speaking rooms — built for fast mobile learning.
               </p>
 
               {/* Primary CTA Group */}
@@ -475,7 +475,7 @@ export function DownloadPage({ initialRelease = null }) {
                   {[
                     { id: "home", label: "Today" },
                     { id: "vocab", label: "Vocab SRS" },
-                    { id: "speaking", label: "AI Coach" },
+                    { id: "speaking", label: "Bornoza Talk" },
                   ].map((tab) => (
                     <button
                       key={tab.id}
@@ -556,8 +556,8 @@ export function DownloadPage({ initialRelease = null }) {
                               <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#1F5D3B]/10 text-[#1F5D3B]">
                                 <Mic className="h-3.5 w-3.5" />
                               </div>
-                              <p className="mt-2 text-xs font-bold text-slate-900">AI Speaking</p>
-                              <p className="text-[10px] text-slate-500">Bangla tips</p>
+                              <p className="mt-2 text-xs font-bold text-slate-900">Listening</p>
+                              <p className="text-[10px] text-slate-500">YouTube lessons</p>
                             </div>
                             <div className="rounded-2xl border border-slate-100 bg-white p-3 shadow-2xs">
                               <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#C88214]/15 text-[#C88214]">
@@ -616,20 +616,19 @@ export function DownloadPage({ initialRelease = null }) {
                       {previewTab === "speaking" && (
                         <div className="space-y-2.5">
                           <div className="rounded-2xl bg-white p-3 text-[11px] text-slate-700 shadow-2xs ring-1 ring-slate-100">
-                            <p className="text-[10px] font-bold text-[#1F5D3B]">AI Partner</p>
+                            <p className="text-[10px] font-bold text-[#1F5D3B]">Nadia • Online</p>
                             <p className="mt-0.5">
-                              Tell me about your career goals in English!
+                              Hi! Ready to practice today&apos;s IELTS interview questions?
                             </p>
                           </div>
                           <div className="ml-6 rounded-2xl bg-[#1F5D3B] p-3 text-[11px] text-white shadow-2xs">
-                            <p className="text-[10px] font-bold text-emerald-200">You (Voice)</p>
-                            <p className="mt-0.5">I am prepare for software engineer job.</p>
+                            <p className="text-[10px] font-bold text-emerald-200">You (Room Chat)</p>
+                            <p className="mt-0.5">Yes! Let&apos;s start with a 10-minute audio call.</p>
                           </div>
                           <div className="rounded-2xl border border-[#C88214]/30 bg-[#C88214]/10 p-3 text-[10px] text-slate-800">
-                            <p className="font-extrabold text-[#C88214]">Bangla Grammar Tip</p>
+                            <p className="font-extrabold text-[#C88214]">Bornoza Talk Room</p>
                             <p className="mt-1">
-                              “I am <strong>preparing</strong> for a software engineer job.” — চলমান
-                              কাজের জন্য verb+ing ব্যবহার করুন।
+                              6 / 15 learners active • Audio &amp; video call ready with built-in room chat.
                             </p>
                           </div>
                         </div>

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -71,7 +70,6 @@ fun AdminDashboardAnalyticsSection(
     fallbackReadingCount: Int,
     onRetry: () -> Unit,
     onOpenStudents: () -> Unit,
-    onOpenAiManagement: () -> Unit,
     onOpenPurchases: () -> Unit = {},
     onToggleAdsEnabled: (Boolean) -> Unit = {}
 ) {
@@ -110,7 +108,7 @@ fun AdminDashboardAnalyticsSection(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Gathering student activity, completion, AI usage, subscriptions & health.",
+                            text = "Gathering student activity, completion, subscriptions & health.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -170,11 +168,6 @@ fun AdminDashboardAnalyticsSection(
 
             CourseCompletionCard(
                 course = overview.courseCompletion
-            )
-
-            AiUsageStatsCard(
-                ai = overview.aiUsage,
-                onManageAi = onOpenAiManagement
             )
 
             SubscriptionStatsCard(
@@ -641,164 +634,6 @@ private fun CourseCompletionCard(
                         color = CyanAccent
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AiUsageStatsCard(
-    ai: AdminDashboardAiUsage,
-    onManageAi: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("admin_ai_usage_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(IndigoContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = IndigoAccent)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "AI Usage Statistics",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${ai.provider.replaceFirstChar { it.uppercase() }} · ${ai.model.ifBlank { "default" }}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (ai.configured) EmeraldContainer else AmberContainer
-                ) {
-                    Text(
-                        text = if (ai.configured) "AI Active" else "Paused/Off",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (ai.configured) EmeraldSuccess else AmberWarning,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-                TextButton(
-                    onClick = onManageAi,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("admin_ai_card_manage_button")
-                ) {
-                    Text("Configure", fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BigKpiBox(
-                    value = ai.todayInteractions.toString(),
-                    label = "AI Calls Today",
-                    sublabel = "All AI features",
-                    accentColor = IndigoAccent,
-                    modifier = Modifier.weight(1f)
-                )
-                BigKpiBox(
-                    value = ai.totalInteractions.toString(),
-                    label = "Total AI Calls",
-                    sublabel = "${ai.chatMistakesFixedTotal} grammar fixes",
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AiFeatureUsageRow(
-                    title = "AI Speaking Partner Turns",
-                    todayCount = ai.speakingTurnsToday,
-                    totalCount = ai.speakingTurnsTotal,
-                    extra = "Conversational turns"
-                )
-                AiFeatureUsageRow(
-                    title = "Speaking Pronunciation & Fluency Checks",
-                    todayCount = ai.speakingEvaluationsToday,
-                    totalCount = ai.speakingEvaluationsTotal,
-                    extra = "Avg score ${ai.avgSpeakingScore}%"
-                )
-                AiFeatureUsageRow(
-                    title = "Chat AI Grammar Corrections",
-                    todayCount = ai.chatGrammarChecksToday,
-                    totalCount = ai.chatGrammarChecksTotal,
-                    extra = "${ai.chatMistakesFixedTotal} mistakes fixed"
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AiFeatureUsageRow(
-    title: String,
-    todayCount: Int,
-    totalCount: Int,
-    extra: String
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = extra,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "$totalCount total",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "+$todayCount today",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = IndigoAccent,
-                    fontWeight = FontWeight.Medium
-                )
             }
         }
     }

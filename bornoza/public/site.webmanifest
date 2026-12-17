@@ -1,7 +1,7 @@
 {
   "name": "Bornoza — English Learning Platform",
   "short_name": "Bornoza",
-  "description": "AI-powered Spoken English learning platform for Bangladesh and global learners with Bangla explanations, spaced-repetition vocabulary, sentence patterns, reading practice, courses, and live practice calls.",
+  "description": "Spoken English learning platform for Bangladesh and global learners with Bangla explanations, spaced-repetition vocabulary, sentence patterns, reading and listening practice, courses, and live Bornoza Talk calls.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

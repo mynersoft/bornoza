@@ -62,8 +62,7 @@ Bornoza/
 │   ├── vercel.json              # Vercel build config
 │   ├── scripts/                 # Utility scripts (seed-vocabulary.mjs)
 │   ├── tests/                   # Node test runner tests (*.test.mjs)
-│   └── src/                     # App Router pages, components, API routes, Mongoose models
-├── backend/                     # Legacy backend kept for reference (excluded from Android APK)
+│   └── src/                     # App Router pages, components, direct API route.js files, Mongoose models, and helpers
 ├── gradle/                      # Gradle Wrapper (9.3.1) and libs.versions.toml
 ├── .github/workflows/           # Release APK & keystore workflows
 ├── codemagic.yaml               # Codemagic CI configuration
@@ -374,14 +373,6 @@ FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_KEY_HERE\n-----END PRIVA
 ADMIN_EMAILS=admin@example.com
 ADMIN_KEY=your-strong-random-admin-key
 
-# --- Optional: AI Provider (for AI practice / OCR / feedback features) ---
-# Supported: gemini (default), openai, anthropic, groq, xai, openrouter
-AI_PROVIDER=gemini
-AI_MODEL=gemini-2.5-flash
-GEMINI_API_KEY=
-# Or set the key for your chosen provider:
-# OPENAI_API_KEY= / ANTHROPIC_API_KEY= / GROQ_API_KEY= / XAI_API_KEY= / OPENROUTER_API_KEY= / AI_API_KEY=
-
 # --- Optional: Media Uploads (Cloudinary or Vercel Blob) ---
 CLOUDINARY_CLOUD_NAME=
 CLOUDINARY_API_KEY=
@@ -447,16 +438,16 @@ Verify the API is up by opening `http://localhost:3000/api/v1/health`.
 - **Learning & Dashboard:** `/`, `/vocabulary`, `/patterns`, `/reading`, `/listening`, `/bornoza-talk`, `/random-video-call`, `/courses`, `/community`, `/progress`, `/profile`, `/sessions`, `/security`, `/u/[...]`
 - **Authentication:** `/login`, `/register`, `/forgot-password`
 - **Admin Console:** `/admin` *(includes adding, editing, publishing, and deleting YouTube listening lessons)*
-- **SEO & Public Pages:** `/vocabulary-builder`, `/sentence-patterns`, `/reading-practice`, `/ai-speaking-practice`, `/english-learning-bangladesh`, `/pricing`, `/download`, `/bornoza.apk`, `/about`, `/contact`, `/privacy-policy`, `/terms`
+- **SEO & Public Pages:** `/vocabulary-builder`, `/sentence-patterns`, `/reading-practice`, `/english-learning-bangladesh`, `/pricing`, `/download`, `/bornoza.apk`, `/about`, `/contact`, `/privacy-policy`, `/terms`
 - **Permanent Redirects:** `/calls` → `/bornoza-talk` and `/chat` → `/bornoza-talk` (configured in `bornoza/next.config.mjs`)
 - **Metadata Routes:** `/robots.txt`, `/sitemap.xml`, `/ads.txt`
 
 ### Backend API (`bornoza/src/app/api/`)
 
 - **Versioned v1 endpoints:** `/api/v1/health`, `/api/v1/auth`, `/api/v1/listening`, `/api/v1/listening/[id]/complete`, `/api/v1/admin/listening`, `/api/v1/admin/listening/[id]`, `/api/v1/patterns`, `/api/v1/reading`, `/api/v1/community`, `/api/v1/notifications`, `/api/v1/student`, `/api/v1/admin`, `/api/v1/public`, `/api/v1/site-settings`
-- **Feature endpoints:** `/api/vocabulary`, `/api/vocab`, `/api/lessons`, `/api/courses`, `/api/calls`, `/api/chat`, `/api/payments`, `/api/tts`, `/api/upload`, `/api/admin`
+- **Feature endpoints:** `/api/vocabulary`, `/api/lessons`, `/api/courses`, `/api/calls`, `/api/chat`, `/api/payments`, `/api/tts`, `/api/admin`
 
-Listening Practice routes follow a direct Next.js + Mongoose pattern using the cached connection helper `bornoza/src/lib/connectDB.js`, auth/admin guards in `bornoza/src/lib/routeAuth.js`, and `NextResponse.json` responses.
+API routes follow a direct Next.js `model` + `route.js` pattern using the cached connection helper `bornoza/src/lib/connectDB.js`, auth/admin guards in `bornoza/src/lib/routeAuth.js`, and `NextResponse.json` responses.
 
 ---
 

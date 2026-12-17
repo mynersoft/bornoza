@@ -113,7 +113,6 @@ class VocabularyLogicTest {
             sentence = "he close the door",
             isOnline = false
         )
-        assertFalse(grammarRes.usesAi)
         assertEquals("rule_and_tool", grammarRes.checkerMode)
         assertTrue(grammarRes.containsWord)
         assertFalse(grammarRes.isCorrect)
@@ -126,7 +125,6 @@ class VocabularyLogicTest {
             sentence = "Please close the door before leaving.",
             isOnline = false
         )
-        assertFalse(cleanRes.usesAi)
         assertTrue(cleanRes.isCorrect)
         assertEquals(100, cleanRes.score)
         assertTrue(cleanRes.issues.isEmpty())
@@ -212,7 +210,6 @@ class VocabularyLogicTest {
             level = "A1"
         )
         val result = SentenceCheckResult(
-            usesAi = false,
             checkerMode = "rule_and_tool",
             score = 88,
             isValidBasic = true,
@@ -263,15 +260,13 @@ class VocabularyLogicTest {
     }
 
     @Test
-    fun `VocabularyRepository parses AI sentence-check JSON and screen shows AI Teacher badge`() {
+    fun `VocabularyRepository parses rule_and_tool sentence-check JSON and screen shows tool badges`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = VocabularyRepository(context)
-        val aiJson = JSONObject(
+        val responseJson = JSONObject(
             """
             {
-              "usesAi": true,
-              "aiConfigured": true,
-              "checkerMode": "ai",
+              "checkerMode": "rule_and_tool",
               "score": 25,
               "isValidBasic": true,
               "containsWord": true,
@@ -280,8 +275,8 @@ class VocabularyLogicTest {
               "feedbackBn": "বাক্যটিতে ব্যাকরণগত ভুল রয়েছে।",
               "issues": [
                 {
-                  "source": "ai",
-                  "ruleId": "AI_GRAMMAR",
+                  "source": "custom_grammar",
+                  "ruleId": "MISSING_AUX_WITH_NOT",
                   "category": "Grammar",
                   "title": "Missing auxiliary and preposition",
                   "messageBn": "'I not have go teacher.' সঠিক নয়।",
@@ -290,20 +285,20 @@ class VocabularyLogicTest {
                 }
               ],
               "toolsUsed": {
-                "aiTeacher": "active",
                 "ruleValidator": "active",
-                "customGrammar": "active"
+                "customGrammar": "active",
+                "languageTool": "active",
+                "dictionaryApi": "unavailable"
               }
             }
             """.trimIndent()
         )
-        val parsed = repo.parseSentenceCheckResponse(aiJson)
-        assertTrue(parsed.usesAi)
-        assertEquals("ai", parsed.checkerMode)
+        val parsed = repo.parseSentenceCheckResponse(responseJson)
+        assertEquals("rule_and_tool", parsed.checkerMode)
         assertFalse(parsed.isCorrect)
         assertEquals(25, parsed.score)
-        assertEquals("active", parsed.toolsUsed.aiTeacher)
-        assertEquals("ai", parsed.issues.firstOrNull()?.source)
+        assertEquals("active", parsed.toolsUsed.languageTool)
+        assertEquals("custom_grammar", parsed.issues.firstOrNull()?.source)
 
         val word = VocabWord(
             id = "w_teacher",
@@ -331,8 +326,8 @@ class VocabularyLogicTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("vocab_sentence_lazy_list")
             .performScrollToNode(hasTestTag("vocab_sentence_result_card"))
-        composeRule.onNodeWithText("AI Teacher").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("AI Teacher: ON").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Grammar Rule").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("LanguageTool: ON").performScrollTo().assertIsDisplayed()
     }
 
     @Test

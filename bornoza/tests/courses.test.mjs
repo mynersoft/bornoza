@@ -179,20 +179,32 @@ test("validateMediaUpload enforces file type and size limits, and signed upload 
 
 test("all course/module/lesson admin and student Next.js routes enforce auth & never trust client userId", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const adminSrc = fs.readFileSync(path.join(root, "src/lib/handlers/admin.handlers.js"), "utf8");
-  const coursesSrc = fs.readFileSync(path.join(root, "src/lib/handlers/courses.handlers.js"), "utf8");
-  const serviceSrc = fs.readFileSync(path.join(root, "src/modules/courses/course.service.js"), "utf8");
-
-  assert.ok((adminSrc.match(/withAdmin\(/g) || []).length >= 15);
-  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/courses/route.js")));
-  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/courses/import/route.js")));
-  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/courses/[id]/route.js")));
-  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/modules/route.js")));
-  assert.ok(fs.existsSync(path.join(root, "src/app/api/admin/lessons/[id]/duplicate/route.js")));
-  assert.ok((coursesSrc.match(/withAuth\(/g) || []).length >= 5);
-  assert.match(coursesSrc, /resolveAdminCaller\(/);
-  assert.equal(serviceSrc.includes("body.userId"), false);
-  assert.match(serviceSrc, /userId:\s*userDoc\.firebaseUid/);
+  const adminRoutes = [
+    ["src/app/api/admin/courses/route.js", 2],
+    ["src/app/api/admin/courses/import/route.js", 1],
+    ["src/app/api/admin/courses/[id]/route.js", 3],
+    ["src/app/api/admin/modules/route.js", 3],
+    ["src/app/api/admin/lessons/[id]/duplicate/route.js", 1],
+  ];
+  for (const [rel, expected] of adminRoutes) {
+    const src = fs.readFileSync(path.join(root, rel), "utf8");
+    assert.ok((src.match(/\bawait\s+requireAdmin\(/g) || []).length >= expected, `${rel} must guard with requireAdmin`);
+  }
+  const studentCourseRoutes = [
+    "src/app/api/courses/route.js",
+    "src/app/api/courses/[id]/route.js",
+    "src/app/api/lessons/[id]/route.js",
+    "src/app/api/lessons/[id]/pdf/route.js",
+    "src/app/api/lessons/[id]/progress/route.js",
+  ];
+  const combinedStudent = studentCourseRoutes
+    .map((rel) => fs.readFileSync(path.join(root, rel), "utf8"))
+    .join("\n");
+  assert.match(combinedStudent, /requireStudent/);
+  assert.match(combinedStudent, /resolveAdminCaller\(/);
+  assert.equal(combinedStudent.includes("body.userId"), false);
+  const progressSrc = fs.readFileSync(path.join(root, "src/app/api/lessons/[id]/progress/route.js"), "utf8");
+  assert.match(progressSrc, /userId:\s*userDoc\.firebaseUid/);
 });
 
 test("parseCourseCsv and normalizeCourseCsvRecord map Course, Module, Lesson, and content blocks", () => {
@@ -268,7 +280,7 @@ test("normalizeCourseCsvRecord respects forcePublishAll over CSV isPublished=Fal
 
 test("course service, admin UI, and student courses UI handle publishChildren and empty modules", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const serviceSrc = fs.readFileSync(path.join(root, "src/modules/courses/course.service.js"), "utf8");
+  const courseByIdSrc = fs.readFileSync(path.join(root, "src/app/api/admin/courses/[id]/route.js"), "utf8");
   const adminCoursesSrc = fs.readFileSync(
     path.join(root, "src/features/admin/AdminCoursesSection.jsx"),
     "utf8"
@@ -278,8 +290,8 @@ test("course service, admin UI, and student courses UI handle publishChildren an
     "utf8"
   );
 
-  assert.match(serviceSrc, /publishChildren/);
-  assert.match(serviceSrc, /publishedModulesCount/);
+  assert.match(courseByIdSrc, /publishChildren/);
+  assert.match(courseByIdSrc, /publishedModulesCount/);
   assert.match(adminCoursesSrc, /Publish All Modules & Lessons/);
   assert.match(adminCoursesSrc, /courseCsvForcePublishAll/);
   assert.match(studentCoursesSrc, /No published modules or lessons yet/);
@@ -351,18 +363,17 @@ test("serializeCourseToCsv round-trips courseId, moduleId, lessonId, metadata, a
 
 test("course import/export backend and UI wire updateExisting, pruneMissing, and id preservation", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const serviceSrc = fs.readFileSync(path.join(root, "src/modules/courses/course.service.js"), "utf8");
-  const handlerSrc = fs.readFileSync(path.join(root, "src/lib/handlers/admin.handlers.js"), "utf8");
+  const importSrc = fs.readFileSync(path.join(root, "src/app/api/admin/courses/import/route.js"), "utf8");
+  const exportSrc = fs.readFileSync(path.join(root, "src/app/api/admin/courses/[id]/export/route.js"), "utf8");
   const modalSrc = fs.readFileSync(path.join(root, "src/components/admin/CsvImportModal.jsx"), "utf8");
 
-  assert.match(serviceSrc, /export async function adminExportCourseCsv/);
-  assert.match(serviceSrc, /syncCourseGroupContent/);
-  assert.match(serviceSrc, /updateExisting\s*=\s*false/);
-  assert.match(serviceSrc, /pruneMissing\s*=\s*false/);
-  assert.match(serviceSrc, /updatedCourses/);
-  assert.match(serviceSrc, /updatedLessons/);
-  assert.match(handlerSrc, /getAdminCourseExportCsv/);
-  assert.match(handlerSrc, /updateExisting/);
+  assert.match(exportSrc, /serializeCourseToCsv/);
+  assert.match(exportSrc, /\bawait\s+requireAdmin\(/);
+  assert.match(importSrc, /syncCourseGroupContent/);
+  assert.match(importSrc, /updateExisting\s*=\s*false/);
+  assert.match(importSrc, /pruneMissing\s*=\s*false/);
+  assert.match(importSrc, /updatedCourses/);
+  assert.match(importSrc, /updatedLessons/);
   assert.match(modalSrc, /updatedCourses/);
   assert.match(modalSrc, /updatedLessons/);
 });

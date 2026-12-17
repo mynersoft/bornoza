@@ -3,15 +3,15 @@ import { AppError } from "./errors.js";
 
 export const DEFAULT_SITE_SETTINGS = {
   siteName: "Bornoza",
-  tagline: "Speak English Fluently with Bangla-Guided AI Coaching",
+  tagline: "Speak English Fluently with Bangla-Guided Practice",
   supportEmail: "support@bornoza.com",
   regionLabel: "Bangladesh & Global",
   announcementBanner: "",
-  seoTitle: "Bornoza — AI English Learning Platform for Bangladesh & Global Learners",
+  seoTitle: "Bornoza — English Learning Platform for Bangladesh & Global Learners",
   seoDescription:
-    "Learn spoken English, SM-2 vocabulary, CEFR reading, and AI conversation practice with Bangla explanations on Web and Android.",
+    "Learn spoken English, SM-2 vocabulary, CEFR reading, listening practice, and live student calls with Bangla explanations on Web and Android.",
   seoKeywords:
-    "Bornoza, English speaking course Bangladesh, IELTS vocabulary Bangla, spoken English AI, CEFR reading",
+    "Bornoza, English speaking course Bangladesh, IELTS vocabulary Bangla, spoken English practice, CEFR reading, listening practice",
   ogImageUrl: "/og-image.png",
   maintenanceMode: false,
   registrationEnabled: true,
@@ -20,7 +20,6 @@ export const DEFAULT_SITE_SETTINGS = {
     vocabularyEnabled: true,
     readingEnabled: true,
     patternsEnabled: true,
-    aiSpeakingEnabled: true,
     communityEnabled: true,
     paymentsEnabled: true,
     adsEnabled: true,

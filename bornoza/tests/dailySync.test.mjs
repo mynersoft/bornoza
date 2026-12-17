@@ -129,7 +129,7 @@ test("Vocabulary Learn Word updates UI immediately and keeps known words local w
 test("Temporary level/category and browser decks stay read-only and do not mark words known on Next", () => {
   const detailViewSrc = readSrc("src/components/vocabulary/VocabLearnAndFlashcards.jsx");
   assert.match(detailViewSrc, /readOnlyMode\s*=\s*false/);
-  assert.match(detailViewSrc, /Reading by selected level\/category/);
+  assert.match(detailViewSrc, /Reading mode — clicking Next will not mark words as known/);
   assert.match(detailViewSrc, /onClick=\{\(\) => \(isLastWord \? onBack\(\) : onMove\(1\)\)\}/);
 
   const vocabPageSrc = readSrc("src/features/dashboard/VocabularyPage.jsx");

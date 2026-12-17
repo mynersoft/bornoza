@@ -25,10 +25,10 @@ export const PRICING_PLANS = [
     priceMonthlyUsd: 5,
     badge: "Most Popular",
     description:
-      "Unlock the full 60-day curriculum, unlimited AI Bangla grammar coaching, and all IELTS & career courses.",
+      "Unlock the full 60-day curriculum, Bangla-guided lessons, and all IELTS & career courses.",
     features: [
       "Full 60-Day Spoken English & IELTS curriculum",
-      "Unlimited AI Speaking Partner turns with Bangla explanations",
+      "Curated YouTube listening library with Bangla notes & transcripts",
       "Complete A1–C2 CEFR reading & vocabulary library",
       "Downloadable lesson PDFs & audio drills",
       "Local SSLCOMMERZ (bKash, Nagad, Rocket, Cards) & global cards",
@@ -47,7 +47,7 @@ export const PRICING_PLANS = [
       "Best value for university students, BCS & job seekers, and long-term IELTS preparation.",
     features: [
       "Everything in Bornoza Pro Monthly for 12 months",
-      "Priority AI conversation & sentence feedback",
+      "Full access to new seasonal courses & exam tracks",
       "Complete career & office communication tracks",
       "Full progress analytics across Web & Android",
     ],

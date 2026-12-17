@@ -15,7 +15,6 @@ export const PUBLIC_SEO_ROUTES = [
   "/privacy-policy",
   "/terms",
   "/english-learning-bangladesh",
-  "/ai-speaking-practice",
   "/vocabulary-builder",
   "/sentence-patterns",
 ];

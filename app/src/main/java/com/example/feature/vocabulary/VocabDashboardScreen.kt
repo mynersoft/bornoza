@@ -105,7 +105,6 @@ fun VocabularyDashboardScreen(
     onOpenFlashcards: () -> Unit,
     onOpenQuiz: () -> Unit,
     onOpenSentenceBuilding: () -> Unit,
-    onOpenSpeaking: () -> Unit,
     onOpenCategories: () -> Unit,
     onOpenCategoryWords: (String) -> Unit,
     onOpenProgress: () -> Unit,

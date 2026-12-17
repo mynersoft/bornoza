@@ -51,8 +51,6 @@ import com.example.domain.model.VocabExample
 import com.example.domain.model.VocabProgressAnalytics
 import com.example.domain.model.VocabRecentActivity
 import com.example.domain.model.VocabSettings
-import com.example.domain.model.VocabSpeakingOverview
-import com.example.domain.model.VocabSpeakingSession
 import com.example.domain.model.VocabVerbForms
 import com.example.domain.model.VocabWord
 import com.example.domain.model.VocabWordProgress
@@ -907,17 +905,16 @@ class VocabularyRepository(
                 val payload = JSONObject()
                     .put("vocabularyId", vocabularyId)
                     .put("sentence", sentence)
-                requestJson("POST", "/api/vocabulary/sentence-check", payload, NetworkClient.speaking)
+                requestJson("POST", "/api/vocabulary/sentence-check", payload)
             }
             remoteAttempt.getOrNull()?.let { remote ->
-                val mode = remote.optString("checkerMode")
-                if (mode == "ai" || mode == "rule_and_tool" || remote.optBoolean("usesAi", false)) {
+                if (remote.optString("checkerMode") == "rule_and_tool" || remote.has("score")) {
                     return@runCatching parseSentenceCheckResponse(remote)
                 }
             }
             remoteAttempt.exceptionOrNull()?.let { err ->
                 if (err is BackendApiException) {
-                    throw err.sanitizeForBackendFailure("Could not check sentence with AI right now. Please try again.")
+                    throw err.sanitizeForBackendFailure("Could not check sentence right now. Please try again.")
                 }
             }
         }
@@ -945,7 +942,7 @@ class VocabularyRepository(
         val issues = List(issuesArr.length()) { idx ->
             val o = issuesArr.getJSONObject(idx)
             SentenceCheckIssue(
-                source = o.optString("source", "ai"),
+                source = o.optString("source", "rule_validator"),
                 ruleId = o.optString("ruleId"),
                 category = o.optString("category", "Grammar"),
                 title = o.optString("title"),
@@ -956,14 +953,9 @@ class VocabularyRepository(
                 severity = o.optString("severity", "warning")
             )
         }
-        val mode = remote.optString("checkerMode", "ai")
-        val usesAi = remote.optBoolean("usesAi", mode == "ai")
+        val mode = remote.optString("checkerMode", "rule_and_tool")
         val toolsObj = remote.optJSONObject("toolsUsed")
         val toolsUsed = SentenceToolsStatus(
-            aiTeacher = toolsObj?.optString(
-                "aiTeacher",
-                if (usesAi) "active" else "unavailable"
-            ) ?: if (usesAi) "active" else "unavailable",
             ruleValidator = toolsObj?.optString("ruleValidator", "active") ?: "active",
             customGrammar = toolsObj?.optString("customGrammar", "active") ?: "active",
             languageTool = toolsObj?.optString("languageTool", "unavailable") ?: "unavailable",
@@ -980,9 +972,7 @@ class VocabularyRepository(
             )
         }
         return SentenceCheckResult(
-            aiConfigured = remote.optBoolean("aiConfigured", true),
-            usesAi = usesAi,
-            checkerMode = mode.ifBlank { if (usesAi) "ai" else "rule_and_tool" },
+            checkerMode = mode.ifBlank { "rule_and_tool" },
             score = remote.optInt("score", if (remote.optBoolean("isCorrect")) 100 else 65),
             isValidBasic = remote.optBoolean("isValidBasic", false),
             containsWord = remote.optBoolean("containsWord", false),
@@ -993,28 +983,6 @@ class VocabularyRepository(
             toolsUsed = toolsUsed,
             dictionaryInfo = dictInfo
         )
-    }
-
-    suspend fun fetchSpeakingOverview(): Result<VocabSpeakingOverview> = safeCall {
-        val data = requestJson("GET", "/api/vocabulary/speaking")
-        val arr = data.optJSONArray("sessions") ?: JSONArray()
-        VocabSpeakingOverview(
-            aiConfigured = data.optBoolean("aiConfigured", false),
-            sessions = List(arr.length()) { i -> parseSpeakingSession(arr.getJSONObject(i)) }
-        )
-    }
-
-    suspend fun submitSpeakingPractice(
-        transcript: String,
-        durationSeconds: Int,
-        vocabularyIds: List<String>
-    ): Result<VocabSpeakingSession> = safeCall(client = NetworkClient.speaking) {
-        val payload = JSONObject()
-            .put("transcript", transcript)
-            .put("duration", durationSeconds)
-            .put("vocabularyIds", JSONArray(vocabularyIds))
-        val data = requestJson("POST", "/api/vocabulary/speaking", payload, NetworkClient.speaking)
-        parseSpeakingSession(data.getJSONObject("session"))
     }
 
     suspend fun fetchProgressAnalytics(): Result<VocabProgressAnalytics> = safeCall {
@@ -1062,7 +1030,6 @@ class VocabularyRepository(
         val weeklyArr = data.optJSONArray("weeklyActivity") ?: JSONArray()
         val breakdown = data.optJSONObject("statusBreakdown") ?: JSONObject()
         val quizStats = data.optJSONObject("quizStats") ?: JSONObject()
-        val speakingStats = data.optJSONObject("speakingStats") ?: JSONObject()
         return VocabProgressAnalytics(
             timezone = data.optString("timezone", "Asia/Dhaka"),
             streak = data.optInt("streak", 0),
@@ -1083,11 +1050,7 @@ class VocabularyRepository(
             masteredCount = breakdown.optInt("mastered", 0),
             totalQuizzes = quizStats.optInt("totalQuizzes", 0),
             averageQuizScore = quizStats.optInt("averageScore", 0),
-            quizAccuracyPercent = quizStats.optInt("accuracyPercent", 0),
-            totalSpeakingSessions = speakingStats.optInt("totalSessions", 0),
-            avgGrammarScore = speakingStats.optInt("avgGrammarScore", 0),
-            avgVocabularyScore = speakingStats.optInt("avgVocabularyScore", 0),
-            avgFluencyScore = speakingStats.optInt("avgFluencyScore", 0)
+            quizAccuracyPercent = quizStats.optInt("accuracyPercent", 0)
         )
     }
 
@@ -2093,19 +2056,6 @@ class VocabularyRepository(
             nextReviewAt = p.optStringOrNull("nextReviewAt"),
             learnedAt = p.optStringOrNull("learnedAt"),
             isKnown = known
-        )
-    }
-
-    private fun parseSpeakingSession(s: JSONObject): VocabSpeakingSession {
-        return VocabSpeakingSession(
-            id = s.optString("id"),
-            transcript = s.optString("transcript"),
-            duration = s.optInt("duration", 0),
-            grammarScore = s.optInt("grammarScore", 0),
-            vocabularyScore = s.optInt("vocabularyScore", 0),
-            fluencyScore = s.optInt("fluencyScore", 0),
-            feedback = s.optString("feedback"),
-            createdAt = s.optString("createdAt")
         )
     }
 

@@ -1,66 +1,50 @@
-"use client";
-
-import { getApps, initializeApp } from "firebase/app";
-import {
-  GoogleAuthProvider,
-  browserLocalPersistence,
-  getAuth,
-  setPersistence,
-} from "firebase/auth";
-
-function cleanEnv(value) {
-  return String(value || "")
-    .trim()
-    .replace(/,+$/, "")
-    .replace(/^['"]+|['"]+$/g, "")
-    .trim();
-}
-
-const projectId = cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID);
+import { getApp, getApps, initializeApp } from "firebase/app";
+import { getAuth, GoogleAuthProvider } from "firebase/auth";
 
 const firebaseConfig = {
-  apiKey: cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
-  authDomain:
-    cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN) ||
-    (projectId ? `${projectId}.firebaseapp.com` : ""),
-  projectId,
-  storageBucket:
-    cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET) ||
-    (projectId ? `${projectId}.firebasestorage.app` : ""),
-  messagingSenderId: cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID),
-  appId: cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_APP_ID),
+  apiKey: String(process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "").trim(),
+  authDomain: String(process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "").trim(),
+  projectId: String(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "").trim(),
+  storageBucket: String(process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "").trim(),
+  messagingSenderId: String(process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "").trim(),
+  appId: String(process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "").trim(),
 };
 
-export const configuredFirebaseProjectId = firebaseConfig.projectId;
+const firestoreDatabaseId = String(process.env.NEXT_PUBLIC_FIRESTORE_DATABASE_ID || "").trim();
+
+export const configuredFirebaseProjectId = firebaseConfig.projectId || "";
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
 );
 
-let app = null;
-if (typeof window !== "undefined" && isFirebaseConfigured) {
-  app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-}
+const isBrowser = typeof window !== "undefined";
 
-export const auth = app ? getAuth(app) : null;
-if (auth) {
-  setPersistence(auth, browserLocalPersistence).catch(() => {});
-}
+export const firebaseApp =
+  isFirebaseConfigured ? (getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)) : null;
 
-export const googleProvider = app ? new GoogleAuthProvider() : null;
-if (googleProvider) {
-  googleProvider.setCustomParameters({ prompt: "select_account" });
-}
+export const auth = firebaseApp && isBrowser ? getAuth(firebaseApp) : null;
 
-const firestoreDatabaseId = cleanEnv(process.env.NEXT_PUBLIC_FIRESTORE_DATABASE_ID);
-let cachedFirestoreDb = null;
+export const googleProvider = (() => {
+  if (!auth) return null;
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
+})();
+
+let firestorePromise = null;
 
 export async function getFirestoreDb() {
-  if (!app) return null;
-  if (cachedFirestoreDb) return cachedFirestoreDb;
-  const { getFirestore } = await import("firebase/firestore");
-  cachedFirestoreDb = firestoreDatabaseId
-    ? getFirestore(app, firestoreDatabaseId)
-    : getFirestore(app);
-  return cachedFirestoreDb;
+  if (!firebaseApp || !isBrowser) return null;
+  if (!firestorePromise) {
+    firestorePromise = import("firebase/firestore")
+      .then(({ getFirestore }) =>
+        firestoreDatabaseId ? getFirestore(firebaseApp, firestoreDatabaseId) : getFirestore(firebaseApp)
+      )
+      .catch((err) => {
+        firestorePromise = null;
+        throw err;
+      });
+  }
+  return firestorePromise;
 }

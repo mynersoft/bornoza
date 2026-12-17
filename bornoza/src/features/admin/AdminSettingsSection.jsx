@@ -10,7 +10,6 @@ import {
 import { adminApi } from "@/lib/adminApi";
 
 const FEATURE_LABELS = [
-  { key: "aiSpeakingEnabled", label: "AI Speaking Partner" },
   { key: "vocabularyEnabled", label: "SM-2 Vocabulary Builder" },
   { key: "readingEnabled", label: "CEFR Reading Practice" },
   { key: "patternsEnabled", label: "Spoken Sentence Patterns" },

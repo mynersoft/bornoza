@@ -8,7 +8,6 @@ import {
   buildSubscriptionBreakdown,
   evaluateSystemHealth,
   formatUptimeLabel,
-  resolveSafeAiDescriptor,
   safePercent,
 } from "../src/lib/adminDashboardUtils.js";
 
@@ -54,29 +53,25 @@ test("buildSubscriptionBreakdown computes conversion rate and normalizes all buc
   assert.equal(sub.byPlan.length, 4);
 });
 
-test("evaluateSystemHealth reports healthy, degraded, or issue accurately without leaking secrets", () => {
+test("evaluateSystemHealth reports healthy, degraded, or issue accurately", () => {
   const healthy = evaluateSystemHealth({
     mongoConnected: true,
     mongoPingMs: 12,
     firebaseAdminReady: true,
     fcmReady: true,
-    aiConfigured: true,
-    aiProvider: "gemini",
-    aiModel: "gemini-2.0-flash",
     uptimeSeconds: 3600,
     memoryUsedMb: 120,
     fcmEnabledStudents: 42,
   });
   assert.equal(healthy.status, "healthy");
   assert.equal(healthy.overallStatus, "healthy");
-  assert.equal(healthy.checks.length, 4);
+  assert.equal(healthy.checks.length, 3);
 
   const degraded = evaluateSystemHealth({
     mongoConnected: true,
     mongoPingMs: 15,
     firebaseAdminReady: true,
-    fcmReady: true,
-    aiConfigured: false,
+    fcmReady: false,
   });
   assert.equal(degraded.status, "degraded");
 
@@ -85,30 +80,25 @@ test("evaluateSystemHealth reports healthy, degraded, or issue accurately withou
     mongoPingMs: null,
     firebaseAdminReady: true,
     fcmReady: false,
-    aiConfigured: true,
   });
   assert.equal(issue.status, "issue");
-
-  const descriptor = resolveSafeAiDescriptor({ AI_API_KEY: "secret-key-xyz", AI_PROVIDER: "gemini" });
-  assert.equal(descriptor.configured, true);
-  assert.equal(JSON.stringify(descriptor).includes("secret-key-xyz"), false);
 });
 
 test("admin dashboard route and Overview UI enforce safe contract and guard", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const routePath = path.join(root, "src/app/api/v1/admin/dashboard/route.js");
-  const handlerPath = path.join(root, "src/lib/handlers/adminV1.handlers.js");
-  const servicePath = path.join(root, "src/modules/admin/adminDashboard.service.js");
-  const uiPath = path.join(root, "src/features/admin/AdminOverviewSection.jsx");
-  const routeSrc = fs.readFileSync(routePath, "utf8");
-  const handlerSrc = fs.readFileSync(handlerPath, "utf8");
-  const serviceSrc = fs.readFileSync(servicePath, "utf8");
-  const uiSrc = fs.readFileSync(uiPath, "utf8");
+  const routeSrc = fs.readFileSync(
+    path.join(root, "src/app/api/v1/admin/dashboard/route.js"),
+    "utf8"
+  );
+  const uiSrc = fs.readFileSync(
+    path.join(root, "src/features/admin/AdminOverviewSection.jsx"),
+    "utf8"
+  );
 
-  assert.match(routeSrc, /getAdminV1Dashboard/);
-  assert.match(handlerSrc, /export const getAdminV1Dashboard = withAdmin\(/);
-  assert.equal(serviceSrc.includes("MONGODB_URI"), false);
-  assert.equal(serviceSrc.includes("FIREBASE_PRIVATE_KEY"), false);
+  assert.match(routeSrc, /export async function GET\b/);
+  assert.match(routeSrc, /await\s+requireAdmin\(/);
+  assert.equal(routeSrc.includes("MONGODB_URI"), false);
+  assert.equal(routeSrc.includes("FIREBASE_PRIVATE_KEY"), false);
   assert.equal(uiSrc.includes("systemHealth.overallStatus.toUpperCase()"), false);
   assert.match(uiSrc, /systemHealth\?\.status/);
 });

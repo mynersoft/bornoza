@@ -529,14 +529,14 @@ export function AuthPortal({ initialView = "login" }) {
               Bornoza English Learning Platform
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-emerald-100/90">
-              Speak, read, and master English with structured sentence patterns, Bangla-guided AI coaching, spaced-repetition vocabulary, and live student practice rooms.
+              Speak, read, and master English with structured sentence patterns, Bangla-guided lessons, spaced-repetition vocabulary, listening practice, and live student rooms.
             </p>
           </div>
 
           <div className="mt-8 space-y-3">
             {[
               "Spoken English Sentence Patterns with Bangla notes",
-              "AI Speaking Partner with instant grammar correction",
+              "YouTube Listening Practice with Bangla notes & transcripts",
               "SM-2 Spaced Repetition Vocabulary & Quizzes",
               "Interactive Reading Practice & Structured Courses",
               "Live Student Chat Rooms & Bornoza Talk Video Calls",

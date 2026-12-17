@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   BookOpen,
-  Bot,
   CreditCard,
   RefreshCw,
   Server,
@@ -122,20 +121,20 @@ export function AdminOverviewSection({ onNavigateSection }) {
 
         <button
           type="button"
-          onClick={() => onNavigateSection("ai")}
+          onClick={() => onNavigateSection("courses")}
           className="rounded-3xl border border-slate-200 bg-white p-5 text-left transition hover:border-emerald-300 dark:border-slate-800 dark:bg-[#111827]"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              AI Interactions
+              Courses
             </span>
-            <Bot className="h-4 w-4 text-indigo-500" />
+            <BookOpen className="h-4 w-4 text-indigo-500" />
           </div>
           <p className="mt-2 font-display text-2xl font-extrabold text-slate-900 dark:text-white">
-            {Number(data.aiUsage?.totalInteractions ?? 0).toLocaleString()}
+            {Number(data.courseCompletion?.publishedCourses ?? 0).toLocaleString()}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {data.aiUsage?.todayInteractions ?? 0} today · {data.aiUsage?.provider || "gemini"}/{data.aiUsage?.model || "default"}
+            {data.courseCompletion?.publishedWords ?? 0} words · {data.courseCompletion?.publishedPassages ?? 0} passages
           </p>
         </button>
 

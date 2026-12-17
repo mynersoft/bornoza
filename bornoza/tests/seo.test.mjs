@@ -48,7 +48,6 @@ test("public SEO assets, dynamic robots.js, sitemap.js, and manifest exist and a
     const sitemapEntries = await sitemap();
     const urls = sitemapEntries.map((item) => item.url);
     assert.ok(urls.some((u) => u.endsWith("/english-learning-bangladesh")));
-    assert.ok(urls.some((u) => u.endsWith("/ai-speaking-practice")));
     assert.ok(urls.some((u) => u.endsWith("/vocabulary-builder")));
     assert.ok(urls.some((u) => u.endsWith("/sentence-patterns")));
   } finally {

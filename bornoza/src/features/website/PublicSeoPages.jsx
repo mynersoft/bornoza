@@ -33,13 +33,13 @@ const TOPIC_GUIDES = {
   "/english-learning-bangladesh": {
     slug: "/english-learning-bangladesh",
     badge: "BANGLADESH ENGLISH LEARNING GUIDE • বাংলাদেশ গাইড",
-    title: "Learn Spoken English Online from Bangladesh with Bangla AI Coaching",
+    title: "Learn Spoken English Online from Bangladesh with Bangla Guidance",
     subtitle:
       "Bornoza helps students, job seekers, BCS & university candidates, and IELTS learners across Dhaka, Chattogram, Sylhet, and every district speak natural English with confidence.",
     banglaSubtitle:
-      "বাংলাদেশি শিক্ষার্থীদের জন্য সহজ বাংলা ব্যাখ্যাসহ এআই ইংরেজি স্পিকিং, ভোকাবুলারি, রিডিং এবং লাইভ স্টুডেন্ট কল।",
+      "বাংলাদেশি শিক্ষার্থীদের জন্য সহজ বাংলা ব্যাখ্যাসহ স্পোকেন ইংলিশ, ভোকাবুলারি, রিডিং, লিসেনিং এবং লাইভ স্টুডেন্ট কল।",
     highlights: [
-      "Instant AI grammar corrections explained clearly in Bangla (বাংলা ব্যাখ্যা)",
+      "Clear Bangla notes and rule-based sentence checks (বাংলা ব্যাখ্যা)",
       "Daily Word of the Day & SM-2 spaced-repetition English-to-Bangla vocabulary",
       "Low-bandwidth audio-only 1-on-1 practice calls alongside HD video rooms",
       "Structured paid & free courses supporting local SSLCOMMERZ (bKash, Nagad, Cards)",
@@ -47,7 +47,7 @@ const TOPIC_GUIDES = {
     sections: [
       {
         heading: "Why Traditional Memorization Fails in Bangladesh",
-        body: "Most learners study grammar rules for years yet hesitate when speaking in job interviews, university presentations, or IELTS Speaking tests. Bornoza replaces passive rule-reading with daily 15-minute spoken sentence patterns, voice drills, and real-time AI conversation coaching.",
+        body: "Most learners study grammar rules for years yet hesitate when speaking in job interviews, university presentations, or IELTS Speaking tests. Bornoza replaces passive rule-reading with daily 15-minute spoken sentence patterns, voice drills, listening lessons, and live conversation on Bornoza Talk.",
       },
       {
         heading: "Built for Real Practice Across All 64 Districts",
@@ -67,56 +67,19 @@ const TOPIC_GUIDES = {
       },
     ],
   },
-  "/ai-speaking-practice": {
-    slug: "/ai-speaking-practice",
-    badge: "AI SPEAKING PARTNER • REAL-TIME COACH",
-    title: "AI English Speaking Partner with Instant Grammar & Pronunciation Feedback",
-    subtitle:
-      "Speak or type freely about Daily Conversation, Job Interviews, Office Meetings, Travel, or Academic Study—and receive natural replies with gentle Bangla grammar tips.",
-    banglaSubtitle:
-      "ভয় ছাড়াই প্রতিদিন এআই পার্টনারের সাথে ইংরেজিতে কথা বলুন এবং সাথে সাথে গ্রামার ও উচ্চারণের সঠিক গাইডলাইন পান।",
-    highlights: [
-      "Beginner, Intermediate, and Advanced conversation modes",
-      "Roleplay scenarios: Job Interview, Airport, Restaurant, Office Meeting",
-      "Auto-voice English playback with adjustable speaking speed",
-      "Inline mistake highlighting with clear Bangla & English explanations",
-    ],
-    sections: [
-      {
-        heading: "Practice Without Embarrassment, Anytime",
-        body: "Many learners know what they want to say but freeze out of fear of making mistakes in front of others. Bornoza AI Speaking Partner gives you a patient, 24/7 speaking environment where every sentence gets constructive correction.",
-      },
-      {
-        heading: "Turn AI Coaching Into Real Human Confidence",
-        body: "Once you warm up with the AI partner, hop straight into Bornoza Student Chat Rooms or 1-on-1 Random Match practice calls to test your fluency with real learners from Bangladesh and worldwide.",
-      },
-    ],
-    examples: [
-      {
-        en: "I have been working on my communication skills for two months.",
-        bn: "আমি দুই মাস ধরে আমার যোগাযোগ দক্ষতা উন্নতির ওপর কাজ করছি।",
-        note: "Present Perfect Continuous for ongoing experience",
-      },
-      {
-        en: "In my opinion, consistent daily practice matters more than speed.",
-        bn: "আমার মতে, গতির চেয়ে নিয়মিত প্রতিদিনের অনুশীলন বেশি গুরুত্বপূর্ণ।",
-        note: "IELTS Speaking Part 3 opinion frame",
-      },
-    ],
-  },
   "/vocabulary-builder": {
     slug: "/vocabulary-builder",
     badge: "SM-2 SPACED REPETITION • WORD OF THE DAY",
     title: "Memorize English Vocabulary Permanently with Bangla Meanings & Quizzes",
     subtitle:
-      "Stop forgetting words after one day. Bornoza combines science-backed SM-2 spaced repetition intervals with flashcards, matching pairs, listening quizzes, and AI speaking checks.",
+      "Stop forgetting words after one day. Bornoza combines science-backed SM-2 spaced repetition intervals with flashcards, matching pairs, listening quizzes, and sentence-building checks.",
     banglaSubtitle:
       "SM-2 স্পেসড রিপিটেশন ফ্ল্যাশকার্ড, ম্যাচিং কুইজ এবং বাংলা অর্থসহ ইংরেজি ভোকাবুলারি মনে রাখার বৈজ্ঞানিক পদ্ধতি।",
     highlights: [
       "Personalized daily word goal (5 to 500 words/day) with zero missed-day backlog stress",
       "5 interactive quiz modes: Mixed, En→Bn, Bn→En, Fill-in-the-Blank, Listening & Matching Pairs",
       "Tap any word for instant US/UK pronunciation and example sentences",
-      "AI Speaking Coach inside Vocabulary verifies that you can actually use learned words",
+      "Interactive sentence builder checks that you can use learned words in context",
     ],
     sections: [
       {
@@ -277,7 +240,7 @@ const CORE_MODULES = [
   },
   {
     title: "SM-2 Vocabulary Builder",
-    desc: "Smart flashcards, Word of the Day, matching quizzes & AI speaking usage check.",
+    desc: "Smart flashcards, Word of the Day, matching quizzes & sentence usage check.",
     to: "/vocabulary-builder",
     icon: BookOpen,
     color: "from-emerald-600 to-teal-600",
@@ -482,11 +445,6 @@ export function PublicFooter() {
               </Link>
             </li>
             <li>
-              <Link href="/ai-speaking-practice" prefetch={false} className="hover:text-[#0E6B3B]">
-                AI Speaking Partner
-              </Link>
-            </li>
-            <li>
               <Link href="/bornoza-talk" prefetch={false} className="hover:text-[#0E6B3B]">
                 Bornoza Talk (Live Calls)
               </Link>
@@ -603,22 +561,22 @@ export function PublicHomePage({ initialAuthView = "login", initialCatalog = nul
 
               <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-5xl">
                 Speak English Fluently with{" "}
-                <span className="text-[#0E6B3B] dark:text-emerald-400">Bornoza AI</span>
+                <span className="text-[#0E6B3B] dark:text-emerald-400">Bornoza</span>
               </h1>
 
               <p className="max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300 sm:text-lg">
-                An all-in-one English learning platform built for Bangladesh and international learners. Master spoken English with Bangla-guided AI coaching, spaced-repetition vocabulary, interactive reading, and live student video &amp; audio practice calls.
+                An all-in-one English learning platform built for Bangladesh and international learners. Master spoken English with Bangla-guided lessons, spaced-repetition vocabulary, interactive reading, YouTube listening practice, and live student video &amp; audio practice calls.
               </p>
 
               <p className="rounded-2xl border border-emerald-200/80 bg-white px-4 py-3 text-sm font-medium text-emerald-950 shadow-2xs dark:border-emerald-900/50 dark:bg-[#131C31] dark:text-emerald-200">
-                বাংলা ব্যাখ্যাসহ এআই স্পিকিং পার্টনার, দৈনিক স্পোকেন প্যাটার্ন, ভোকাবুলারি এবং লাইভ প্র্যাকটিস কল—সব একসাথে ওয়েব ও অ্যান্ড্রয়েড অ্যাপে।
+                বাংলা ব্যাখ্যাসহ দৈনিক স্পোকেন প্যাটার্ন, ভোকাবুলারি, রিডিং, ইউটিউব লিসেনিং এবং লাইভ প্র্যাকটিস কল—সব একসাথে ওয়েব ও অ্যান্ড্রয়েড অ্যাপে।
               </p>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
                   { label: "Guided Path", value: "60 Days" },
                   { label: "Vocabulary", value: "SM-2 SRS" },
-                  { label: "AI Coach", value: "En + বাংলা" },
+                  { label: "Listening", value: "En + বাংলা" },
                   { label: "Peer Calls", value: "HD & Audio" },
                 ].map((stat) => (
                   <div
@@ -664,7 +622,7 @@ export function PublicHomePage({ initialAuthView = "login", initialCatalog = nul
               <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-800 dark:bg-[#131C31]">
                 <Image
                   src="/images/banners/hero-banner.svg"
-                  alt="Bornoza 60-Day AI Spoken English Learning Ecosystem"
+                  alt="Bornoza 60-Day Spoken English Learning Ecosystem"
                   width={1200}
                   height={630}
                   priority
@@ -808,7 +766,7 @@ export function PublicHomePage({ initialAuthView = "login", initialCatalog = nul
               </h2>
               <ul className="mt-4 space-y-2.5 text-sm text-slate-700 dark:text-slate-200">
                 {[
-                  "প্রতিটি গ্রামার ভুলের সহজ বাংলা ব্যাখ্যা (AI Bangla Grammar Coach)",
+                  "প্রতিটি শব্দ, প্যাটার্ন ও লিসেনিং লেসনের সহজ বাংলা ব্যাখ্যা",
                   "BCS, University Admission, Job Interview ও IELTS Speaking প্রস্তুতি",
                   "Audio-only কল মোড—কম ইন্টারনেট স্পিডেও নির্বিঘ্নে কথা বলার প্র্যাকটিস",
                   "SSLCOMMERZ (bKash, Nagad, Rocket, Cards) সাপোর্টসহ স্ট্রাকচার্ড কোর্স",
@@ -834,7 +792,7 @@ export function PublicHomePage({ initialAuthView = "login", initialCatalog = nul
                   "CEFR A1 to C1 graded reading passages with Bangla translations",
                   "US & UK speech synthesis with adjustable playback speeds",
                   "Real-time 1-on-1 random speaking partner matching & group topic rooms",
-                  "Handwriting OCR image scanning inside student study chat rooms",
+                  "Curated YouTube listening lessons with transcripts and Bangla study notes",
                 ].map((pt) => (
                   <li key={pt} className="flex items-start gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />

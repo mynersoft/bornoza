@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { summarizeUserConnectedTalks } from "./callProvider.js";
 import { getOrSetServerCache, runBounded } from "./connectDB.js";
 import { AppError } from "./errors.js";
 import { computeStudentLevelProgress } from "./levelProgressUtils.js";
@@ -23,11 +24,13 @@ import Course from "../models/Course.js";
 import CoursePurchase from "../models/CoursePurchase.js";
 import Lesson from "../models/Lesson.js";
 import LessonProgress from "../models/LessonProgress.js";
+import ListeningVideo from "../models/ListeningVideo.js";
 import Pattern from "../models/Pattern.js";
 import ReadingAttempt from "../models/ReadingAttempt.js";
 import ReadingDailyActivity from "../models/ReadingDailyActivity.js";
 import ReadingPassage from "../models/ReadingPassage.js";
 import UserLevelProgress from "../models/UserLevelProgress.js";
+import UserListeningProgress from "../models/UserListeningProgress.js";
 import UserPatternProgress from "../models/UserPatternProgress.js";
 import UserReadingProgress from "../models/UserReadingProgress.js";
 import UserSettings from "../models/UserSettings.js";
@@ -43,18 +46,15 @@ function formatLevelLabel(level) {
   return "Beginner";
 }
 
-function estimateCallDurationMinutes(room) {
-  const startMs = room?.startedAt ? new Date(room.startedAt).getTime() : new Date(room?.createdAt || 0).getTime();
-  const endMs = room?.endedAt
-    ? new Date(room.endedAt).getTime()
-    : room?.updatedAt
-      ? new Date(room.updatedAt).getTime()
-      : startMs;
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-    return room?.status === "active" || room?.status === "ended" ? 1 : 0;
-  }
-  const diffMin = Math.round((endMs - startMs) / 60000);
-  return Math.max(1, Math.min(180, diffMin));
+function formatShortConnectedDuration(totalSeconds) {
+  const sec = Math.max(0, Math.floor(Number(totalSeconds || 0)));
+  if (sec <= 0) return "0 min";
+  if (sec < 60) return `${sec}s`;
+  const mins = Math.floor(sec / 60);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
 }
 
 export async function recordStudentActivity({
@@ -71,6 +71,11 @@ export async function recordStudentActivity({
   const userId = userDoc.firebaseUid;
 
   if (type === "speaking" || type === "video_call") {
+    // Bornoza Talk connected minutes are recorded directly on CallRoom.talkRecords
+    // so loading/ringing time and duplicate client calls are never counted.
+    if (type === "video_call") {
+      return { recorded: true, date: todayStr, addedMinutes: 0 };
+    }
     const cleanSeconds = Math.max(0, Number(durationSeconds || 0));
     const addedMinutes = cleanSeconds > 0 ? Math.max(1, Math.round(cleanSeconds / 60)) : 0;
     const inc = {};
@@ -111,7 +116,7 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
   if (!cleanUserId) return null;
 
   const catalogTotals = await getOrSetServerCache("catalog:level-totals", 300_000, async () => {
-    const [vocabTotals, readingTotals, patternTotals] = await Promise.all([
+    const [vocabTotals, readingTotals, patternTotals, listeningTotals] = await Promise.all([
       Vocabulary.aggregate([
         { $match: { isPublished: true } },
         {
@@ -138,13 +143,22 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
           },
         },
       ]),
+      ListeningVideo.aggregate([
+        { $match: { isPublished: true } },
+        {
+          $group: {
+            _id: { $toUpper: { $ifNull: ["$level", "A1"] } },
+            total: { $sum: 1 },
+          },
+        },
+      ]),
     ]);
-    return { vocabTotals, readingTotals, patternTotals };
+    return { vocabTotals, readingTotals, patternTotals, listeningTotals };
   });
 
-  const { vocabTotals, readingTotals, patternTotals } = catalogTotals;
+  const { vocabTotals, readingTotals, patternTotals, listeningTotals = [] } = catalogTotals;
 
-  const [vocabDone, readingDone, patternDone] = await Promise.all([
+  const [vocabDone, readingDone, patternDone, listeningDone] = await Promise.all([
     UserVocabularyProgress.aggregate([
       { $match: { userId: cleanUserId, learnedAt: { $ne: null } } },
       {
@@ -202,6 +216,25 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
         },
       },
     ]),
+    UserListeningProgress.aggregate([
+      { $match: { userId: cleanUserId, completed: true } },
+      {
+        $lookup: {
+          from: ListeningVideo.collection.name,
+          localField: "videoId",
+          foreignField: "_id",
+          as: "video",
+        },
+      },
+      { $unwind: "$video" },
+      { $match: { "video.isPublished": true } },
+      {
+        $group: {
+          _id: { $toUpper: { $ifNull: ["$video.level", "A1"] } },
+          completed: { $sum: 1 },
+        },
+      },
+    ]),
   ]);
 
   const snapshot = computeStudentLevelProgress({
@@ -217,6 +250,10 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
     patterns: {
       totalsByLevel: patternTotals,
       completedByLevel: patternDone,
+    },
+    listening: {
+      totalsByLevel: listeningTotals,
+      completedByLevel: listeningDone,
     },
     now,
   });
@@ -249,7 +286,8 @@ async function getCachedOrSyncUserLevelProgress({ userId, now = new Date() }) {
   const syncedAtMs = cached?.lastSyncedAt ? new Date(cached.lastSyncedAt).getTime() : 0;
   const isFresh =
     Boolean(cached?.modules?.vocabulary) &&
-    Number(cached?.version || 0) >= 1 &&
+    Boolean(cached?.modules?.listening) &&
+    Number(cached?.version || 0) >= 2 &&
     Number.isFinite(syncedAtMs) &&
     now.getTime() - syncedAtMs < LEVEL_PROGRESS_MAX_AGE_MS;
 
@@ -293,7 +331,9 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     paidCoursePurchases,
     publishedCourses,
     lessonProgressDocs,
-    recentCallRooms,
+    connectedCallRooms,
+    totalListeningVideos,
+    completedListeningDocs,
     levelProgressSnapshot,
   ] = await runBounded([
     () => VocabularyDailyActivity.find({
@@ -392,12 +432,15 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       .select("lessonId courseId isCompleted progressPercentage updatedAt completedAt")
       .lean(),
     () => CallRoom.find({
-      $or: [{ hostUserId: userDoc._id }, { "participants.userId": userDoc._id }],
-      createdAt: { $gte: sixtyDaysAgoDate },
+      "talkRecords.userId": userDoc._id,
     })
       .sort({ updatedAt: -1 })
-      .limit(30)
-      .select("mode title topic status hostName targetName startedAt endedAt createdAt updatedAt")
+      .select("mode title topic status endedReason hostUserId hostName targetUserId targetName talkRecords startedAt connectedAt endedAt updatedAt")
+      .lean(),
+    () => getOrSetServerCache("catalog:listening-count", 120_000, () => ListeningVideo.countDocuments({ isPublished: true })),
+    () => UserListeningProgress.find({ userId, completed: true })
+      .sort({ completedAt: -1, updatedAt: -1 })
+      .select("videoId completedAt updatedAt")
       .lean(),
     () => getCachedOrSyncUserLevelProgress({ userId, now }).catch(() => null),
   ], 3);
@@ -420,10 +463,8 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     if (ts) completedPatternDates.add(toLocalDateKey(ts, timezone));
   }
   let patternSessionsCount = 0;
-  let dailySpeakingMinutes = 0;
   for (const a of dailyActivities) {
     patternSessionsCount += Number(a.patternsPracticed || 0);
-    dailySpeakingMinutes += Number(a.speakingMinutes || 0);
     if (Array.isArray(a.practicedPatternIds)) {
       for (const pid of a.practicedPatternIds) uniquePatternIds.add(String(pid));
     }
@@ -433,27 +474,33 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     uniquePatternIds.size,
     patternSessionsCount
   );
-  const totalSpeakingMinutes = dailySpeakingMinutes;
 
-  // Video Calls stats & local dates
-  const joinedOrHostedCalls = recentCallRooms.filter((r) => r.status !== "missed" && r.status !== "declined");
-  const videoCallSessions = joinedOrHostedCalls.length;
-  let videoCallMinutes = 0;
-  let todayVideoCallMinutes = 0;
-  const videoCallDates = new Set();
-  for (const call of joinedOrHostedCalls) {
-    const mins = estimateCallDurationMinutes(call);
-    videoCallMinutes += mins;
-    const callTs = call.startedAt || call.updatedAt || call.createdAt;
-    if (callTs) {
-      const dateKey = toLocalDateKey(callTs, timezone);
-      videoCallDates.add(dateKey);
-      if (dateKey === todayStr) {
-        todayVideoCallMinutes += mins;
-      }
-    }
+  // Listening stats & local dates
+  const listeningDates = new Set();
+  for (const doc of completedListeningDocs) {
+    const ts = doc.completedAt || doc.updatedAt;
+    if (ts) listeningDates.add(toLocalDateKey(ts, timezone));
   }
+  const syncedListeningDone = levelProgressSnapshot?.modules?.listening?.completed;
+  const listeningCompletedCount =
+    typeof syncedListeningDone === "number"
+      ? Math.min(totalListeningVideos, syncedListeningDone)
+      : Math.min(totalListeningVideos, completedListeningDocs.length);
 
+  // Bornoza Talk stats: strictly connected time & sessions with others (excludes loading/ringing/solo)
+  const talkSummary = summarizeUserConnectedTalks(connectedCallRooms, String(userDoc._id), {
+    todayStr,
+    timezone,
+    toDateKey: toLocalDateKey,
+  });
+  const videoCallSessions = talkSummary.sessions;
+  const videoCallSeconds = talkSummary.connectedSeconds;
+  const videoCallMinutes = talkSummary.connectedMinutes;
+  const todayVideoCallMinutes = talkSummary.todayConnectedMinutes;
+  const videoCallDates = talkSummary.activeDates;
+  const recentCallSessions = talkSummary.recentSessions;
+
+  const totalSpeakingMinutes = videoCallMinutes;
   const totalSpeakingSessions = videoCallSessions;
 
   // Map chat messages into local YYYY-MM-DD sets
@@ -506,14 +553,14 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     const hasVocab = (a.newWords || 0) > 0 || (a.reviewedWords || 0) > 0 || a.isGoalCompleted;
     const hasQuizOrPractice = (a.quizCount || 0) > 0;
     const hasPattern = (a.patternsPracticed || 0) > 0;
-    const hasSpeak = (a.speakingMinutes || 0) > 0;
-    if (hasVocab || hasQuizOrPractice || hasPattern || hasSpeak) {
+    if (hasVocab || hasQuizOrPractice || hasPattern) {
       activeDates.add(dateKey);
     }
   }
   for (const d of chatDates) activeDates.add(d);
   for (const d of completedPatternDates) activeDates.add(d);
   for (const d of readingDates) activeDates.add(d);
+  for (const d of listeningDates) activeDates.add(d);
   for (const d of videoCallDates) activeDates.add(d);
 
   const { currentStreak, longestStreak } = computeStreaksFromActiveDates(activeDates, todayStr);
@@ -527,9 +574,10 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       dayShort: d.dayShort,
       isToday: d.isToday,
       patternsActive: Boolean((a && (a.patternsPracticed || 0) > 0) || completedPatternDates.has(d.date)),
-      speakingActive: Boolean((a && (a.speakingMinutes || 0) > 0) || videoCallDates.has(d.date)),
+      speakingActive: videoCallDates.has(d.date),
       vocabularyActive: Boolean(a && ((a.newWords || 0) > 0 || (a.reviewedWords || 0) > 0)),
       readingActive: readingDates.has(d.date),
+      listeningActive: listeningDates.has(d.date),
       practiceActive: Boolean((a && (a.quizCount || 0) > 0) || chatDates.has(d.date)),
       videoCallActive: videoCallDates.has(d.date),
     };
@@ -537,7 +585,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
 
   const calendar = buildMonthCalendar(todayStr, activeDates);
 
-  // Compute Today's unified goal progress across modules
+  // Compute Today's unified goal progress across modules (without double-counting call minutes)
   const todayDailyDoc = activityByDate.get(todayStr);
   const todayWordPracticeMinutes = Math.min(
     15,
@@ -547,7 +595,6 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   );
   const todayActiveMinutes =
     readingTodayMinutes +
-    Number(todayDailyDoc?.speakingMinutes || 0) +
     todayVideoCallMinutes +
     todayWordPracticeMinutes;
   const userDailyGoalMinutes = Math.max(5, Number(userDoc.dailyGoalMinutes || 20));
@@ -566,11 +613,20 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const readingPercent = totalReadingPassages > 0
     ? Math.min(100, Math.round((readingCompletedCount / totalReadingPassages) * 100))
     : 0;
+  const listeningPercent = totalListeningVideos > 0
+    ? Math.min(100, Math.round((listeningCompletedCount / totalListeningVideos) * 100))
+    : 0;
   const chatPercent = Math.min(100, Math.round((chatMessagesTotal / 30) * 100));
   const videoCallPercent = Math.min(100, Math.round((videoCallSessions / 10) * 100));
-  const overallPercent = Math.round(
-    (vocabPercent + patternsPercent + readingPercent + chatPercent + videoCallPercent) / 5
-  );
+  const activeCorePercents = [
+    totalPublishedWords > 0 ? vocabPercent : null,
+    totalPatternsCount > 0 ? patternsPercent : null,
+    totalReadingPassages > 0 ? readingPercent : null,
+    totalListeningVideos > 0 ? listeningPercent : null,
+  ].filter((v) => v !== null);
+  const overallPercent = activeCorePercents.length > 0
+    ? Math.round(activeCorePercents.reduce((sum, v) => sum + v, 0) / activeCorePercents.length)
+    : 0;
 
   const levelLabel = formatLevelLabel(userDoc.learningLevel);
 
@@ -589,8 +645,12 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const topLessonCourseIds = Array.from(
     new Set(recentLessonProgress.map((lp) => lp.courseId).filter(Boolean).map((id) => String(id)))
   );
+  const topCompletedListening = completedListeningDocs.slice(0, 4);
+  const topListeningIds = Array.from(
+    new Set(topCompletedListening.map((doc) => doc.videoId).filter(Boolean).map((id) => String(id)))
+  );
 
-  const [topPassages, topPatterns, topLessons, topLessonCourses] = await Promise.all([
+  const [topPassages, topPatterns, topLessons, topLessonCourses, topListeningVideos] = await Promise.all([
     topPassageIds.length
       ? ReadingPassage.find({ _id: { $in: topPassageIds } }).select("title level").lean()
       : Promise.resolve([]),
@@ -603,12 +663,16 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     topLessonCourseIds.length
       ? Course.find({ _id: { $in: topLessonCourseIds } }).select("title").lean()
       : Promise.resolve([]),
+    topListeningIds.length
+      ? ListeningVideo.find({ _id: { $in: topListeningIds } }).select("title level").lean()
+      : Promise.resolve([]),
   ]);
 
   const passageMetaMap = new Map(topPassages.map((p) => [String(p._id), p]));
   const patternMetaMap = new Map(topPatterns.map((p) => [String(p._id), p]));
   const lessonMetaMap = new Map(topLessons.map((l) => [String(l._id), l]));
   const lessonCourseMetaMap = new Map(topLessonCourses.map((c) => [String(c._id), c]));
+  const listeningMetaMap = new Map(topListeningVideos.map((v) => [String(v._id), v]));
 
   const recentReadingAttempts = topAttempts.slice(0, 3).map((att) => {
     const pid = att.passageId ? String(att.passageId) : "";
@@ -710,18 +774,30 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       createdAt: new Date(cm.createdAt).toISOString(),
     });
   }
-  for (const call of joinedOrHostedCalls.slice(0, 5)) {
-    const ts = call.startedAt || call.updatedAt || call.createdAt;
+  for (const lv of topCompletedListening) {
+    const ts = lv.completedAt || lv.updatedAt;
     if (!ts) continue;
-    const mins = estimateCallDurationMinutes(call);
+    const vMeta = lv.videoId ? listeningMetaMap.get(String(lv.videoId)) : null;
     timeline.push({
-      id: `call_${call._id}`,
-      type: "video_call",
-      title: call.title || "English Video Call",
-      subtitle: call.topic || (call.mode === "direct" ? "1-on-1 Practice" : "Group Room"),
-      detail: `${mins}m`,
-      route: "calls",
+      id: `listening_${lv._id}`,
+      type: "listening",
+      title: vMeta?.title || "Listening Video",
+      subtitle: vMeta?.level ? `${vMeta.level} Listening Practice` : "Listening Practice",
+      detail: "Watched",
+      route: "listening",
       createdAt: new Date(ts).toISOString(),
+    });
+  }
+  for (const call of recentCallSessions.slice(0, 5)) {
+    if (!call.connectedAt) continue;
+    timeline.push({
+      id: `call_${call.roomId}`,
+      type: "video_call",
+      title: call.title || "Bornoza Talk",
+      subtitle: call.topic || (call.mode === "direct" ? "1-on-1 Practice" : "Group Room"),
+      detail: formatShortConnectedDuration(call.connectedSeconds),
+      route: "calls",
+      createdAt: call.connectedAt,
     });
   }
 
@@ -832,9 +908,12 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       activeChatRooms: activeChatRoomsCount,
       readingPassagesCompleted: readingCompletedCount,
       readingMinutes: readingTotalMinutes,
+      listeningCompleted: listeningCompletedCount,
+      listeningTotal: totalListeningVideos,
       purchasedCoursesCount: purchasedCourses.length,
       videoCallSessions,
       videoCallMinutes,
+      videoCallSeconds,
       todayActiveMinutes,
       todayGoalProgressPercent,
     },
@@ -887,6 +966,13 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
           route: "patterns",
         },
         {
+          key: "listening",
+          title: "Listening",
+          percent: listeningPercent,
+          summary: `${listeningCompletedCount} of ${totalListeningVideos} videos watched`,
+          route: "listening",
+        },
+        {
           key: "chat",
           title: "Student Chat",
           percent: chatPercent,
@@ -897,7 +983,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
           key: "video_calls",
           title: "Bornoza Talk",
           percent: videoCallPercent,
-          summary: `${videoCallSessions} video sessions · ${videoCallMinutes} min spoken live`,
+          summary: `${videoCallSessions} ${videoCallSessions === 1 ? "talk" : "talks"} · ${formatShortConnectedDuration(videoCallSeconds)} connected`,
           route: "calls",
         },
       ],

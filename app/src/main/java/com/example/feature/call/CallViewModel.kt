@@ -116,6 +116,7 @@ class CallViewModel(
     private var randomAttemptCounter: Int = 0
     private var peerEverJoinedCurrentRoom: Boolean = false
     private var roomRingStartedAtMs: Long = 0L
+    private var lastReportedConnectedSec: Int = 0
 
     init {
         viewModelScope.launch {
@@ -325,6 +326,7 @@ class CallViewModel(
         keepWaiting: Boolean = true
     ) {
         val appContext = randomAppContext ?: return
+        val previousConnectedSec = _activeCall.value.elapsedSeconds
         randomSearchJob?.cancel()
         tearDownEngineOnly()
         randomAttemptCounter += 1
@@ -343,7 +345,13 @@ class CallViewModel(
                 if (previousRoom.status == "ringing" && previousRoom.isHost) {
                     runCatching { callRepo.respondToCall(previousRoom.id, "cancel") }
                 } else {
-                    runCatching { callRepo.leaveRoom(previousRoom.id, endRoom = false) }
+                    runCatching {
+                        callRepo.leaveRoom(
+                            roomId = previousRoom.id,
+                            endRoom = false,
+                            connectedSeconds = previousConnectedSec
+                        )
+                    }
                 }
             }
             delay(280L)
@@ -352,6 +360,7 @@ class CallViewModel(
             val initialResult = callRepo.startRandomCall(
                 excludeUserIds = randomExcludeUserIds.toList(),
                 previousRoomId = previousRoom?.id,
+                previousConnectedSeconds = previousConnectedSec,
                 audioMuted = randomAudioMuted,
                 videoEnabled = randomVideoEnabled,
                 keepWaiting = keepWaiting
@@ -968,9 +977,6 @@ class CallViewModel(
         }
 
         _activeCall.update { it.copy(joining = false) }
-        if (!room.mode.isOneOnOne || room.participantCount > 1) {
-            startElapsedTimer()
-        }
         startRoomPollLoop(room.id)
     }
 
@@ -979,7 +985,12 @@ class CallViewModel(
         timerJob = viewModelScope.launch {
             while (isActive && _activeCall.value.room != null) {
                 delay(1000L)
-                _activeCall.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
+                _activeCall.update { cur ->
+                    val connectedWithPeer =
+                        cur.engineState.phase == CallConnectionPhase.CONNECTED &&
+                            (cur.room?.participantCount ?: 0) > 1
+                    if (connectedWithPeer) cur.copy(elapsedSeconds = cur.elapsedSeconds + 1) else cur
+                }
             }
         }
     }
@@ -989,14 +1000,19 @@ class CallViewModel(
         pollJob = viewModelScope.launch {
             while (isActive && _activeCall.value.room?.id == roomId) {
                 val engState = _activeCall.value.engineState
+                val connectedSec = _activeCall.value.elapsedSeconds
                 var nextPollDelayMs = if (engState.phase == CallConnectionPhase.CONNECTED) 1500L else 900L
 
                 callRepo.pollRoom(
                     roomId = roomId,
                     afterIso = lastSignalCursorIso,
                     audioMuted = engState.localAudioMuted,
-                    videoEnabled = engState.localVideoEnabled
+                    videoEnabled = engState.localVideoEnabled,
+                    connectedSeconds = connectedSec
                 ).onSuccess { poll ->
+                    if (connectedSec > lastReportedConnectedSec) {
+                        lastReportedConnectedSec = connectedSec
+                    }
                     val updatedRoom = poll.room
                     if (updatedRoom.participantCount > 1) {
                         peerEverJoinedCurrentRoom = true
@@ -1185,17 +1201,18 @@ class CallViewModel(
         _activeEngine.value?.notifyLocalEnding()
         resetRandomSessionState()
         _lobby.update { it.copy(busy = false) }
-        finishLocalCall(notice = null)
+        finishLocalCall(notice = null, flushConnectedTime = false)
         if (currentRoom != null) {
             viewModelScope.launch {
                 if (currentRoom.mode.isOneOnOne && currentRoom.status == "ringing") {
                     val action = if (currentRoom.isHost) "cancel" else "decline"
                     callRepo.respondToCall(roomId = currentRoom.id, action = action)
                 } else {
-                    callRepo.leaveRoom(roomId = currentRoom.id, endRoom = endRoomForAll)
-                    if (elapsedSec >= 10) {
-                        runCatching { StudentDashboardRepository().recordVideoCallActivity(elapsedSec) }
-                    }
+                    callRepo.leaveRoom(
+                        roomId = currentRoom.id,
+                        endRoom = endRoomForAll,
+                        connectedSeconds = elapsedSec
+                    )
                 }
                 loadLobby(silent = true)
             }
@@ -1235,9 +1252,26 @@ class CallViewModel(
         peerEverJoinedCurrentRoom = false
     }
 
-    private fun finishLocalCall(notice: String?) {
+    private fun finishLocalCall(notice: String?, flushConnectedTime: Boolean = true) {
+        val room = _activeCall.value.room
+        val elapsedSec = _activeCall.value.elapsedSeconds
+        val shouldFlush = flushConnectedTime &&
+            room != null &&
+            elapsedSec > lastReportedConnectedSec &&
+            !(room.mode.isOneOnOne && room.status == "ringing")
         tearDownEngineOnly()
         _activeCall.value = ActiveCallUiState(endedNotice = notice, isMinimized = false)
+        if (shouldFlush && room != null) {
+            viewModelScope.launch {
+                runCatching {
+                    callRepo.leaveRoom(
+                        roomId = room.id,
+                        endRoom = false,
+                        connectedSeconds = elapsedSec
+                    )
+                }
+            }
+        }
         loadLobby(silent = true)
     }
 
@@ -1250,6 +1284,7 @@ class CallViewModel(
         engineStateJob = null
         engineByeJob?.cancel()
         engineByeJob = null
+        lastReportedConnectedSec = 0
         seenSignalIds.clear()
         ActiveCallTracker.setActiveCall(null)
         _activeEngine.value?.release()

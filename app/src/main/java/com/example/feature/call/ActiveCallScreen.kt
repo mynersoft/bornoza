@@ -591,8 +591,13 @@ private fun ActiveCallTopHeader(
                     )
                     val statusLabel = when {
                         phase == CallConnectionPhase.RINGING -> "Ringing..."
-                        phase == CallConnectionPhase.CONNECTING && elapsedSeconds == 0 -> "Calling..."
-                        else -> formatElapsed(elapsedSeconds)
+                        phase == CallConnectionPhase.CONNECTED -> formatElapsed(elapsedSeconds)
+                        phase == CallConnectionPhase.CONNECTING && elapsedSeconds > 0 ->
+                            if (room.participantCount > 1) "Connecting · ${formatElapsed(elapsedSeconds)}"
+                            else "Waiting · ${formatElapsed(elapsedSeconds)}"
+                        room.participantCount > 1 -> "Connecting..."
+                        room.mode.isOneOnOne -> "Calling..."
+                        else -> "Waiting..."
                     }
                     Text(
                         text = statusLabel,

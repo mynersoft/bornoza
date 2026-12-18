@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  applyConnectedSecondsToTalkRecords,
   buildCallEndedPushPayload,
   buildCallInvitePushPayload,
   buildClientJoinTransportConfig,
@@ -17,6 +18,8 @@ import {
   pickRandomFreeCandidate,
   resolveCallProviderConfig,
   resolveIceServers,
+  sanitizeConnectedSeconds,
+  summarizeUserConnectedTalks,
 } from "../src/lib/callProvider.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -353,4 +356,166 @@ test("/bornoza-talk replaces /calls with permanent redirect, SEO metadata, struc
     assert.equal(src.includes('"/calls"'), false, `${rel} should no longer reference "/calls"`);
   }
 });
+
+test("sanitizeConnectedSeconds and applyConnectedSecondsToTalkRecords enforce monotonic clamped talk tracking", () => {
+  assert.equal(sanitizeConnectedSeconds(0), 0);
+  assert.equal(sanitizeConnectedSeconds(-12), 0);
+  assert.equal(sanitizeConnectedSeconds("abc"), 0);
+  assert.equal(sanitizeConnectedSeconds(42.9), 42);
+  assert.equal(sanitizeConnectedSeconds(500, { maxSeconds: 120 }), 120);
+
+  const t1 = new Date("2026-12-10T10:00:00Z");
+  const zero = applyConnectedSecondsToTalkRecords([], {
+    userId: "u1",
+    visitId: "v1",
+    reportedSeconds: 0,
+    now: t1,
+  });
+  assert.equal(zero.updated, false);
+  assert.equal(zero.records.length, 0);
+
+  const first = applyConnectedSecondsToTalkRecords([], {
+    userId: "u1",
+    visitId: "v1",
+    reportedSeconds: 30,
+    maxVisitSeconds: 60,
+    now: t1,
+  });
+  assert.equal(first.updated, true);
+  assert.equal(first.deltaSeconds, 30);
+  assert.equal(first.record.talkCount, 1);
+  assert.equal(first.record.connectedSeconds, 30);
+
+  const dup = applyConnectedSecondsToTalkRecords(first.records, {
+    userId: "u1",
+    visitId: "v1",
+    reportedSeconds: 25,
+    maxVisitSeconds: 60,
+    now: t1,
+  });
+  assert.equal(dup.updated, false);
+  assert.equal(dup.deltaSeconds, 0);
+
+  const clampedPoll = applyConnectedSecondsToTalkRecords(first.records, {
+    userId: "u1",
+    visitId: "v1",
+    reportedSeconds: 120,
+    maxVisitSeconds: 60,
+    now: t1,
+  });
+  assert.equal(clampedPoll.updated, true);
+  assert.equal(clampedPoll.deltaSeconds, 30);
+  assert.equal(clampedPoll.record.connectedSeconds, 60);
+  assert.equal(clampedPoll.record.talkCount, 1);
+
+  const secondVisit = applyConnectedSecondsToTalkRecords(clampedPoll.records, {
+    userId: "u1",
+    visitId: "v2",
+    reportedSeconds: 45,
+    maxVisitSeconds: 100,
+    now: t1,
+  });
+  assert.equal(secondVisit.updated, true);
+  assert.equal(secondVisit.deltaSeconds, 45);
+  assert.equal(secondVisit.record.connectedSeconds, 105);
+  assert.equal(secondVisit.record.talkCount, 2);
+  assert.equal(secondVisit.record.currentVisitSeconds, 45);
+});
+
+test("summarizeUserConnectedTalks counts only connected time across visits and excludes unconnected calls", () => {
+  const toDateKey = (ts) => new Date(ts).toISOString().slice(0, 10);
+  const rooms = [
+    // Excluded: ringing / missed / declined / cancelled
+    {
+      _id: "r_ring",
+      mode: "direct",
+      status: "ringing",
+      talkRecords: [{ userId: "u1", connectedSeconds: 90, talkCount: 1 }],
+    },
+    {
+      _id: "r_cancel",
+      mode: "direct",
+      status: "ended",
+      endedReason: "cancelled",
+      talkRecords: [{ userId: "u1", connectedSeconds: 90, talkCount: 1 }],
+    },
+    // Excluded: 0 seconds or missing talkRecords
+    {
+      _id: "r_zero",
+      mode: "direct",
+      status: "ended",
+      endedReason: "completed",
+      talkRecords: [{ userId: "u1", connectedSeconds: 0, talkCount: 0 }],
+    },
+    { _id: "r_empty", mode: "direct", status: "ended", participants: [{ userId: "u1" }] },
+    // Included: 1-on-1 where u1 is non-host callee who already left participants
+    {
+      _id: "r_direct",
+      mode: "direct",
+      status: "ended",
+      endedReason: "completed",
+      hostUserId: "u2",
+      hostName: "Ayesha",
+      targetUserId: "u1",
+      targetName: "Mahir",
+      participants: [],
+      talkRecords: [
+        {
+          userId: "u1",
+          connectedSeconds: 90,
+          talkCount: 1,
+          currentVisitSeconds: 90,
+          lastConnectedAt: "2026-12-10T09:00:00Z",
+        },
+      ],
+    },
+    // Included: persistent group room with 2 visits (yesterday 60s + today 90s = 150s)
+    {
+      _id: "r_group",
+      mode: "group_public",
+      status: "active",
+      title: "Morning Club",
+      participants: [],
+      talkRecords: [
+        {
+          userId: "u1",
+          connectedSeconds: 150,
+          talkCount: 2,
+          currentVisitSeconds: 90,
+          lastConnectedAt: "2026-12-11T09:00:00Z",
+        },
+      ],
+    },
+  ];
+
+  const summary = summarizeUserConnectedTalks(rooms, "u1", {
+    todayStr: "2026-12-11",
+    toDateKey,
+  });
+  assert.equal(summary.sessions, 3);
+  assert.equal(summary.connectedSeconds, 240);
+  assert.equal(summary.connectedMinutes, 4);
+  assert.equal(summary.todayConnectedSeconds, 90);
+  assert.equal(summary.todayConnectedMinutes, 1);
+  assert.deepEqual([...summary.activeDates].sort(), ["2026-12-10", "2026-12-11"]);
+  assert.equal(summary.recentSessions.length, 2);
+  assert.equal(summary.recentSessions[0].title, "Morning Club");
+  assert.equal(summary.recentSessions[1].title, "Ayesha");
+
+  const shortOnly = summarizeUserConnectedTalks(
+    [
+      {
+        _id: "r_short",
+        mode: "random",
+        status: "ended",
+        talkRecords: [{ userId: "u1", connectedSeconds: 45, talkCount: 1 }],
+      },
+    ],
+    "u1"
+  );
+  assert.equal(shortOnly.sessions, 1);
+  assert.equal(shortOnly.connectedSeconds, 45);
+  assert.equal(shortOnly.connectedMinutes, 0);
+});
+
 

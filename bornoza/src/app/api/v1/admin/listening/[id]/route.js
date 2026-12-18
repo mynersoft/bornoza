@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
-import { connectDB } from "@/lib/connectDB";
+import { connectDB, invalidateServerCache } from "@/lib/connectDB";
 import {
   NO_STORE_HEADERS,
   readJsonBody,
@@ -63,6 +63,8 @@ export async function PATCH(req, { params }) {
         { status: 404, headers: NO_STORE_HEADERS }
       );
     }
+    invalidateServerCache("catalog:level-totals");
+    invalidateServerCache("catalog:listening-count");
 
     return NextResponse.json(
       {
@@ -121,6 +123,8 @@ export async function DELETE(req, { params }) {
     }
 
     await UserListeningProgress.deleteMany({ videoId: deleted._id });
+    invalidateServerCache("catalog:level-totals");
+    invalidateServerCache("catalog:listening-count");
 
     return NextResponse.json(
       {

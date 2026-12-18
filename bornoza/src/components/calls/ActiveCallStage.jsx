@@ -385,9 +385,15 @@ export function ActiveCallStage() {
       ? "Ringing..."
       : connectionState === "reconnecting"
         ? `Reconnecting · ${formatDuration(elapsedSeconds)}`
-        : remoteParticipants.length === 0 && connectionState !== "connected"
-          ? "Calling..."
-          : formatDuration(elapsedSeconds);
+        : connectionState === "connected"
+          ? formatDuration(elapsedSeconds)
+          : remoteParticipants.length > 0
+            ? elapsedSeconds > 0
+              ? `Connecting · ${formatDuration(elapsedSeconds)}`
+              : "Connecting..."
+            : room.mode === "direct" || room.mode === "random"
+              ? "Calling..."
+              : "Waiting...";
 
   const hasLocalVideo = Boolean(
     videoEnabled && localStream && localStream.getVideoTracks().some((t) => t.readyState !== "ended")
@@ -796,9 +802,13 @@ export function MinimizedCallFloatingWindow() {
     ? "Searching..."
     : activeRoom?.status === "ringing"
       ? "Ringing..."
-      : connectionState === "connected" || remoteParticipants.length > 0
+      : connectionState === "connected"
         ? formatDuration(elapsedSeconds)
-        : "Calling...";
+        : connectionState === "reconnecting"
+          ? "Reconnecting..."
+          : remoteParticipants.length > 0
+            ? "Connecting..."
+            : "Calling...";
 
   const handlePointerDown = (e) => {
     if (e.target.closest("button")) return;

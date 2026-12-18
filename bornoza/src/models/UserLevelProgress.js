@@ -73,13 +73,14 @@ const OverallRankSchema = new mongoose.Schema(
 const UserLevelProgressSchema = new mongoose.Schema(
   {
     userId: { type: String, required: true, unique: true, index: true, trim: true },
-    version: { type: Number, default: 1, min: 1 },
+    version: { type: Number, default: 2, min: 1 },
     lastSyncedAt: { type: Date, default: Date.now },
     overallRank: { type: OverallRankSchema, default: () => ({}) },
     modules: {
       vocabulary: { type: ModuleLevelSummarySchema },
       reading: { type: ModuleLevelSummarySchema },
       patterns: { type: ModuleLevelSummarySchema },
+      listening: { type: ModuleLevelSummarySchema },
     },
     earnedBadges: { type: [EarnedBadgeSchema], default: [] },
   },

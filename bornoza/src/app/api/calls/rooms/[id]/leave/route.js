@@ -3,6 +3,7 @@ import {
   dispatchCallEndedPush,
   hydrateRoomMembersMap,
   isRoomMemberOrInvited,
+  recordRoomConnectedTime,
   serializeCallRoom,
 } from "@/lib/callHelpers";
 import { isOneOnOneCallMode } from "@/lib/callProvider";
@@ -28,6 +29,26 @@ async function leaveCallRoom(userDoc, roomIdRaw, body = {}) {
 
   if (!isRoomMemberOrInvited(room, uid) && room.mode !== "group_public") {
     throw new AppError(403, "FORBIDDEN", "You do not have access to this call room.");
+  }
+
+  const now = new Date();
+  const recorded = recordRoomConnectedTime(room, userDoc._id, body?.connectedSeconds, {
+    now,
+    allowEndedGraceMs: 120_000,
+  });
+
+  if (["ended", "declined", "missed"].includes(room.status)) {
+    if (recorded.updated) {
+      await room.save();
+    }
+    const plain = room.toObject();
+    const memberUserMap = isOneOnOneCallMode(plain.mode)
+      ? new Map()
+      : await hydrateRoomMembersMap([plain]);
+    return {
+      left: true,
+      room: serializeCallRoom(plain, uid, memberUserMap),
+    };
   }
 
   const remaining = (room.participants || []).filter((p) => String(p.userId) !== uid);

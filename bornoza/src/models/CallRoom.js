@@ -13,6 +13,18 @@ const callParticipantSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const callTalkRecordSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    connectedSeconds: { type: Number, default: 0, min: 0 },
+    talkCount: { type: Number, default: 0, min: 0 },
+    currentVisitId: { type: String, trim: true, maxlength: 80, default: "" },
+    currentVisitSeconds: { type: Number, default: 0, min: 0 },
+    lastConnectedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const callRoomSchema = new mongoose.Schema(
   {
     mode: {
@@ -89,6 +101,13 @@ const callRoomSchema = new mongoose.Schema(
       default: "free_p2p",
     },
     endedReason: { type: String, trim: true, maxlength: 80, default: "" },
+    everConnected: { type: Boolean, default: false },
+    connectedAt: { type: Date, default: null },
+    connectedSeconds: { type: Number, default: 0, min: 0 },
+    talkRecords: {
+      type: [callTalkRecordSchema],
+      default: [],
+    },
     startedAt: { type: Date, default: Date.now },
     endedAt: { type: Date, default: null },
   },
@@ -106,5 +125,6 @@ callRoomSchema.index({ "participants.userId": 1, status: 1 });
 callRoomSchema.index({ invitedUserIds: 1, status: 1, updatedAt: -1 });
 callRoomSchema.index({ memberIds: 1, status: 1, updatedAt: -1 });
 callRoomSchema.index({ status: 1, "participants.lastHeartbeatAt": 1 });
+callRoomSchema.index({ "talkRecords.userId": 1, updatedAt: -1 });
 
 export default mongoose.models.CallRoom || mongoose.model("CallRoom", callRoomSchema);

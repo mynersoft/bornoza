@@ -330,3 +330,174 @@ export function buildCallEndedPushPayload({ roomId, reason = "ended", actorName 
     endedAt: new Date().toISOString(),
   };
 }
+
+export const MAX_CONNECTED_CALL_SECONDS = 10_800;
+export const MAX_CALL_VISIT_CLOCK_SKEW_SECONDS = 5;
+
+const UNCONNECTED_ROOM_STATUSES = new Set(["ringing", "missed", "declined"]);
+const UNCONNECTED_ENDED_REASONS = new Set(["cancelled", "declined", "no_answer"]);
+
+export function sanitizeConnectedSeconds(raw, { maxSeconds = MAX_CONNECTED_CALL_SECONDS } = {}) {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  const cap = Number.isFinite(Number(maxSeconds))
+    ? Math.max(0, Math.min(MAX_CONNECTED_CALL_SECONDS, Math.floor(Number(maxSeconds))))
+    : MAX_CONNECTED_CALL_SECONDS;
+  if (cap <= 0) return 0;
+  return Math.min(cap, Math.floor(num));
+}
+
+export function applyConnectedSecondsToTalkRecords(
+  talkRecords = [],
+  { userId, visitId, reportedSeconds, maxVisitSeconds = MAX_CONNECTED_CALL_SECONDS, now = new Date() } = {}
+) {
+  const uid = String(userId || "").trim();
+  const list = Array.isArray(talkRecords)
+    ? talkRecords.map((item) => (item && typeof item.toObject === "function" ? item.toObject() : { ...item }))
+    : [];
+  if (!uid) {
+    return { updated: false, deltaSeconds: 0, record: null, records: list };
+  }
+
+  const clamped = sanitizeConnectedSeconds(reportedSeconds, { maxSeconds: maxVisitSeconds });
+  if (clamped <= 0) {
+    return { updated: false, deltaSeconds: 0, record: null, records: list };
+  }
+
+  const cleanVisitId = String(visitId || "default").trim().slice(0, 80) || "default";
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const idx = list.findIndex((entry) => String(entry?.userId || "") === uid);
+
+  if (idx >= 0) {
+    const existing = list[idx];
+    const prevTotal = Math.max(0, Math.floor(Number(existing.connectedSeconds || 0)));
+    const prevCount = Math.max(0, Math.floor(Number(existing.talkCount || 0)));
+    const sameVisit = String(existing.currentVisitId || "") === cleanVisitId;
+
+    if (sameVisit) {
+      const prevVisit = Math.max(0, Math.floor(Number(existing.currentVisitSeconds || 0)));
+      if (clamped <= prevVisit) {
+        return { updated: false, deltaSeconds: 0, record: existing, records: list };
+      }
+      const delta = clamped - prevVisit;
+      const updatedRecord = {
+        ...existing,
+        userId: existing.userId || userId,
+        connectedSeconds: prevTotal + delta,
+        talkCount: Math.max(1, prevCount),
+        currentVisitId: cleanVisitId,
+        currentVisitSeconds: clamped,
+        lastConnectedAt: nowDate,
+      };
+      list[idx] = updatedRecord;
+      return { updated: true, deltaSeconds: delta, record: updatedRecord, records: list };
+    }
+
+    const updatedRecord = {
+      ...existing,
+      userId: existing.userId || userId,
+      connectedSeconds: prevTotal + clamped,
+      talkCount: prevCount + 1,
+      currentVisitId: cleanVisitId,
+      currentVisitSeconds: clamped,
+      lastConnectedAt: nowDate,
+    };
+    list[idx] = updatedRecord;
+    return { updated: true, deltaSeconds: clamped, record: updatedRecord, records: list };
+  }
+
+  const createdRecord = {
+    userId,
+    connectedSeconds: clamped,
+    talkCount: 1,
+    currentVisitId: cleanVisitId,
+    currentVisitSeconds: clamped,
+    lastConnectedAt: nowDate,
+  };
+  list.push(createdRecord);
+  return { updated: true, deltaSeconds: clamped, record: createdRecord, records: list };
+}
+
+export function summarizeUserConnectedTalks(
+  rooms = [],
+  userIdStr,
+  { todayStr = "", timezone = "Asia/Dhaka", toDateKey } = {}
+) {
+  const uid = String(userIdStr || "").trim();
+  const activeDates = new Set();
+  const recentSessions = [];
+  let sessions = 0;
+  let connectedSeconds = 0;
+  let todayConnectedSeconds = 0;
+
+  if (!uid || !Array.isArray(rooms)) {
+    return {
+      sessions: 0,
+      connectedSeconds: 0,
+      connectedMinutes: 0,
+      todayConnectedSeconds: 0,
+      todayConnectedMinutes: 0,
+      activeDates,
+      recentSessions,
+    };
+  }
+
+  for (const room of rooms) {
+    if (!room) continue;
+    const status = String(room.status || "").toLowerCase();
+    const endedReason = String(room.endedReason || "").toLowerCase();
+    if (UNCONNECTED_ROOM_STATUSES.has(status) || UNCONNECTED_ENDED_REASONS.has(endedReason)) {
+      continue;
+    }
+
+    const records = Array.isArray(room.talkRecords) ? room.talkRecords : [];
+    const rec = records.find((entry) => String(entry?.userId || "") === uid);
+    if (!rec) continue;
+
+    const sec = Math.max(0, Math.floor(Number(rec.connectedSeconds || 0)));
+    if (sec <= 0) continue;
+
+    const count = Math.max(1, Math.floor(Number(rec.talkCount || 1)));
+    sessions += count;
+    connectedSeconds += sec;
+
+    const ts = rec.lastConnectedAt || room.endedAt || room.connectedAt || room.updatedAt || room.startedAt;
+    if (ts && typeof toDateKey === "function") {
+      const dateKey = toDateKey(ts, timezone);
+      if (dateKey) {
+        activeDates.add(dateKey);
+        if (todayStr && dateKey === todayStr) {
+          const visitSec = Math.max(0, Math.floor(Number(rec.currentVisitSeconds || 0)));
+          todayConnectedSeconds += visitSec > 0 ? Math.min(sec, visitSec) : sec;
+        }
+      }
+    }
+
+    const isHost = String(room.hostUserId || "") === uid;
+    const displayTitle = isOneOnOneCallMode(room.mode)
+      ? (isHost ? room.targetName : room.hostName) || room.title || "Bornoza Talk"
+      : room.title || "Bornoza Talk";
+
+    recentSessions.push({
+      roomId: String(room._id || room.id || ""),
+      mode: room.mode || "direct",
+      title: displayTitle,
+      topic: room.topic || "",
+      connectedSeconds: sec,
+      talkCount: count,
+      connectedAt: ts ? new Date(ts).toISOString() : "",
+    });
+  }
+
+  recentSessions.sort((a, b) => Date.parse(b.connectedAt || 0) - Date.parse(a.connectedAt || 0));
+
+  return {
+    sessions,
+    connectedSeconds,
+    connectedMinutes: Math.floor(connectedSeconds / 60),
+    todayConnectedSeconds,
+    todayConnectedMinutes: Math.floor(todayConnectedSeconds / 60),
+    activeDates,
+    recentSessions,
+  };
+}

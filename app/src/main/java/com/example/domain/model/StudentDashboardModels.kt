@@ -25,6 +25,9 @@ data class StudentDashboardStats(
     val readingMinutes: Int = 0,
     val videoCallSessions: Int = 0,
     val videoCallMinutes: Int = 0,
+    val videoCallSeconds: Int = 0,
+    val listeningCompleted: Int = 0,
+    val listeningTotal: Int = 0,
     val todayActiveMinutes: Int = 0,
     val todayGoalProgressPercent: Int = 0,
     val purchasedCoursesCount: Int = 0
@@ -67,6 +70,7 @@ data class WeeklyActivityDay(
     val speakingActive: Boolean,
     val vocabularyActive: Boolean,
     val readingActive: Boolean = false,
+    val listeningActive: Boolean = false,
     val practiceActive: Boolean,
     val videoCallActive: Boolean = false
 )
@@ -159,6 +163,7 @@ data class ModuleLevelProgressSummary(
     val nextTierMinPercent: Int? = 10,
     val completedLevelsCount: Int = 0,
     val activeLevelsCount: Int = 0,
+    val activeLevel: String = "A1",
     val levels: List<CefrLevelProgressItem> = emptyList()
 )
 
@@ -196,6 +201,10 @@ data class StudentLevelProgressData(
     val patterns: ModuleLevelProgressSummary = ModuleLevelProgressSummary(
         moduleKey = "patterns",
         title = "Sentence Patterns"
+    ),
+    val listening: ModuleLevelProgressSummary = ModuleLevelProgressSummary(
+        moduleKey = "listening",
+        title = "Listening"
     ),
     val earnedBadges: List<EarnedBadgeItem> = emptyList()
 )

@@ -7,6 +7,7 @@ import {
   dispatchIncomingCallPush,
   isUserActivelyInAnotherRoom,
   joinRoomDocument,
+  recordRoomConnectedTime,
   serializeCallRoom,
   userBadgeLabel,
 } from "@/lib/callHelpers";
@@ -126,6 +127,10 @@ async function startRandomCall(userDoc, body = {}) {
       (prevRoom.status === "ringing" || prevRoom.status === "active") &&
       (String(prevRoom.hostUserId) === uid || String(prevRoom.targetUserId) === uid)
     ) {
+      recordRoomConnectedTime(prevRoom, userDoc._id, body?.previousConnectedSeconds, {
+        now,
+        allowEndedGraceMs: 120_000,
+      });
       const remaining = (prevRoom.participants || []).filter((p) => String(p.userId) !== uid);
       if (remaining.length > 0) {
         await CallSignal.insertMany(

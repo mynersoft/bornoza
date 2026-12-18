@@ -218,6 +218,13 @@ class StudentDashboardRepository(
                     readingMinutes = statsObj.optInt("readingMinutes", 0),
                     videoCallSessions = statsObj.optInt("videoCallSessions", 0),
                     videoCallMinutes = statsObj.optInt("videoCallMinutes", 0),
+                    videoCallSeconds = if (statsObj.has("videoCallSeconds")) {
+                        statsObj.optInt("videoCallSeconds", 0).coerceAtLeast(0)
+                    } else {
+                        statsObj.optInt("videoCallMinutes", 0).coerceAtLeast(0) * 60
+                    },
+                    listeningCompleted = statsObj.optInt("listeningCompleted", 0),
+                    listeningTotal = statsObj.optInt("listeningTotal", 0),
                     todayActiveMinutes = statsObj.optInt("todayActiveMinutes", 0),
                     todayGoalProgressPercent = statsObj.optInt("todayGoalProgressPercent", 0),
                     purchasedCoursesCount = statsObj.optInt("purchasedCoursesCount", purchasedList.size)
@@ -236,6 +243,7 @@ class StudentDashboardRepository(
                         speakingActive = d.optBoolean("speakingActive", false),
                         vocabularyActive = d.optBoolean("vocabularyActive", false),
                         readingActive = d.optBoolean("readingActive", false),
+                        listeningActive = d.optBoolean("listeningActive", false),
                         practiceActive = d.optBoolean("practiceActive", false),
                         videoCallActive = d.optBoolean("videoCallActive", false)
                     )
@@ -348,6 +356,7 @@ class StudentDashboardRepository(
                 vocabulary = parseModuleLevelSummary(modulesObj?.optJSONObject("vocabulary"), "vocabulary", "Vocabulary"),
                 reading = parseModuleLevelSummary(modulesObj?.optJSONObject("reading"), "reading", "Reading Practice"),
                 patterns = parseModuleLevelSummary(modulesObj?.optJSONObject("patterns"), "patterns", "Sentence Patterns"),
+                listening = parseModuleLevelSummary(modulesObj?.optJSONObject("listening"), "listening", "Listening"),
                 earnedBadges = badges
             )
         }
@@ -401,6 +410,10 @@ class StudentDashboardRepository(
                 },
                 completedLevelsCount = levels.count { it.total > 0 && it.completed >= it.total },
                 activeLevelsCount = levels.count { it.total > 0 },
+                activeLevel = obj.optString("activeLevel").takeIf { it.isNotBlank() && it != "null" }
+                    ?: levels.lastOrNull { it.completed > 0 }?.level
+                    ?: levels.firstOrNull { it.total > 0 }?.level
+                    ?: "A1",
                 levels = levels
             )
         }

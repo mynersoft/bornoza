@@ -109,6 +109,7 @@ export function ListeningPage() {
       }),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["user", uid, "listening"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
       setBanner({
         tone: "success",
         message: res?.completed ? "Marked as watched." : "Removed from watched list.",

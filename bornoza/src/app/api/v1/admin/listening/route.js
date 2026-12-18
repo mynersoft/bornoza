@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { connectDB } from "@/lib/connectDB";
+import { connectDB, invalidateServerCache } from "@/lib/connectDB";
 import {
   NO_STORE_HEADERS,
   readJsonBody,
@@ -109,6 +109,8 @@ export async function POST(req) {
       ...value,
       createdByUid: coercePlainString(auth.adminUid, 128) || null,
     });
+    invalidateServerCache("catalog:level-totals");
+    invalidateServerCache("catalog:listening-count");
 
     return NextResponse.json(
       {

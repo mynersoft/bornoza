@@ -174,6 +174,60 @@ class StudentDashboardTest {
     }
 
     @Test
+    fun `parseDashboardData parses listening progress, listeningActive, activeLevel, and videoCallSeconds`() {
+        val listeningMod = JSONObject()
+            .put("moduleKey", "listening")
+            .put("title", "Listening")
+            .put("total", 10)
+            .put("completed", 3)
+            .put("percent", 30)
+            .put("activeLevel", "A2")
+            .put(
+                "levels",
+                JSONArray()
+                    .put(JSONObject().put("level", "A1").put("total", 5).put("completed", 1).put("percent", 20))
+                    .put(JSONObject().put("level", "A2").put("total", 5).put("completed", 2).put("percent", 40))
+            )
+
+        val root = JSONObject()
+            .put(
+                "stats",
+                JSONObject()
+                    .put("videoCallSessions", 2)
+                    .put("videoCallMinutes", 3)
+                    .put("videoCallSeconds", 195)
+                    .put("listeningCompleted", 3)
+                    .put("listeningTotal", 10)
+            )
+            .put(
+                "weeklyActivity",
+                JSONArray().put(
+                    JSONObject()
+                        .put("date", "2026-12-11")
+                        .put("dayNumber", "11")
+                        .put("dayShort", "Fri")
+                        .put("isToday", true)
+                        .put("listeningActive", true)
+                )
+            )
+            .put(
+                "levelProgress",
+                JSONObject().put("modules", JSONObject().put("listening", listeningMod))
+            )
+
+        val parsed = StudentDashboardRepository.parseDashboardData(root)
+        assertEquals(2, parsed.stats.videoCallSessions)
+        assertEquals(3, parsed.stats.videoCallMinutes)
+        assertEquals(195, parsed.stats.videoCallSeconds)
+        assertEquals(3, parsed.stats.listeningCompleted)
+        assertEquals(10, parsed.stats.listeningTotal)
+        assertTrue(parsed.weeklyActivity.first().listeningActive)
+        assertEquals("A2", parsed.levelProgress.listening.activeLevel)
+        assertEquals(30, parsed.levelProgress.listening.overallPercent)
+        assertEquals(2, parsed.levelProgress.listening.levels.size)
+    }
+
+    @Test
     fun `pattern activePatternSequence filters by both category and CEFR level`() {
         val sample = listOf(
             PatternSummary("1", "P1", "M1", "Daily", false, 1, 2, level = "A1"),

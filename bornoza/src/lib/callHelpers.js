@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 import {
+  MAX_CALL_VISIT_CLOCK_SKEW_SECONDS,
+  MAX_CONNECTED_CALL_SECONDS,
+  applyConnectedSecondsToTalkRecords,
   buildCallEndedPushPayload,
   buildCallInvitePushPayload,
   buildClientJoinTransportConfig,
@@ -94,6 +97,113 @@ export function isRoomMemberOrInvited(room, userIdStr) {
   if ((room.invitedUserIds || []).some((id) => String(id) === userIdStr)) return true;
   if ((room.participants || []).some((p) => String(p.userId) === userIdStr)) return true;
   return false;
+}
+
+const UNCONNECTED_STATUS_SET = new Set(["ringing", "missed", "declined"]);
+const UNCONNECTED_REASON_SET = new Set(["cancelled", "declined", "no_answer"]);
+
+export function recordRoomConnectedTime(
+  room,
+  userId,
+  reportedSeconds,
+  { now = new Date(), allowEndedGraceMs = 120_000 } = {}
+) {
+  if (!room || !userId) return { updated: false, deltaSeconds: 0 };
+  const rawNum = Number(reportedSeconds);
+  if (!Number.isFinite(rawNum) || rawNum < 1) return { updated: false, deltaSeconds: 0 };
+
+  const status = String(room.status || "").toLowerCase();
+  const endedReason = String(room.endedReason || "").toLowerCase();
+  if (UNCONNECTED_STATUS_SET.has(status) || UNCONNECTED_REASON_SET.has(endedReason)) {
+    return { updated: false, deltaSeconds: 0 };
+  }
+
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const nowMs = nowDate.getTime();
+  const uid = String(userId);
+  const participants = Array.isArray(room.participants) ? room.participants : [];
+  const participant = participants.find((p) => String(p?.userId || "") === uid);
+  const existingRec = (Array.isArray(room.talkRecords) ? room.talkRecords : []).find(
+    (entry) => String(entry?.userId || "") === uid
+  );
+  const isEnded = status === "ended";
+
+  if (isEnded) {
+    const endedMs = room.endedAt ? new Date(room.endedAt).getTime() : 0;
+    if (!endedMs || !Number.isFinite(endedMs) || nowMs - endedMs > allowEndedGraceMs) {
+      return { updated: false, deltaSeconds: 0 };
+    }
+    if (!room.everConnected) {
+      return { updated: false, deltaSeconds: 0 };
+    }
+    if (!participant && !existingRec && !isRoomMemberOrInvited(room, uid)) {
+      return { updated: false, deltaSeconds: 0 };
+    }
+  } else {
+    if (!participant) return { updated: false, deltaSeconds: 0 };
+    if (!room.everConnected && participants.length < 2) {
+      return { updated: false, deltaSeconds: 0 };
+    }
+    if (participants.length >= 2) {
+      room.everConnected = true;
+      if (!room.connectedAt) room.connectedAt = nowDate;
+    }
+  }
+
+  const visitId = isOneOnOneCallMode(room.mode)
+    ? String(room._id)
+    : participant?.joinedAt
+      ? String(new Date(participant.joinedAt).getTime())
+      : existingRec?.currentVisitId || String(room._id);
+
+  const joinedMs = participant?.joinedAt ? new Date(participant.joinedAt).getTime() : NaN;
+  const connectedAtMs = room.connectedAt ? new Date(room.connectedAt).getTime() : NaN;
+  const startedAtMs = room.startedAt ? new Date(room.startedAt).getTime() : NaN;
+  let anchorMs = NaN;
+  if (Number.isFinite(joinedMs) && Number.isFinite(connectedAtMs)) {
+    anchorMs = Math.max(joinedMs, connectedAtMs);
+  } else if (Number.isFinite(joinedMs)) {
+    anchorMs = joinedMs;
+  } else if (Number.isFinite(connectedAtMs)) {
+    anchorMs = connectedAtMs;
+  } else if (Number.isFinite(startedAtMs)) {
+    anchorMs = startedAtMs;
+  }
+
+  const endCapMs =
+    isEnded && room.endedAt && Number.isFinite(new Date(room.endedAt).getTime())
+      ? Math.min(nowMs, new Date(room.endedAt).getTime())
+      : nowMs;
+  const maxVisitSeconds = Number.isFinite(anchorMs)
+    ? Math.max(
+        0,
+        Math.min(
+          MAX_CONNECTED_CALL_SECONDS,
+          Math.ceil(Math.max(0, endCapMs - anchorMs) / 1000) + MAX_CALL_VISIT_CLOCK_SKEW_SECONDS
+        )
+      )
+    : MAX_CONNECTED_CALL_SECONDS;
+
+  const result = applyConnectedSecondsToTalkRecords(room.talkRecords || [], {
+    userId,
+    visitId,
+    reportedSeconds: rawNum,
+    maxVisitSeconds,
+    now: nowDate,
+  });
+
+  if (!result.updated) {
+    return { updated: false, deltaSeconds: 0 };
+  }
+
+  room.talkRecords = result.records;
+  room.everConnected = true;
+  if (!room.connectedAt) room.connectedAt = nowDate;
+  room.connectedSeconds = Math.max(
+    Number(room.connectedSeconds || 0),
+    Number(result.record?.connectedSeconds || 0)
+  );
+  return { updated: true, deltaSeconds: result.deltaSeconds };
 }
 
 export async function hydrateRoomMembersMap(rooms = []) {
@@ -467,6 +577,10 @@ export async function joinRoomDocument(userDoc, room, { audioMuted = false, vide
   if (isOneOnOneCallMode(room.mode) && room.status === "ringing" && String(room.targetUserId) === uid) {
     room.status = "active";
     room.startedAt = now;
+  }
+  if (room.participants.length >= 2) {
+    room.everConnected = true;
+    if (!room.connectedAt) room.connectedAt = now;
   }
 
   await room.save();

@@ -143,4 +143,50 @@ test("Backend models, helpers, and App Router routes wire UserLevelProgress and 
   assert.match(patternProgressRoute, /export async function POST\b/);
   assert.match(patternsImportRoute, /defaultLevel/);
   assert.match(patternsImportRoute, /export async function POST\b/);
+
+  const listeningCompleteRoute = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/v1/listening/[id]/complete/route.js"),
+    "utf8"
+  );
+  assert.match(levelModel, /listening:\s*\{\s*type:\s*ModuleLevelSummarySchema/);
+  assert.match(studentHelper, /listeningTotals/);
+  assert.match(studentHelper, /listeningActive/);
+  assert.match(listeningCompleteRoute, /syncUserLevelProgress/);
 });
+
+test("computeStudentLevelProgress includes listening module, activeLevel, and version 2", () => {
+  const summary = computeStudentLevelProgress({
+    vocabulary: {
+      totalsByLevel: [{ _id: "A1", total: 20 }],
+      completedByLevel: [{ _id: "A1", completed: 2 }],
+    },
+    reading: {
+      totalsByLevel: [{ _id: "A1", total: 10 }],
+      completedByLevel: [{ _id: "A1", completed: 5 }],
+    },
+    patterns: {
+      totalsByLevel: [{ _id: "B1", total: 10 }],
+      completedByLevel: [{ _id: "B1", completed: 0 }],
+    },
+    listening: {
+      totalsByLevel: [
+        { _id: "A1", total: 4 },
+        { _id: "A2", total: 5 },
+      ],
+      completedByLevel: [{ _id: "A2", completed: 2 }],
+    },
+  });
+
+  assert.equal(summary.version, 2);
+  assert.equal(summary.modules.vocabulary.activeLevel, "A1");
+  assert.equal(summary.modules.vocabulary.percent, 10);
+  assert.equal(summary.modules.patterns.activeLevel, "B1");
+  assert.equal(summary.modules.listening.title, "Listening");
+  assert.equal(summary.modules.listening.activeLevel, "A2");
+  assert.equal(summary.modules.listening.completed, 2);
+  assert.equal(summary.modules.listening.total, 9);
+  assert.equal(summary.modules.listening.percent, 22);
+  // (10 + 50 + 0 + 22) / 4 = 20.5 -> 21%
+  assert.equal(summary.overallRank.averagePercent, 21);
+});
+

@@ -77,6 +77,7 @@ class CallRepository {
     suspend fun startRandomCall(
         excludeUserIds: List<String> = emptyList(),
         previousRoomId: String? = null,
+        previousConnectedSeconds: Int = 0,
         topic: String = "Random 1-on-1 English Practice",
         audioMuted: Boolean = false,
         videoEnabled: Boolean = true,
@@ -90,6 +91,9 @@ class CallRepository {
             .put("excludeUserIds", JSONArray(excludeUserIds.distinct()))
         if (!previousRoomId.isNullOrBlank()) {
             payload.put("previousRoomId", previousRoomId)
+            if (previousConnectedSeconds > 0) {
+                payload.put("previousConnectedSeconds", previousConnectedSeconds)
+            }
         }
         try {
             val data = requestJson("POST", "/api/calls/random", payload)
@@ -330,8 +334,15 @@ class CallRepository {
         }
     }
 
-    suspend fun leaveRoom(roomId: String, endRoom: Boolean = false): Result<Unit> = safeCall {
+    suspend fun leaveRoom(
+        roomId: String,
+        endRoom: Boolean = false,
+        connectedSeconds: Int = 0
+    ): Result<Unit> = safeCall {
         val payload = JSONObject().put("endRoom", endRoom)
+        if (connectedSeconds > 0) {
+            payload.put("connectedSeconds", connectedSeconds)
+        }
         requestJson("POST", "/api/calls/rooms/$roomId/leave", payload).let { }
     }
 
@@ -339,7 +350,8 @@ class CallRepository {
         roomId: String,
         afterIso: String? = null,
         audioMuted: Boolean? = null,
-        videoEnabled: Boolean? = null
+        videoEnabled: Boolean? = null,
+        connectedSeconds: Int = 0
     ): Result<CallRoomPollResult> = safeCall {
         val q = buildString {
             val parts = mutableListOf<String>()
@@ -351,6 +363,9 @@ class CallRepository {
             }
             if (videoEnabled != null) {
                 parts += "videoEnabled=${if (videoEnabled) "1" else "0"}"
+            }
+            if (connectedSeconds > 0) {
+                parts += "connectedSeconds=$connectedSeconds"
             }
             if (parts.isNotEmpty()) {
                 append("?").append(parts.joinToString("&"))

@@ -4,6 +4,7 @@ import {
   cleanupStaleCalls,
   hydrateRoomMembersMap,
   isRoomMemberOrInvited,
+  recordRoomConnectedTime,
   serializeCallRoom,
 } from "@/lib/callHelpers";
 import { isOneOnOneCallMode } from "@/lib/callProvider";
@@ -19,7 +20,7 @@ export const maxDuration = 30;
 async function pollCallRoomState(
   userDoc,
   roomIdRaw,
-  { afterIso, audioMuted, videoEnabled } = {}
+  { afterIso, audioMuted, videoEnabled, connectedSeconds } = {}
 ) {
   await cleanupStaleCalls();
   const roomId = assertCallObjectId(roomIdRaw, "roomId");
@@ -48,6 +49,16 @@ async function pollCallRoomState(
       room.participants[idx].videoEnabled = videoEnabled;
     }
     modified = true;
+  }
+
+  if (Number(connectedSeconds) >= 1) {
+    const recorded = recordRoomConnectedTime(room, userDoc._id, connectedSeconds, {
+      now,
+      allowEndedGraceMs: 120_000,
+    });
+    if (recorded.updated) {
+      modified = true;
+    }
   }
 
   // Prune stale participants inside this room immediately
@@ -109,6 +120,8 @@ export async function GET(request, context) {
       const afterIso = searchParams.get("after") || undefined;
       const mutedParam = searchParams.get("audioMuted");
       const videoParam = searchParams.get("videoEnabled");
+      const connectedParam = searchParams.get("connectedSeconds");
+      const connectedSeconds = connectedParam === null ? undefined : Number(connectedParam);
 
       const data = await pollCallRoomState(user, id, {
         afterIso,
@@ -116,6 +129,7 @@ export async function GET(request, context) {
           mutedParam === null ? undefined : mutedParam === "1" || mutedParam === "true",
         videoEnabled:
           videoParam === null ? undefined : videoParam !== "0" && videoParam !== "false",
+        connectedSeconds,
       });
       return ok(data);
 

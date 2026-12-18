@@ -133,7 +133,9 @@ export function CallSessionProvider({ children }) {
   const randomAttemptCounterRef = useRef(0);
   const peerEverJoinedRef = useRef(false);
   const ringStartedAtRef = useRef(0);
-  const connectedSinceMsRef = useRef(null);
+  const connectedAccumMsRef = useRef(0);
+  const connectedSpanStartMsRef = useRef(null);
+  const lastSyncedConnectedSecRef = useRef(0);
   const pendingExpandRoomIdRef = useRef(null);
 
   useEffect(() => {
@@ -273,6 +275,26 @@ export function CallSessionProvider({ children }) {
     });
   }, []);
 
+  const getConnectedSeconds = useCallback(() => {
+    const liveMs = connectedSpanStartMsRef.current !== null
+      ? Math.max(0, Date.now() - connectedSpanStartMsRef.current)
+      : 0;
+    return Math.max(0, Math.floor((connectedAccumMsRef.current + liveMs) / 1000));
+  }, []);
+
+  const recomputeConnectionState = useCallback(() => {
+    let anyConnected = false;
+    let anyReconnecting = false;
+    peersRef.current.forEach((peer) => {
+      const st = peer.connectionState;
+      if (st === "connected") anyConnected = true;
+      else if (st === "disconnected" || st === "failed") anyReconnecting = true;
+    });
+    if (anyConnected) setConnectionState("connected");
+    else if (anyReconnecting) setConnectionState("reconnecting");
+    else setConnectionState("connecting");
+  }, []);
+
   const closeSinglePeer = useCallback((peerUserId) => {
     const dc = dataChannelsRef.current.get(peerUserId);
     if (dc) {
@@ -304,7 +326,8 @@ export function CallSessionProvider({ children }) {
       delete copy[peerUserId];
       return copy;
     });
-  }, []);
+    recomputeConnectionState();
+  }, [recomputeConnectionState]);
 
   const closePeersOnly = useCallback(() => {
     Array.from(peersRef.current.keys()).forEach((peerId) => closeSinglePeer(peerId));
@@ -315,7 +338,9 @@ export function CallSessionProvider({ children }) {
     setRemoteStreams({});
     seenSignalsRef.current.clear();
     lastSignalIsoRef.current = undefined;
-    connectedSinceMsRef.current = null;
+    connectedAccumMsRef.current = 0;
+    connectedSpanStartMsRef.current = null;
+    lastSyncedConnectedSecRef.current = 0;
     setElapsedSeconds(0);
     setConnectionState("connecting");
   }, [closeSinglePeer]);
@@ -331,7 +356,15 @@ export function CallSessionProvider({ children }) {
   }, [broadcastDataControl, closePeersOnly]);
 
   const finishCallLocally = useCallback(
-    (notice) => {
+    (notice, { skipFlush = false } = {}) => {
+      const room = activeRoomRef.current;
+      const connectedSec = getConnectedSeconds();
+      const shouldFlush =
+        !skipFlush &&
+        room &&
+        connectedSec > lastSyncedConnectedSecRef.current &&
+        !((room.mode === "direct" || room.mode === "random") && room.status === "ringing");
+
       isRandomSessionRef.current = false;
       randomQueueWaitingRef.current = false;
       setRandomQueueWaiting(false);
@@ -344,6 +377,20 @@ export function CallSessionProvider({ children }) {
       setIsMinimized(false);
       setElapsedSeconds(0);
       if (notice) setBanner(notice);
+
+      if (shouldFlush) {
+        void apiRequest(`/api/calls/rooms/${room.id}/leave`, {
+          method: "POST",
+          body: { connectedSeconds: connectedSec },
+          keepalive: true,
+        })
+          .catch(() => {})
+          .finally(() => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+          });
+      } else if (connectedSec > 0) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.callLobby(uid) });
       if (pathname.startsWith("/random-video-call") && getRoomParamFromBrowser()) {
         router.replace("/random-video-call");
@@ -351,33 +398,43 @@ export function CallSessionProvider({ children }) {
         router.replace("/bornoza-talk");
       }
     },
-    [cleanupMediaAndPeers, pathname, router, uid]
+    [cleanupMediaAndPeers, getConnectedSeconds, pathname, router, uid]
   );
+
+  const hasRemoteParticipant = Boolean(activeRoom?.participants?.some((p) => !p.isSelf));
+  const isActivelyConnected = Boolean(activeRoom && hasRemoteParticipant && connectionState === "connected");
 
   useEffect(() => {
     if (!activeRoom) {
+      connectedAccumMsRef.current = 0;
+      connectedSpanStartMsRef.current = null;
       setElapsedSeconds(0);
-      return;
+      return undefined;
     }
-    const hasPeer = activeRoom.participants.some((p) => !p.isSelf);
-    const isGroup = activeRoom.mode === "group_public" || activeRoom.mode === "group_private";
-    if (!isGroup && !hasPeer && connectionState !== "connected") {
-      setElapsedSeconds(0);
-      return;
+    if (!isActivelyConnected) {
+      if (connectedSpanStartMsRef.current !== null) {
+        connectedAccumMsRef.current += Math.max(0, Date.now() - connectedSpanStartMsRef.current);
+        connectedSpanStartMsRef.current = null;
+      }
+      setElapsedSeconds(Math.floor(connectedAccumMsRef.current / 1000));
+      return undefined;
     }
-    if (!connectedSinceMsRef.current) {
-      connectedSinceMsRef.current = activeRoom.startedAt
-        ? Date.parse(activeRoom.startedAt) || Date.now()
-        : Date.now();
+    if (connectedSpanStartMsRef.current === null) {
+      connectedSpanStartMsRef.current = Date.now();
     }
     const update = () => {
-      const base = connectedSinceMsRef.current || Date.now();
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - base) / 1000)));
+      setElapsedSeconds(getConnectedSeconds());
     };
     update();
     const timer = window.setInterval(update, 1000);
-    return () => window.clearInterval(timer);
-  }, [activeRoom?.id, activeRoom?.mode, activeRoom?.startedAt, activeRoom?.participants.length, connectionState]);
+    return () => {
+      window.clearInterval(timer);
+      if (connectedSpanStartMsRef.current !== null) {
+        connectedAccumMsRef.current += Math.max(0, Date.now() - connectedSpanStartMsRef.current);
+        connectedSpanStartMsRef.current = null;
+      }
+    };
+  }, [activeRoom?.id, isActivelyConnected, getConnectedSeconds]);
 
   const ensureLocalMedia = useCallback(async (wantVideo) => {
     const existing = localStreamRef.current;
@@ -591,15 +648,10 @@ export function CallSessionProvider({ children }) {
 
       pc.onconnectionstatechange = () => {
         const st = pc.connectionState;
+        recomputeConnectionState();
         if (st === "connected") {
-          setConnectionState("connected");
           void tunePeerSenders(pc);
-        } else if (st === "connecting" || st === "new") {
-          setConnectionState("connecting");
-        } else if (st === "disconnected") {
-          setConnectionState("reconnecting");
         } else if (st === "failed") {
-          setConnectionState("reconnecting");
           if (selfId && selfId < peerUserId) {
             pc.restartIce();
             pc.createOffer({ iceRestart: true })
@@ -622,7 +674,7 @@ export function CallSessionProvider({ children }) {
       peersRef.current.set(peerUserId, pc);
       return pc;
     },
-    [wireDataChannel]
+    [recomputeConnectionState, wireDataChannel]
   );
 
   const enterCallRoom = useCallback(
@@ -728,6 +780,7 @@ export function CallSessionProvider({ children }) {
   const leaveCall = useCallback(
     async (endForAll = false) => {
       const room = activeRoomRef.current;
+      const connectedSec = getConnectedSeconds();
       isRandomSessionRef.current = false;
       randomQueueWaitingRef.current = false;
       setRandomQueueWaiting(false);
@@ -762,15 +815,22 @@ export function CallSessionProvider({ children }) {
           keepalive: true,
         }).catch(() => {});
       } else {
+        const leaveBody = {
+          ...(endForAll ? { endRoom: true } : {}),
+          ...(connectedSec > 0 ? { connectedSeconds: connectedSec } : {}),
+        };
         await apiRequest(`/api/calls/rooms/${room.id}/leave`, {
           method: "POST",
-          body: endForAll ? { endRoom: true } : {},
+          body: leaveBody,
           keepalive: true,
         }).catch(() => {});
       }
+      if (connectedSec > 0) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.callLobby(uid) });
     },
-    [cleanupMediaAndPeers, pathname, router, uid]
+    [cleanupMediaAndPeers, getConnectedSeconds, pathname, router, uid]
   );
 
   useEffect(() => {
@@ -778,6 +838,7 @@ export function CallSessionProvider({ children }) {
     const handleUnload = () => {
       const room = activeRoomRef.current;
       if (!room) return;
+      const connectedSec = getConnectedSeconds();
       const isOneOnOne = room.mode === "direct" || room.mode === "random";
       if (isOneOnOne && room.status === "ringing") {
         void apiRequest(`/api/calls/rooms/${room.id}/respond`, {
@@ -788,14 +849,14 @@ export function CallSessionProvider({ children }) {
       } else {
         void apiRequest(`/api/calls/rooms/${room.id}/leave`, {
           method: "POST",
-          body: {},
+          body: connectedSec > 0 ? { connectedSeconds: connectedSec } : {},
           keepalive: true,
         }).catch(() => {});
       }
     };
     window.addEventListener("beforeunload", handleUnload);
     return () => window.removeEventListener("beforeunload", handleUnload);
-  }, []);
+  }, [getConnectedSeconds]);
 
   useEffect(() => {
     if (!firebaseUser?.uid && (activeRoomRef.current || isSearchingRandom)) {
@@ -816,17 +877,26 @@ export function CallSessionProvider({ children }) {
     if (partner?.userId) excludedRandomIdsRef.current.add(partner.userId);
     if (room.targetUserId) excludedRandomIdsRef.current.add(room.targetUserId);
 
+    const previousConnectedSec = getConnectedSeconds();
     try {
       const res = await apiRequest("/api/calls/random", {
         method: "POST",
         body: {
           previousRoomId: room.id,
+          ...(previousConnectedSec > 0 ? { previousConnectedSeconds: previousConnectedSec } : {}),
           excludeUserIds: Array.from(excludedRandomIdsRef.current),
           topic: "Random 1-on-1 English Practice",
           audioMuted: audioMutedRef.current,
           videoEnabled: videoEnabledRef.current,
         },
       });
+      if (previousConnectedSec > 0) {
+        lastSyncedConnectedSecRef.current = Math.max(
+          lastSyncedConnectedSecRef.current,
+          previousConnectedSec
+        );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.studentDashboard(uid) });
+      }
       if (res.room) {
         await enterCallRoom(res, videoEnabledRef.current, {
           isRandom: true,
@@ -842,7 +912,7 @@ export function CallSessionProvider({ children }) {
     } finally {
       setSkipBusy(false);
     }
-  }, [enterCallRoom, finishCallLocally, skipBusy]);
+  }, [enterCallRoom, finishCallLocally, getConnectedSeconds, skipBusy, uid]);
 
   useEffect(() => {
     if (!activeRoom) return;
@@ -867,13 +937,18 @@ export function CallSessionProvider({ children }) {
         const afterQs = lastSignalIsoRef.current
           ? `&after=${encodeURIComponent(lastSignalIsoRef.current)}`
           : "";
+        const connectedSec = getConnectedSeconds();
+        const connectedQs = connectedSec > 0 ? `&connectedSeconds=${connectedSec}` : "";
         const res = await apiRequest(
           `/api/calls/rooms/${roomId}?audioMuted=${audioMutedRef.current ? "1" : "0"}&videoEnabled=${
             videoEnabledRef.current ? "1" : "0"
-          }${afterQs}`,
+          }${afterQs}${connectedQs}`,
           { signal: controller.signal }
         );
         if (cancelled) return;
+        if (connectedSec > lastSyncedConnectedSecRef.current) {
+          lastSyncedConnectedSecRef.current = connectedSec;
+        }
 
         const serverMs = Date.parse(res.serverTime);
         if (!Number.isNaN(serverMs)) {
@@ -1014,6 +1089,7 @@ export function CallSessionProvider({ children }) {
     closeSinglePeer,
     finishCallLocally,
     flushPendingIce,
+    getConnectedSeconds,
     getOrCreatePeer,
     skipRandomPartner,
   ]);

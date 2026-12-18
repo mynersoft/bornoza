@@ -7,6 +7,7 @@ import {
   requireStudent,
   serverErrorResponse,
 } from "@/lib/routeAuth";
+import { syncUserLevelProgress } from "@/lib/studentHelpers";
 import { coercePlainString } from "@/lib/youtubeUtils";
 import ListeningVideo from "@/models/ListeningVideo";
 import UserListeningProgress from "@/models/UserListeningProgress";
@@ -61,6 +62,7 @@ export async function POST(req, { params }) {
       { $set: { completed, completedAt } },
       { upsert: true, new: true }
     );
+    await syncUserLevelProgress({ userId: auth.user.firebaseUid, now: new Date() }).catch(() => null);
 
     return NextResponse.json(
       {

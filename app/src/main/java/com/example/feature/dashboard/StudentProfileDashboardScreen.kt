@@ -1,8 +1,5 @@
 package com.example.feature.dashboard
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,24 +33,19 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,7 +63,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -84,12 +75,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.BrightnessAuto
@@ -103,7 +91,6 @@ import com.example.core.ads.ReusableBannerAd
 import com.example.core.common.UiState
 import com.example.core.ui.OfflineStatusCard
 import com.example.core.ui.StudentAvatarImage
-import com.example.domain.model.CourseReportModule
 import com.example.domain.model.OverallRankSummary
 import com.example.domain.model.StreakCalendarData
 import com.example.domain.model.StudentDashboardData
@@ -131,9 +118,6 @@ private fun dashHeroMid(): Color = if (LocalIsDarkTheme.current) Color(0xFF0E211
 
 @Composable
 private fun dashEmerald(): Color = if (LocalIsDarkTheme.current) Color(0xFF34D399) else Color(0xFF0E6B3B)
-
-@Composable
-private fun dashVocabGreen(): Color = if (LocalIsDarkTheme.current) Color(0xFF4ADE80) else Color(0xFF15803D)
 
 @Composable
 private fun dashPatternsPurple(): Color = if (LocalIsDarkTheme.current) Color(0xFFC084FC) else Color(0xFF7C3AED)
@@ -184,7 +168,6 @@ fun StudentProfileDashboardScreen(
     var showStreakCalendar by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var selectedSectionFilter by remember { mutableStateOf(UnifiedProgressFilter.ALL) }
-    val expandedModules = remember { mutableStateMapOf<String, Boolean>() }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -347,31 +330,17 @@ fun StudentProfileDashboardScreen(
 
                         if (showProgress) {
                             item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(10.dp)
-                                        .background(dashBandBg())
-                                )
-                            }
-
-                            item {
-                                LearningReportOverviewSection(data = data)
-                            }
-
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(10.dp)
-                                        .background(dashBandBg())
-                                )
-                            }
-
-                            item {
-                                CefrDesignationsAndLevelsSection(
+                                CompactSkillProgressSection(
                                     levelProgress = data.levelProgress,
                                     onOpenModuleRoute = onNavigateRoute
+                                )
+                            }
+
+                            item {
+                                BornozaTalkProgressCard(
+                                    sessions = data.stats.videoCallSessions,
+                                    connectedSeconds = data.stats.videoCallSeconds,
+                                    onOpenTalk = { onNavigateRoute("calls") }
                                 )
                             }
                         }
@@ -430,46 +399,6 @@ fun StudentProfileDashboardScreen(
                             }
                         }
 
-                        if (showProgress) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(10.dp)
-                                        .background(dashBandBg())
-                                )
-                            }
-
-                            item {
-                                ReadingReportSection(
-                                    report = data.readingReport,
-                                    onOpenReading = { onNavigateRoute("reading") }
-                                )
-                            }
-                        }
-
-                        if (showProgress || showCourses) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(10.dp)
-                                        .background(dashBandBg())
-                                )
-                            }
-
-                            item {
-                                CourseReportSection(
-                                    overallPercent = data.courseReport.overallPercent,
-                                    modules = data.courseReport.modules,
-                                    expandedMap = expandedModules,
-                                    onToggleModule = { key ->
-                                        expandedModules[key] = !(expandedModules[key] ?: false)
-                                    },
-                                    onOpenModule = onNavigateRoute
-                                )
-                            }
-                        }
 
                         item {
                             Box(
@@ -865,26 +794,26 @@ private fun ProfileHeaderSection(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .clickable(onClick = onEditProfile)
         ) {
-            Box(modifier = Modifier.size(88.dp)) {
+            Box(modifier = Modifier.size(64.dp)) {
                 StudentAvatarImage(
                     photoUrl = avatarUrl,
                     contentDescription = "$name profile avatar",
                     modifier = Modifier
-                        .size(86.dp)
+                        .size(62.dp)
                         .clip(CircleShape)
                         .border(2.dp, circleBtnBg, CircleShape)
                 )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 3.dp, bottom = 3.dp)
-                        .size(16.dp)
+                        .padding(end = 2.dp, bottom = 2.dp)
+                        .size(14.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF16A34A))
                         .border(2.dp, circleBtnBg, CircleShape)
@@ -906,7 +835,7 @@ private fun ProfileHeaderSection(
                 if (subtitle.isNotBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = dashTextMuted(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -915,56 +844,7 @@ private fun ProfileHeaderSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // 2x2 Summary Metrics Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            InlineStatMetric(
-                icon = Icons.Filled.LocalFireDepartment,
-                iconTint = FlameOrange,
-                valueText = "$streakDays-day",
-                labelText = "streak",
-                modifier = Modifier.weight(1f)
-            )
-            InlineStatMetric(
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
-                iconTint = dashVocabGreen(),
-                valueText = "$vocabCount",
-                labelText = "vocabulary",
-                modifier = Modifier.weight(1f)
-            )
-        }
-
         Spacer(modifier = Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            InlineStatMetric(
-                icon = Icons.Filled.GraphicEq,
-                iconTint = dashPatternsPurple(),
-                valueText = "$patternsCount",
-                labelText = "patterns",
-                modifier = Modifier.weight(1f)
-            )
-            InlineStatMetric(
-                icon = Icons.Filled.AutoStories,
-                iconTint = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
-                valueText = "$readingCount",
-                labelText = if (readingMinutes > 0) "read (${readingMinutes}m)" else "passages",
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
 
         OutlinedButton(
             onClick = onOpenStreakCalendar,
@@ -976,65 +856,45 @@ private fun ProfileHeaderSection(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(48.dp)
                 .minimumInteractiveComponentSize()
                 .testTag("view_streak_calendar_button")
         ) {
             Icon(
+                imageVector = Icons.Filled.LocalFireDepartment,
+                contentDescription = null,
+                tint = FlameOrange,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "$streakDays-day streak",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = dashTextPrimary()
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
                 imageVector = Icons.Outlined.EventAvailable,
                 contentDescription = null,
                 tint = dashEmerald(),
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(17.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = "View Streak Calendar",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = dashEmerald()
+                color = dashEmerald(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
     }
 }
 
-@Composable
-private fun InlineStatMetric(
-    icon: ImageVector,
-    iconTint: Color,
-    valueText: String,
-    labelText: String,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(7.dp))
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = dashTextPrimary())) {
-                    append(valueText)
-                }
-                append(" ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = dashTextMuted())) {
-                    append(labelText)
-                }
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
 
 @Composable
 private fun LearningActivitySection(
@@ -1088,6 +948,13 @@ private fun LearningActivitySection(
         )
         Spacer(modifier = Modifier.height(14.dp))
         ActivityMatrixRow(
+            icon = Icons.Filled.Headphones,
+            iconTint = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
+            label = "Listening",
+            activeList = weeklyActivity.map { it.listeningActive }
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        ActivityMatrixRow(
             icon = Icons.Filled.CheckCircle,
             iconTint = dashAmber(),
             label = "Practice",
@@ -1096,7 +963,7 @@ private fun LearningActivitySection(
         Spacer(modifier = Modifier.height(14.dp))
         ActivityMatrixRow(
             icon = Icons.Filled.Videocam,
-            iconTint = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
+            iconTint = if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5),
             label = "Bornoza Talk",
             activeList = weeklyActivity.map { it.videoCallActive }
         )
@@ -1220,145 +1087,6 @@ private fun ActivityMatrixRow(
     }
 }
 
-@Composable
-private fun CourseReportSection(
-    overallPercent: Int,
-    modules: List<CourseReportModule>,
-    expandedMap: MutableMap<String, Boolean>,
-    onToggleModule: (String) -> Unit,
-    onOpenModule: (String) -> Unit
-) {
-    val isDark = LocalIsDarkTheme.current
-    val visibleModules = remember(modules) {
-        modules.filterNot { it.key == "speaking" || it.route == "speaking" }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(dashBg())
-            .padding(horizontal = 20.dp, vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "Course Report",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = dashTextPrimary()
-        )
-        Text(
-            text = "Overall $overallPercent% completed",
-            style = MaterialTheme.typography.bodySmall,
-            color = dashTextMuted()
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        visibleModules.forEach { mod ->
-            val isExpanded = expandedMap[mod.key] == true
-            val (icon, iconTint, iconBg) = when (mod.key) {
-                "vocabulary" -> Triple(Icons.Filled.Style, dashEmerald(), if (isDark) Color(0xFF133A29) else Color(0xFFE6F4EC))
-                "patterns" -> Triple(Icons.Filled.GraphicEq, dashPatternsPurple(), if (isDark) Color(0xFF321B4D) else Color(0xFFF3E8FF))
-                "reading" -> Triple(Icons.Filled.AutoStories, dashEmerald(), if (isDark) Color(0xFF133A29) else Color(0xFFE6F4EC))
-                "courses" -> Triple(Icons.Filled.School, if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7), if (isDark) Color(0xFF122B3F) else Color(0xFFE0F2FE))
-                "video_calls" -> Triple(Icons.Filled.Videocam, if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48), if (isDark) Color(0xFF3A1824) else Color(0xFFFFE4E6))
-                else -> Triple(Icons.Filled.Forum, if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E), if (isDark) Color(0xFF133A36) else Color(0xFFCCFBF1))
-            }
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = dashCard(),
-                border = BorderStroke(1.dp, dashBorder()),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { onToggleModule(mod.key) }
-                    .testTag("course_report_card_${mod.key}")
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(iconBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = iconTint,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = mod.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = dashTextPrimary(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = "${mod.percent}%",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = dashTextMuted()
-                        )
-                        Icon(
-                            imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                            contentDescription = if (isExpanded) "Collapse" else "Expand",
-                            tint = dashTextMuted()
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = isExpanded,
-                        enter = expandVertically(),
-                        exit = shrinkVertically()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            HorizontalDivider(color = dashBorder())
-                            Text(
-                                text = mod.summary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = dashTextMuted()
-                            )
-                            Button(
-                                onClick = { onOpenModule(mod.route) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isDark) Color(0xFF10B981) else Color(0xFF0E6B3B),
-                                    contentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Text("Continue ${mod.title.substringBefore(" ·")}")
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun StreakCalendarDialog(

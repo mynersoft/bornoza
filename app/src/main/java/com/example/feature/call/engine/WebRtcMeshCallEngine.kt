@@ -335,6 +335,8 @@ class WebRtcMeshCallEngine(
                     CallConnectionPhase.CONNECTED
                 remoteIds.isNotEmpty() ->
                     CallConnectionPhase.CONNECTING
+                cur.phase == CallConnectionPhase.CONNECTED ->
+                    CallConnectionPhase.CONNECTING
                 else -> cur.phase
             }
             cur.copy(phase = phase)
@@ -373,9 +375,14 @@ class WebRtcMeshCallEngine(
                 _state.update { cur ->
                     val nextMap = cur.peerConnectionStates + (peerId to label)
                     val anyConnected = nextMap.values.any { it == "CONNECTED" || it == "COMPLETED" }
+                    val nextPhase = when {
+                        anyConnected -> CallConnectionPhase.CONNECTED
+                        cur.phase == CallConnectionPhase.CONNECTED -> CallConnectionPhase.CONNECTING
+                        else -> cur.phase
+                    }
                     cur.copy(
                         peerConnectionStates = nextMap,
-                        phase = if (anyConnected) CallConnectionPhase.CONNECTED else cur.phase
+                        phase = nextPhase
                     )
                 }
             }
@@ -670,9 +677,16 @@ class WebRtcMeshCallEngine(
             runCatching { pc.dispose() }
         }
         _state.update {
+            val nextStates = it.peerConnectionStates - peerId
+            val anyConnected = nextStates.values.any { st -> st == "CONNECTED" || st == "COMPLETED" }
             it.copy(
                 remoteVideoAvailable = remoteVideoTracks.keys.toSet(),
-                peerConnectionStates = it.peerConnectionStates - peerId,
+                peerConnectionStates = nextStates,
+                phase = if (!anyConnected && it.phase == CallConnectionPhase.CONNECTED) {
+                    CallConnectionPhase.CONNECTING
+                } else {
+                    it.phase
+                },
                 remoteStreamsVersion = it.remoteStreamsVersion + 1
             )
         }

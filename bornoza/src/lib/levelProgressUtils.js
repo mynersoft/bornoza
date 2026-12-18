@@ -13,6 +13,7 @@ export const MODULE_TITLES = {
   vocabulary: "Vocabulary",
   reading: "Reading Practice",
   patterns: "Sentence Patterns",
+  listening: "Listening",
 };
 
 export const MODULE_DESIGNATIONS = {
@@ -39,6 +40,14 @@ export const MODULE_DESIGNATIONS = {
     gold: "Gold Structure Achiever",
     platinum: "Platinum Syntax Scholar",
     diamond: "Diamond Fluency Master",
+  },
+  listening: {
+    starter: "Starter Listener",
+    bronze: "Bronze Audio Learner",
+    silver: "Silver Ear Builder",
+    gold: "Gold Listening Ace",
+    platinum: "Platinum Listening Scholar",
+    diamond: "Diamond Audio Master",
   },
   overall: {
     starter: "Starter Learner",
@@ -198,6 +207,7 @@ export function computeStudentLevelProgress({
   vocabulary = {},
   reading = {},
   patterns = {},
+  listening = {},
   now = new Date(),
 }) {
   const vocabMod = buildModuleLevelProgress({
@@ -216,8 +226,13 @@ export function computeStudentLevelProgress({
     totalsByLevel: patterns.totalsByLevel,
     completedByLevel: patterns.completedByLevel,
   });
+  const listeningMod = buildModuleLevelProgress({
+    moduleKey: "listening",
+    totalsByLevel: listening.totalsByLevel,
+    completedByLevel: listening.completedByLevel,
+  });
 
-  const moduleList = [vocabMod, readingMod, patternsMod];
+  const moduleList = [vocabMod, readingMod, patternsMod, listeningMod];
   const activeModules = moduleList.filter((m) => m.total > 0);
   const totalTrackedItems = moduleList.reduce((sum, m) => sum + m.total, 0);
   const totalCompletedItems = moduleList.reduce((sum, m) => sum + m.completed, 0);
@@ -274,7 +289,7 @@ export function computeStudentLevelProgress({
   });
 
   return {
-    version: 1,
+    version: 2,
     lastSyncedAt: new Date(now).toISOString(),
     overallRank: {
       tier: overallTier.tier,
@@ -293,6 +308,7 @@ export function computeStudentLevelProgress({
       vocabulary: vocabMod,
       reading: readingMod,
       patterns: patternsMod,
+      listening: listeningMod,
     },
     earnedBadges: earnedBadges.slice(0, 18),
   };

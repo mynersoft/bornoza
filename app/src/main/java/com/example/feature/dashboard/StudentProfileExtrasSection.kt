@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -308,7 +309,7 @@ fun RecentActivityTimelineSection(
     val filteredActivities = remember(activities, selectedFilter) {
         when (selectedFilter) {
             TimelineFilter.ALL -> activities
-            TimelineFilter.STUDY -> activities.filter { it.type in setOf("vocabulary", "course", "reading") }
+            TimelineFilter.STUDY -> activities.filter { it.type in setOf("vocabulary", "course", "reading", "listening") }
             TimelineFilter.PRACTICE -> activities.filter { it.type in setOf("quiz", "pattern", "speaking") }
             TimelineFilter.SOCIAL -> activities.filter { it.type in setOf("video_call", "chat") }
         }
@@ -407,7 +408,7 @@ fun RecentActivityTimelineSection(
                         color = textPrimary
                     )
                     Text(
-                        text = "Practice vocabulary, patterns, reading, courses, or Bornoza Talk to see all progress in one timeline.",
+                        text = "Practice vocabulary, patterns, reading, listening, courses, or Bornoza Talk to see all progress in one timeline.",
                         style = MaterialTheme.typography.bodySmall,
                         color = textMuted
                     )
@@ -437,6 +438,11 @@ fun RecentActivityTimelineSection(
                         if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
                         if (isDark) Color(0xFF123330) else Color(0xFFCCFBF1)
                     )
+                    "listening" -> Triple(
+                        Icons.Filled.Headphones,
+                        if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
+                        if (isDark) Color(0xFF3A1824) else Color(0xFFFFE4E6)
+                    )
                     "course" -> Triple(
                         Icons.Filled.School,
                         if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
@@ -444,8 +450,8 @@ fun RecentActivityTimelineSection(
                     )
                     "video_call" -> Triple(
                         Icons.Filled.Videocam,
-                        if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
-                        if (isDark) Color(0xFF3A1824) else Color(0xFFFFE4E6)
+                        if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5),
+                        if (isDark) Color(0xFF1E2246) else Color(0xFFEEF2FF)
                     )
                     else -> Triple(
                         Icons.Filled.Forum,

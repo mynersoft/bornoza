@@ -45,6 +45,36 @@ const siteSettingsSchema = new mongoose.Schema(
       paymentsEnabled: { type: Boolean, default: true },
       adsEnabled: { type: Boolean, default: true },
     },
+    subscriptionConfig: {
+      currency: { type: String, default: "BDT", uppercase: true, trim: true, maxlength: 8 },
+      trialEnabled: { type: Boolean, default: true },
+      plans: {
+        trial_weekly: {
+          enabled: { type: Boolean, default: true },
+          priceBdt: { type: Number, default: 49, min: 10, max: 500000 },
+          durationDays: { type: Number, default: 7, min: 1, max: 30 },
+          label: { type: String, default: "1-Week Paid Trial", trim: true, maxlength: 60 },
+        },
+        monthly: {
+          enabled: { type: Boolean, default: true },
+          priceBdt: { type: Number, default: 199, min: 10, max: 500000 },
+          durationDays: { type: Number, default: 30, min: 1, max: 365 },
+          label: { type: String, default: "1 Month Plan", trim: true, maxlength: 60 },
+        },
+        half_yearly: {
+          enabled: { type: Boolean, default: true },
+          priceBdt: { type: Number, default: 899, min: 10, max: 500000 },
+          durationDays: { type: Number, default: 180, min: 1, max: 365 },
+          label: { type: String, default: "6 Months Plan", trim: true, maxlength: 60 },
+        },
+        yearly: {
+          enabled: { type: Boolean, default: true },
+          priceBdt: { type: Number, default: 1499, min: 10, max: 500000 },
+          durationDays: { type: Number, default: 365, min: 1, max: 730 },
+          label: { type: String, default: "1 Year Plan", trim: true, maxlength: 60 },
+        },
+      },
+    },
     androidApp: {
       fileName: { type: String, default: "bornoza.apk", trim: true, maxlength: 80 },
       apkUrl: { type: String, default: "", trim: true, maxlength: 1000 },

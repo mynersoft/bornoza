@@ -1,13 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Globe, Lock, Save, Shield, ToggleRight } from "lucide-react";
+import { CheckCircle2, Crown, Globe, Lock, Save, Shield, ToggleRight } from "lucide-react";
 import {
   ErrorCard,
   LoadingSkeleton,
   StatusBanner,
 } from "@/components/common/UiPrimitives";
 import { adminApi } from "@/lib/adminApi";
+import {
+  SUBSCRIPTION_PLAN_ORDER,
+  normalizeClientSubscriptionConfig,
+} from "@/lib/safeNav";
 
 const FEATURE_LABELS = [
   { key: "vocabularyEnabled", label: "SM-2 Vocabulary Builder" },
@@ -33,7 +37,10 @@ export function AdminSettingsSection() {
     try {
       const res = await adminApi.getSiteSettings();
       setData(res);
-      setForm(res.settings);
+      setForm({
+        ...res.settings,
+        subscriptionConfig: normalizeClientSubscriptionConfig(res.settings?.subscriptionConfig),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load website settings.");
     } finally {
@@ -52,8 +59,11 @@ export function AdminSettingsSection() {
     try {
       const res = await adminApi.updateSiteSettings(form);
       setData(res);
-      setForm(res.settings);
-      setBanner({ tone: "success", message: "SEO, website config & feature flags saved." });
+      setForm({
+        ...res.settings,
+        subscriptionConfig: normalizeClientSubscriptionConfig(res.settings?.subscriptionConfig),
+      });
+      setBanner({ tone: "success", message: "SEO, website config, subscription fees & feature flags saved." });
     } catch (err) {
       setBanner({
         tone: "error",
@@ -221,15 +231,112 @@ export function AdminSettingsSection() {
               </label>
             ))}
           </div>
+        </div>
+
+        {/* Subscription Plans & Fees */}
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#111827]">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
+                <Crown className="h-4 w-4 text-amber-500" /> Subscription Plans &amp; Fees (BDT)
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Changes apply immediately to /subscription, /pricing, and SSLCOMMERZ server checkout. Minimum fee: ৳10.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 font-bold text-[#0E6B3B] dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+              <input
+                type="checkbox"
+                checked={form.subscriptionConfig?.trialEnabled !== false}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    subscriptionConfig: {
+                      ...normalizeClientSubscriptionConfig(form.subscriptionConfig),
+                      trialEnabled: e.target.checked,
+                    },
+                  })
+                }
+              />
+              <span>Enable 1-Week Paid Trial</span>
+            </label>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {SUBSCRIPTION_PLAN_ORDER.map((planId) => {
+              const cfg = normalizeClientSubscriptionConfig(form.subscriptionConfig);
+              const plan = cfg.plans[planId];
+              const updatePlan = (patch) =>
+                setForm({
+                  ...form,
+                  subscriptionConfig: {
+                    ...cfg,
+                    plans: {
+                      ...cfg.plans,
+                      [planId]: { ...plan, ...patch },
+                    },
+                  },
+                });
+              return (
+                <div
+                  key={planId}
+                  className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                      {planId === "trial_weekly"
+                        ? "1-Week Paid Trial"
+                        : planId === "monthly"
+                          ? "1 Month"
+                          : planId === "half_yearly"
+                            ? "6 Months"
+                            : "1 Year"}{" "}
+                      <span className="font-normal text-slate-500">({plan.durationDays}d)</span>
+                    </span>
+                    <label className="flex items-center gap-1.5 font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={plan.enabled !== false}
+                        onChange={(e) => updatePlan({ enabled: e.target.checked })}
+                      />
+                      Active
+                    </label>
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-semibold">Display Label</label>
+                      <input
+                        value={plan.label}
+                        onChange={(e) => updatePlan({ label: e.target.value })}
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold">Fee (BDT ৳)</label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={500000}
+                        step={1}
+                        value={plan.priceBdt}
+                        onChange={(e) => updatePlan({ priceBdt: e.target.value })}
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 font-bold tabular-nums dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
 
           <div className="mt-5 flex justify-end">
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0B552F] disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0E6B3B] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0B552F] disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
-              {saving ? "Saving..." : "Save Settings"}
+              {saving ? "Saving..." : "Save Settings & Fees"}
             </button>
           </div>
         </div>

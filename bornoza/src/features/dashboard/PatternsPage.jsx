@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Crown,
   Layers,
   Lightbulb,
+  Lock,
   Puzzle,
   Search,
   Volume2,
@@ -19,7 +22,7 @@ import {
 } from "@/components/common/UiPrimitives";
 import { useAuth } from "@/components/providers/AuthContext";
 import { useDailySync } from "@/components/providers/DailySyncProvider";
-import { apiRequest } from "@/lib/apiClient";
+import { ApiError, apiRequest } from "@/lib/apiClient";
 import { queuePatternProgress } from "@/lib/dailySyncQueue";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import { speakText } from "@/lib/speech";
@@ -51,21 +54,25 @@ function writeCompletedToStorage(uid, set) {
 }
 
 export function PatternsPage() {
-  const { firebaseUser } = useAuth();
+  const router = useRouter();
+  const { firebaseUser, backendUser, isAdmin } = useAuth();
   const { syncSettings } = useDailySync();
-  const uid = firebaseUser?.uid || "anon";
+  const uid = firebaseUser?.uid || "guest";
+  const hasPremiumAccess = Boolean(isAdmin || backendUser?.hasActiveSubscription);
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [tempLevelFilter, setTempLevelFilter] = useState(null);
 
   const [selectedPatternId, setSelectedPatternId] = useState(null);
-  const [completedIds, setCompletedIds] = useState(() => readCompletedFromStorage(uid));
+  const [completedIds, setCompletedIds] = useState(() =>
+    firebaseUser?.uid ? readCompletedFromStorage(firebaseUser.uid) : new Set()
+  );
   const [banner, setBanner] = useState(null);
 
   useEffect(() => {
-    setCompletedIds(readCompletedFromStorage(uid));
-  }, [uid]);
+    setCompletedIds(firebaseUser?.uid ? readCompletedFromStorage(firebaseUser.uid) : new Set());
+  }, [firebaseUser?.uid]);
 
   const cefrQuery = useQuery({
     queryKey: queryKeys.studentCefr(uid),
@@ -74,27 +81,32 @@ export function PatternsPage() {
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
-  const profilePatternsLevel = cefrQuery.data?.patternsLevel || "A1";
+  const profilePatternsLevel = firebaseUser?.uid
+    ? cefrQuery.data?.patternsLevel || "A1"
+    : "ALL";
   const levelFilter = tempLevelFilter || profilePatternsLevel;
   const isReadOnlyPatternMode = Boolean(
-    (tempLevelFilter && tempLevelFilter !== profilePatternsLevel) || category !== "All"
+    !firebaseUser?.uid ||
+      (tempLevelFilter && tempLevelFilter !== profilePatternsLevel) ||
+      category !== "All"
   );
 
   const patternsQuery = useQuery({
-    queryKey: queryKeys.patternsList(uid),
+    queryKey: queryKeys.patternsList(`${uid}_${hasPremiumAccess ? "pro" : "free"}`),
     queryFn: async ({ signal }) => {
       const list = await apiRequest("/api/v1/patterns", {
         directJson: true,
+        skipAuth: !firebaseUser?.uid,
         signal,
       });
       return Array.isArray(list) ? list : [];
     },
-    enabled: Boolean(firebaseUser?.uid),
+    enabled: true,
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
   const patterns = patternsQuery.data ?? [];
-  const loading = patternsQuery.isLoading || (cefrQuery.isLoading && !cefrQuery.data);
+  const loading = patternsQuery.isLoading || (Boolean(firebaseUser?.uid) && cefrQuery.isLoading && !cefrQuery.data);
   const error = patternsQuery.isError
     ? patternsQuery.error instanceof Error
       ? patternsQuery.error.message
@@ -105,16 +117,20 @@ export function PatternsPage() {
     () => (selectedPatternId ? patterns.find((p) => p.id === selectedPatternId) ?? null : null),
     [patterns, selectedPatternId]
   );
-  const listPatternHasFullDetail = Boolean(listPattern && Array.isArray(listPattern.examples));
+  const listPatternHasFullDetail = Boolean(
+    listPattern && !listPattern.locked && Array.isArray(listPattern.examples)
+  );
 
   const patternDetailQuery = useQuery({
     queryKey: queryKeys.patternDetail(uid, selectedPatternId || ""),
     queryFn: ({ signal }) =>
       apiRequest(`/api/v1/patterns/${selectedPatternId}`, {
         directJson: true,
+        skipAuth: !firebaseUser?.uid,
         signal,
       }),
-    enabled: Boolean(firebaseUser?.uid && selectedPatternId && !listPatternHasFullDetail),
+    enabled: Boolean(selectedPatternId && !listPatternHasFullDetail),
+    retry: false,
     ...SESSION_CACHE_QUERY_OPTIONS,
   });
 
@@ -129,14 +145,23 @@ export function PatternsPage() {
 
   useEffect(() => {
     if (!listPatternHasFullDetail && patternDetailQuery.isError) {
+      const err = patternDetailQuery.error;
+      if (err instanceof ApiError && (err.status === 401 || err.code === "LOGIN_REQUIRED")) {
+        setSelectedPatternId(null);
+        router.push("/login?next=/patterns");
+        return;
+      }
+      if (err instanceof ApiError && (err.status === 402 || err.code === "SUBSCRIPTION_REQUIRED")) {
+        setSelectedPatternId(null);
+        router.push("/subscription?reason=premium&from=/patterns");
+        return;
+      }
       setBanner(
-        patternDetailQuery.error instanceof Error
-          ? patternDetailQuery.error.message
-          : "Could not load pattern details."
+        err instanceof Error ? err.message : "Could not load pattern details."
       );
       setSelectedPatternId(null);
     }
-  }, [listPatternHasFullDetail, patternDetailQuery.isError, patternDetailQuery.error]);
+  }, [listPatternHasFullDetail, patternDetailQuery.isError, patternDetailQuery.error, router]);
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(patterns.map((p) => p.categoryName).filter(Boolean)));
@@ -186,21 +211,33 @@ export function PatternsPage() {
     });
   }, [firebaseUser?.uid, uid, selectedPatternId, nextPattern, prevPattern]);
 
-  const openPattern = useCallback((id) => {
-    setSelectedPatternId(id);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  }, []);
+  const openPattern = useCallback(
+    (id) => {
+      const target = patterns.find((p) => p.id === id);
+      if (target && (target.locked || (target.isPremium && !hasPremiumAccess))) {
+        if (!firebaseUser?.uid) {
+          router.push("/login?next=/patterns");
+        } else {
+          router.push("/subscription?reason=premium&from=/patterns");
+        }
+        return;
+      }
+      setSelectedPatternId(id);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [patterns, hasPremiumAccess, firebaseUser?.uid, router]
+  );
 
   const persistPatternDone = useCallback(
     (patternId) => {
-      if (!patternId) return;
+      if (!patternId || !firebaseUser?.uid) return;
       setCompletedIds((prev) => {
         if (prev.has(patternId)) return prev;
         const next = new Set(prev);
         next.add(patternId);
-        writeCompletedToStorage(uid, next);
+        writeCompletedToStorage(firebaseUser.uid, next);
         return next;
       });
 
@@ -528,12 +565,17 @@ export function PatternsPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((pat) => {
             const done = completedIds.has(pat.id);
+            const isLocked = Boolean(pat.locked || (pat.isPremium && !hasPremiumAccess));
             return (
               <button
                 key={pat.id}
                 type="button"
                 onClick={() => openPattern(pat.id)}
-                className="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-2xs transition hover:-translate-y-0.5 hover:border-[#0E6B3B]/40 hover:shadow-md dark:border-[#23304A] dark:bg-[#131C31] dark:hover:border-[#34D399]/50"
+                className={`group flex flex-col justify-between rounded-3xl border p-5 text-left shadow-2xs transition hover:-translate-y-0.5 hover:shadow-md ${
+                  isLocked
+                    ? "border-amber-200/80 bg-amber-50/30 hover:border-amber-400/70 dark:border-amber-800/50 dark:bg-amber-950/15"
+                    : "border-slate-200 bg-white hover:border-[#0E6B3B]/40 dark:border-[#23304A] dark:bg-[#131C31] dark:hover:border-[#34D399]/50"
+                }`}
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -544,6 +586,16 @@ export function PatternsPage() {
                       {pat.categoryName && pat.categoryName.toLowerCase() !== "all" && (
                         <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#0E6B3B] dark:bg-emerald-950/60 dark:text-[#34D399]">
                           {pat.categoryName}
+                        </span>
+                      )}
+                      {pat.isPremium && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-200">
+                          {isLocked ? (
+                            <Lock className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <Crown className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          Premium
                         </span>
                       )}
                     </div>
@@ -562,9 +614,16 @@ export function PatternsPage() {
                   </p>
                 </div>
 
-                <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-3 text-xs font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <Layers className="h-4 w-4 shrink-0" />
-                  <span>{pat.sentenceCount}টি Example</span>
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Layers className="h-4 w-4 shrink-0" />
+                    <span>{pat.sentenceCount}টি Example</span>
+                  </span>
+                  {isLocked && (
+                    <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                      {firebaseUser?.uid ? "Subscribe to unlock →" : "Sign in to unlock →"}
+                    </span>
+                  )}
                 </div>
               </button>
             );

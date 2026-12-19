@@ -7,6 +7,7 @@ import com.example.core.ui.CelebrationEvent
 import com.example.core.ui.CelebrationRules
 import com.example.core.ui.DailyGoalCelebrationTracker
 import com.example.data.local.OfflineCoreProvider
+import com.example.data.repository.BackendApiException
 import com.example.data.repository.PatternDetail
 import com.example.data.repository.PatternRepository
 import com.example.data.repository.PatternSummary
@@ -41,7 +42,8 @@ data class PatternDetailUiState(
     val nextPattern: PatternSummary? = null,
     val currentPosition: Int = 0,
     val totalPatterns: Int = 0,
-    val isReadOnlyMode: Boolean = false
+    val isReadOnlyMode: Boolean = false,
+    val accessBlockReason: String? = null
 )
 
 class PatternViewModel(
@@ -325,10 +327,17 @@ class PatternViewModel(
                     prefetchAdjacentPatterns(refreshedNav)
                 }
                 .onFailure { err ->
+                    val apiErr = err as? BackendApiException
+                    val blockReason = when {
+                        apiErr?.httpStatus == 402 || apiErr?.code == "SUBSCRIPTION_REQUIRED" -> "SUBSCRIPTION_REQUIRED"
+                        apiErr?.httpStatus == 401 || apiErr?.code == "LOGIN_REQUIRED" -> "LOGIN_REQUIRED"
+                        else -> null
+                    }
                     _detailState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = err.message ?: "Failed to load pattern details."
+                            errorMessage = err.message ?: "Failed to load pattern details.",
+                            accessBlockReason = blockReason
                         )
                     }
                 }

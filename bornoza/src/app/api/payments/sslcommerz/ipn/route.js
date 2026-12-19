@@ -2,7 +2,13 @@ import { connectDB } from "@/lib/connectDB";
 import { AppError } from "@/lib/errors";
 import { formatPurchaseDoc, verifyAndFinalizePaidOrder } from "@/lib/paymentHelpers";
 import { handleRouteError, ok, requireRateLimit } from "@/lib/routeAuth";
+import {
+  formatSubscriptionPurchaseDoc,
+  verifyAndFinalizeSubscriptionOrder,
+} from "@/lib/subscriptionPaymentHelpers";
+import { isSubscriptionTranId } from "@/lib/subscriptionUtils";
 import CoursePurchase from "@/models/CoursePurchase";
+import SubscriptionPurchase from "@/models/SubscriptionPurchase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +21,30 @@ async function processSslCommerzIpn({ params = {} }) {
 
   if (!tranId) {
     throw new AppError(400, "INVALID_IPN", "Missing tran_id in IPN payload.");
+  }
+
+  if (isSubscriptionTranId(tranId)) {
+    const subPurchase = await SubscriptionPurchase.findOne({ tranId }).lean();
+    if (!subPurchase) {
+      throw new AppError(404, "ORDER_NOT_FOUND", "Subscription purchase record not found.");
+    }
+    if (ipnStatus === "VALID" || ipnStatus === "VALIDATED") {
+      const updated = await verifyAndFinalizeSubscriptionOrder(subPurchase, valId);
+      return { received: true, purchase: formatSubscriptionPurchaseDoc(updated) };
+    }
+    if (ipnStatus === "CANCELLED" && subPurchase.status === "pending") {
+      await SubscriptionPurchase.updateOne(
+        { _id: subPurchase._id, status: "pending" },
+        { $set: { status: "cancelled", failureReason: "Cancelled via SSLCOMMERZ IPN." } }
+      );
+    } else if (ipnStatus === "FAILED" && subPurchase.status === "pending") {
+      await SubscriptionPurchase.updateOne(
+        { _id: subPurchase._id, status: "pending" },
+        { $set: { status: "failed", failureReason: String(params.error || "Failed via SSLCOMMERZ IPN.").slice(0, 350) } }
+      );
+    }
+    const latest = await SubscriptionPurchase.findById(subPurchase._id).lean();
+    return { received: true, purchase: formatSubscriptionPurchaseDoc(latest) };
   }
 
   const purchase = await CoursePurchase.findOne({ tranId }).lean();

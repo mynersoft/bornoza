@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/connectDB";
 import { normalizeCefrLevel } from "@/lib/levelProgressUtils";
-import { isAdmin, normalizeApiError } from "@/lib/routeAuth";
+import { isAdmin, normalizeApiError, resolveOptionalStudent } from "@/lib/routeAuth";
+import { hasActivePremiumSubscription } from "@/lib/subscriptionUtils";
 import Pattern from "@/models/Pattern";
 
 export const runtime = "nodejs";
@@ -25,24 +26,27 @@ function sanitizePatternExamples(rawExamples) {
     .slice(0, 40);
 }
 
-export async function GET() {
+export async function GET(req) {
   try {
     await connectDB();
-    const patterns = await Pattern.find()
-      .select("title meaning categoryName level explanation isPremium order examples")
-      .sort({ order: 1, createdAt: 1 })
-      .lean();
+    const [patterns, optionalAuth, adminCaller] = await Promise.all([
+      Pattern.find()
+        .select("title meaning categoryName level explanation isPremium order examples")
+        .sort({ order: 1, createdAt: 1 })
+        .lean(),
+      resolveOptionalStudent(req),
+      isAdmin(req),
+    ]);
+
+    const user = optionalAuth.user;
+    const canViewPremium = Boolean(adminCaller || hasActivePremiumSubscription(user));
 
     return Response.json(
       patterns.map((p) => {
-        const examples = Array.isArray(p.examples)
-          ? p.examples.map((e) => ({
-              id: e._id,
-              en: e.en,
-              bn: e.bn,
-            }))
-          : [];
-        return {
+        const isPremium = Boolean(p.isPremium);
+        const locked = isPremium && !canViewPremium;
+        const rawExamples = Array.isArray(p.examples) ? p.examples : [];
+        const base = {
           id: p._id,
           title: p.title,
           meaning: p.meaning,
@@ -51,11 +55,26 @@ export async function GET() {
               ? p.categoryName.trim()
               : "All",
           level: normalizeCefrLevel(p.level, "A1"),
-          explanation: p.explanation ?? "",
-          isPremium: p.isPremium,
+          isPremium,
+          locked,
           order: p.order ?? 0,
-          sentenceCount: examples.length,
-          examples,
+          sentenceCount: rawExamples.length,
+        };
+        if (locked) {
+          return {
+            ...base,
+            explanation: "",
+            examples: null,
+          };
+        }
+        return {
+          ...base,
+          explanation: p.explanation ?? "",
+          examples: rawExamples.map((e) => ({
+            id: e._id,
+            en: e.en,
+            bn: e.bn,
+          })),
         };
       }),
       { headers: { "Cache-Control": "no-store" } }

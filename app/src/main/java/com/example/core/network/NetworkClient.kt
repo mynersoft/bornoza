@@ -162,6 +162,45 @@ object NetworkClient {
         }
     }
 
+    suspend fun executeOptionalAuthGetText(
+        path: String,
+        client: OkHttpClient = standard
+    ): String {
+        val baseUrl = BackendUrlConfig.baseUrl()
+        if (baseUrl.isBlank()) {
+            throw BackendApiException("Backend URL is not configured.", "CONFIG_MISSING", 500)
+        }
+        val token = runCatching {
+            Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+        }.getOrNull()
+        val reqBuilder = Request.Builder()
+            .url("$baseUrl$path")
+            .get()
+            .header("Accept", "application/json")
+        if (!token.isNullOrBlank()) {
+            reqBuilder.header("Authorization", "Bearer $token")
+        }
+        val req = reqBuilder.build()
+        client.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) {
+                val parsed = runCatching { JSONObject(raw) }.getOrNull()
+                val code = parsed?.optJSONObject("error")?.optString("code")?.takeIf { it.isNotBlank() }
+                    ?: parsed?.optString("code")?.takeIf { it.isNotBlank() }
+                val msg = parsed?.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: parsed?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: parsed?.optString("error")?.takeIf { it.isNotBlank() }
+                    ?: if (raw.trimStart().startsWith("<")) "Server error (${res.code})" else raw.take(160)
+                throw BackendApiException(
+                    msg.ifBlank { "Request failed (${res.code})" },
+                    code,
+                    res.code
+                )
+            }
+            return raw
+        }
+    }
+
     suspend fun executePublicGetText(
         path: String,
         client: OkHttpClient = standard

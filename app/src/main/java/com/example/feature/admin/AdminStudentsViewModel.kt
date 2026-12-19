@@ -42,7 +42,7 @@ data class AdminStudentsUiState(
 object AdminStudentRules {
     val ACCOUNT_STATUS_OPTIONS = listOf("active", "suspended", "deactivated")
     val SUBSCRIPTION_STATUS_OPTIONS = listOf("free", "trial", "active", "expired", "cancelled")
-    val SUBSCRIPTION_PLAN_OPTIONS = listOf("free", "monthly", "yearly", "lifetime")
+    val SUBSCRIPTION_PLAN_OPTIONS = listOf("free", "trial_weekly", "monthly", "half_yearly", "yearly", "lifetime")
 
     fun addDaysIso(nowMillis: Long, days: Int): String {
         val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
@@ -68,8 +68,10 @@ object AdminStudentRules {
         "expired" -> "Expired"
         "cancelled" -> "Cancelled"
         "free" -> "Free"
-        "monthly" -> "Monthly"
-        "yearly" -> "Yearly"
+        "trial_weekly" -> "1-Week Trial"
+        "monthly" -> "1 Month"
+        "half_yearly" -> "6 Months"
+        "yearly" -> "1 Year"
         "lifetime" -> "Lifetime"
         else -> status.replaceFirstChar { it.uppercase() }
     }

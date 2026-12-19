@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { AppError } from "@/lib/errors";
 import { handleRouteError, ok, requireStudent } from "@/lib/routeAuth";
 import { recordStudentActivity, syncUserLevelProgress } from "@/lib/studentHelpers";
+import { hasActivePremiumSubscription } from "@/lib/subscriptionUtils";
 import Pattern from "@/models/Pattern";
 import UserPatternProgress from "@/models/UserPatternProgress";
 
@@ -22,9 +23,16 @@ export async function POST(req, context) {
     const body = await req.json().catch(() => ({}));
     const completed = body?.completed === undefined ? true : Boolean(body.completed);
 
-    const exists = await Pattern.exists({ _id: id });
-    if (!exists) {
+    const pattern = await Pattern.findById(id).select("isPremium").lean();
+    if (!pattern) {
       throw new AppError(404, "PATTERN_NOT_FOUND", "Sentence pattern not found.");
+    }
+    if (pattern.isPremium && !hasActivePremiumSubscription(user)) {
+      throw new AppError(
+        402,
+        "SUBSCRIPTION_REQUIRED",
+        "An active subscription is required to complete this premium pattern."
+      );
     }
 
     const userId = user.firebaseUid;

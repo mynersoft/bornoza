@@ -5,6 +5,10 @@ import { AppError } from "./errors.js";
 import { computeStudentLevelProgress } from "./levelProgressUtils.js";
 import { normalizeReadingGoalMinutes } from "./readingUtils.js";
 import {
+  formatSubscriptionPlanLabel,
+  hasActivePremiumSubscription,
+} from "./subscriptionUtils.js";
+import {
   buildMonthCalendar,
   buildWeekWindow,
   computeStreaksFromActiveDates,
@@ -876,12 +880,14 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       durationDays: Number(c.durationDays || 30),
     }));
 
-  const hasActiveSubscription =
-    (userDoc.subscriptionStatus === "active" || userDoc.subscriptionStatus === "trial") &&
-    (!userDoc.subscriptionExpiresAt || new Date(userDoc.subscriptionExpiresAt) > now);
+  const hasActiveSubscription = hasActivePremiumSubscription(userDoc, now);
   const resolvedPlanLabel = userDoc.role === "admin"
     ? "Admin"
-    : (hasActiveSubscription || purchasedCourses.length > 0 ? "Premium" : "Free");
+    : hasActiveSubscription
+      ? formatSubscriptionPlanLabel(userDoc.subscriptionPlan)
+      : purchasedCourses.length > 0
+        ? "Course Access"
+        : "Free";
 
   return {
     user: {

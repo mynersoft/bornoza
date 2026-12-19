@@ -31,7 +31,8 @@ data class PatternSummary(
     val order: Int,
     val sentenceCount: Int,
     val isCompleted: Boolean = false,
-    val level: String = "A1"
+    val level: String = "A1",
+    val locked: Boolean = false
 )
 
 data class PatternExample(
@@ -133,7 +134,7 @@ class PatternRepository(
                 }
             }
 
-            val raw = NetworkClient.executePublicGetText("/api/v1/patterns")
+            val raw = NetworkClient.executeOptionalAuthGetText("/api/v1/patterns")
             val arr = JSONArray(raw)
             val existingMap = localDao?.getAllPatterns(uid)?.associateBy { it.id }.orEmpty()
             val now = System.currentTimeMillis()
@@ -148,12 +149,13 @@ class PatternRepository(
                 val title = o.optString("title")
                 val meaning = o.optString("meaning")
                 val isPremium = o.optBoolean("isPremium", false)
+                val locked = o.optBoolean("locked", false)
                 val order = o.optInt("order", i)
                 val existing = existingMap[id]
                 val completed = existing?.isCompleted ?: false
 
-                val hasInlineExamples = o.has("examples") && !o.isNull("examples")
-                val explanation = o.optStringOrNull("explanation").orEmpty()
+                val hasInlineExamples = !locked && o.has("examples") && !o.isNull("examples")
+                val explanation = if (locked) "" else o.optStringOrNull("explanation").orEmpty()
                 val exArray = if (hasInlineExamples) o.optJSONArray("examples") else null
                 val inlineExamples = if (exArray != null) {
                     List(exArray.length()) { exIdx ->
@@ -175,10 +177,11 @@ class PatternRepository(
                     order = order,
                     sentenceCount = if (exArray != null) inlineExamples.size else o.optInt("sentenceCount", 0),
                     isCompleted = completed,
-                    level = level
+                    level = level,
+                    locked = locked
                 )
 
-                if (exArray != null || explanation.isNotBlank()) {
+                if (!locked && (exArray != null || explanation.isNotBlank())) {
                     val detail = PatternDetail(
                         id = id,
                         title = title,
@@ -194,6 +197,9 @@ class PatternRepository(
                     putCachedDetail(id, detail)
                     entitiesToSave.add(detail.toEntity(uid, existing, now))
                 } else {
+                    if (locked) {
+                        clearCachedDetail(id)
+                    }
                     entitiesToSave.add(summary.toEntity(uid, existing, now))
                 }
                 summary
@@ -239,7 +245,7 @@ class PatternRepository(
                 }
             }
 
-            val raw = NetworkClient.executePublicGetText("/api/v1/patterns/$patternId")
+            val raw = NetworkClient.executeOptionalAuthGetText("/api/v1/patterns/$patternId")
             val o = JSONObject(raw)
             val exArray = o.optJSONArray("examples") ?: JSONArray()
             val examples = List(exArray.length()) { i ->
@@ -273,6 +279,11 @@ class PatternRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val httpStatus = (e as? BackendApiException)?.httpStatus
+            if (httpStatus == 401 || httpStatus == 402 || httpStatus == 403) {
+                clearCachedDetail(patternId)
+                return@withContext Result.failure(e)
+            }
             val cachedRoom = localDao?.getPatternById(uid, patternId)
             if (cachedRoom != null && cachedRoom.hasFullDetail) {
                 Result.success(cachedRoom.toDetailDomain())
@@ -306,7 +317,7 @@ class PatternRepository(
                 throw ce
             } catch (e: Exception) {
                 val httpStatus = (e as? BackendApiException)?.httpStatus
-                if (httpStatus != null && httpStatus in listOf(401, 403, 404)) {
+                if (httpStatus != null && httpStatus in listOf(401, 402, 403, 404)) {
                     Result.failure(e.sanitizeForBackendFailure())
                 } else {
                     if (uid != "default" || Firebase.auth.currentUser != null) {
@@ -377,6 +388,10 @@ class PatternRepository(
 
         private fun putCachedDetail(id: String, detail: PatternDetail) = synchronized(cacheLock) {
             detailCache[id] = CachedDetailEntry(detail, System.currentTimeMillis())
+        }
+
+        private fun clearCachedDetail(id: String) = synchronized(cacheLock) {
+            detailCache.remove(id)
         }
 
         private fun markCachedPatternCompleted(id: String, completed: Boolean) = synchronized(cacheLock) {

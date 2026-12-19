@@ -2,7 +2,13 @@ import { connectDB } from "@/lib/connectDB";
 import { formatPurchaseDoc, verifyAndFinalizePaidOrder } from "@/lib/paymentHelpers";
 import { handleRouteError, requireRateLimit } from "@/lib/routeAuth";
 import { escapeHtml } from "@/lib/sslcommerz";
+import {
+  formatSubscriptionPurchaseDoc,
+  verifyAndFinalizeSubscriptionOrder,
+} from "@/lib/subscriptionPaymentHelpers";
+import { isSubscriptionTranId } from "@/lib/subscriptionUtils";
 import CoursePurchase from "@/models/CoursePurchase";
+import SubscriptionPurchase from "@/models/SubscriptionPurchase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +18,64 @@ async function processSslCommerzCallback({ outcome, tranId, valId, errorMessage 
   const cleanTranId = String(tranId || "").trim();
   if (!cleanTranId) {
     return { status: "invalid", message: "Missing transaction reference.", purchase: null };
+  }
+
+  if (isSubscriptionTranId(cleanTranId)) {
+    const subPurchase = await SubscriptionPurchase.findOne({ tranId: cleanTranId }).lean();
+    if (!subPurchase) {
+      return { status: "not_found", message: "Subscription order not found.", purchase: null, isSubscription: true };
+    }
+    if (subPurchase.status === "paid") {
+      return {
+        status: "paid",
+        message: "Payment verified! Your Bornoza subscription is active.",
+        purchase: formatSubscriptionPurchaseDoc(subPurchase),
+        isSubscription: true,
+      };
+    }
+    const normSubOutcome = String(outcome || "").trim().toLowerCase();
+    if (normSubOutcome === "success") {
+      const updated = await verifyAndFinalizeSubscriptionOrder(subPurchase, valId);
+      if (updated?.status === "paid") {
+        return {
+          status: "paid",
+          message: "Payment verified! Your Bornoza subscription is now active.",
+          purchase: formatSubscriptionPurchaseDoc(updated),
+          isSubscription: true,
+        };
+      }
+      return {
+        status: updated?.status || "validation_failed",
+        message: updated?.failureReason || "Could not validate payment with SSLCOMMERZ.",
+        purchase: formatSubscriptionPurchaseDoc(updated),
+        isSubscription: true,
+      };
+    }
+    if (normSubOutcome === "cancel") {
+      await SubscriptionPurchase.updateOne(
+        { _id: subPurchase._id, status: "pending" },
+        { $set: { status: "cancelled", failureReason: "Payment cancelled by student." } }
+      );
+      const updated = await SubscriptionPurchase.findById(subPurchase._id).lean();
+      return {
+        status: "cancelled",
+        message: "Payment was cancelled.",
+        purchase: formatSubscriptionPurchaseDoc(updated),
+        isSubscription: true,
+      };
+    }
+    const reason = String(errorMessage || "Payment failed at gateway.").slice(0, 350);
+    await SubscriptionPurchase.updateOne(
+      { _id: subPurchase._id, status: "pending" },
+      { $set: { status: "failed", failureReason: reason } }
+    );
+    const updated = await SubscriptionPurchase.findById(subPurchase._id).lean();
+    return {
+      status: "failed",
+      message: reason,
+      purchase: formatSubscriptionPurchaseDoc(updated),
+      isSubscription: true,
+    };
   }
 
   const purchase = await CoursePurchase.findOne({ tranId: cleanTranId }).lean();
@@ -106,9 +170,18 @@ function renderStatusHtml(result) {
       ? "Payment Cancelled"
       : "Payment Incomplete";
   const badgeColor = isPaid ? "#0E7A4D" : isCancelled ? "#B45309" : "#DC2626";
-  const safeMsg = escapeHtml(result?.message || "Returning to course...");
+  const isSub = Boolean(result?.isSubscription);
+  const safeMsg = escapeHtml(result?.message || (isSub ? "Returning to subscription..." : "Returning to course..."));
   const safeTran = escapeHtml(result?.purchase?.tranId || "");
-  const safeTitle = escapeHtml(result?.purchase?.courseTitle || "Premium Course");
+  const safeTitle = escapeHtml(
+    isSub
+      ? result?.purchase?.planLabel || "Bornoza Subscription"
+      : result?.purchase?.courseTitle || "Premium Course"
+  );
+  const returnHref = isSub
+    ? `/subscription${safeTran ? `?tranId=${encodeURIComponent(result?.purchase?.tranId || "")}` : ""}`
+    : "/courses";
+  const returnLabel = isSub ? "Return to Subscription" : "Return to Courses";
 
   return `<!doctype html>
 <html lang="en">
@@ -121,8 +194,9 @@ function renderStatusHtml(result) {
     .card { width: 100%; max-width: 420px; background: #131E19; border: 1px solid #24352E; border-radius: 20px; padding: 24px; text-align: center; }
     .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: ${badgeColor}; color: #fff; font-weight: 700; font-size: 13px; margin-bottom: 12px; }
     h1 { font-size: 22px; margin: 6px 0 10px; }
-    p { font-size: 14px; color: #CBD5E1; line-height: 1.5; margin: 0 0 12px; }
-    .meta { font-size: 12px; color: #94A3B8; word-break: break-all; }
+    p { font-size: 14px; color: #CBD5E1; line-height: 1.5; margin: 0 0 14px; }
+    .meta { font-size: 12px; color: #94A3B8; word-break: break-all; margin-bottom: 16px; }
+    .btn { display: inline-block; padding: 10px 18px; border-radius: 12px; background: #0E6B3B; color: #fff; text-decoration: none; font-weight: 700; font-size: 13px; }
   </style>
 </head>
 <body>
@@ -131,6 +205,7 @@ function renderStatusHtml(result) {
     <h1>${safeTitle}</h1>
     <p>${safeMsg}</p>
     ${safeTran ? `<div class="meta">Transaction: ${safeTran}</div>` : ""}
+    <a class="btn" href="${returnHref}">${returnLabel}</a>
   </div>
 </body>
 </html>`;

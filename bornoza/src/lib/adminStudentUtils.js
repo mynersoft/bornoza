@@ -1,7 +1,14 @@
 export const USER_ROLES = ["student", "admin"];
 export const ACCOUNT_STATUSES = ["active", "suspended", "deactivated"];
 export const SUBSCRIPTION_STATUSES = ["free", "trial", "active", "expired", "cancelled"];
-export const SUBSCRIPTION_PLANS = ["free", "monthly", "yearly", "lifetime"];
+export const SUBSCRIPTION_PLANS = [
+  "free",
+  "trial_weekly",
+  "monthly",
+  "half_yearly",
+  "yearly",
+  "lifetime",
+];
 
 export function normalizeUserRole(raw) {
   const val = String(raw || "").trim().toLowerCase();
@@ -128,8 +135,14 @@ export function formatSubscriptionLabel(status = "free", plan = "free") {
   if (s === "active") {
     if (p === "lifetime") return "Active · Lifetime";
     if (p === "yearly") return "Active · Yearly";
+    if (p === "half_yearly") return "Active · 6 Months";
     if (p === "monthly") return "Active · Monthly";
+    if (p === "trial_weekly") return "Active · 1-Week Trial";
     return "Active";
+  }
+  if (s === "trial") {
+    if (p === "trial_weekly") return "Trial · 1 Week";
+    return "Trial";
   }
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

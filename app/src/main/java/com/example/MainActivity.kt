@@ -169,6 +169,8 @@ private object AppRoutes {
     const val RANDOM_VIDEO_CALL = "random_video_call"
     const val COMMUNITY = "community"
     const val STUDENT_PROFILE = "student_profile/{username}"
+    const val SUBSCRIPTION = "subscription"
+    const val SUBSCRIPTION_PREMIUM = "subscription?reason=premium"
 }
 
 data class ChatDeepLinkTarget(
@@ -948,6 +950,9 @@ private fun AuthenticatedNavGraph(
                                 viewModel = patternViewModel,
                                 bottomBar = if (patternFullscreen) ({}) else effectiveBottomBar,
                                 onFullscreenModeChanged = { patternFullscreen = it },
+                                onRequireSubscription = {
+                                    navController.navigate(AppRoutes.SUBSCRIPTION_PREMIUM)
+                                },
                                 onBack = { selectedTab = AppMainTab.HOME }
                             )
                         }
@@ -997,6 +1002,10 @@ private fun AuthenticatedNavGraph(
                                     } else {
                                         navController.navigate("courses/$courseId")
                                     }
+                                },
+                                onOpenSubscription = {
+                                    dashboardViewModel.clearBanner()
+                                    navController.navigate(AppRoutes.SUBSCRIPTION)
                                 }
                             )
                         }
@@ -1207,6 +1216,28 @@ private fun AuthenticatedNavGraph(
                 onNavigateBack = {
                     dashboardViewModel.clearBanner()
                     navController.popBackStack()
+                }
+            )
+        }
+
+        composable(AppRoutes.SUBSCRIPTION) {
+            com.example.feature.subscription.SubscriptionScreen(
+                reasonPremium = false,
+                onNavigateBack = { navController.popBackStack() },
+                onSubscribed = {
+                    patternViewModel.loadPatterns(forceRefresh = true)
+                    studentDashboardViewModel.loadDashboard(silent = true)
+                }
+            )
+        }
+
+        composable(AppRoutes.SUBSCRIPTION_PREMIUM) {
+            com.example.feature.subscription.SubscriptionScreen(
+                reasonPremium = true,
+                onNavigateBack = { navController.popBackStack() },
+                onSubscribed = {
+                    patternViewModel.loadPatterns(forceRefresh = true)
+                    studentDashboardViewModel.loadDashboard(silent = true)
                 }
             )
         }

@@ -1,5 +1,6 @@
 import { DEFAULT_SITE_SETTINGS } from "./adminSettingsUtils.js";
 import { connectDB } from "./connectDB.js";
+import { mapSubscriptionConfigFromDoc } from "./subscriptionUtils.js";
 import SiteSettings from "../models/SiteSettings.js";
 
 function mapSettingsDoc(doc) {
@@ -20,6 +21,7 @@ function mapSettingsDoc(doc) {
       ...DEFAULT_SITE_SETTINGS.features,
       ...(src.features || {}),
     },
+    subscriptionConfig: mapSubscriptionConfigFromDoc(src.subscriptionConfig),
     updatedBy: String(src.updatedBy || ""),
     updatedAt: src.updatedAt ? new Date(src.updatedAt).toISOString() : null,
   };

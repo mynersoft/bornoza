@@ -163,7 +163,8 @@ fun StudentProfileDashboardScreen(
     onOpenSessions: () -> Unit,
     onOpenSecurity: () -> Unit,
     onSignOut: () -> Unit,
-    onOpenCourseDetail: (String) -> Unit = { onNavigateRoute("courses") }
+    onOpenCourseDetail: (String) -> Unit = { onNavigateRoute("courses") },
+    onOpenSubscription: () -> Unit = {}
 ) {
     var showStreakCalendar by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -525,6 +526,14 @@ fun StudentProfileDashboardScreen(
                         }
                     }
                 }
+                SettingsSheetItem(
+                    icon = Icons.Filled.WorkspacePremium,
+                    title = "Subscription & Plans",
+                    onClick = {
+                        showSettingsSheet = false
+                        onOpenSubscription()
+                    }
+                )
                 SettingsSheetItem(
                     icon = Icons.Filled.ManageAccounts,
                     title = "Edit Profile & Learning Level",

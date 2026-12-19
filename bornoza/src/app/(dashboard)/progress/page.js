@@ -1,9 +1,5 @@
-import React from "react";
-import { ProgressPage } from "@/features/dashboard/ProgressPage";
-import { buildPrivateMetadata } from "@/lib/seoMetadata";
-
-export const metadata = buildPrivateMetadata("Activity & Progress | Bornoza");
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <ProgressPage />;
+  redirect("/profile");
 }

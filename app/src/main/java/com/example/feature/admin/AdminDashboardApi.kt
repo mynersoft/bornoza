@@ -202,6 +202,84 @@ object AdminDashboardApi {
             }
         }
 
+    suspend fun fetchSubscriptionConfig(): Result<com.example.feature.subscription.AdminSubscriptionFeeConfig> =
+        withContext(Dispatchers.IO) {
+            try {
+                val data = NetworkClient.executeAuthorizedJson(
+                    method = "GET",
+                    path = "/api/v1/admin/settings",
+                    client = NetworkClient.admin,
+                    notFoundHint = "Admin Settings API not found on server (404)."
+                )
+                val settings = data.optJSONObject("settings") ?: data
+                Result.success(parseSubscriptionConfig(settings.optJSONObject("subscriptionConfig")))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e.sanitizeForBackendFailure())
+            }
+        }
+
+    suspend fun updateSubscriptionConfig(
+        config: com.example.feature.subscription.AdminSubscriptionFeeConfig
+    ): Result<com.example.feature.subscription.AdminSubscriptionFeeConfig> =
+        withContext(Dispatchers.IO) {
+            try {
+                val plansJson = JSONObject()
+                config.plans.forEach { plan ->
+                    plansJson.put(
+                        plan.id,
+                        JSONObject()
+                            .put("enabled", plan.enabled)
+                            .put("priceBdt", plan.priceBdt)
+                            .put("label", plan.label)
+                    )
+                }
+                val payload = JSONObject().put(
+                    "subscriptionConfig",
+                    JSONObject()
+                        .put("currency", "BDT")
+                        .put("trialEnabled", config.trialEnabled)
+                        .put("plans", plansJson)
+                )
+                val data = NetworkClient.executeAuthorizedJson(
+                    method = "PATCH",
+                    path = "/api/v1/admin/settings",
+                    body = payload,
+                    client = NetworkClient.admin,
+                    notFoundHint = "Admin Settings API not found on server (404)."
+                )
+                val settings = data.optJSONObject("settings") ?: data
+                Result.success(parseSubscriptionConfig(settings.optJSONObject("subscriptionConfig")))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e.sanitizeForBackendFailure())
+            }
+        }
+
+    private fun parseSubscriptionConfig(
+        obj: JSONObject?
+    ): com.example.feature.subscription.AdminSubscriptionFeeConfig {
+        val defaults = com.example.feature.subscription.AdminSubscriptionFeeConfig.defaultAdminFeePlans()
+        val plansObj = obj?.optJSONObject("plans")
+        val plans = defaults.map { def ->
+            val p = plansObj?.optJSONObject(def.id)
+            com.example.feature.subscription.AdminSubscriptionFeePlan(
+                id = def.id,
+                label = p?.optString("label")?.takeIf { it.isNotBlank() } ?: def.label,
+                durationDays = def.durationDays,
+                priceBdt = p?.optInt("priceBdt", def.priceBdt)?.takeIf { it >= 10 } ?: def.priceBdt,
+                enabled = p?.optBoolean("enabled", def.enabled) ?: def.enabled
+            )
+        }
+        return com.example.feature.subscription.AdminSubscriptionFeeConfig(
+            currency = obj?.optString("currency", "BDT") ?: "BDT",
+            trialEnabled = obj?.optBoolean("trialEnabled", true) ?: true,
+            plans = plans
+        )
+    }
+
     private fun parseDashboard(data: JSONObject): AdminDashboardOverview {
         val studentsObj = data.optJSONObject("students") ?: JSONObject()
         val trendArr = studentsObj.optJSONArray("dailyActiveTrend") ?: JSONArray()

@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { AppError } from "./errors.js";
 import { plainTextFromHtml, sanitizeHtmlContent } from "./sanitizeHtml.js";
+import { hasActivePremiumSubscription } from "./subscriptionUtils.js";
 
 export const COURSE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
 export const CONTENT_BLOCK_TYPES = ["video", "pdf", "text", "image"];
@@ -110,17 +111,7 @@ export function normalizeContentBlocks(rawBlocks = []) {
 }
 
 export function hasStudentPremiumAccess(userDoc, now = new Date()) {
-  if (!userDoc) return false;
-  if (userDoc.role === "admin") return true;
-  const subStatus = String(userDoc.subscriptionStatus || "free").toLowerCase();
-  if (subStatus !== "active" && subStatus !== "trial") return false;
-  if (userDoc.subscriptionExpiresAt) {
-    const exp = new Date(userDoc.subscriptionExpiresAt);
-    if (!Number.isNaN(exp.getTime()) && exp.getTime() <= now.getTime()) {
-      return false;
-    }
-  }
-  return true;
+  return hasActivePremiumSubscription(userDoc, now);
 }
 
 export function isLessonLockedForStudent({ course, lesson, hasPremiumAccess, hasPurchasedCourse = false }) {

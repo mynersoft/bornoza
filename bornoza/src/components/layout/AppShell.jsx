@@ -9,6 +9,7 @@ import {
   Activity,
   BarChart3,
   BookOpen,
+  Crown,
   FileText,
   Flame,
   GraduationCap,
@@ -48,11 +49,11 @@ const NAV_LEARNING_ITEMS = [
   { to: "/courses", label: "Structured Courses", icon: GraduationCap },
   { to: "/bornoza-talk", label: "Bornoza Talk", icon: Video },
   { to: "/community", label: "Community Feed", icon: PenSquare },
-  { to: "/progress", label: "My Progress", icon: BarChart3 },
 ];
 
 const NAV_ACCOUNT_ITEMS = [
-  { to: "/profile", label: "Profile & Goal", icon: UserCircle2 },
+  { to: "/profile", label: "Profile & Progress", icon: UserCircle2 },
+  { to: "/subscription", label: "Subscription", icon: Crown },
   { to: "/sessions", label: "Devices & Sessions", icon: Laptop },
   { to: "/security", label: "Security & Password", icon: ShieldCheck },
 ];
@@ -574,7 +575,7 @@ export function AppShell({ children }) {
             { to: "/vocabulary", label: "Vocab", icon: BookOpen },
             { to: "/patterns", label: "Patterns", icon: Puzzle },
             { to: "/bornoza-talk", label: "Talk", icon: Video, badge: activeChatRooms },
-            { to: "/progress", label: "Progress", icon: Activity },
+            { to: "/profile", label: "Profile", icon: UserCircle2 },
           ].map(({ to, label, icon: Icon, badge, exact }) => {
             const active = exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
             const isNavigating = navigatingTo === to && pathname !== to;

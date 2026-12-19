@@ -14,6 +14,7 @@ import { connectDB } from "./connectDB.js";
 import { normalizeApiError, sanitizeServerText } from "./errorMapper.js";
 import { AppError } from "./errors.js";
 import { clientIp, rateLimit } from "./rateLimit.js";
+import { buildUserSubscriptionSummary } from "./subscriptionUtils.js";
 import User from "../models/User.js";
 import UserSettings from "../models/UserSettings.js";
 
@@ -333,6 +334,24 @@ export async function requireStudent(req, { limit = 60, roles, checkRevoked = fa
   }
 }
 
+export async function resolveOptionalStudent(req) {
+  const authHeader = req?.headers?.get?.("authorization") || req?.headers?.get?.("Authorization") || "";
+  if (!authHeader.startsWith("Bearer ") || authHeader.length <= 10) {
+    return { user: null, decoded: null };
+  }
+  try {
+    const decoded = await verifyRequestToken(req, { checkRevoked: false });
+    await connectDB();
+    const user = await User.findOne({ firebaseUid: decoded.uid }).select("-fcmTokens").lean();
+    if (!user || user.status !== "active") {
+      return { user: null, decoded };
+    }
+    return { user, decoded };
+  } catch {
+    return { user: null, decoded: null };
+  }
+}
+
 export async function requireAdmin(req, { limit = 40 } = {}) {
   const limited = requireRateLimit(req, limit);
   if (limited) return { adminUid: null, error: limited };
@@ -366,6 +385,7 @@ export async function requireAdmin(req, { limit = 40 } = {}) {
 export function toPublicUser(user) {
   const xp = Math.max(0, Number(user?.communityXp || 0));
   const username = normalizeUsernameInput(user?.username || "") || null;
+  const sub = buildUserSubscriptionSummary(user);
   return {
     id: user._id.toString(),
     name: user.name,
@@ -377,6 +397,12 @@ export function toPublicUser(user) {
     status: user.status,
     learningLevel: user.learningLevel,
     dailyGoalMinutes: user.dailyGoalMinutes,
+    subscriptionStatus: sub.status,
+    subscriptionPlan: sub.plan,
+    subscriptionPlanLabel: sub.planLabel,
+    subscriptionExpiresAt: sub.expiresAt,
+    hasActiveSubscription: sub.hasActiveSubscription,
+    hasUsedPaidTrial: sub.hasUsedPaidTrial,
     communityXp: xp,
     communityLevel: getCommunityLevelInfo(xp),
     communityStats: {

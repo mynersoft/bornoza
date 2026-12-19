@@ -1,5 +1,9 @@
 import { validateExternalMediaUrl } from "./courseUtils.js";
 import { AppError } from "./errors.js";
+import {
+  DEFAULT_SUBSCRIPTION_CONFIG,
+  normalizeSubscriptionConfig,
+} from "./subscriptionUtils.js";
 
 export const DEFAULT_SITE_SETTINGS = {
   siteName: "Bornoza",
@@ -24,6 +28,7 @@ export const DEFAULT_SITE_SETTINGS = {
     paymentsEnabled: true,
     adsEnabled: true,
   },
+  subscriptionConfig: DEFAULT_SUBSCRIPTION_CONFIG,
 };
 
 export const ANALYTICS_RANGES = ["daily", "weekly", "monthly"];
@@ -78,6 +83,9 @@ export function normalizeSiteSettingsPatch(current = DEFAULT_SITE_SETTINGS, body
       ...DEFAULT_SITE_SETTINGS.features,
       ...(current.features || {}),
     },
+    subscriptionConfig: normalizeSubscriptionConfig(
+      current.subscriptionConfig || DEFAULT_SUBSCRIPTION_CONFIG
+    ),
   };
 
   if (body.siteName !== undefined) {
@@ -135,6 +143,13 @@ export function normalizeSiteSettingsPatch(current = DEFAULT_SITE_SETTINGS, body
         next.features[key] = Boolean(body.features[key]);
       }
     }
+  }
+
+  if (body.subscriptionConfig !== undefined) {
+    next.subscriptionConfig = normalizeSubscriptionConfig(
+      body.subscriptionConfig,
+      next.subscriptionConfig
+    );
   }
 
   return next;

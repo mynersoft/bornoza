@@ -38,11 +38,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.core.ads.AdMobManager
+import com.example.feature.subscription.AdminSubscriptionFeeConfig
+import com.example.feature.subscription.SubscriptionLogic
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -71,7 +80,8 @@ fun AdminDashboardAnalyticsSection(
     onRetry: () -> Unit,
     onOpenStudents: () -> Unit,
     onOpenPurchases: () -> Unit = {},
-    onToggleAdsEnabled: (Boolean) -> Unit = {}
+    onToggleAdsEnabled: (Boolean) -> Unit = {},
+    onSaveSubscriptionConfig: (AdminSubscriptionFeeConfig) -> Unit = {}
 ) {
     val overview = state.data
 
@@ -84,6 +94,13 @@ fun AdminDashboardAnalyticsSection(
             isSaving = state.adsControlSaving,
             statusMessage = state.adsControlMessage,
             onToggle = onToggleAdsEnabled
+        )
+
+        AdminSubscriptionFeeControlCard(
+            config = state.subscriptionConfig,
+            isSaving = state.subscriptionFeeSaving,
+            statusMessage = state.subscriptionFeeMessage,
+            onSave = onSaveSubscriptionConfig
         )
 
         if (state.loading && overview == null) {
@@ -1054,6 +1071,148 @@ private fun AdminAdMobControlCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminSubscriptionFeeControlCard(
+    config: AdminSubscriptionFeeConfig,
+    isSaving: Boolean,
+    statusMessage: String?,
+    onSave: (AdminSubscriptionFeeConfig) -> Unit
+) {
+    var trialEnabled by remember(config) { mutableStateOf(config.trialEnabled) }
+    var feeInputs by remember(config) {
+        mutableStateOf(config.plans.associate { it.id to it.priceBdt.toString() })
+    }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_subscription_fee_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.WorkspacePremium,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Subscription Fees (BDT)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Applies to /subscription & SSLCOMMERZ (min ৳10). Toggle enables 1-week paid trial.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Trial",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Switch(
+                        checked = trialEnabled,
+                        onCheckedChange = { trialEnabled = it },
+                        modifier = Modifier.testTag("admin_trial_enabled_switch")
+                    )
+                }
+            }
+
+            config.plans.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    pair.forEach { plan ->
+                        OutlinedTextField(
+                            value = feeInputs[plan.id] ?: plan.priceBdt.toString(),
+                            onValueChange = { next ->
+                                val filtered = next.filter { it.isDigit() }.take(6)
+                                feeInputs = feeInputs.toMutableMap().apply { put(plan.id, filtered) }
+                                validationError = null
+                            },
+                            label = {
+                                Text(
+                                    text = "${SubscriptionLogic.formatPlanLabel(plan.id)} (৳)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_fee_input_${plan.id}")
+                        )
+                    }
+                }
+            }
+
+            validationError?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                Text(
+                    text = statusMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Button(
+                onClick = {
+                    val updatedPlans = config.plans.map { plan ->
+                        val validated = SubscriptionLogic.validateFeeBdt(feeInputs[plan.id].orEmpty())
+                        if (validated == null) {
+                            validationError = "${plan.label} fee must be between ৳10 and ৳500,000."
+                            return@Button
+                        }
+                        plan.copy(priceBdt = validated)
+                    }
+                    onSave(config.copy(trialEnabled = trialEnabled, plans = updatedPlans))
+                },
+                enabled = !isSaving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("admin_save_subscription_fees_button")
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Save Subscription Fees", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

@@ -26,10 +26,11 @@ const userSchema = new mongoose.Schema(
     },
     subscriptionPlan: {
       type: String,
-      enum: ["free", "monthly", "yearly", "lifetime"],
+      enum: ["free", "trial_weekly", "monthly", "half_yearly", "yearly", "lifetime"],
       default: "free",
     },
     subscriptionExpiresAt: { type: Date, default: null },
+    hasUsedPaidTrial: { type: Boolean, default: false },
     learningLevel: { type: String, enum: ["beginner", "intermediate", "advanced", null], default: null },
     dailyGoalMinutes: { type: Number, default: 20, min: 5, max: 240 },
     communityXp: { type: Number, default: 0, min: 0 },

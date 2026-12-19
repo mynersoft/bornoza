@@ -1,7 +1,8 @@
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/connectDB";
 import { normalizeCefrLevel } from "@/lib/levelProgressUtils";
-import { isAdmin, normalizeApiError, ok } from "@/lib/routeAuth";
+import { isAdmin, normalizeApiError, resolveOptionalStudent } from "@/lib/routeAuth";
+import { hasActivePremiumSubscription } from "@/lib/subscriptionUtils";
 import Pattern from "@/models/Pattern";
 import UserPatternProgress from "@/models/UserPatternProgress";
 
@@ -15,15 +16,45 @@ function cleanPatternString(val, maxLen) {
   return String(val).trim().slice(0, maxLen);
 }
 
-export async function GET(_req, { params }) {
+export async function GET(req, { params }) {
   try {
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(String(id))) {
       return Response.json({ error: "Invalid pattern ID.", code: "INVALID_ID" }, { status: 400 });
     }
     await connectDB();
-    const p = await Pattern.findById(id).lean();
+    const [p, optionalAuth, adminCaller] = await Promise.all([
+      Pattern.findById(id).lean(),
+      resolveOptionalStudent(req),
+      isAdmin(req),
+    ]);
     if (!p) return Response.json({ error: "Not found" }, { status: 404 });
+
+    const isPremium = Boolean(p.isPremium);
+    if (isPremium && !adminCaller) {
+      if (!optionalAuth.user) {
+        return Response.json(
+          {
+            error: "Please sign in to access this premium pattern.",
+            code: "LOGIN_REQUIRED",
+            locked: true,
+            isPremium: true,
+          },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+      if (!hasActivePremiumSubscription(optionalAuth.user)) {
+        return Response.json(
+          {
+            error: "Active subscription required to unlock this premium pattern.",
+            code: "SUBSCRIPTION_REQUIRED",
+            locked: true,
+            isPremium: true,
+          },
+          { status: 402, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+    }
 
     return Response.json(
       {
@@ -36,7 +67,8 @@ export async function GET(_req, { params }) {
             : "All",
         level: normalizeCefrLevel(p.level, "A1"),
         explanation: p.explanation ?? "",
-        isPremium: p.isPremium,
+        isPremium,
+        locked: false,
         order: p.order ?? 0,
         examples: (p.examples || []).map((e) => ({
           id: e._id,

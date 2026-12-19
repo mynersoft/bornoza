@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthContext";
 import { BornozaLoadingScreen } from "@/components/common/AuthGate";
+import { sanitizeSafeNextPath } from "@/lib/safeNav";
 import {
   AuthPortal,
   DeactivatedAccountScreen,
@@ -126,7 +127,12 @@ export function AuthRouteView({ initialView = "login" }) {
 
   useEffect(() => {
     if (!initializing && isAuthenticatedActive) {
-      router.replace("/");
+      let target = "/";
+      if (typeof window !== "undefined") {
+        const sp = new URLSearchParams(window.location.search);
+        target = sanitizeSafeNextPath(sp.get("next"), "/");
+      }
+      router.replace(target);
     }
   }, [initializing, isAuthenticatedActive, router]);
 

@@ -86,11 +86,21 @@ export const PUBLIC_SEO_MAP = {
   "/pricing": {
     title: "Pricing & Plans (bKash, Nagad, SSLCOMMERZ) | Bornoza",
     description:
-      "Start learning English for free or unlock Bornoza Pro courses using SSLCOMMERZ (bKash, Nagad, Rocket, Cards) or international checkout.",
+      "Start learning English for free or unlock Bornoza Pro plans using SSLCOMMERZ (bKash, Nagad, Rocket, Cards) or international checkout.",
     keywords: "Bornoza pricing, English course bKash SSLCOMMERZ, Bornoza Pro plan",
     canonicalPath: "/pricing",
     lang: "en",
     breadcrumbName: "Pricing",
+  },
+  "/subscription": {
+    title: "Subscription Plans — Paid Trial, 1 Month, 6 Months & 1 Year | Bornoza",
+    description:
+      "Unlock all premium spoken English sentence patterns, Bangla notes, and lessons with a 1-week paid trial, 1 month, 6 month, or 1 year plan via SSLCOMMERZ.",
+    keywords:
+      "Bornoza subscription, English learning subscription Bangladesh, bKash Nagad English plan, paid trial Bornoza",
+    canonicalPath: "/subscription",
+    lang: "en",
+    breadcrumbName: "Subscription",
   },
   "/about": {
     title: "About Bornoza — English Fluency for Bangladesh & Global Learners",

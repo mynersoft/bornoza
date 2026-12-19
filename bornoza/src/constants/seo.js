@@ -9,6 +9,7 @@ export const PUBLIC_SEO_ROUTES = [
   "/listening",
   "/reading-practice",
   "/pricing",
+  "/subscription",
   "/about",
   "/contact",
   "/download",

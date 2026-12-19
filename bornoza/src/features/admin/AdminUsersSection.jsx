@@ -455,8 +455,10 @@ export function AdminUsersSection() {
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
                   >
                     <option value="free">Free</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="yearly">Yearly</option>
+                    <option value="trial_weekly">1-Week Paid Trial</option>
+                    <option value="monthly">1 Month</option>
+                    <option value="half_yearly">6 Months</option>
+                    <option value="yearly">1 Year</option>
                     <option value="lifetime">Lifetime</option>
                   </select>
                 </div>

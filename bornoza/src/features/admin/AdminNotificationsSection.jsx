@@ -88,8 +88,8 @@ const ROUTE_OPTIONS = [
   { value: "/reading", label: "Reading Practice (/reading)" },
   { value: "/listening", label: "Listening Practice (/listening)" },
   { value: "/bornoza-talk", label: "Bornoza Talk (/bornoza-talk)" },
-  { value: "/progress", label: "My Progress (/progress)" },
-  { value: "/profile", label: "Profile Settings (/profile)" },
+  { value: "/profile", label: "Profile & Progress (/profile)" },
+  { value: "/subscription", label: "Subscription Plans (/subscription)" },
 ];
 
 export function AdminNotificationsSection() {

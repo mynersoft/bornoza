@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,6 +115,7 @@ fun SentenceLearningScreen(
     onBack: (() -> Unit)? = null,
     bottomBar: @Composable () -> Unit = {},
     onFullscreenModeChanged: (Boolean) -> Unit = {},
+    onRequireSubscription: () -> Unit = {},
     viewModel: PatternViewModel = viewModel()
 ) {
     val listState by viewModel.listState.collectAsStateWithLifecycle()
@@ -122,6 +124,14 @@ fun SentenceLearningScreen(
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var page by remember { mutableStateOf(LearningPage.LIST) }
+
+    LaunchedEffect(detailState.accessBlockReason) {
+        if (detailState.accessBlockReason == "SUBSCRIPTION_REQUIRED") {
+            viewModel.clearSelectedPattern()
+            page = LearningPage.LIST
+            onRequireSubscription()
+        }
+    }
 
     LaunchedEffect(page) {
         onFullscreenModeChanged(page != LearningPage.LIST)
@@ -143,8 +153,13 @@ fun SentenceLearningScreen(
                     onSelectCategory = { viewModel.selectCategory(it) },
                     onSelectLevel = { viewModel.selectLevel(it) },
                     onPatternClick = { patternId ->
-                        viewModel.selectPattern(patternId)
-                        page = LearningPage.EXPLANATION
+                        val target = listState.patterns.firstOrNull { it.id == patternId }
+                        if (target?.locked == true) {
+                            onRequireSubscription()
+                        } else {
+                            viewModel.selectPattern(patternId)
+                            page = LearningPage.EXPLANATION
+                        }
                     }
                 )
             }
@@ -620,16 +635,26 @@ private fun PatternCard(
                         shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.padding(start = 6.dp)
                     ) {
-                        Text(
-                            "Premium",
-                            modifier = Modifier.padding(
-                                horizontal = 10.dp,
-                                vertical = 5.dp
-                            ),
-                            color = if (isDark) Color(0xFFFBBF24) else Color(0xFFC17B20),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            if (pattern.locked) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lock,
+                                    contentDescription = "Locked premium pattern",
+                                    tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFC17B20),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                            Text(
+                                text = "Premium",
+                                color = if (isDark) Color(0xFFFBBF24) else Color(0xFFC17B20),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }

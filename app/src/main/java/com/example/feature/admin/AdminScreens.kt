@@ -383,6 +383,9 @@ fun AdminRoute(
                         onToggleAdsEnabled = { enabled ->
                             dashboardVm.toggleAdsEnabled(context, enabled)
                         },
+                        onSaveSubscriptionConfig = { cfg ->
+                            dashboardVm.saveSubscriptionConfig(cfg)
+                        },
                         onClearAdsControlMessage = {
                             dashboardVm.clearAdsControlMessage()
                         },
@@ -514,6 +517,7 @@ private fun AdminDashboardHub(
     onQuickCreateCourse: () -> Unit,
     onQuickManagePurchases: () -> Unit,
     onToggleAdsEnabled: (Boolean) -> Unit,
+    onSaveSubscriptionConfig: (com.example.feature.subscription.AdminSubscriptionFeeConfig) -> Unit = {},
     onClearAdsControlMessage: () -> Unit,
     onClearReadingMessage: () -> Unit,
     onChatStudent: (AdminStudentSummary) -> Unit,
@@ -802,7 +806,8 @@ private fun AdminDashboardHub(
                             onCreateCourse = onQuickCreateCourse,
                             onManageCourses = onQuickManageCourses,
                             onManagePurchases = onQuickManagePurchases,
-                            onToggleAdsEnabled = onToggleAdsEnabled
+                            onToggleAdsEnabled = onToggleAdsEnabled,
+                            onSaveSubscriptionConfig = onSaveSubscriptionConfig
                         )
                         1 -> AdminPatternsListTab(
                             state = patternState,
@@ -1243,7 +1248,8 @@ private fun AdminOverviewTab(
     onCreateCourse: () -> Unit,
     onManageCourses: () -> Unit,
     onManagePurchases: () -> Unit,
-    onToggleAdsEnabled: (Boolean) -> Unit
+    onToggleAdsEnabled: (Boolean) -> Unit,
+    onSaveSubscriptionConfig: (com.example.feature.subscription.AdminSubscriptionFeeConfig) -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier
@@ -1262,7 +1268,8 @@ private fun AdminOverviewTab(
                 onRetry = onRefreshDashboard,
                 onOpenStudents = onManageStudents,
                 onOpenPurchases = onManagePurchases,
-                onToggleAdsEnabled = onToggleAdsEnabled
+                onToggleAdsEnabled = onToggleAdsEnabled,
+                onSaveSubscriptionConfig = onSaveSubscriptionConfig
             )
         }
 

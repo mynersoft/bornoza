@@ -23,6 +23,7 @@ async function getPublicSiteSettings() {
         maintenanceMode: settings.maintenanceMode,
         registrationEnabled: settings.registrationEnabled,
         features: settings.features,
+        subscriptionConfig: settings.subscriptionConfig,
       };
     });
   } catch {

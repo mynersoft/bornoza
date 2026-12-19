@@ -113,8 +113,8 @@ test("Performance architecture: non-blocking auth, lazy Firestore, DB reconnect 
   assert.ok(!/await\s+syncWithBackendAndFirestore\(user\)/.test(authCtxSrc), "onAuthStateChanged must not block initializing on server sync");
 
   const dualSrc = fs.readFileSync(path.join(__dirname, "../src/features/website/DualRouteViews.jsx"), "utf8");
-  assert.match(dualSrc, /if\s*\(initializing\)\s*\{[\s\S]*?<PublicHomePage/);
-  assert.match(dualSrc, /if\s*\(!firebaseUser\)\s*\{\s*return\s*<PublicHomePage/);
+  assert.match(dualSrc, /if\s*\(initializing\)\s*\{[\s\S]*?<HomePage/);
+  assert.match(dualSrc, /if\s*\(!firebaseUser\)\s*\{\s*return\s*<HomePage/);
   assert.match(dualSrc, /if\s*\(initializing\)\s*\{[\s\S]*?<PublicCoursesCatalogPage/);
   assert.match(dualSrc, /if\s*\(!firebaseUser\)\s*\{\s*return\s*<PublicCoursesCatalogPage/);
 

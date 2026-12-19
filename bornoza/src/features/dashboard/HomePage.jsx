@@ -6,11 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   BookOpen,
+  Crown,
   FileText,
   GraduationCap,
   Headphones,
   Laptop,
   Loader2,
+  LogIn,
   PenSquare,
   Puzzle,
   ShieldCheck,
@@ -25,6 +27,7 @@ import { queryKeys } from "@/lib/queryClient";
 
 export function HomePage() {
   const { firebaseUser } = useAuth();
+  const isGuest = !firebaseUser;
   const router = useRouter();
   const uid = firebaseUser?.uid || "anon";
   const [navigatingTo, setNavigatingTo] = useState(null);
@@ -185,7 +188,7 @@ export function HomePage() {
                 <FileText className="h-5 w-5" />
               </span>
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold">
-                {dashboard?.stats?.readingPassagesCompleted ?? 0} Read
+                {isGuest ? "Free Practice" : `${dashboard?.stats?.readingPassagesCompleted ?? 0} Read`}
               </span>
             </div>
             <h3 className="mt-4 font-display text-lg font-extrabold">Reading Practice</h3>
@@ -220,7 +223,7 @@ export function HomePage() {
                 <GraduationCap className="h-5 w-5" />
               </span>
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold">
-                {dashboard?.stats?.purchasedCoursesCount ?? 0} Enrolled
+                {isGuest ? "All Levels" : `${dashboard?.stats?.purchasedCoursesCount ?? 0} Enrolled`}
               </span>
             </div>
             <h3 className="mt-4 font-display text-lg font-extrabold">Structured Courses</h3>
@@ -367,26 +370,48 @@ export function HomePage() {
           Account & Preferences
         </h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          {[
-            {
-              to: "/profile",
-              title: "Profile & Daily Goal",
-              sub: "Avatar, level & Bangla notes",
-              icon: UserCircle2,
-            },
-            {
-              to: "/sessions",
-              title: "Devices & Sessions",
-              sub: "Manage active logins",
-              icon: Laptop,
-            },
-            {
-              to: "/security",
-              title: "Security & Password",
-              sub: "Password & account safety",
-              icon: ShieldCheck,
-            },
-          ].map(({ to, title, sub, icon: Icon }) => (
+          {(isGuest
+            ? [
+                {
+                  to: "/profile",
+                  title: "Profile & Progress",
+                  sub: "Sign in to track daily progress",
+                  icon: UserCircle2,
+                },
+                {
+                  to: "/subscription",
+                  title: "Subscription Plans",
+                  sub: "Trial, monthly, 6-month & yearly",
+                  icon: Crown,
+                },
+                {
+                  to: "/login?next=/",
+                  title: "Sign In / Create Account",
+                  sub: "Sync learning across devices",
+                  icon: LogIn,
+                },
+              ]
+            : [
+                {
+                  to: "/profile",
+                  title: "Profile & Daily Goal",
+                  sub: "Avatar, level & Bangla notes",
+                  icon: UserCircle2,
+                },
+                {
+                  to: "/sessions",
+                  title: "Devices & Sessions",
+                  sub: "Manage active logins",
+                  icon: Laptop,
+                },
+                {
+                  to: "/security",
+                  title: "Security & Password",
+                  sub: "Password & account safety",
+                  icon: ShieldCheck,
+                },
+              ]
+          ).map(({ to, title, sub, icon: Icon }) => (
             <button
               key={to}
               type="button"

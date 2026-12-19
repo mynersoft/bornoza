@@ -12,10 +12,6 @@ import {
   EmailVerificationScreen,
 } from "@/components/auth/AuthScreens";
 
-const PublicHomePage = dynamic(
-  () => import("@/features/website/PublicSeoPages").then((m) => m.PublicHomePage),
-  { loading: () => <BornozaLoadingScreen /> }
-);
 const PublicCoursesCatalogPage = dynamic(
   () => import("@/features/website/PublicWebsitePages").then((m) => m.PublicCoursesCatalogPage),
   { loading: () => <BornozaLoadingScreen /> }
@@ -63,20 +59,16 @@ function useHasSessionHint() {
   return hasHint;
 }
 
-export function HomeDualView({ initialCatalog = null }) {
+export function HomeDualView({ initialCatalog: _initialCatalog = null }) {
   const { firebaseUser, initializing, requiresVerification, isDeactivated } = useAuth();
   const hasSessionHint = useHasSessionHint();
 
   if (initializing) {
-    return hasSessionHint ? (
-      <BornozaLoadingScreen />
-    ) : (
-      <PublicHomePage initialAuthView="login" initialCatalog={initialCatalog} />
-    );
+    return hasSessionHint ? <BornozaLoadingScreen /> : <HomePage />;
   }
 
   if (!firebaseUser) {
-    return <PublicHomePage initialAuthView="login" initialCatalog={initialCatalog} />;
+    return <HomePage />;
   }
 
   if (requiresVerification) {

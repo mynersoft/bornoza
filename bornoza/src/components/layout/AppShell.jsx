@@ -18,6 +18,7 @@ import {
   Laptop,
   LayoutDashboard,
   Loader2,
+  LogIn,
   LogOut,
   Menu,
   Moon,
@@ -60,6 +61,8 @@ const NAV_ACCOUNT_ITEMS = [
 
 const SidebarContent = memo(function SidebarContent({
   pathname,
+  isGuest,
+  loginHref,
   displayName,
   photoUrl,
   levelLabel,
@@ -78,6 +81,9 @@ const SidebarContent = memo(function SidebarContent({
 }) {
   const isRouteActive = (to, exact = false) =>
     exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
+  const accountItems = isGuest
+    ? NAV_ACCOUNT_ITEMS.filter((item) => item.to === "/profile" || item.to === "/subscription")
+    : NAV_ACCOUNT_ITEMS;
 
   return (
     <div className="flex h-full flex-col justify-between overflow-y-auto px-4 py-5">
@@ -87,22 +93,41 @@ const SidebarContent = memo(function SidebarContent({
           className="cursor-pointer rounded-3xl bg-gradient-to-br from-[#ECFDF5] via-[#D1FAE5] to-[#A7F3D0] p-4 shadow-xs transition hover:brightness-95 dark:from-[#064E3B] dark:via-[#065F46] dark:to-[#047857]"
         >
           <div className="flex items-center gap-3">
-            <StudentAvatar name={displayName} photoUrl={photoUrl} size="md" online />
+            <StudentAvatar
+              name={isGuest ? "Bornoza" : displayName}
+              photoUrl={isGuest ? null : photoUrl}
+              size="md"
+              online={!isGuest}
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate font-display text-sm font-extrabold text-slate-900 dark:text-white">
-                {displayName}
+                {isGuest ? "Bornoza" : displayName}
               </p>
               <p className="truncate text-[11px] font-medium text-emerald-900/75 dark:text-emerald-100/80">
-                {levelLabel} • Day {currentDay}/60
+                {isGuest
+                  ? "Public Mode • Learn freely"
+                  : `${levelLabel} • Day ${currentDay}/60`}
               </p>
             </div>
           </div>
           <div className="mt-3 flex items-center justify-between rounded-2xl bg-white/75 px-3 py-1.5 text-xs font-bold text-[#0E6B3B] dark:bg-slate-950/35 dark:text-emerald-200">
-            <span className="inline-flex items-center gap-1.5">
-              <Flame className="h-3.5 w-3.5 text-orange-500" />
-              {streakDays}d Streak
-            </span>
-            <span>Goal {dailyGoalMinutes}m</span>
+            {isGuest ? (
+              <>
+                <span>Free Access</span>
+                <span className="inline-flex items-center gap-1">
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sign In
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <Flame className="h-3.5 w-3.5 text-orange-500" />
+                  {streakDays}d Streak
+                </span>
+                <span>Goal {dailyGoalMinutes}m</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -163,7 +188,7 @@ const SidebarContent = memo(function SidebarContent({
             Account & Settings
           </p>
           <nav className="mt-2 space-y-1">
-            {NAV_ACCOUNT_ITEMS.map(({ to, label, icon: Icon }) => {
+            {accountItems.map(({ to, label, icon: Icon }) => {
               const active = isRouteActive(to);
               const isNavigating = navigatingTo === to && pathname !== to;
               return (
@@ -235,14 +260,26 @@ const SidebarContent = memo(function SidebarContent({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onRequestLogout}
-          className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-bold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Sign Out</span>
-        </button>
+        {isGuest ? (
+          <Link
+            href={loginHref}
+            prefetch={false}
+            onClick={() => onStartNav?.("/login")}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0E6B3B] px-3.5 py-2.5 text-sm font-bold text-white transition hover:bg-[#0B552F]"
+          >
+            <LogIn className="h-4 w-4" aria-hidden="true" />
+            <span>Sign In</span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onRequestLogout}
+            className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-bold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Sign Out</span>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -264,7 +301,9 @@ export function AppShell({ children }) {
   const { mode, isDark, setMode, toggleLightDark } = useTheme();
   const router = useRouter();
   const pathname = usePathname() || "/";
+  const isGuest = !firebaseUser;
   const uid = firebaseUser?.uid || "anon";
+  const loginHref = `/login?next=${encodeURIComponent(pathname)}`;
 
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const setDrawerOpen = useUiStore((s) => s.setDrawerOpen);
@@ -337,6 +376,7 @@ export function AppShell({ children }) {
   const handleOpenWordOfTheDay = useCallback(async () => {
     setWotdOpen(true);
     setDrawerOpen(false);
+    if (isGuest) return;
     if (!wotd) {
       const wordData = await queryClient
         .fetchQuery({
@@ -350,14 +390,20 @@ export function AppShell({ children }) {
         .catch(() => null);
       if (wordData) setWotd(wordData);
     }
-  }, [wotd, uid, todayKey, setWotdOpen, setDrawerOpen]);
+  }, [isGuest, wotd, uid, todayKey, setWotdOpen, setDrawerOpen]);
 
   const handleNavigateProfile = useCallback(() => {
+    if (isGuest) {
+      setDrawerOpen(false);
+      setNavigatingTo("/login");
+      router.push(loginHref);
+      return;
+    }
     if (pathname !== "/profile") {
       setNavigatingTo("/profile");
       router.push("/profile");
     }
-  }, [pathname, router]);
+  }, [isGuest, loginHref, pathname, router, setDrawerOpen]);
   const handleRequestLogout = useCallback(() => setLogoutConfirmOpen(true), [setLogoutConfirmOpen]);
 
   return (
@@ -370,13 +416,15 @@ export function AppShell({ children }) {
       <aside className="sticky top-0 hidden h-screen w-72 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111827] lg:block">
         <SidebarContent
           pathname={pathname}
+          isGuest={isGuest}
+          loginHref={loginHref}
           displayName={displayName}
           photoUrl={photoUrl}
           levelLabel={levelLabel}
           currentDay={currentDay}
           streakDays={streakDays}
           dailyGoalMinutes={profileDoc?.dailyGoalMinutes || 20}
-          activeChatRooms={activeChatRooms}
+          activeChatRooms={isGuest ? 0 : activeChatRooms}
           isAdmin={isAdmin}
           mode={mode}
           navigatingTo={navigatingTo}
@@ -408,13 +456,15 @@ export function AppShell({ children }) {
             </button>
             <SidebarContent
               pathname={pathname}
+              isGuest={isGuest}
+              loginHref={loginHref}
               displayName={displayName}
               photoUrl={photoUrl}
               levelLabel={levelLabel}
               currentDay={currentDay}
               streakDays={streakDays}
               dailyGoalMinutes={profileDoc?.dailyGoalMinutes || 20}
-              activeChatRooms={activeChatRooms}
+              activeChatRooms={isGuest ? 0 : activeChatRooms}
               isAdmin={isAdmin}
               mode={mode}
               navigatingTo={navigatingTo}
@@ -469,21 +519,32 @@ export function AppShell({ children }) {
               {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            <NotificationBellButton />
+            {!isGuest && <NotificationBellButton />}
 
-            <button
-              type="button"
-              onClick={handleNavigateProfile}
-              className="rounded-full"
-              aria-label="Open profile"
-            >
-              <StudentAvatar name={displayName} photoUrl={photoUrl} size="sm" />
-            </button>
+            {isGuest ? (
+              <Link
+                href={loginHref}
+                prefetch={false}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#0E6B3B] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#0B552F]"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sign In</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={handleNavigateProfile}
+                className="rounded-full"
+                aria-label="Open profile"
+              >
+                <StudentAvatar name={displayName} photoUrl={photoUrl} size="sm" />
+              </button>
+            )}
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10">
-          {isEmailUnverified && !verifyBannerDismissed && (
+          {!isGuest && isEmailUnverified && !verifyBannerDismissed && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs dark:border-amber-900/50 dark:bg-amber-950/30">
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-amber-900 dark:text-amber-200">
@@ -545,7 +606,7 @@ export function AppShell({ children }) {
               </div>
             </div>
           )}
-          {syncError && (
+          {!isGuest && syncError && (
             <div className="mb-4 flex flex-col gap-2">
               <StatusBanner tone="error" message={syncError} />
               <div className="flex justify-end gap-2">
@@ -618,7 +679,39 @@ export function AppShell({ children }) {
         title="Word of the Day"
         maxWidth="max-w-md"
       >
-        {wotd ? (
+        {isGuest ? (
+          <div className="space-y-4 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300">
+              <Sparkles className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                Sign in to unlock your daily Word of the Day
+              </p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                Save progress, practice flashcards, and get personalized daily vocabulary.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Link
+                href={loginHref}
+                prefetch={false}
+                onClick={() => setWotdOpen(false)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#0E6B3B] py-2.5 text-sm font-bold text-white transition hover:bg-[#0B552F]"
+              >
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                Sign In
+              </Link>
+              <button
+                type="button"
+                onClick={() => setWotdOpen(false)}
+                className="rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        ) : wotd ? (
           <div className="space-y-4">
             <div className="rounded-2xl bg-gradient-to-br from-[#064E3B] to-[#0E6B3B] p-5 text-white">
               <div className="flex items-start justify-between gap-3">

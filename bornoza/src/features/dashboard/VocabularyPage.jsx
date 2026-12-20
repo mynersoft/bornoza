@@ -53,6 +53,7 @@ export function VocabularyPage() {
   const [learnBusy, setLearnBusy] = useState(false);
   const [celebrationOpen, setCelebrationOpen] = useState(false);
   const skipNextDailyDeckSortRef = useRef(false);
+  const skipNextHistoryPushRef = useRef(false);
 
   // Review state
   const [reviewSubTab, setReviewSubTab] = useState("due");
@@ -119,15 +120,49 @@ export function VocabularyPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (skipNextHistoryPushRef.current) {
+      skipNextHistoryPushRef.current = false;
+      return;
+    }
     if (screen === "word_detail" && deck[deckIndex]) {
       const targetPath = buildWordSeoPath(deck[deckIndex]);
       if (targetPath !== "/vocabulary" && window.location.pathname !== targetPath) {
-        window.history.replaceState(null, "", targetPath);
+        window.history.pushState(
+          { bornozaVocab: true, screen: "word_detail", deckIndex, wordPath: targetPath },
+          "",
+          targetPath
+        );
       }
     } else if (screen !== "word_detail" && window.location.pathname.startsWith("/vocabulary/")) {
-      window.history.replaceState(null, "", "/vocabulary");
+      window.history.pushState(
+        { bornozaVocab: true, screen: "dashboard" },
+        "",
+        "/vocabulary"
+      );
     }
   }, [screen, deck, deckIndex]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handlePopState = () => {
+      const pathname = window.location.pathname;
+      if (pathname.startsWith("/vocabulary/")) {
+        const matchedIdx = deck.findIndex((w) => buildWordSeoPath(w) === pathname);
+        if (matchedIdx !== -1) {
+          skipNextHistoryPushRef.current = true;
+          setScreen("word_detail");
+          setDeckIndex(matchedIdx);
+          return;
+        }
+      }
+      if (pathname === "/vocabulary" && screen === "word_detail") {
+        skipNextHistoryPushRef.current = true;
+        setScreen("dashboard");
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [deck, screen]);
 
   useEffect(() => {
     const trimmed = dashboardSearch.trim();

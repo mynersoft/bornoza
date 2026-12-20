@@ -24,7 +24,7 @@ async function searchStudents(userDoc, search = "") {
   const [users, chatPresenceDocs, activeRooms] = await Promise.all([
     User.find(filter)
       .sort({ lastActiveAt: -1, lastLoginAt: -1, createdAt: -1 })
-      .select("_id name learningLevel role lastLoginAt lastActiveAt")
+      .select("_id name photoUrl learningLevel role lastLoginAt lastActiveAt")
       .limit(36)
       .lean(),
     ChatPresence.find({ lastSeenAt: { $gte: presenceCutoff } })
@@ -47,10 +47,12 @@ async function searchStudents(userDoc, search = "") {
     return {
       id,
       name: u.name,
+      photoUrl: u.photoUrl || null,
       badge: userBadgeLabel(u) || "Student",
       learningLevel: u.learningLevel || "beginner",
       isOnline,
       inCall,
+      lastActiveAt: u.lastActiveAt ? new Date(u.lastActiveAt).toISOString() : null,
     };
   });
 

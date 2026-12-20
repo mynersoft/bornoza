@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { ActiveCallStage } from "@/components/calls/ActiveCallStage";
+import { DirectChatStage } from "@/components/calls/DirectChatStage";
 import {
   ErrorCard,
   LoadingSkeleton,
@@ -67,6 +68,7 @@ export function CallsPage() {
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [callPreferenceVideo, setCallPreferenceVideo] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeDirectPeer, setActiveDirectPeer] = useState(null);
 
   // Create / Join Code Modals
   const [createOpen, setCreateOpen] = useState(false);
@@ -99,6 +101,31 @@ export function CallsPage() {
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [menuOpen]);
+
+  useEffect(() => {
+    if (!activeDirectPeer) return undefined;
+    const handlePopState = () => {
+      setActiveDirectPeer(null);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [activeDirectPeer]);
+
+  const openDirectChat = (student) => {
+    if (!student?.id) return;
+    if (typeof window !== "undefined") {
+      window.history.pushState({ bornozaDirectChat: student.id }, "", window.location.href);
+    }
+    setActiveDirectPeer(student);
+  };
+
+  const closeDirectChat = () => {
+    if (typeof window !== "undefined" && window.history.state?.bornozaDirectChat) {
+      window.history.back();
+      return;
+    }
+    setActiveDirectPeer(null);
+  };
 
   const lobbyQuery = useQuery({
     queryKey: queryKeys.callLobby(uid),
@@ -246,6 +273,21 @@ export function CallsPage() {
 
   if ((activeRoom || isSearchingRandom) && !isMinimized) {
     return <ActiveCallStage />;
+  }
+
+  if (activeDirectPeer) {
+    return (
+      <DirectChatStage
+        peer={activeDirectPeer}
+        onBack={closeDirectChat}
+        onStartAudioCall={(peerId) => {
+          if (peerId) void startDirectCall(peerId, false);
+        }}
+        onStartVideoCall={(peerId) => {
+          if (peerId) void startDirectCall(peerId, true);
+        }}
+      />
+    );
   }
 
   const effectiveInvites =
@@ -545,8 +587,9 @@ export function CallsPage() {
                       >
                         <button
                           type="button"
-                          onClick={() => void startDirectCall(st.id, callPreferenceVideo)}
+                          onClick={() => openDirectChat(st)}
                           className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
+                          aria-label={`Open chat with ${st.name}`}
                         >
                           <StudentAvatar
                             name={st.name}

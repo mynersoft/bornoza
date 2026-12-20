@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
+import { collectBusyUserIdsFromRooms } from "./callProvider.js";
 import { buildChatPushDataPayload, extractInvalidFcmTokens } from "./chatNotifications.js";
+import { validateDirectTextMessage } from "./chatTextValidation.js";
 import { AppError } from "./errors.js";
 import { adminMessaging } from "./routeAuth.js";
+import CallRoom from "../models/CallRoom.js";
 import ChatMessage from "../models/ChatMessage.js";
 import ChatPresence from "../models/ChatPresence.js";
 import ChatRoom from "../models/ChatRoom.js";
@@ -87,7 +90,7 @@ export async function getRoomMessages(userDoc, roomIdRaw, { afterIso, limit = 50
       : ChatMessage.find(msgFilter).sort({ createdAt: -1 }).limit(safeLimit).lean(),
     getOnlineCountMap([room._id]),
     User.find({ _id: { $in: (room.memberIds || []).slice(0, 50) } })
-      .select("_id name learningLevel role")
+      .select("_id name photoUrl learningLevel role lastActiveAt")
       .lean(),
     ChatPresence.findOneAndUpdate(
       { roomId: room._id, userId: userDoc._id },
@@ -100,11 +103,70 @@ export async function getRoomMessages(userDoc, roomIdRaw, { afterIso, limit = 50
 
   let displayName = room.name;
   let description = room.description || "";
+  let peerInfo = null;
+  let callEvents = [];
+
   if (room.roomType === "direct") {
     const peer = memberUsers.find((u) => String(u._id) !== uid);
     if (peer) {
       displayName = peer.name;
       description = userBadgeLabel(peer) || "Student";
+      const presenceCutoff = Date.now() - 180_000;
+      const [peerChatOnline, activeRooms, recentDirectCalls] = await Promise.all([
+        ChatPresence.exists({ userId: peer._id, lastSeenAt: { $gte: new Date(presenceCutoff) } }),
+        CallRoom.find({ status: { $in: ["ringing", "active"] } })
+          .select("mode status hostUserId targetUserId participants.userId")
+          .lean(),
+        afterIso
+          ? Promise.resolve([])
+          : CallRoom.find({
+              mode: "direct",
+              $or: [
+                { hostUserId: userDoc._id, targetUserId: peer._id },
+                { hostUserId: peer._id, targetUserId: userDoc._id },
+              ],
+            })
+              .sort({ createdAt: -1 })
+              .limit(25)
+              .select(
+                "_id mode status hostUserId targetUserId participants connectedSeconds everConnected endedReason startedAt createdAt endedAt"
+              )
+              .lean(),
+      ]);
+
+      const busyIds = collectBusyUserIdsFromRooms(activeRooms);
+      const lastActiveMs = peer.lastActiveAt ? new Date(peer.lastActiveAt).getTime() : 0;
+      const isOnline = lastActiveMs >= presenceCutoff || Boolean(peerChatOnline);
+
+      peerInfo = {
+        id: String(peer._id),
+        name: peer.name,
+        badge: userBadgeLabel(peer) || "Student",
+        photoUrl: peer.photoUrl || null,
+        isOnline,
+        inCall: busyIds.has(String(peer._id)),
+        lastActiveAt: peer.lastActiveAt ? new Date(peer.lastActiveAt).toISOString() : null,
+      };
+
+      callEvents = recentDirectCalls.reverse().map((cr) => {
+        const hostPart = (cr.participants || []).find(
+          (p) => String(p.userId) === String(cr.hostUserId)
+        );
+        const isVideo = hostPart ? hostPart.videoEnabled !== false : true;
+        return {
+          id: String(cr._id),
+          type: "call",
+          isOutgoing: String(cr.hostUserId) === uid,
+          isVideo,
+          status: cr.status || "ended",
+          everConnected: Boolean(cr.everConnected),
+          connectedSeconds: Number(cr.connectedSeconds || 0),
+          endedReason: cr.endedReason || "",
+          createdAt: cr.createdAt
+            ? new Date(cr.createdAt).toISOString()
+            : new Date().toISOString(),
+        };
+      });
     }
   }
 
@@ -120,24 +182,35 @@ export async function getRoomMessages(userDoc, roomIdRaw, { afterIso, limit = 50
       onlineCount: Math.max(1, onlineMap.get(String(room._id)) || 1),
       isMember: (room.memberIds || []).some((id) => String(id) === uid),
     },
+    peer: peerInfo,
     members: memberUsers.map((u) => ({
       id: String(u._id),
       name: u.name,
       badge: userBadgeLabel(u) || "Student",
+      photoUrl: u.photoUrl || null,
     })),
     messages: ordered.map((m) => serializeMessage(m, uid)),
+    callEvents,
   };
 }
 
 export async function sendChatMessage(userDoc, roomIdRaw, body = {}) {
   const room = await loadRoomAndAssertAccess(userDoc, roomIdRaw);
-  const text = String(body?.text || "").trim();
-  if (!text) {
-    throw new AppError(400, "MESSAGE_REQUIRED", "Write a message before sending.");
+  const rawText = String(body?.text || "").trim();
+  if (room.roomType === "direct") {
+    const validation = validateDirectTextMessage(rawText);
+    if (!validation.ok) {
+      throw new AppError(400, validation.code, validation.message);
+    }
+  } else {
+    if (!rawText) {
+      throw new AppError(400, "MESSAGE_REQUIRED", "Write a message before sending.");
+    }
+    if (rawText.length > 1000) {
+      throw new AppError(400, "MESSAGE_TOO_LONG", "Message must be 1000 characters or fewer.");
+    }
   }
-  if (text.length > 1000) {
-    throw new AppError(400, "MESSAGE_TOO_LONG", "Message must be 1000 characters or fewer.");
-  }
+  const text = rawText;
 
   const uid = String(userDoc._id);
   const isMember = (room.memberIds || []).some((id) => String(id) === uid);

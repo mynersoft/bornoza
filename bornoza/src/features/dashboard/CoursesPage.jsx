@@ -34,6 +34,7 @@ import {
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest, fetchAuthorizedBlobUrl } from "@/lib/apiClient";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
+import { buildCourseSeoPath, buildLessonSeoPath } from "@/lib/seoSlugs";
 
 function getSafeVideoEmbedUrl(rawUrl) {
   try {
@@ -187,6 +188,23 @@ export function CoursesPage() {
   const activeLesson = lessonDetailQuery.data ?? null;
   const lessonLoading = lessonDetailQuery.isLoading;
   const lessonFetching = lessonDetailQuery.isFetching;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (selectedCourse && activeLesson) {
+      const targetPath = buildLessonSeoPath(selectedCourse, activeLesson);
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(null, "", targetPath);
+      }
+    } else if (selectedCourse && !activeLessonId) {
+      const targetPath = buildCourseSeoPath(selectedCourse);
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(null, "", targetPath);
+      }
+    } else if (!selectedCourseId && window.location.pathname.startsWith("/courses/")) {
+      window.history.replaceState(null, "", "/courses");
+    }
+  }, [selectedCourse, selectedCourseId, activeLesson, activeLessonId]);
 
   useEffect(() => {
     if (lessonDetailQuery.isError) {

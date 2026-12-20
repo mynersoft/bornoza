@@ -30,6 +30,7 @@ import { useAuth } from "@/components/providers/AuthContext";
 import { STARTER_COURSES, STARTER_READING_PASSAGES } from "@/data/starterContent";
 import { apiRequest } from "@/lib/apiClient";
 import { queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
+import { buildLessonSeoPath } from "@/lib/seoSlugs";
 import { speakText } from "@/lib/speech";
 import { PublicFooter, PublicHeader } from "./PublicSeoPages";
 
@@ -335,7 +336,13 @@ export function PublicCourseDetailPage({ slug: propSlug, initialCatalog = null }
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="font-display text-sm font-extrabold">{les.title}</p>
+                        <Link
+                          href={buildLessonSeoPath(course, les)}
+                          prefetch={false}
+                          className="font-display text-sm font-extrabold hover:text-[#0E6B3B] hover:underline dark:hover:text-emerald-400"
+                        >
+                          {les.title}
+                        </Link>
                         <p className="text-xs text-slate-500">{les.subtitle}</p>
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

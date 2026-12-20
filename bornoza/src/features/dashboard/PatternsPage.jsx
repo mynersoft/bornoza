@@ -25,6 +25,7 @@ import { useDailySync } from "@/components/providers/DailySyncProvider";
 import { ApiError, apiRequest } from "@/lib/apiClient";
 import { queuePatternProgress } from "@/lib/dailySyncQueue";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
+import { buildPatternSeoPath } from "@/lib/seoSlugs";
 import { speakText } from "@/lib/speech";
 
 const PATTERN_CEFR_LEVELS = ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"];
@@ -210,6 +211,21 @@ export function PatternsPage() {
       });
     });
   }, [firebaseUser?.uid, uid, selectedPatternId, nextPattern, prevPattern]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const currentPat = selectedPatternId
+      ? patterns.find((p) => p.id === selectedPatternId) || null
+      : null;
+    if (currentPat) {
+      const targetPath = buildPatternSeoPath(currentPat);
+      if (targetPath !== "/patterns" && window.location.pathname !== targetPath) {
+        window.history.replaceState(null, "", targetPath);
+      }
+    } else if (!selectedPatternId && window.location.pathname.startsWith("/patterns/")) {
+      window.history.replaceState(null, "", "/patterns");
+    }
+  }, [selectedPatternId, patterns]);
 
   const openPattern = useCallback(
     (id) => {

@@ -33,6 +33,7 @@ import {
 } from "@/lib/dailySyncQueue";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
 import { evaluateSentenceWithTools } from "@/lib/sentenceChecker";
+import { buildWordSeoPath } from "@/lib/seoSlugs";
 import { speakText } from "@/lib/speech";
 
 export function VocabularyPage() {
@@ -115,6 +116,18 @@ export function VocabularyPage() {
       return copy;
     });
   };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (screen === "word_detail" && deck[deckIndex]) {
+      const targetPath = buildWordSeoPath(deck[deckIndex]);
+      if (targetPath !== "/vocabulary" && window.location.pathname !== targetPath) {
+        window.history.replaceState(null, "", targetPath);
+      }
+    } else if (screen !== "word_detail" && window.location.pathname.startsWith("/vocabulary/")) {
+      window.history.replaceState(null, "", "/vocabulary");
+    }
+  }, [screen, deck, deckIndex]);
 
   useEffect(() => {
     const trimmed = dashboardSearch.trim();

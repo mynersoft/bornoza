@@ -25,6 +25,7 @@ import {
 import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
 import { queryClient, queryKeys, SESSION_CACHE_QUERY_OPTIONS } from "@/lib/queryClient";
+import { buildPassageSeoPath } from "@/lib/seoSlugs";
 import {
   speakText,
   stopSpeaking,
@@ -180,6 +181,18 @@ export function ReadingPage() {
       setActiveSentenceIdx(passageQuery.data.lastSentenceIndex || 0);
     }
   }, [passageQuery.data]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (activePassage) {
+      const targetPath = buildPassageSeoPath(activePassage);
+      if (targetPath !== "/reading" && window.location.pathname !== targetPath) {
+        window.history.replaceState(null, "", targetPath);
+      }
+    } else if (!activePassageId && window.location.pathname.startsWith("/reading/")) {
+      window.history.replaceState(null, "", "/reading");
+    }
+  }, [activePassage, activePassageId]);
 
   useEffect(() => {
     if (passageQuery.isError) {

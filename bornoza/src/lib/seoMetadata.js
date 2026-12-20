@@ -413,3 +413,98 @@ export function buildBornozaTalkJsonLd() {
     publisher: { "@id": `${SITE_URL}/#organization` },
   };
 }
+
+export function buildDetailBreadcrumbJsonLd(items = []) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: item.name,
+      item: item.url.startsWith("http") ? item.url : `${SITE_URL}${item.url}`,
+    })),
+  };
+}
+
+export function buildVocabularyWordJsonLd(word) {
+  if (!word?.word) return null;
+  const slug = encodeURIComponent(word.slug || word.word.toLowerCase());
+  return {
+    "@context": "https://schema.org",
+    "@type": "DefinedTerm",
+    name: word.word,
+    description: `${word.meaning}${word.partOfSpeech ? ` (${word.partOfSpeech})` : ""}${word.level ? ` — CEFR ${word.level}` : ""}`,
+    inDefinedTermSet: `${SITE_URL}/vocabulary-builder`,
+    url: `${SITE_URL}/vocabulary/${slug}`,
+    termCode: word.level || "A1",
+  };
+}
+
+export function buildReadingPassageJsonLd(passage) {
+  if (!passage?.title) return null;
+  const slug = encodeURIComponent(passage.slug || passage.id || "");
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: passage.title,
+    description: (passage.englishText || "").slice(0, 160),
+    url: `${SITE_URL}/reading/${slug}`,
+    inLanguage: ["en", "bn"],
+    educationalLevel: passage.level || "A1",
+    dateModified: passage.updatedAt || undefined,
+    publisher: {
+      "@type": "EducationalOrganization",
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+    },
+  };
+}
+
+export function buildPatternJsonLd(pattern) {
+  if (!pattern?.title) return null;
+  const slug = encodeURIComponent(pattern.slug || pattern.id || "");
+  return {
+    "@context": "https://schema.org",
+    "@type": "LearningResource",
+    name: pattern.title,
+    description: pattern.meaning || pattern.explanation || `Spoken English pattern: ${pattern.title}`,
+    url: `${SITE_URL}/patterns/${slug}`,
+    inLanguage: ["en", "bn"],
+    educationalLevel: pattern.level || "A1",
+    learningResourceType: "Sentence Pattern",
+    isAccessibleForFree: !pattern.isPremium,
+    provider: {
+      "@type": "EducationalOrganization",
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+    },
+  };
+}
+
+export function buildLessonJsonLd(course, lesson, courseSlug, lessonSlug) {
+  if (!course || !lesson) return null;
+  const url = `${SITE_URL}/courses/${encodeURIComponent(courseSlug)}/${encodeURIComponent(lessonSlug)}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "LearningResource",
+    name: `${lesson.title} — ${course.title}`,
+    description: lesson.subtitle || lesson.description || `Lesson from ${course.title} on Bornoza.`,
+    url,
+    inLanguage: ["en", "bn"],
+    educationalLevel: course.level || "Beginner",
+    learningResourceType: "Course Lesson",
+    isAccessibleForFree: !lesson.isLocked && !course.isPremium && !lesson.isPremium,
+    isPartOf: {
+      "@type": "Course",
+      name: course.title,
+      url: `${SITE_URL}/courses/${encodeURIComponent(courseSlug)}`,
+    },
+    provider: {
+      "@type": "EducationalOrganization",
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+    },
+  };
+}
+

@@ -1,7 +1,7 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { WordSeoDetailView } from "@/features/seo/SeoDetailViews";
-import { getPublicWordBySlug } from "@/lib/seoContent";
+import { getPublicWordBySlug, getPublicWordStaticParams } from "@/lib/seoContent";
 import {
   buildDetailBreadcrumbJsonLd,
   buildPublicMetadata,
@@ -10,6 +10,10 @@ import {
 import { buildWordSeoPath, serializeJsonLd } from "@/lib/seoSlugs";
 
 export const revalidate = 300;
+
+export async function generateStaticParams() {
+  return getPublicWordStaticParams();
+}
 
 export async function generateMetadata({ params }) {
   const resolved = await params;

@@ -18,6 +18,9 @@ export const PUBLIC_SEO_ROUTES = [
   "/english-learning-bangladesh",
   "/vocabulary-builder",
   "/sentence-patterns",
+  "/vocabulary",
+  "/patterns",
+  "/reading",
 ];
 
 export const DISALLOWED_CRAWL_ROUTES = [

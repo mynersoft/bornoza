@@ -1,5 +1,5 @@
-import { APP_DOWNLOAD_CONFIG } from "@/config/appDownload";
-import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/constants/seo";
+import { APP_DOWNLOAD_CONFIG } from "../config/appDownload.js";
+import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "../constants/seo.js";
 
 export const DEFAULT_KEYWORDS =
   "Bornoza, Bornoza Talk, English learning platform Bangladesh, spoken English Bangladesh, Bangla to English app, IELTS speaking practice, English vocabulary Bangla, sentence patterns, listening practice, live English practice call";
@@ -82,6 +82,36 @@ export const PUBLIC_SEO_MAP = {
     canonicalPath: "/reading-practice",
     lang: "en",
     breadcrumbName: "Reading Practice",
+  },
+  "/vocabulary": {
+    title: "English Vocabulary List with Bangla Meanings (A1–C2) | Bornoza",
+    description:
+      "Browse Bornoza's complete English-to-Bangla vocabulary library organized by CEFR level A1 to C2 with pronunciation, examples, synonyms, and flashcards.",
+    keywords:
+      "English vocabulary list Bangla, A1 C2 English words, English to Bangla dictionary words, Bornoza vocabulary",
+    canonicalPath: "/vocabulary",
+    lang: "en",
+    breadcrumbName: "Vocabulary",
+  },
+  "/patterns": {
+    title: "Spoken English Sentence Patterns Library (A1–C2) | Bornoza",
+    description:
+      "Explore practical daily spoken English sentence patterns with Bangla explanations, pronunciation audio, and real-life example sentences.",
+    keywords:
+      "spoken English patterns list, daily English sentence structures Bangla, English speaking formulas, Bornoza patterns",
+    canonicalPath: "/patterns",
+    lang: "en",
+    breadcrumbName: "Spoken Patterns",
+  },
+  "/reading": {
+    title: "English Reading Passages Library with Bangla Translation | Bornoza",
+    description:
+      "Read graded CEFR A1–C2 English passages with sentence-by-sentence audio, Bangla translations, key vocabulary links, and comprehension practice.",
+    keywords:
+      "English reading passages Bangla, graded reading stories A1 C2, English comprehension practice, Bornoza reading",
+    canonicalPath: "/reading",
+    lang: "en",
+    breadcrumbName: "Reading",
   },
   "/pricing": {
     title: "Pricing & Plans (bKash, Nagad, SSLCOMMERZ) | Bornoza",
@@ -309,8 +339,9 @@ export function buildWebPageJsonLd(routeKey, pageType = "WebPage") {
 
 export function buildCourseJsonLd(course, slug) {
   if (!course) return null;
-  const courseUrl = `${SITE_URL}/courses/${slug}`;
-  const isPaid = Boolean(course.isPaid && Number(course.priceBdt || 0) > 0);
+  const courseUrl = `${SITE_URL}/courses/${encodeURIComponent(slug)}`;
+  const rawPrice = Number(course.price ?? course.priceBdt ?? 0);
+  const isPaid = Boolean((course.isPremium ?? course.isPaid) && rawPrice > 0);
   return {
     "@context": "https://schema.org",
     "@type": "Course",
@@ -330,7 +361,7 @@ export function buildCourseJsonLd(course, slug) {
     offers: {
       "@type": "Offer",
       category: isPaid ? "Paid" : "Free",
-      price: isPaid ? String(course.priceBdt) : "0",
+      price: isPaid ? String(rawPrice) : "0",
       priceCurrency: "BDT",
       availability: "https://schema.org/InStock",
       url: courseUrl,

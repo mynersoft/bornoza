@@ -6,6 +6,7 @@ import {
   buildPublicMetadata,
   buildWebPageJsonLd,
 } from "@/lib/seoMetadata";
+import { serializeJsonLd } from "@/lib/seoSlugs";
 
 export const metadata = buildPublicMetadata("/courses");
 export const revalidate = 300;
@@ -19,12 +20,12 @@ export default async function Page() {
       {breadcrumbLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }}
         />
       )}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(webPageLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(webPageLd) }}
       />
       <CoursesDualView initialCatalog={initialCatalog} />
     </>

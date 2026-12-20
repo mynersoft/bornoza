@@ -235,23 +235,33 @@ export function PublicCoursesCatalogPage({ initialCatalog = null }) {
   );
 }
 
-export function PublicCourseDetailPage({ slug: propSlug, initialCatalog = null }) {
+export function PublicCourseDetailPage({
+  slug: propSlug,
+  initialCatalog = null,
+  initialCourseDetail = null,
+}) {
   const params = useParams();
   const slug = propSlug || params?.slug;
   const { firebaseUser } = useAuth();
   const { data: catalogData, isFetching: catalogFetching } = usePublicCatalog(initialCatalog);
 
   const course = useMemo(() => {
-    const localMatch = STARTER_COURSES.find((c) => c.slug === slug) || STARTER_COURSES[0];
+    const starterMatch = STARTER_COURSES.find((c) => c.slug === slug) || null;
+    const baseCourse = initialCourseDetail || starterMatch || STARTER_COURSES[0];
     const matched = catalogData?.courses?.find((c) => c.slug === slug);
-    if (!matched) return localMatch;
+    if (!matched) return baseCourse;
     return {
-      ...localMatch,
+      ...baseCourse,
       ...matched,
+      modules: Array.isArray(baseCourse?.modules) ? baseCourse.modules : [],
       thumbnailUrl:
-        matched.thumbnailUrl || localMatch.thumbnailUrl || "/images/courses/course-spoken-60.svg",
+        matched.thumbnailUrl ||
+        baseCourse.thumbnailUrl ||
+        "/images/courses/course-spoken-60.svg",
     };
-  }, [slug, catalogData]);
+  }, [slug, catalogData, initialCourseDetail]);
+
+  const modulesToRender = Array.isArray(course?.modules) ? course.modules : [];
 
   return (
     <div className="min-h-screen bg-[#F8FAF9] text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
@@ -320,47 +330,53 @@ export function PublicCourseDetailPage({ slug: propSlug, initialCatalog = null }
 
         <section className="mt-8 space-y-4">
           <h2 className="font-display text-xl font-extrabold">Syllabus &amp; Sample Preview</h2>
-          {(course.modules && course.modules.length > 0 ? course.modules : STARTER_COURSES[0].modules || []).map((mod) => (
-            <div
-              key={mod.id}
-              className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]"
-            >
-              <h3 className="font-display text-base font-extrabold text-[#0E6B3B] dark:text-emerald-400">
-                Module {mod.order}: {mod.title}
-              </h3>
-              <div className="mt-4 space-y-3">
-                {mod.lessons.map((les) => (
-                  <div
-                    key={les.id}
-                    className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <Link
-                          href={buildLessonSeoPath(course, les)}
-                          prefetch={false}
-                          className="font-display text-sm font-extrabold hover:text-[#0E6B3B] hover:underline dark:hover:text-emerald-400"
-                        >
-                          {les.title}
-                        </Link>
-                        <p className="text-xs text-slate-500">{les.subtitle}</p>
-                      </div>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {les.isPremium ? <Lock className="h-3 w-3 text-amber-500" /> : <CheckCircle2 className="h-3 w-3 text-emerald-500" />}
-                        {les.estimatedDurationMinutes} min
-                      </span>
-                    </div>
-                    {les.content.map((blk) => (
-                      <div key={blk.id} className="mt-3 rounded-xl bg-white p-3 text-xs dark:bg-slate-950/50">
-                        <p className="font-bold text-slate-700 dark:text-slate-200">{blk.title}</p>
-                        <p className="mt-1 text-slate-600 dark:text-slate-400">{blk.text}</p>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
+          {modulesToRender.length === 0 ? (
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 text-sm text-slate-600 dark:border-slate-800 dark:bg-[#131C31] dark:text-slate-300">
+              Published lessons for this course will appear here soon.
             </div>
-          ))}
+          ) : (
+            modulesToRender.map((mod) => (
+              <div
+                key={mod.id}
+                className="rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#131C31]"
+              >
+                <h3 className="font-display text-base font-extrabold text-[#0E6B3B] dark:text-emerald-400">
+                  Module {mod.order}: {mod.title}
+                </h3>
+                <div className="mt-4 space-y-3">
+                  {(mod.lessons || []).map((les) => (
+                    <div
+                      key={les.id}
+                      className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <Link
+                            href={buildLessonSeoPath(course, les)}
+                            prefetch={false}
+                            className="font-display text-sm font-extrabold hover:text-[#0E6B3B] hover:underline dark:hover:text-emerald-400"
+                          >
+                            {les.title}
+                          </Link>
+                          <p className="text-xs text-slate-500">{les.subtitle}</p>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {les.isPremium ? <Lock className="h-3 w-3 text-amber-500" /> : <CheckCircle2 className="h-3 w-3 text-emerald-500" />}
+                          {les.estimatedDurationMinutes} min
+                        </span>
+                      </div>
+                      {(les.content || []).map((blk) => (
+                        <div key={blk.id} className="mt-3 rounded-xl bg-white p-3 text-xs dark:bg-slate-950/50">
+                          <p className="font-bold text-slate-700 dark:text-slate-200">{blk.title}</p>
+                          <p className="mt-1 text-slate-600 dark:text-slate-400">{blk.text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
         </section>
       </main>
       <PublicFooter />

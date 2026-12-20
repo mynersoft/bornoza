@@ -1,7 +1,7 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { PassageSeoDetailView } from "@/features/seo/SeoDetailViews";
-import { getPublicPassageBySlug } from "@/lib/seoContent";
+import { getPublicPassageBySlug, getPublicPassageStaticParams } from "@/lib/seoContent";
 import {
   buildDetailBreadcrumbJsonLd,
   buildPublicMetadata,
@@ -10,6 +10,10 @@ import {
 import { buildPassageSeoPath, serializeJsonLd } from "@/lib/seoSlugs";
 
 export const revalidate = 300;
+
+export async function generateStaticParams() {
+  return getPublicPassageStaticParams();
+}
 
 export async function generateMetadata({ params }) {
   const resolved = await params;

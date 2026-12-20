@@ -1,47 +1,42 @@
-import React, { cache } from "react";
+import React from "react";
+import { notFound } from "next/navigation";
 import { PublicCourseDetailPage } from "@/features/website/PublicWebsitePages";
-import { STARTER_COURSES } from "@/data/starterContent";
-import { SITE_URL } from "@/constants/seo";
-import { connectDB } from "@/lib/connectDB";
-import Course from "@/models/Course";
 import { getServerPublicCatalog } from "@/lib/publicCatalog";
-import { buildCourseJsonLd, buildPublicMetadata } from "@/lib/seoMetadata";
+import {
+  getPublicCourseStaticParams,
+  getPublicCourseWithLessonsBySlug,
+} from "@/lib/seoContent";
+import {
+  buildCourseJsonLd,
+  buildDetailBreadcrumbJsonLd,
+  buildPublicMetadata,
+} from "@/lib/seoMetadata";
+import { buildCourseSeoPath, serializeJsonLd } from "@/lib/seoSlugs";
 
 export const revalidate = 300;
 
-const resolveCourseBySlug = cache(async (slug) => {
-  const starterMatch = STARTER_COURSES.find((c) => c.slug === slug) || null;
-  if (process.env.MONGODB_URI && slug) {
-    try {
-      await connectDB();
-      const dbCourse = await Course.findOne({ slug, isPublished: true })
-        .select("title subtitle description thumbnailUrl level isPaid priceBdt")
-        .lean();
-      if (dbCourse) {
-        return dbCourse;
-      }
-    } catch {
-      // ignore and fall back to starter catalog
-    }
-  }
-  return starterMatch;
-});
+export async function generateStaticParams() {
+  return getPublicCourseStaticParams();
+}
 
 export async function generateMetadata({ params }) {
   const resolved = await params;
   const slug = String(resolved?.slug || "");
-  const matched = await resolveCourseBySlug(slug);
+  const data = await getPublicCourseWithLessonsBySlug(slug);
+  const matched = data?.course || null;
 
   if (!matched) {
     return buildPublicMetadata("/courses", {
-      canonicalPath: `/courses/${slug}`,
+      title: "Course Not Found | Bornoza Courses",
+      canonicalPath: `/courses/${encodeURIComponent(slug)}`,
+      noindex: true,
     });
   }
 
   return buildPublicMetadata("/courses", {
     title: `${matched.title} | Bornoza Courses`,
     description: matched.subtitle || matched.description || undefined,
-    canonicalPath: `/courses/${slug}`,
+    canonicalPath: buildCourseSeoPath(matched),
     image: matched.thumbnailUrl?.startsWith("http") ? matched.thumbnailUrl : undefined,
   });
 }
@@ -49,50 +44,40 @@ export async function generateMetadata({ params }) {
 export default async function Page({ params }) {
   const resolved = await params;
   const slug = String(resolved?.slug || "");
-  const [initialCatalog, matchedCourse] = await Promise.all([
+  const [initialCatalog, courseData] = await Promise.all([
     getServerPublicCatalog(),
-    resolveCourseBySlug(slug),
+    getPublicCourseWithLessonsBySlug(slug),
   ]);
-  const courseTitle = matchedCourse?.title || slug || "Course Details";
-  const breadcrumbLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: "Bornoza Home",
-        item: `${SITE_URL}/`,
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Courses",
-        item: `${SITE_URL}/courses`,
-      },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: courseTitle,
-        item: `${SITE_URL}/courses/${slug}`,
-      },
-    ],
-  };
-  const courseLd = buildCourseJsonLd(matchedCourse, slug);
+  const matchedCourse = courseData?.course || null;
+  if (!matchedCourse) {
+    notFound();
+  }
+
+  const coursePath = buildCourseSeoPath(matchedCourse);
+  const breadcrumbLd = buildDetailBreadcrumbJsonLd([
+    { name: "Bornoza Home", url: "/" },
+    { name: "Courses", url: "/courses" },
+    { name: matchedCourse.title, url: coursePath },
+  ]);
+  const courseLd = buildCourseJsonLd(matchedCourse, matchedCourse.slug || slug);
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }}
       />
       {courseLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(courseLd) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(courseLd) }}
         />
       )}
-      <PublicCourseDetailPage slug={slug} initialCatalog={initialCatalog} />
+      <PublicCourseDetailPage
+        slug={matchedCourse.slug || slug}
+        initialCatalog={initialCatalog}
+        initialCourseDetail={matchedCourse}
+      />
     </>
   );
 }

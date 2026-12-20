@@ -1,9 +1,31 @@
 import React from "react";
 import { VocabularyPage } from "@/features/dashboard/VocabularyPage";
-import { buildPrivateMetadata } from "@/lib/seoMetadata";
+import {
+  buildBreadcrumbJsonLd,
+  buildPublicMetadata,
+  buildWebPageJsonLd,
+} from "@/lib/seoMetadata";
+import { serializeJsonLd } from "@/lib/seoSlugs";
 
-export const metadata = buildPrivateMetadata("Vocabulary & Quizzes | Bornoza");
+export const metadata = buildPublicMetadata("/vocabulary");
 
 export default function Page() {
-  return <VocabularyPage />;
+  const breadcrumbLd = buildBreadcrumbJsonLd("/vocabulary");
+  const webPageLd = buildWebPageJsonLd("/vocabulary", "CollectionPage");
+
+  return (
+    <>
+      {breadcrumbLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }}
+        />
+      )}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(webPageLd) }}
+      />
+      <VocabularyPage />
+    </>
+  );
 }

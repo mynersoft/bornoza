@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -25,10 +25,21 @@ import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
 import { queryKeys } from "@/lib/queryClient";
 
+const EXPLORE_SEO_LINKS = [
+  { href: "/courses", label: "Courses" },
+  { href: "/courses/60-day-spoken-english-mastery", label: "Spoken English Foundation" },
+  { href: "/courses/ielts-speaking-and-band-7-vocabulary", label: "IELTS Speaking" },
+  { href: "/courses/job-interview-and-office-english", label: "Job Interview English" },
+  { href: "/vocabulary-builder", label: "Vocabulary Builder" },
+  { href: "/sentence-patterns", label: "Sentence Patterns" },
+  { href: "/listening", label: "Listening Practice" },
+  { href: "/reading-practice", label: "Reading Practice" },
+  { href: "/english-learning-bangladesh", label: "English Learning Bangladesh" },
+];
+
 export function HomePage() {
   const { firebaseUser } = useAuth();
   const isGuest = !firebaseUser;
-  const router = useRouter();
   const uid = firebaseUser?.uid || "anon";
   const [navigatingTo, setNavigatingTo] = useState(null);
 
@@ -38,10 +49,8 @@ export function HomePage() {
     return () => window.clearTimeout(t);
   }, [navigatingTo]);
 
-  const navigateTo = (path, label) => {
-    if (navigatingTo) return;
+  const markNavigating = (path, label) => {
     setNavigatingTo({ path, label });
-    router.push(path);
   };
 
   const { data: dashboard, isLoading: dashboardLoading } = useQuery({
@@ -67,11 +76,14 @@ export function HomePage() {
     return () => window.clearTimeout(timer);
   }, [dashboardLoading]);
 
-  const isNavPending = Boolean(navigatingTo);
   const isTarget = (path) => navigatingTo?.path === path;
 
   return (
     <div className="space-y-6">
+      <h1 className="sr-only">
+        Bornoza — Spoken English, Vocabulary, Sentence Patterns, Reading, Listening &amp; Courses
+      </h1>
+
       {navigatingTo ? (
         <InlineLoadingBar label={navigatingTo.label || "Opening page..."} />
       ) : dashboardLoading && showDashboardLoader ? (
@@ -81,11 +93,11 @@ export function HomePage() {
       {/* Primary Hero Cards Grid (Spoken English & Vocabulary Mastery) */}
       <section className="grid gap-5 lg:grid-cols-2">
         {/* 1. Spoken English Hero Card (#312E81 -> #5B21B6) */}
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/patterns", "Loading spoken patterns...")}
-          className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#312E81] via-[#4338CA] to-[#5B21B6] p-6 text-left text-white shadow-lg shadow-indigo-950/20 transition hover:-translate-y-0.5 hover:shadow-xl disabled:opacity-85"
+        <Link
+          href="/patterns"
+          prefetch={false}
+          onClick={() => markNavigating("/patterns", "Loading spoken patterns...")}
+          className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#312E81] via-[#4338CA] to-[#5B21B6] p-6 text-left text-white shadow-lg shadow-indigo-950/20 transition hover:-translate-y-0.5 hover:shadow-xl"
         >
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1">
@@ -125,14 +137,14 @@ export function HomePage() {
               ))}
             </div>
           </div>
-        </button>
+        </Link>
 
         {/* 2. Vocabulary Mastery Hero Card (#064E3B -> #15803D) */}
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/vocabulary", "Loading vocabulary hub...")}
-          className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#064E3B] via-[#0E6B3B] to-[#15803D] p-6 text-left text-white shadow-lg shadow-emerald-950/20 transition hover:-translate-y-0.5 hover:shadow-xl disabled:opacity-85"
+        <Link
+          href="/vocabulary"
+          prefetch={false}
+          onClick={() => markNavigating("/vocabulary", "Loading vocabulary hub...")}
+          className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#064E3B] via-[#0E6B3B] to-[#15803D] p-6 text-left text-white shadow-lg shadow-emerald-950/20 transition hover:-translate-y-0.5 hover:shadow-xl"
         >
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1">
@@ -170,17 +182,17 @@ export function HomePage() {
               </div>
             </div>
           </div>
-        </button>
+        </Link>
       </section>
 
       {/* Secondary Modules Grid (Reading, Courses, Live Video Calls) */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {/* 3. Reading Practice */}
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/reading", "Loading reading passages...")}
-          className="group flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#0F766E] to-[#0D9488] p-5 text-left text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-85"
+        <Link
+          href="/reading"
+          prefetch={false}
+          onClick={() => markNavigating("/reading", "Loading reading passages...")}
+          className="group flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#0F766E] to-[#0D9488] p-5 text-left text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg"
         >
           <div>
             <div className="flex items-center justify-between">
@@ -193,7 +205,7 @@ export function HomePage() {
             </div>
             <h3 className="mt-4 font-display text-lg font-extrabold">Reading Practice</h3>
             <p className="mt-1 text-xs leading-relaxed text-teal-50/90">
-              Listen & read passages, tap any word for instant Bangla lookup, and practice Read Aloud.
+              Listen &amp; read passages, tap any word for instant Bangla lookup, and practice Read Aloud.
             </p>
           </div>
           <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-50">
@@ -208,14 +220,14 @@ export function HomePage() {
               </>
             )}
           </div>
-        </button>
+        </Link>
 
         {/* 4. Structured Courses */}
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/courses", "Fetching courses from database...")}
-          className="group flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#1D4ED8] to-[#0369A1] p-5 text-left text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-85"
+        <Link
+          href="/courses"
+          prefetch={false}
+          onClick={() => markNavigating("/courses", "Fetching courses from database...")}
+          className="group flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#1D4ED8] to-[#0369A1] p-5 text-left text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg"
         >
           <div>
             <div className="flex items-center justify-between">
@@ -243,7 +255,7 @@ export function HomePage() {
               </>
             )}
           </div>
-        </button>
+        </Link>
 
         {/* 5. Live Video Practice Calls + Random Match */}
         <div className="flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#075E54] via-[#0B552F] to-[#128C7E] p-5 text-left text-white shadow-md sm:col-span-2 lg:col-span-1">
@@ -262,11 +274,11 @@ export function HomePage() {
             </p>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isNavPending}
-              onClick={() => navigateTo("/random-video-call", "Opening Random Video Call...")}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-3.5 py-2 text-xs font-extrabold text-[#0B141A] shadow-sm transition hover:bg-emerald-300 disabled:opacity-75"
+            <Link
+              href="/random-video-call"
+              prefetch={false}
+              onClick={() => markNavigating("/random-video-call", "Opening Random Video Call...")}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-3.5 py-2 text-xs font-extrabold text-[#0B141A] shadow-sm transition hover:bg-emerald-300"
             >
               {isTarget("/random-video-call") ? (
                 <>
@@ -279,12 +291,12 @@ export function HomePage() {
                   Random Call
                 </>
               )}
-            </button>
-            <button
-              type="button"
-              disabled={isNavPending}
-              onClick={() => navigateTo("/bornoza-talk", "Opening Bornoza Talk...")}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-white/25 disabled:opacity-75"
+            </Link>
+            <Link
+              href="/bornoza-talk"
+              prefetch={false}
+              onClick={() => markNavigating("/bornoza-talk", "Opening Bornoza Talk...")}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-white/25"
             >
               {isTarget("/bornoza-talk") ? (
                 <>
@@ -296,18 +308,18 @@ export function HomePage() {
                   All Rooms <ArrowRight className="h-3.5 w-3.5" />
                 </>
               )}
-            </button>
+            </Link>
           </div>
         </div>
       </section>
 
       {/* Listening Practice Banner */}
       <section>
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/listening", "Loading listening videos...")}
-          className="group flex w-full items-center justify-between gap-4 rounded-3xl border border-rose-200/80 bg-gradient-to-r from-rose-50 to-orange-50 p-5 text-left transition hover:border-rose-300 disabled:opacity-80 dark:border-rose-900/40 dark:from-rose-950/30 dark:to-orange-950/20"
+        <Link
+          href="/listening"
+          prefetch={false}
+          onClick={() => markNavigating("/listening", "Loading listening videos...")}
+          className="group flex w-full items-center justify-between gap-4 rounded-3xl border border-rose-200/80 bg-gradient-to-r from-rose-50 to-orange-50 p-5 text-left transition hover:border-rose-300 dark:border-rose-900/40 dark:from-rose-950/30 dark:to-orange-950/20"
         >
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#BE123C] to-[#EA580C] text-white shadow-md shadow-rose-500/20">
@@ -332,16 +344,16 @@ export function HomePage() {
           ) : (
             <ArrowRight className="h-5 w-5 shrink-0 text-rose-700 transition-transform group-hover:translate-x-1 dark:text-rose-400" />
           )}
-        </button>
+        </Link>
       </section>
 
       {/* Community Practice Banner */}
       <section>
-        <button
-          type="button"
-          disabled={isNavPending}
-          onClick={() => navigateTo("/community", "Opening Student Community...")}
-          className="group flex w-full items-center justify-between gap-4 rounded-3xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 p-5 text-left transition hover:border-emerald-300 disabled:opacity-80 dark:border-emerald-900/40 dark:from-emerald-950/30 dark:to-teal-950/20"
+        <Link
+          href="/community"
+          prefetch={false}
+          onClick={() => markNavigating("/community", "Opening Student Community...")}
+          className="group flex w-full items-center justify-between gap-4 rounded-3xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50 p-5 text-left transition hover:border-emerald-300 dark:border-emerald-900/40 dark:from-emerald-950/30 dark:to-teal-950/20"
         >
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0E6B3B] to-teal-600 text-white shadow-md shadow-emerald-600/20">
@@ -361,13 +373,13 @@ export function HomePage() {
           ) : (
             <ArrowRight className="h-5 w-5 shrink-0 text-[#0E6B3B] transition-transform group-hover:translate-x-1 dark:text-emerald-400" />
           )}
-        </button>
+        </Link>
       </section>
 
       {/* Account & Settings Quick Tiles */}
       <section className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
         <h3 className="font-display text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Account & Preferences
+          Account &amp; Preferences
         </h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {(isGuest
@@ -412,12 +424,12 @@ export function HomePage() {
                 },
               ]
           ).map(({ to, title, sub, icon: Icon }) => (
-            <button
+            <Link
               key={to}
-              type="button"
-              disabled={isNavPending}
-              onClick={() => navigateTo(to, `Opening ${title}...`)}
-              className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/40 disabled:opacity-80 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-emerald-700"
+              href={to}
+              prefetch={false}
+              onClick={() => markNavigating(to, `Opening ${title}...`)}
+              className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/40 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-emerald-700"
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#0E6B3B] shadow-xs dark:bg-slate-800 dark:text-emerald-400">
                 {isTarget(to) ? (
@@ -432,10 +444,27 @@ export function HomePage() {
                 </p>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">{sub}</p>
               </div>
-            </button>
+            </Link>
           ))}
         </div>
       </section>
+
+      {/* Subtle crawlable internal links for learning tracks & guides */}
+      <nav
+        aria-label="Explore Bornoza learning tracks"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 pt-1 text-xs font-medium text-slate-500 dark:text-slate-400"
+      >
+        {EXPLORE_SEO_LINKS.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            prefetch={false}
+            className="transition hover:text-[#0E6B3B] hover:underline dark:hover:text-emerald-400"
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

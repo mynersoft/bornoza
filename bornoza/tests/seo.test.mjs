@@ -9,14 +9,19 @@ import sitemap from "../src/app/sitemap.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 
-test("Next.js root layout includes Bornoza BD & global SEO meta tags, hreflang, OG, and JSON-LD", () => {
+test("Next.js root layout includes Bornoza BD & global SEO meta tags, OG, JSON-LD, and delegates canonical/hreflang to routes", () => {
   const layoutSrc = fs.readFileSync(path.join(rootDir, "src/app/layout.js"), "utf8");
+  const pageSrc = fs.readFileSync(path.join(rootDir, "src/app/page.js"), "utf8");
+  const seoMetaSrc = fs.readFileSync(path.join(rootDir, "src/lib/seoMetadata.js"), "utf8");
   assert.match(layoutSrc, /Plus_Jakarta_Sans/);
   assert.match(layoutSrc, /Hind_Siliguri/);
   assert.match(layoutSrc, /metadataBase/);
-  assert.match(layoutSrc, /"en-BD"/);
-  assert.match(layoutSrc, /"bn-BD"/);
-  assert.match(layoutSrc, /"x-default"/);
+  assert.doesNotMatch(layoutSrc, /\balternates\s*:/);
+  assert.match(layoutSrc, /serializeJsonLd\(/);
+  assert.match(pageSrc, /buildPublicMetadata\("\/"\)/);
+  assert.match(seoMetaSrc, /"en-BD"/);
+  assert.match(seoMetaSrc, /"bn-BD"/);
+  assert.match(seoMetaSrc, /"x-default"/);
   assert.match(layoutSrc, /openGraph/);
   assert.match(layoutSrc, /twitter/);
   assert.match(layoutSrc, /"EducationalOrganization"/);

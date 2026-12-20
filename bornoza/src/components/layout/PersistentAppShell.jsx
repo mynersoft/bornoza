@@ -12,7 +12,6 @@ const GlobalCallOverlay = dynamic(
 const AppShell = dynamic(
   () => import("@/components/layout/AppShell").then((m) => m.AppShell),
   {
-    ssr: false,
     loading: () => <div className="min-h-screen bg-[#F8FAF9] dark:bg-[#0B1120]" />,
   }
 );

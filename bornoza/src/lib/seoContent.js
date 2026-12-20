@@ -349,6 +349,133 @@ function formatStarterLesson(lesson, orderFallback = 1) {
   };
 }
 
+function buildRelatedLessons(orderedLessons, currentIdx, prevIdx, nextIdx, isCoursePremium) {
+  const excluded = new Set([currentIdx, prevIdx, nextIdx].filter((i) => i >= 0));
+  const picks = [];
+  for (let i = 0; i < orderedLessons.length && picks.length < 4; i += 1) {
+    if (excluded.has(i)) continue;
+    const item = orderedLessons[i];
+    picks.push({
+      id: String(item._id || item.id || ""),
+      title: String(item.title || ""),
+      slug: buildLessonSeoSlug(item),
+      estimatedDurationMinutes: Number(item.estimatedDurationMinutes || 10),
+      isLocked: Boolean(isCoursePremium || item.isPremium),
+    });
+  }
+  return picks;
+}
+
+export const getPublicCourseWithLessonsBySlug = cache(async (rawSlug) => {
+  const slug = decodeSlugParam(rawSlug);
+  if (!slug) return null;
+
+  if (process.env.MONGODB_URI) {
+    try {
+      await connectDB();
+      const dbCourse = await Course.findOne({ slug, isPublished: true })
+        .select(
+          "title slug subtitle description thumbnailUrl level category isPremium price durationDays totalModules totalLessons updatedAt"
+        )
+        .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+        .lean();
+
+      if (dbCourse) {
+        const [modules, lessons] = await Promise.all([
+          Module.find({ courseId: dbCourse._id, isPublished: true })
+            .sort({ order: 1, createdAt: 1 })
+            .select("_id title description order")
+            .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+            .lean(),
+          Lesson.find({ courseId: dbCourse._id, isPublished: true })
+            .sort({ order: 1, createdAt: 1 })
+            .select(
+              "_id moduleId title subtitle description order estimatedDurationMinutes isPremium content updatedAt"
+            )
+            .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+            .lean(),
+        ]);
+
+        const lessonsByModule = new Map();
+        for (const les of lessons) {
+          const mKey = String(les.moduleId);
+          if (!lessonsByModule.has(mKey)) lessonsByModule.set(mKey, []);
+          const isLocked = Boolean(dbCourse.isPremium || les.isPremium);
+          const safePreviewBlocks = isLocked
+            ? []
+            : (Array.isArray(les.content) ? les.content : [])
+                .filter((blk) => blk?.type === "text" && blk?.text)
+                .slice(0, 1)
+                .map((blk, idx) => ({
+                  id: String(blk.id || idx),
+                  type: "text",
+                  title: String(blk.title || ""),
+                  text: String(blk.text || "").slice(0, 420),
+                }));
+          lessonsByModule.get(mKey).push({
+            id: String(les._id),
+            title: String(les.title || ""),
+            slug: buildLessonSeoSlug(les),
+            subtitle: String(les.subtitle || ""),
+            description: String(les.description || ""),
+            order: Number(les.order ?? 1),
+            estimatedDurationMinutes: Number(les.estimatedDurationMinutes || 10),
+            isPremium: Boolean(les.isPremium),
+            isLocked,
+            content: safePreviewBlocks,
+            updatedAt: les.updatedAt ? new Date(les.updatedAt).toISOString() : null,
+          });
+        }
+
+        const formattedModules = modules.map((mod, idx) => ({
+          id: String(mod._id),
+          title: String(mod.title || ""),
+          description: String(mod.description || ""),
+          order: Number(mod.order ?? idx + 1),
+          lessons: lessonsByModule.get(String(mod._id)) || [],
+        }));
+
+        const publishedLessonCount = formattedModules.reduce(
+          (sum, mod) => sum + mod.lessons.length,
+          0
+        );
+
+        return {
+          course: {
+            id: String(dbCourse._id),
+            slug: String(dbCourse.slug || slug),
+            title: String(dbCourse.title || ""),
+            subtitle: String(dbCourse.subtitle || ""),
+            description: String(dbCourse.description || ""),
+            thumbnailUrl:
+              String(dbCourse.thumbnailUrl || "") || "/images/courses/course-spoken-60.svg",
+            level: String(dbCourse.level || "Beginner"),
+            category: String(dbCourse.category || "General"),
+            durationDays: Number(dbCourse.durationDays || 30),
+            isPremium: Boolean(dbCourse.isPremium),
+            price: Number(dbCourse.price || 0),
+            totalModules: formattedModules.length,
+            totalLessons: publishedLessonCount || Number(dbCourse.totalLessons || 0),
+            updatedAt: dbCourse.updatedAt ? new Date(dbCourse.updatedAt).toISOString() : null,
+            modules: formattedModules,
+          },
+        };
+      }
+    } catch {
+      // fall through to starter courses
+    }
+  }
+
+  const starterCourse = STARTER_COURSES.find((c) => c.slug === slug);
+  if (!starterCourse) return null;
+  return {
+    course: {
+      ...starterCourse,
+      updatedAt: null,
+    },
+  };
+});
+
 export const getPublicCourseLessonBySlugs = cache(async (rawCourseSlug, rawLessonSlug) => {
   const courseSlug = decodeSlugParam(rawCourseSlug);
   const lessonSlug = decodeSlugParam(rawLessonSlug);
@@ -459,6 +586,13 @@ export const getPublicCourseLessonBySlugs = cache(async (rawCourseSlug, rawLesso
           },
           prevLesson: idx > 0 ? formatNeighbor(orderedLessons[idx - 1]) : null,
           nextLesson: idx + 1 < orderedLessons.length ? formatNeighbor(orderedLessons[idx + 1]) : null,
+          relatedLessons: buildRelatedLessons(
+            orderedLessons,
+            idx,
+            idx > 0 ? idx - 1 : -1,
+            idx + 1 < orderedLessons.length ? idx + 1 : -1,
+            dbCourse.isPremium
+          ),
         };
       }
     } catch {
@@ -515,5 +649,148 @@ export const getPublicCourseLessonBySlugs = cache(async (rawCourseSlug, rawLesso
             isLocked: Boolean(starterCourse.isPremium || flat[idx + 1].isPremium),
           }
         : null,
+    relatedLessons: buildRelatedLessons(
+      flat,
+      idx,
+      idx > 0 ? idx - 1 : -1,
+      idx + 1 < flat.length ? idx + 1 : -1,
+      starterCourse.isPremium
+    ),
   };
 });
+
+export async function getPublicCourseStaticParams() {
+  const slugs = new Set(STARTER_COURSES.map((c) => c.slug).filter(Boolean));
+  if (process.env.MONGODB_URI) {
+    try {
+      await connectDB();
+      const rows = await Course.find({ isPublished: true })
+        .select("slug")
+        .limit(500)
+        .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+        .lean();
+      for (const row of rows) {
+        if (row?.slug) slugs.add(String(row.slug));
+      }
+    } catch {
+      // fall back to starter slugs
+    }
+  }
+  return Array.from(slugs).map((slug) => ({ slug }));
+}
+
+export async function getPublicLessonStaticParams() {
+  const pairs = new Map();
+  for (const starter of STARTER_COURSES) {
+    if (!starter?.slug) continue;
+    for (const mod of starter.modules || []) {
+      for (const les of mod.lessons || []) {
+        const lessonSlug = buildLessonSeoSlug(les);
+        if (lessonSlug) {
+          pairs.set(`${starter.slug}/${lessonSlug}`, {
+            slug: starter.slug,
+            lessonSlug,
+          });
+        }
+      }
+    }
+  }
+
+  if (process.env.MONGODB_URI) {
+    try {
+      await connectDB();
+      const courses = await Course.find({ isPublished: true })
+        .select("_id slug")
+        .limit(200)
+        .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+        .lean();
+      if (courses.length > 0) {
+        const slugById = new Map(courses.map((c) => [String(c._id), String(c.slug)]));
+        const lessons = await Lesson.find({
+          courseId: { $in: courses.map((c) => c._id) },
+          isPublished: true,
+        })
+          .select("courseId title")
+          .limit(500)
+          .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+          .lean();
+        for (const les of lessons) {
+          const cSlug = slugById.get(String(les.courseId));
+          const lSlug = buildLessonSeoSlug(les);
+          if (cSlug && lSlug) {
+            pairs.set(`${cSlug}/${lSlug}`, { slug: cSlug, lessonSlug: lSlug });
+          }
+        }
+      }
+    } catch {
+      // fall back to starter lesson params
+    }
+  }
+  return Array.from(pairs.values());
+}
+
+export async function getPublicWordStaticParams() {
+  if (!process.env.MONGODB_URI) return [];
+  try {
+    await connectDB();
+    const rows = await Vocabulary.find({ isPublished: true })
+      .sort({ sortOrder: 1 })
+      .select("slug word")
+      .limit(300)
+      .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+      .lean();
+    const slugs = new Set();
+    for (const row of rows) {
+      const slug = row?.slug || slugifySeoText(row?.word, row?._id);
+      if (slug) slugs.add(String(slug));
+    }
+    return Array.from(slugs).map((slug) => ({ slug }));
+  } catch {
+    return [];
+  }
+}
+
+export async function getPublicPassageStaticParams() {
+  const slugs = new Set(
+    STARTER_READING_PASSAGES.map((p) => p.slug || slugifySeoText(p.title, p.id)).filter(Boolean)
+  );
+  if (process.env.MONGODB_URI) {
+    try {
+      await connectDB();
+      const rows = await ReadingPassage.find({ isPublished: true })
+        .sort({ sortOrder: 1 })
+        .select("slug title")
+        .limit(300)
+        .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+        .lean();
+      for (const row of rows) {
+        const slug = row?.slug || slugifySeoText(row?.title, row?._id);
+        if (slug) slugs.add(String(slug));
+      }
+    } catch {
+      // fall back to starter passage slugs
+    }
+  }
+  return Array.from(slugs).map((slug) => ({ slug }));
+}
+
+export async function getPublicPatternStaticParams() {
+  if (!process.env.MONGODB_URI) return [];
+  try {
+    await connectDB();
+    const rows = await Pattern.find({})
+      .sort({ order: 1 })
+      .select("title")
+      .limit(300)
+      .maxTimeMS(SEO_QUERY_TIMEOUT_MS)
+      .lean();
+    const slugs = new Set();
+    for (const row of rows) {
+      const slug = buildPatternSeoSlug(row);
+      if (slug) slugs.add(slug);
+    }
+    return Array.from(slugs).map((slug) => ({ slug }));
+  } catch {
+    return [];
+  }
+}

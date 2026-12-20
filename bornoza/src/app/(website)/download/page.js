@@ -6,6 +6,7 @@ import {
   buildDownloadAppJsonLd,
   buildPublicMetadata,
 } from "@/lib/seoMetadata";
+import { serializeJsonLd } from "@/lib/seoSlugs";
 
 export const metadata = buildPublicMetadata("/download");
 export const revalidate = 60;
@@ -20,12 +21,12 @@ export default async function Page() {
       {breadcrumbLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }}
         />
       )}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(softwareLd) }}
       />
       <DownloadPage initialRelease={initialRelease} />
     </>

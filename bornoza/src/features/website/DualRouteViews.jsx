@@ -18,7 +18,7 @@ const PublicCoursesCatalogPage = dynamic(
 );
 const HomePage = dynamic(
   () => import("@/features/dashboard/HomePage").then((m) => m.HomePage),
-  { ssr: false, loading: () => <BornozaLoadingScreen /> }
+  { loading: () => <BornozaLoadingScreen /> }
 );
 const CoursesPage = dynamic(
   () => import("@/features/dashboard/CoursesPage").then((m) => m.CoursesPage),

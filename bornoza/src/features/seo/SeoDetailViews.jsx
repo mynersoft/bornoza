@@ -733,6 +733,7 @@ export function LessonSeoDetailView({
   lesson: initialLesson,
   prevLesson = null,
   nextLesson = null,
+  relatedLessons = [],
 }) {
   const { firebaseUser } = useAuth();
   const [unlockedLesson, setUnlockedLesson] = useState(null);
@@ -935,6 +936,29 @@ export function LessonSeoDetailView({
           </Link>
         )}
       </div>
+
+      {Array.isArray(relatedLessons) && relatedLessons.length > 0 && (
+        <section className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#131C31]">
+          <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            Related Lessons in {course.title}
+          </h2>
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+            {relatedLessons.map((rel) => (
+              <Link
+                key={rel.id}
+                href={buildLessonSeoPath(course, rel)}
+                prefetch={false}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 text-xs font-bold text-slate-800 transition hover:border-blue-300 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-100"
+              >
+                <span className="truncate">{rel.title}</span>
+                <span className="shrink-0 text-[11px] font-semibold text-slate-500">
+                  {rel.estimatedDurationMinutes} min
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

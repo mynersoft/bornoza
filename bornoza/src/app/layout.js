@@ -20,6 +20,7 @@ import {
   DEFAULT_KEYWORDS,
   PUBLIC_SEO_MAP,
 } from "@/lib/seoMetadata";
+import { serializeJsonLd } from "@/lib/seoSlugs";
 
 // ============================================
 // GOOGLE ANALYTICS
@@ -95,16 +96,6 @@ export const metadata = {
     apple: [
       { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
-  },
-
-  alternates: {
-    canonical: SITE_URL,
-    languages: {
-      en: `${SITE_URL}/`,
-      "en-BD": `${SITE_URL}/`,
-      "bn-BD": `${SITE_URL}/english-learning-bangladesh`,
-      "x-default": `${SITE_URL}/`,
-    },
   },
 
   robots: {
@@ -303,7 +294,7 @@ export default function RootLayout({ children }) {
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(ROOT_GRAPH_JSON_LD),
+            __html: serializeJsonLd(ROOT_GRAPH_JSON_LD),
           }}
         />
 

@@ -1,7 +1,10 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { LessonSeoDetailView } from "@/features/seo/SeoDetailViews";
-import { getPublicCourseLessonBySlugs } from "@/lib/seoContent";
+import {
+  getPublicCourseLessonBySlugs,
+  getPublicLessonStaticParams,
+} from "@/lib/seoContent";
 import {
   buildDetailBreadcrumbJsonLd,
   buildLessonJsonLd,
@@ -10,6 +13,10 @@ import {
 import { buildCourseSeoPath, buildLessonSeoPath, serializeJsonLd } from "@/lib/seoSlugs";
 
 export const revalidate = 300;
+
+export async function generateStaticParams() {
+  return getPublicLessonStaticParams();
+}
 
 export async function generateMetadata({ params }) {
   const resolved = await params;
@@ -45,7 +52,7 @@ export default async function Page({ params }) {
   if (!data?.course || !data?.lesson) {
     notFound();
   }
-  const { course, lesson, prevLesson, nextLesson } = data;
+  const { course, lesson, prevLesson, nextLesson, relatedLessons } = data;
   const coursePath = buildCourseSeoPath(course);
   const lessonPath = buildLessonSeoPath(course, lesson);
   const breadcrumbLd = buildDetailBreadcrumbJsonLd([
@@ -73,6 +80,7 @@ export default async function Page({ params }) {
         lesson={lesson}
         prevLesson={prevLesson}
         nextLesson={nextLesson}
+        relatedLessons={relatedLessons}
       />
     </div>
   );

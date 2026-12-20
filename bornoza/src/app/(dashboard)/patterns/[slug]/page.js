@@ -1,7 +1,7 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { PatternSeoDetailView } from "@/features/seo/SeoDetailViews";
-import { getPublicPatternBySlug } from "@/lib/seoContent";
+import { getPublicPatternBySlug, getPublicPatternStaticParams } from "@/lib/seoContent";
 import {
   buildDetailBreadcrumbJsonLd,
   buildPatternJsonLd,
@@ -10,6 +10,10 @@ import {
 import { buildPatternSeoPath, serializeJsonLd } from "@/lib/seoSlugs";
 
 export const revalidate = 300;
+
+export async function generateStaticParams() {
+  return getPublicPatternStaticParams();
+}
 
 export async function generateMetadata({ params }) {
   const resolved = await params;

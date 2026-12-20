@@ -89,7 +89,92 @@ test("SEO detail routes exist with metadata, JSON-LD, and crawlable robots confi
       urls.some((u) => u.includes("/reading/")),
       "sitemap must include reading passage SEO routes"
     );
+    assert.ok(
+      urls.some((u) => u.endsWith("/vocabulary")) &&
+        urls.some((u) => u.endsWith("/patterns")) &&
+        urls.some((u) => u.endsWith("/reading")),
+      "sitemap must include indexable /vocabulary, /patterns, and /reading hubs"
+    );
+    assert.equal(new Set(urls).size, urls.length, "sitemap URLs must be deduplicated");
+    for (const entry of entries) {
+      assert.match(entry.url, /^https:\/\/bornoza\.vercel\.app\//, "sitemap URLs must use canonical HTTPS host");
+      assert.equal(
+        entry.lastModified,
+        undefined,
+        `static/starter sitemap entry ${entry.url} must not emit a fake lastModified timestamp`
+      );
+    }
   } finally {
     if (prevMongoUri !== undefined) process.env.MONGODB_URI = prevMongoUri;
   }
 });
+
+test("technical SEO fixes preserve SSR, real 404s, accurate Course JSON-LD, indexable hubs, and crawlable links", async () => {
+  const notFoundSrc = fs.readFileSync(path.join(rootDir, "src/app/not-found.js"), "utf8");
+  assert.doesNotMatch(notFoundSrc, /redirect\(/);
+  assert.match(notFoundSrc, /index:\s*false/);
+
+  const persistentShellSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/layout/PersistentAppShell.jsx"),
+    "utf8"
+  );
+  const appShellDynamicMatch = persistentShellSrc.match(/const AppShell = dynamic\(([\s\S]*?)\);/);
+  assert.ok(appShellDynamicMatch, "PersistentAppShell must keep dynamic AppShell import");
+  assert.doesNotMatch(appShellDynamicMatch[1], /ssr:\s*false/);
+
+  const dualViewsSrc = fs.readFileSync(
+    path.join(rootDir, "src/features/website/DualRouteViews.jsx"),
+    "utf8"
+  );
+  const homeDynamicMatch = dualViewsSrc.match(/const HomePage = dynamic\(([\s\S]*?)\);/);
+  assert.ok(homeDynamicMatch, "DualRouteViews must keep dynamic HomePage import");
+  assert.doesNotMatch(homeDynamicMatch[1], /ssr:\s*false/);
+
+  const coursePageSrc = fs.readFileSync(
+    path.join(rootDir, "src/app/(website)/courses/[slug]/page.js"),
+    "utf8"
+  );
+  assert.match(coursePageSrc, /getPublicCourseWithLessonsBySlug/);
+  assert.match(coursePageSrc, /notFound\(\)/);
+  assert.match(coursePageSrc, /generateStaticParams/);
+  assert.match(coursePageSrc, /serializeJsonLd\(/);
+
+  for (const hubRel of [
+    "src/app/(dashboard)/vocabulary/page.js",
+    "src/app/(dashboard)/reading/page.js",
+    "src/app/(dashboard)/patterns/page.js",
+  ]) {
+    const src = fs.readFileSync(path.join(rootDir, hubRel), "utf8");
+    assert.match(src, /buildPublicMetadata\(/, `${hubRel} must be indexable`);
+    assert.doesNotMatch(src, /buildPrivateMetadata\(/, `${hubRel} must not be noindex`);
+    assert.match(src, /serializeJsonLd\(/, `${hubRel} must escape JSON-LD safely`);
+  }
+
+  const homeSrc = fs.readFileSync(
+    path.join(rootDir, "src/features/dashboard/HomePage.jsx"),
+    "utf8"
+  );
+  assert.match(homeSrc, /<h1\b/);
+  const homeLinks = homeSrc.match(/<Link\b[^>]*>/gs) || [];
+  assert.ok(homeLinks.length >= 10, "HomePage must use crawlable <Link> tags for discovery");
+  for (const tag of homeLinks) {
+    assert.match(tag, /prefetch=\{false\}/, "Every <Link> in HomePage.jsx must set prefetch={false}");
+  }
+
+  const { buildCourseJsonLd } = await import("../src/lib/seoMetadata.js");
+  const paidLd = buildCourseJsonLd(
+    { title: "Pro Spoken Course", isPremium: true, price: 1499, level: "Intermediate" },
+    "pro-spoken-course"
+  );
+  assert.equal(paidLd.offers.category, "Paid");
+  assert.equal(paidLd.offers.price, "1499");
+  assert.equal(paidLd.offers.priceCurrency, "BDT");
+
+  const freeLd = buildCourseJsonLd(
+    { title: "Free Starter Course", isPremium: false, price: 0, level: "Beginner" },
+    "free-starter-course"
+  );
+  assert.equal(freeLd.offers.category, "Free");
+  assert.equal(freeLd.offers.price, "0");
+});
+

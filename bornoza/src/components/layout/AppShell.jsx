@@ -301,6 +301,7 @@ export function AppShell({ children }) {
   const { mode, isDark, setMode, toggleLightDark } = useTheme();
   const router = useRouter();
   const pathname = usePathname() || "/";
+  const hideHeader = pathname === "/bornoza-talk" || pathname.startsWith("/bornoza-talk/");
   const isGuest = !firebaseUser;
   const uid = firebaseUser?.uid || "anon";
   const loginHref = `/login?next=${encodeURIComponent(pathname)}`;
@@ -479,6 +480,7 @@ export function AppShell({ children }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {!hideHeader && (
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-[#111827]/90 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -542,8 +544,15 @@ export function AppShell({ children }) {
             )}
           </div>
         </header>
+        )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10">
+        <main
+          className={
+            hideHeader
+              ? "mx-auto w-full max-w-6xl flex-1 px-0 pb-16 pt-0 sm:px-4 sm:pb-20 sm:pt-3 lg:px-6 lg:pb-6"
+              : "mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10"
+          }
+        >
           {!isGuest && isEmailUnverified && !verifyBannerDismissed && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs dark:border-amber-900/50 dark:bg-amber-950/30">
               <div className="min-w-0 flex-1">

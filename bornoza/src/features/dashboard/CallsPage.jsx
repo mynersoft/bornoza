@@ -298,8 +298,8 @@ export function CallsPage() {
         : [];
 
   return (
-    <div className="mx-auto max-w-2xl pb-24">
-      <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B141A]">
+    <div className="mx-auto max-w-2xl pb-6 sm:pb-20">
+      <div className="overflow-hidden rounded-none border-x-0 border-t-0 border-b border-slate-200 bg-white shadow-none sm:rounded-3xl sm:border sm:shadow-sm dark:border-white/10 dark:bg-[#0B141A]">
         {/* WhatsApp-Style Top Header */}
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
           <div className="flex items-center gap-2.5">

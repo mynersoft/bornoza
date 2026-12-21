@@ -5,13 +5,15 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCheck,
+  Clock,
   Loader2,
   Phone,
   PhoneIncoming,
   PhoneMissed,
   PhoneOutgoing,
   Reply,
-  Send,
+  RotateCcw,
+  SendHorizontal,
   Video,
   X,
 } from "lucide-react";
@@ -104,12 +106,12 @@ export function DirectChatStage({
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState(null);
-  const [sending, setSending] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
 
   const listEndRef = useRef(null);
   const inputRef = useRef(null);
   const lastMsgIsoRef = useRef(null);
+  const localSeqRef = useRef(0);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -222,18 +224,26 @@ export function DirectChatStage({
 
   const draftHasLink = useMemo(() => containsBlockedLink(draft), [draft]);
 
+  const resizeComposer = useCallback((el) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, []);
+
   const timelineItems = useMemo(() => {
     const combined = [
       ...messages.map((m) => ({
         kind: "message",
         key: `msg-${m.id}`,
         createdAt: m.createdAt,
+        groupKey: m.isMine ? "me" : `peer-${m.senderId || "other"}`,
         data: m,
       })),
       ...callEvents.map((c) => ({
         kind: "call",
         key: `call-${c.id}`,
         createdAt: c.createdAt,
+        groupKey: c.isOutgoing ? "me-call" : "peer-call",
         data: c,
       })),
     ];
@@ -241,20 +251,67 @@ export function DirectChatStage({
 
     const rows = [];
     let lastDay = "";
+    let prevGroupKey = "";
     for (const item of combined) {
       const dayLabel = formatDayLabel(item.createdAt);
       if (dayLabel && dayLabel !== lastDay) {
         rows.push({ kind: "date", key: `date-${dayLabel}-${item.key}`, label: dayLabel });
         lastDay = dayLabel;
+        prevGroupKey = "";
       }
-      rows.push(item);
+      const isFirstInGroup = item.groupKey !== prevGroupKey;
+      rows.push({ ...item, isFirstInGroup });
+      prevGroupKey = item.groupKey;
     }
     return rows;
   }, [messages, callEvents]);
 
-  const handleSend = async (e) => {
-    e.preventDefault();
-    if (!roomId || sending) return;
+  const dispatchMessage = useCallback(
+    async ({ localId, text, replySnapshot }) => {
+      if (!roomId) return;
+      try {
+        const res = await apiRequest(`/api/chat/rooms/${roomId}/messages`, {
+          method: "POST",
+          body: {
+            text,
+            ...(replySnapshot?.messageId ? { replyToMessageId: replySnapshot.messageId } : {}),
+          },
+        });
+        const created = res?.message;
+        if (!mountedRef.current) return;
+        if (created) {
+          lastMsgIsoRef.current = created.createdAt;
+          setMessages((prev) => {
+            const withoutDup = prev.filter((m) => m.id !== created.id);
+            const idx = withoutDup.findIndex((m) => m.id === localId);
+            if (idx >= 0) {
+              const next = [...withoutDup];
+              next[idx] = { ...created, deliveryStatus: "sent" };
+              return next;
+            }
+            return [...withoutDup, { ...created, deliveryStatus: "sent" }];
+          });
+        } else {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === localId ? { ...m, deliveryStatus: "sent" } : m))
+          );
+        }
+      } catch (err) {
+        if (!mountedRef.current) return;
+        const msg = err instanceof Error ? err.message : "Could not send message.";
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === localId ? { ...m, deliveryStatus: "failed", sendError: msg } : m
+          )
+        );
+      }
+    },
+    [roomId]
+  );
+
+  const handleSend = (e) => {
+    if (e) e.preventDefault();
+    if (!roomId) return;
     setSendError(null);
 
     const validation = validateDirectTextMessage(draft);
@@ -263,37 +320,75 @@ export function DirectChatStage({
       return;
     }
 
-    setSending(true);
-    try {
-      const res = await apiRequest(`/api/chat/rooms/${roomId}/messages`, {
-        method: "POST",
-        body: {
-          text: validation.text,
-          ...(replyTo?.id ? { replyToMessageId: replyTo.id } : {}),
-        },
-      });
-      const created = res?.message;
-      if (created) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === created.id)) return prev;
-          lastMsgIsoRef.current = created.createdAt;
-          return [...prev, created];
-        });
-      }
-      setDraft("");
-      setReplyTo(null);
-      scrollToBottom("smooth");
-      inputRef.current?.focus();
-    } catch (err) {
-      setSendError(err instanceof Error ? err.message : "Could not send message.");
-    } finally {
-      setSending(false);
+    const localId = `tmp-${Date.now()}-${++localSeqRef.current}`;
+    const replySnapshot = replyTo?.id
+      ? {
+          messageId: replyTo.id,
+          senderName: replyTo.isMine ? "You" : replyTo.senderName,
+          textPreview: String(replyTo.text || "").slice(0, 140),
+        }
+      : null;
+
+    const optimisticMessage = {
+      id: localId,
+      roomId,
+      senderId: "me",
+      senderName: "You",
+      isMine: true,
+      text: validation.text,
+      replyTo: replySnapshot,
+      createdAt: new Date().toISOString(),
+      deliveryStatus: "sending",
+      sendError: null,
+    };
+
+    // Immediately show message in chat & reset composer (WhatsApp style)
+    setMessages((prev) => [...prev, optimisticMessage]);
+    setDraft("");
+    setReplyTo(null);
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+      inputRef.current.focus();
+    }
+    scrollToBottom("smooth");
+
+    void dispatchMessage({
+      localId,
+      text: validation.text,
+      replySnapshot,
+    });
+  };
+
+  const handleRetryMessage = (failedMsg) => {
+    if (!roomId || !failedMsg?.id) return;
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === failedMsg.id ? { ...m, deliveryStatus: "sending", sendError: null } : m
+      )
+    );
+    void dispatchMessage({
+      localId: failedMsg.id,
+      text: failedMsg.text,
+      replySnapshot: failedMsg.replyTo,
+    });
+  };
+
+  const handleRemoveFailed = (failedId) => {
+    setMessages((prev) => prev.filter((m) => m.id !== failedId));
+  };
+
+  const handleComposerKeyDown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) {
+      e.preventDefault();
+      handleSend();
     }
   };
 
+  const canSend = Boolean(roomId && draft.trim() && !draftHasLink);
+
   return (
-    <div className="mx-auto max-w-2xl pb-20 lg:pb-4">
-      <div className="flex h-[calc(100dvh-10rem)] min-h-[480px] max-h-[820px] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B141A]">
+    <div className="mx-auto max-w-2xl">
+      <div className="flex h-[calc(100dvh-4.1rem)] min-h-[420px] flex-col overflow-hidden rounded-none border-0 bg-white shadow-none sm:h-[calc(100dvh-6.25rem)] sm:max-h-[860px] sm:rounded-3xl sm:border sm:border-slate-200 sm:shadow-sm lg:h-[calc(100dvh-2.25rem)] dark:border-white/10 dark:bg-[#0B141A]">
         {/* WhatsApp-style Top Header */}
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-2.5 py-2.5 dark:border-white/10 dark:bg-[#1F2C34]">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -354,7 +449,7 @@ export function DirectChatStage({
         {/* Scrollable WhatsApp Doodle Chat Area */}
         <div
           style={isDark ? WALLPAPER_DARK_STYLE : WALLPAPER_LIGHT_STYLE}
-          className="flex-1 space-y-2 overflow-y-auto px-3 py-4 sm:px-4"
+          className="flex-1 overflow-y-auto px-3 py-3 sm:px-4"
         >
           {loading ? (
             <div className="flex h-full items-center justify-center">
@@ -388,13 +483,15 @@ export function DirectChatStage({
             timelineItems.map((row) => {
               if (row.kind === "date") {
                 return (
-                  <div key={row.key} className="my-2 flex justify-center">
+                  <div key={row.key} className="my-2.5 flex justify-center">
                     <span className="rounded-xl bg-white/90 px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs dark:bg-[#182229] dark:text-[#8696A0]">
                       {row.label}
                     </span>
                   </div>
                 );
               }
+
+              const spacingClass = row.isFirstInGroup ? "mt-2.5" : "mt-1";
 
               if (row.kind === "call") {
                 const call = row.data;
@@ -415,15 +512,33 @@ export function DirectChatStage({
                 return (
                   <div
                     key={row.key}
-                    className={`flex ${call.isOutgoing ? "justify-end" : "justify-start"}`}
+                    className={`flex ${spacingClass} ${call.isOutgoing ? "justify-end" : "justify-start"}`}
                   >
                     <div
-                      className={`flex min-w-[200px] max-w-[82%] items-center gap-3 rounded-2xl px-3.5 py-2.5 shadow-2xs ${
+                      className={`relative flex min-w-[200px] max-w-[82%] items-center gap-3 rounded-2xl px-3.5 py-2.5 shadow-2xs ${
                         call.isOutgoing
-                          ? "rounded-tr-sm bg-[#D9FDD3] text-slate-900 dark:bg-[#005C4B] dark:text-white"
-                          : "rounded-tl-sm bg-white text-slate-900 dark:bg-[#202C33] dark:text-white"
+                          ? `${row.isFirstInGroup ? "rounded-tr-none" : ""} bg-[#D9FDD3] text-slate-900 dark:bg-[#005C4B] dark:text-white`
+                          : `${row.isFirstInGroup ? "rounded-tl-none" : ""} bg-white text-slate-900 dark:bg-[#202C33] dark:text-white`
                       }`}
                     >
+                      {row.isFirstInGroup && (
+                        <svg
+                          viewBox="0 0 8 13"
+                          width="8"
+                          height="13"
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute top-0 ${
+                            call.isOutgoing
+                              ? "-right-[7px] text-[#D9FDD3] dark:text-[#005C4B]"
+                              : "-left-[7px] scale-x-[-1] text-white dark:text-[#202C33]"
+                          }`}
+                        >
+                          <path
+                            fill="currentColor"
+                            d="M5.188 1H0v11.193l6.467-8.625C7.526 2.156 6.958 1 5.188 1z"
+                          />
+                        </svg>
+                      )}
                       <div
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
                           isMissed
@@ -462,71 +577,138 @@ export function DirectChatStage({
               }
 
               const msg = row.data;
+              const isSending = msg.deliveryStatus === "sending";
+              const isFailed = msg.deliveryStatus === "failed";
               return (
-                <div
-                  key={row.key}
-                  className={`group flex items-end gap-1.5 ${
-                    msg.isMine ? "justify-end" : "justify-start"
-                  }`}
-                >
-                  {msg.isMine && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReplyTo(msg);
-                        inputRef.current?.focus();
-                      }}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-black/10 group-hover:opacity-100 focus:opacity-100 dark:text-slate-300 dark:hover:bg-white/10"
-                      aria-label="Reply to message"
-                    >
-                      <Reply className="h-4 w-4" />
-                    </button>
-                  )}
-
+                <div key={row.key} className={spacingClass}>
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-2xs ${
-                      msg.isMine
-                        ? "rounded-tr-sm bg-[#D9FDD3] text-slate-900 dark:bg-[#005C4B] dark:text-[#E9EDEF]"
-                        : "rounded-tl-sm bg-white text-slate-900 dark:bg-[#202C33] dark:text-[#E9EDEF]"
+                    className={`group flex items-end gap-1.5 ${
+                      msg.isMine ? "justify-end" : "justify-start"
                     }`}
                   >
-                    {msg.replyTo?.messageId && (
-                      <div className="mb-1.5 rounded-lg border-l-4 border-[#00A884] bg-black/5 px-2.5 py-1.5 text-xs dark:bg-black/25">
-                        <p className="font-bold text-[#0E6B3B] dark:text-[#25D366]">
-                          {msg.replyTo.senderName}
-                        </p>
-                        <p className="line-clamp-1 text-slate-600 dark:text-white/75">
-                          {msg.replyTo.textPreview}
-                        </p>
-                      </div>
+                    {msg.isMine && !isSending && !isFailed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyTo(msg);
+                          inputRef.current?.focus();
+                        }}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-black/10 group-hover:opacity-100 focus:opacity-100 dark:text-slate-300 dark:hover:bg-white/10"
+                        aria-label="Reply to message"
+                      >
+                        <Reply className="h-4 w-4" />
+                      </button>
                     )}
 
-                    <p className="whitespace-pre-wrap break-words text-[14.5px] leading-relaxed">
-                      {msg.text}
-                    </p>
-
-                    <div className="mt-0.5 flex items-center justify-end gap-1">
-                      <span className="text-[10px] text-slate-500 dark:text-white/65">
-                        {formatMessageTime(msg.createdAt)}
-                      </span>
-                      {msg.isMine && (
-                        <CheckCheck className="h-3.5 w-3.5 text-[#53BDEB]" aria-hidden="true" />
+                    <div
+                      className={`relative max-w-[82%] rounded-2xl px-3 py-1.5 shadow-2xs ${
+                        msg.isMine
+                          ? `${row.isFirstInGroup ? "rounded-tr-none" : ""} bg-[#D9FDD3] text-slate-900 dark:bg-[#005C4B] dark:text-[#E9EDEF]`
+                          : `${row.isFirstInGroup ? "rounded-tl-none" : ""} bg-white text-slate-900 dark:bg-[#202C33] dark:text-[#E9EDEF]`
+                      } ${isFailed ? "ring-1 ring-rose-400/70" : ""}`}
+                    >
+                      {row.isFirstInGroup && (
+                        <svg
+                          viewBox="0 0 8 13"
+                          width="8"
+                          height="13"
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute top-0 ${
+                            msg.isMine
+                              ? "-right-[7px] text-[#D9FDD3] dark:text-[#005C4B]"
+                              : "-left-[7px] scale-x-[-1] text-white dark:text-[#202C33]"
+                          }`}
+                        >
+                          <path
+                            fill="currentColor"
+                            d="M5.188 1H0v11.193l6.467-8.625C7.526 2.156 6.958 1 5.188 1z"
+                          />
+                        </svg>
                       )}
+
+                      {msg.replyTo?.messageId && (
+                        <div className="mb-1 rounded-lg border-l-4 border-[#00A884] bg-black/5 px-2.5 py-1 text-xs dark:bg-black/25">
+                          <p className="font-bold text-[#0E6B3B] dark:text-[#25D366]">
+                            {msg.replyTo.senderName}
+                          </p>
+                          <p className="line-clamp-1 text-slate-600 dark:text-white/75">
+                            {msg.replyTo.textPreview}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="flow-root whitespace-pre-wrap break-words text-[14.5px] leading-[1.38]">
+                        <span>{msg.text}</span>
+                        <span
+                          className="float-right ml-2.5 mt-1.5 inline-flex items-center gap-1 whitespace-nowrap text-[10px] leading-none text-slate-500 dark:text-white/65"
+                          aria-label={
+                            isSending
+                              ? "Sending"
+                              : isFailed
+                                ? "Failed to send"
+                                : "Sent"
+                          }
+                        >
+                          <span>{formatMessageTime(msg.createdAt)}</span>
+                          {msg.isMine && (
+                            <span className="inline-flex items-center">
+                              {isSending ? (
+                                <Clock
+                                  className="h-3 w-3 text-slate-500 dark:text-white/60"
+                                  aria-hidden="true"
+                                />
+                              ) : isFailed ? (
+                                <AlertCircle
+                                  className="h-3.5 w-3.5 text-rose-500 dark:text-rose-300"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <CheckCheck
+                                  className="h-3.5 w-3.5 text-[#53BDEB]"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </span>
+                          )}
+                        </span>
+                      </div>
                     </div>
+
+                    {!msg.isMine && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyTo(msg);
+                          inputRef.current?.focus();
+                        }}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-black/10 group-hover:opacity-100 focus:opacity-100 dark:text-slate-300 dark:hover:bg-white/10"
+                        aria-label="Reply to message"
+                      >
+                        <Reply className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
 
-                  {!msg.isMine && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReplyTo(msg);
-                        inputRef.current?.focus();
-                      }}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-black/10 group-hover:opacity-100 focus:opacity-100 dark:text-slate-300 dark:hover:bg-white/10"
-                      aria-label="Reply to message"
-                    >
-                      <Reply className="h-4 w-4" />
-                    </button>
+                  {isFailed && (
+                    <div className="mt-1 flex items-center justify-end gap-2 pr-1 text-[11px] font-medium text-rose-600 dark:text-rose-300">
+                      <span className="truncate">{msg.sendError || "Not sent"}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRetryMessage(msg)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 font-bold text-rose-700 hover:bg-rose-500/25 dark:text-rose-200"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Retry
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFailed(msg.id)}
+                        className="shrink-0 text-slate-500 hover:underline dark:text-slate-400"
+                        aria-label="Delete failed message"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   )}
                 </div>
               );
@@ -535,10 +717,13 @@ export function DirectChatStage({
           <div ref={listEndRef} />
         </div>
 
-        {/* Bottom Text-Only Composer Bar (No links, no files, no camera, no mic) */}
-        <div className="shrink-0 border-t border-slate-200/80 bg-[#F0F2F5] px-2.5 py-2 dark:border-white/10 dark:bg-[#111B21]">
+        {/* Bottom WhatsApp-Style Text-Only Composer Bar (No links, no files, no camera, no mic) */}
+        <div
+          style={isDark ? WALLPAPER_DARK_STYLE : WALLPAPER_LIGHT_STYLE}
+          className="shrink-0 px-2 pb-2 pt-1.5"
+        >
           {replyTo && (
-            <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border-l-4 border-[#00A884] bg-white px-3 py-2 text-xs shadow-2xs dark:bg-[#202C33]">
+            <div className="mb-1.5 flex items-center justify-between gap-2 rounded-2xl border-l-4 border-[#00A884] bg-white px-3 py-2 text-xs shadow-sm dark:bg-[#202C33]">
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-[#0E6B3B] dark:text-[#25D366]">
                   {replyTo.isMine ? "You" : replyTo.senderName}
@@ -559,7 +744,7 @@ export function DirectChatStage({
           {(draftHasLink || sendError) && (
             <div
               role="alert"
-              className="mb-2 flex items-center gap-2 rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 dark:bg-rose-950/60 dark:text-rose-200"
+              className="mb-1.5 flex items-center gap-2 rounded-2xl bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 shadow-xs dark:bg-rose-950/85 dark:text-rose-200"
             >
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>
@@ -570,32 +755,32 @@ export function DirectChatStage({
             </div>
           )}
 
-          <form onSubmit={handleSend} className="flex items-center gap-2">
-            <input
-              ref={inputRef}
-              type="text"
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (sendError) setSendError(null);
-              }}
-              maxLength={1000}
-              placeholder="Message"
-              aria-label="Type a text message (links not allowed)"
-              autoComplete="off"
-              className="min-h-[48px] flex-1 rounded-full bg-white px-4 py-2.5 text-sm text-slate-900 placeholder-slate-500 outline-none ring-1 ring-slate-200 transition focus:ring-[#00A884] dark:bg-[#2A3942] dark:text-white dark:placeholder-[#8696A0] dark:ring-transparent"
-            />
+          <form onSubmit={handleSend} className="flex items-end gap-1.5">
+            <div className="flex min-h-[48px] flex-1 items-center rounded-[26px] bg-white px-4 py-1.5 shadow-sm ring-1 ring-slate-200/80 transition focus-within:ring-[#00A884] dark:bg-[#2A3942] dark:ring-transparent">
+              <textarea
+                ref={inputRef}
+                rows={1}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  resizeComposer(e.target);
+                  if (sendError) setSendError(null);
+                }}
+                onKeyDown={handleComposerKeyDown}
+                maxLength={1000}
+                placeholder="Message"
+                aria-label="Type a text message (links not allowed)"
+                autoComplete="off"
+                className="max-h-32 w-full resize-none bg-transparent py-1.5 text-[15px] leading-[1.35] text-slate-900 placeholder-slate-500 outline-none dark:text-white dark:placeholder-[#8696A0]"
+              />
+            </div>
             <button
               type="submit"
-              disabled={!roomId || sending || !draft.trim() || draftHasLink}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#00A884] text-[#0B141A] shadow-sm transition hover:bg-[#25D366] disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!canSend}
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#00A884] text-[#0B141A] shadow-md transition hover:bg-[#25D366] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
               aria-label="Send message"
             >
-              {sending ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : (
-                <Send className="h-5 w-5" />
-              )}
+              <SendHorizontal className="h-5 w-5" />
             </button>
           </form>
         </div>

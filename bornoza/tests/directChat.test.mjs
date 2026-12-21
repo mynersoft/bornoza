@@ -91,3 +91,31 @@ test("VocabularyPage uses pushState and popstate so back from /vocabulary/cut re
   assert.match(vocabSrc, /window\.history\.pushState\(/);
   assert.match(vocabSrc, /window\.addEventListener\("popstate", handlePopState\)/);
 });
+
+test("AppShell hides the global header only on /bornoza-talk and DirectChatStage sends WhatsApp-style", () => {
+  const shellSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/layout/AppShell.jsx"),
+    "utf8"
+  );
+  assert.match(
+    shellSrc,
+    /const hideHeader = pathname === "\/bornoza-talk" \|\| pathname\.startsWith\("\/bornoza-talk\/"\);/
+  );
+  assert.match(shellSrc, /\{!hideHeader && \(/);
+
+  const stageSrc = fs.readFileSync(
+    path.join(rootDir, "src/components/calls/DirectChatStage.jsx"),
+    "utf8"
+  );
+  assert.match(stageSrc, /deliveryStatus:\s*"sending"/);
+  assert.match(stageSrc, /deliveryStatus:\s*"failed"/);
+  assert.match(stageSrc, /handleRetryMessage/);
+  assert.match(stageSrc, /<textarea/);
+  assert.match(stageSrc, /handleComposerKeyDown/);
+  assert.match(stageSrc, /SendHorizontal/);
+  assert.match(stageSrc, /<Clock/);
+  assert.match(stageSrc, /<CheckCheck/);
+  assert.doesNotMatch(stageSrc, /type="file"/);
+  assert.doesNotMatch(stageSrc, /dangerouslySetInnerHTML/);
+});
+

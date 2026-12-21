@@ -9,6 +9,7 @@ import {
   Bell,
   BookOpen,
   CreditCard,
+  DatabaseBackup,
   FileText,
   GraduationCap,
   Headphones,
@@ -89,6 +90,9 @@ const AdminApkSection = lazy(() =>
 const AdminNotificationsSection = lazy(() =>
   import("./AdminNotificationsSection").then((m) => ({ default: m.AdminNotificationsSection }))
 );
+const AdminBackupSection = lazy(() =>
+  import("./AdminBackupSection").then((m) => ({ default: m.AdminBackupSection }))
+);
 
 const ADMIN_NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -102,6 +106,7 @@ const ADMIN_NAV_ITEMS = [
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "apk", label: "Android App (APK)", icon: Smartphone },
+  { id: "backups", label: "Backup & Restore", icon: DatabaseBackup },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
@@ -242,6 +247,7 @@ export function AdminDashboardPage() {
               {section === "notifications" && <AdminNotificationsSection />}
               {section === "analytics" && <AdminAnalyticsSection />}
               {section === "apk" && <AdminApkSection />}
+              {section === "backups" && <AdminBackupSection />}
               {section === "settings" && <AdminSettingsSection />}
             </Suspense>
           </AdminSectionErrorBoundary>

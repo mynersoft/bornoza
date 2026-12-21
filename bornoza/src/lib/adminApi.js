@@ -1,4 +1,52 @@
-import { apiRequest } from "@/lib/apiClient";
+import { ApiError, apiRequest, getBackendBaseUrl, getIdToken } from "@/lib/apiClient";
+
+async function authorizedBinaryFetch(path, { method = "GET", body } = {}) {
+  const baseUrl = getBackendBaseUrl();
+  const url = path.startsWith("http") ? path : `${baseUrl}${path}`;
+  const run = async (forceRefresh) => {
+    const token = await getIdToken(forceRefresh);
+    const headers = { Accept: "*/*" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  };
+  let res = await run(false);
+  if (res.status === 401) {
+    res = await run(true);
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    try {
+      const json = JSON.parse(text);
+      throw new ApiError(
+        String(json?.error?.message || json?.message || `Request failed (${res.status})`),
+        String(json?.error?.code || json?.code || `HTTP_${res.status}`),
+        res.status
+      );
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      throw new ApiError(
+        text && !text.startsWith("<") ? text.slice(0, 160) : `Server error (${res.status})`,
+        `HTTP_${res.status}`,
+        res.status
+      );
+    }
+  }
+  const cd = res.headers.get("content-disposition") || "";
+  const match = cd.match(/filename="?([^";]+)"?/i);
+  const blob = await res.blob();
+  return {
+    blob,
+    fileName: match ? match[1] : "bornoza-backup",
+    jobId: res.headers.get("x-backup-job-id") || "",
+    sha256: res.headers.get("x-backup-sha256") || "",
+    format: res.headers.get("x-backup-format") || "",
+  };
+}
 
 function qs(params) {
   const sp = new URLSearchParams();
@@ -500,4 +548,90 @@ export const adminApi = {
     apiRequest(`/api/v1/admin/listening/${id}`, {
       method: "DELETE",
     }),
+
+  // 14. Database Backup & Recovery (Super Admin)
+  getBackupDashboard: () => apiRequest("/api/v1/admin/backups"),
+
+  createBackup: (body) =>
+    apiRequest("/api/v1/admin/backups", {
+      method: "POST",
+      body,
+    }),
+
+  createAndDownloadBackup: (body) =>
+    authorizedBinaryFetch("/api/v1/admin/backups", {
+      method: "POST",
+      body: { ...body, directDownload: true },
+    }),
+
+  downloadStoredBackup: (jobId) =>
+    authorizedBinaryFetch(`/api/v1/admin/backups/${jobId}/download`, {
+      method: "GET",
+    }),
+
+  getBackupDetail: (jobId) => apiRequest(`/api/v1/admin/backups/${jobId}`),
+
+  deleteBackup: (jobId) =>
+    apiRequest(`/api/v1/admin/backups/${jobId}`, {
+      method: "DELETE",
+    }),
+
+  previewRestore: ({ file, backupJobId, mode, selectedCollections }) => {
+    if (file) {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("mode", mode);
+      fd.append("selectedCollections", JSON.stringify(selectedCollections || []));
+      return apiRequest("/api/v1/admin/backups/restore/preview", {
+        method: "POST",
+        body: fd,
+      });
+    }
+    return apiRequest("/api/v1/admin/backups/restore/preview", {
+      method: "POST",
+      body: { backupJobId, mode, selectedCollections: selectedCollections || [] },
+    });
+  },
+
+  executeRestore: ({ file, backupJobId, mode, selectedCollections, confirmed, confirmText }) => {
+    if (file) {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("mode", mode);
+      fd.append("selectedCollections", JSON.stringify(selectedCollections || []));
+      fd.append("confirmed", String(Boolean(confirmed)));
+      fd.append("confirmText", String(confirmText || ""));
+      return apiRequest("/api/v1/admin/backups/restore", {
+        method: "POST",
+        body: fd,
+      });
+    }
+    return apiRequest("/api/v1/admin/backups/restore", {
+      method: "POST",
+      body: {
+        backupJobId,
+        mode,
+        selectedCollections: selectedCollections || [],
+        confirmed: Boolean(confirmed),
+        confirmText: String(confirmText || ""),
+      },
+    });
+  },
+
+  getBackupSchedule: () => apiRequest("/api/v1/admin/backups/schedule"),
+
+  updateBackupSchedule: (body) =>
+    apiRequest("/api/v1/admin/backups/schedule", {
+      method: "PATCH",
+      body,
+    }),
+
+  runScheduledBackup: (force = false) =>
+    apiRequest("/api/v1/admin/backups/cron", {
+      method: "POST",
+      body: { force: Boolean(force) },
+    }),
+
+  listBackupAuditLogs: (limit = 50) =>
+    apiRequest(`/api/v1/admin/backups/audit${qs({ limit })}`),
 };

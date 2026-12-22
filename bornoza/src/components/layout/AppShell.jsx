@@ -68,7 +68,6 @@ const SidebarContent = memo(function SidebarContent({
   levelLabel,
   currentDay,
   streakDays,
-  dailyGoalMinutes,
   activeChatRooms,
   isAdmin,
   mode,
@@ -120,13 +119,10 @@ const SidebarContent = memo(function SidebarContent({
                 </span>
               </>
             ) : (
-              <>
-                <span className="inline-flex items-center gap-1.5">
-                  <Flame className="h-3.5 w-3.5 text-orange-500" />
-                  {streakDays}d Streak
-                </span>
-                <span>Goal {dailyGoalMinutes}m</span>
-              </>
+              <span className="inline-flex items-center gap-1.5">
+                <Flame className="h-3.5 w-3.5 text-orange-500" />
+                {streakDays}d Streak
+              </span>
             )}
           </div>
         </div>
@@ -424,7 +420,6 @@ export function AppShell({ children }) {
           levelLabel={levelLabel}
           currentDay={currentDay}
           streakDays={streakDays}
-          dailyGoalMinutes={profileDoc?.dailyGoalMinutes || 20}
           activeChatRooms={isGuest ? 0 : activeChatRooms}
           isAdmin={isAdmin}
           mode={mode}
@@ -464,7 +459,6 @@ export function AppShell({ children }) {
               levelLabel={levelLabel}
               currentDay={currentDay}
               streakDays={streakDays}
-              dailyGoalMinutes={profileDoc?.dailyGoalMinutes || 20}
               activeChatRooms={isGuest ? 0 : activeChatRooms}
               isAdmin={isAdmin}
               mode={mode}

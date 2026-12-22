@@ -6,6 +6,10 @@
     {
       "path": "/api/v1/admin/backups/cron",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/v1/admin/word-of-the-day/cron",
+      "schedule": "0 2,7,13 * * *"
     }
   ],
   "headers": [

@@ -201,7 +201,7 @@ fun ProfileScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
-                title = { Text("Profile & Preferences") },
+                title = { Text("Profile") },
                 navigationIcon = {
                     IconButton(
                         onClick = onNavigateBack,
@@ -492,24 +492,6 @@ fun ProfileScreen(
                                     selected = level == option,
                                     onClick = { level = option },
                                     label = { Text(option.displayName) },
-                                    enabled = !isBusyOrUploading
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Daily Study Target",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(15, 20, 30, 45, 60).forEach { mins ->
-                                FilterChip(
-                                    selected = goalMinutes == mins,
-                                    onClick = { goalMinutes = mins },
-                                    label = { Text("$mins min") },
                                     enabled = !isBusyOrUploading
                                 )
                             }

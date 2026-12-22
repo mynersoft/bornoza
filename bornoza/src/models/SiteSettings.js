@@ -88,6 +88,28 @@ const siteSettingsSchema = new mongoose.Schema(
       uploadedBy: { type: String, default: "" },
       uploadedAt: { type: Date, default: null },
     },
+    wordOfTheDayConfig: {
+      enabled: { type: Boolean, default: true },
+      selectedWordId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Vocabulary",
+        default: null,
+      },
+      selectedCefrLevel: {
+        type: String,
+        enum: ["ALL", "A1", "A2", "B1", "B2", "C1", "C2"],
+        default: "ALL",
+      },
+      morningTime: { type: String, default: "08:00", trim: true, maxlength: 5 },
+      lunchTime: { type: String, default: "13:00", trim: true, maxlength: 5 },
+      eveningTime: { type: String, default: "19:00", trim: true, maxlength: 5 },
+      timezone: { type: String, default: "Asia/Dhaka", trim: true, maxlength: 64 },
+      lastSentSlotKey: { type: String, default: "", trim: true, maxlength: 64 },
+      lastSentSlot: { type: String, default: "", trim: true, maxlength: 20 },
+      lastSentAt: { type: Date, default: null },
+      lastSentWord: { type: String, default: "", trim: true, maxlength: 120 },
+      lastSentCount: { type: Number, default: 0, min: 0 },
+    },
     updatedBy: { type: String, default: "", trim: true, maxlength: 128 },
   },
   { timestamps: true }

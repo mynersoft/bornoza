@@ -82,6 +82,33 @@ class ChatMessagingService : FirebaseMessagingService() {
                 )
                 ChatMessageNotifier.showIncomingMessage(applicationContext, notification)
             }
+
+            "word_of_the_day" -> {
+                val word = data["word"].orEmpty().trim()
+                val meaning = data["meaning"].orEmpty().trim()
+                if (word.isBlank() || meaning.isBlank()) return
+                val entry = com.example.core.wordofday.WordOfTheDayEntry(
+                    vocabularyId = data["wordId"].orEmpty(),
+                    word = word,
+                    meaning = meaning,
+                    pronunciation = data["pronunciation"].orEmpty(),
+                    partOfSpeech = data["partOfSpeech"].orEmpty(),
+                    level = data["level"].orEmpty().ifBlank { "A1" },
+                    exampleEn = data["exampleEn"].orEmpty(),
+                    exampleBn = data["exampleBn"].orEmpty(),
+                    dateKey = data["date"].orEmpty()
+                )
+                val slot = com.example.core.wordofday.WordOfTheDaySlot.fromId(data["slot"])
+                com.example.core.wordofday.WordOfTheDayStorage.saveCurrentEntry(applicationContext, entry)
+                com.example.core.wordofday.WordOfTheDayScheduler.postNotificationForEntry(
+                    context = applicationContext,
+                    entry = entry,
+                    slot = slot,
+                    dateKey = entry.dateKey.ifBlank {
+                        com.example.core.wordofday.WordOfTheDayStorage.todayDateKey()
+                    }
+                )
+            }
         }
     }
 

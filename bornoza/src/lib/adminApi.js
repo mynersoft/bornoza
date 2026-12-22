@@ -634,4 +634,20 @@ export const adminApi = {
 
   listBackupAuditLogs: (limit = 50) =>
     apiRequest(`/api/v1/admin/backups/audit${qs({ limit })}`),
+
+  // 15. Word of the Day (CEFR Selection + 3x Daily Notifications)
+  getWordOfTheDayAdmin: (params) =>
+    apiRequest(`/api/v1/admin/word-of-the-day${qs(params)}`),
+
+  updateWordOfTheDayConfig: (body) =>
+    apiRequest("/api/v1/admin/word-of-the-day", {
+      method: "PATCH",
+      body,
+    }),
+
+  sendWordOfTheDayNow: (body) =>
+    apiRequest("/api/v1/admin/word-of-the-day", {
+      method: "POST",
+      body,
+    }),
 };

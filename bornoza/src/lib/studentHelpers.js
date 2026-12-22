@@ -164,7 +164,16 @@ export async function syncUserLevelProgress({ userId, now = new Date() }) {
 
   const [vocabDone, readingDone, patternDone, listeningDone] = await Promise.all([
     UserVocabularyProgress.aggregate([
-      { $match: { userId: cleanUserId, learnedAt: { $ne: null } } },
+      {
+        $match: {
+          userId: cleanUserId,
+          $or: [
+            { learnedAt: { $ne: null } },
+            { status: { $in: ["learning", "review", "mastered"] } },
+            { reviewCount: { $gt: 0 } },
+          ],
+        },
+      },
       {
         $lookup: {
           from: Vocabulary.collection.name,
@@ -352,7 +361,19 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
         $group: {
           _id: null,
           learned: {
-            $sum: { $cond: [{ $ne: [{ $ifNull: ["$learnedAt", null] }, null] }, 1, 0] },
+            $sum: {
+              $cond: [
+                {
+                  $or: [
+                    { $ne: [{ $ifNull: ["$learnedAt", null] }, null] },
+                    { $in: ["$status", ["learning", "review", "mastered"]] },
+                    { $gt: [{ $ifNull: ["$reviewCount", 0] }, 0] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
           },
           mastered: { $sum: { $cond: [{ $eq: ["$status", "mastered"] }, 1, 0] } },
           dueReviews: {
@@ -360,7 +381,13 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
               $cond: [
                 {
                   $and: [
-                    { $ne: [{ $ifNull: ["$learnedAt", null] }, null] },
+                    {
+                      $or: [
+                        { $ne: [{ $ifNull: ["$learnedAt", null] }, null] },
+                        { $in: ["$status", ["learning", "review", "mastered"]] },
+                        { $gt: [{ $ifNull: ["$reviewCount", 0] }, 0] },
+                      ],
+                    },
                     { $ne: ["$status", "mastered"] },
                     {
                       $or: [
@@ -454,6 +481,20 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
   const vocabMasteredCount = Number(vocabStats.mastered || 0);
   const vocabDueReviewsCount = Number(vocabStats.dueReviews || 0);
 
+  let freshLevelProgressSnapshot = levelProgressSnapshot;
+  const cachedVocabMod = freshLevelProgressSnapshot?.modules?.vocabulary;
+  const vocabSnapshotStale =
+    !cachedVocabMod ||
+    (vocabLearnedCount > 0 && Number(cachedVocabMod.completed || 0) === 0) ||
+    Number(cachedVocabMod.completed || 0) !== vocabLearnedCount ||
+    (totalPublishedWords > 0 && Number(cachedVocabMod.total || 0) === 0);
+  if (vocabSnapshotStale) {
+    const resynced = await syncUserLevelProgress({ userId, now }).catch(() => null);
+    if (resynced) {
+      freshLevelProgressSnapshot = resynced;
+    }
+  }
+
   // Index daily activities by YYYY-MM-DD
   const activityByDate = new Map(dailyActivities.map((a) => [a.date, a]));
   const readingByDate = new Map(readingDailyDocs.map((r) => [r.date, r]));
@@ -485,7 +526,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
     const ts = doc.completedAt || doc.updatedAt;
     if (ts) listeningDates.add(toLocalDateKey(ts, timezone));
   }
-  const syncedListeningDone = levelProgressSnapshot?.modules?.listening?.completed;
+  const syncedListeningDone = freshLevelProgressSnapshot?.modules?.listening?.completed;
   const listeningCompletedCount =
     typeof syncedListeningDone === "number"
       ? Math.min(totalListeningVideos, syncedListeningDone)
@@ -995,7 +1036,7 @@ export async function buildStudentDashboardData({ userDoc, now = new Date() }) {
       ],
     },
     levelProgress:
-      levelProgressSnapshot ||
+      freshLevelProgressSnapshot ||
       computeStudentLevelProgress({
         now,
       }),

@@ -8,6 +8,61 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
+enum class WordOfTheDaySlot(
+    val id: String,
+    val label: String,
+    val defaultHour: Int,
+    val defaultMinute: Int,
+    val requestCode: Int
+) {
+    MORNING("morning", "Morning Word of the Day", 8, 0, 4308),
+    LUNCH("lunch", "Lunchtime Word of the Day", 13, 0, 4309),
+    EVENING("evening", "Evening Word of the Day", 19, 0, 4310);
+
+    companion object {
+        fun fromId(raw: String?): WordOfTheDaySlot =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: MORNING
+    }
+}
+
+@Immutable
+data class WordOfTheDayScheduleConfig(
+    val enabled: Boolean = true,
+    val morningTime: String = "08:00",
+    val lunchTime: String = "13:00",
+    val eveningTime: String = "19:00",
+    val timezone: String = "Asia/Dhaka"
+) {
+    fun timeForSlot(slot: WordOfTheDaySlot): Pair<Int, Int> {
+        val raw = when (slot) {
+            WordOfTheDaySlot.MORNING -> morningTime
+            WordOfTheDaySlot.LUNCH -> lunchTime
+            WordOfTheDaySlot.EVENING -> eveningTime
+        }
+        return WordOfTheDayRules.parseHourMinute(raw, slot.defaultHour, slot.defaultMinute)
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("enabled", enabled)
+        .put("morningTime", morningTime)
+        .put("lunchTime", lunchTime)
+        .put("eveningTime", eveningTime)
+        .put("timezone", timezone)
+
+    companion object {
+        fun fromJson(obj: JSONObject?): WordOfTheDayScheduleConfig {
+            if (obj == null) return WordOfTheDayScheduleConfig()
+            return WordOfTheDayScheduleConfig(
+                enabled = obj.optBoolean("enabled", true),
+                morningTime = obj.optString("morningTime", "08:00").ifBlank { "08:00" },
+                lunchTime = obj.optString("lunchTime", "13:00").ifBlank { "13:00" },
+                eveningTime = obj.optString("eveningTime", "19:00").ifBlank { "19:00" },
+                timezone = obj.optString("timezone", "Asia/Dhaka").ifBlank { "Asia/Dhaka" }
+            )
+        }
+    }
+}
+
 @Immutable
 data class WordOfTheDayEntry(
     val vocabularyId: String = "",
@@ -93,6 +148,20 @@ object WordOfTheDayRules {
         return lastNotifiedDate != todayDateKey
     }
 
+    fun shouldNotifyForSlot(
+        lastNotifiedSlotKey: String?,
+        todayDateKey: String,
+        slot: WordOfTheDaySlot
+    ): Boolean = lastNotifiedSlotKey != "${todayDateKey}:${slot.id}"
+
+    fun parseHourMinute(raw: String?, fallbackHour: Int, fallbackMinute: Int): Pair<Int, Int> {
+        val parts = raw?.trim()?.split(":")
+        if (parts == null || parts.size != 2) return fallbackHour to fallbackMinute
+        val h = parts[0].toIntOrNull()?.takeIf { it in 0..23 } ?: fallbackHour
+        val m = parts[1].toIntOrNull()?.takeIf { it in 0..59 } ?: fallbackMinute
+        return h to m
+    }
+
     fun pickNextUnshownWord(
         candidates: List<WordOfTheDayEntry>,
         shownKeys: Set<String>,
@@ -115,6 +184,11 @@ object WordOfTheDayRules {
 
     fun formatNotificationTitle(entry: WordOfTheDayEntry): String =
         "Word of the Day: ${entry.word}"
+
+    fun formatNotificationTitleForSlot(
+        entry: WordOfTheDayEntry,
+        slot: WordOfTheDaySlot
+    ): String = "${slot.label}: ${entry.word}"
 
     fun formatNotificationSummary(entry: WordOfTheDayEntry): String {
         val ex = entry.exampleEn.trim()

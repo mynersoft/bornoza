@@ -8,6 +8,7 @@ export const NOTIFICATION_TYPES = [
   "study_tip",
   "system",
   "admin_message",
+  "word_of_the_day",
 ];
 
 const notificationSchema = new mongoose.Schema(

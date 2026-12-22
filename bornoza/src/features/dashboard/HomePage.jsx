@@ -406,7 +406,7 @@ export function HomePage() {
             : [
                 {
                   to: "/profile",
-                  title: "Profile & Daily Goal",
+                  title: "Profile",
                   sub: "Avatar, level & Bangla notes",
                   icon: UserCircle2,
                 },

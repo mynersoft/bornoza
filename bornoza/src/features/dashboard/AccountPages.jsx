@@ -48,7 +48,6 @@ export function ProfilePage() {
   const [vocabularyLevel, setVocabularyLevel] = useState("A1");
   const [patternsLevel, setPatternsLevel] = useState("A1");
   const [readingLevel, setReadingLevel] = useState("A1");
-  const [dailyGoal, setDailyGoal] = useState(profileDoc?.dailyGoalMinutes || 20);
   const [banglaNotes, setBanglaNotes] = useState(profileDoc?.banglaExplanations ?? true);
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -114,7 +113,6 @@ export function ProfilePage() {
       const updatedUser = await updatePreferences({
         displayName: cleanName,
         ...(cleanUsername ? { username: cleanUsername } : {}),
-        dailyGoalMinutes: dailyGoal,
         banglaExplanations: banglaNotes,
       });
       const cefrRes = await apiRequest("/api/v1/student/cefr", {
@@ -146,7 +144,7 @@ export function ProfilePage() {
       ]);
       setBanner({
         tone: "success",
-        text: "Profile name, username, CEFR levels & study goals updated!",
+        text: "Profile name, username & CEFR levels updated!",
       });
     } catch (err) {
       setBanner({
@@ -219,7 +217,7 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <h1 className="font-display text-2xl font-extrabold">Profile & Study Goal</h1>
+      <h1 className="font-display text-2xl font-extrabold">Profile</h1>
 
       {banner && (
         <StatusBanner
@@ -379,28 +377,6 @@ export function ProfilePage() {
                   ))}
                 </select>
               </div>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-2 block text-xs font-bold uppercase text-slate-500">
-            Daily Goal (Minutes)
-          </label>
-          <div className="grid grid-cols-4 gap-2">
-            {[10, 20, 30, 45].map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setDailyGoal(m)}
-                className={`rounded-xl border py-2.5 text-xs font-bold ${
-                  dailyGoal === m
-                    ? "border-[#0E6B3B] bg-[#E6F4EC] text-[#0E6B3B] dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300"
-                    : "border-slate-200 dark:border-slate-700"
-                }`}
-              >
-                {m}m
-              </button>
             ))}
           </div>
         </div>

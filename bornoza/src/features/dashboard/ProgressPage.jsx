@@ -212,7 +212,39 @@ export function ProgressPage() {
   const showProgress = filter === "all" || filter === "progress";
   const showCourses = filter === "all" || filter === "courses";
 
-  const levelModules = data.levelProgress?.modules || {};
+  const rawLevelModules = data.levelProgress?.modules || {};
+  const vocabLearnedFallback = Math.max(0, Number(stats.vocabularyLearned) || 0);
+  const vocabTotalFallback = Math.max(0, Number(stats.totalVocabularyWords) || 0);
+  const rawVocabMod = rawLevelModules.vocabulary;
+  const vocabModMissing =
+    !rawVocabMod ||
+    ((Number(rawVocabMod.total) || 0) === 0 && vocabTotalFallback > 0) ||
+    ((Number(rawVocabMod.completed) || 0) === 0 && vocabLearnedFallback > 0);
+  const vocabFallbackPercent =
+    vocabTotalFallback > 0
+      ? Math.min(100, Math.round((vocabLearnedFallback / vocabTotalFallback) * 100))
+      : 0;
+  const levelModules = vocabModMissing
+    ? {
+        ...rawLevelModules,
+        vocabulary: {
+          ...(rawVocabMod || {}),
+          total: vocabTotalFallback,
+          completed: vocabLearnedFallback,
+          mastered: Math.max(0, Number(stats.vocabularyMastered) || 0),
+          percent: vocabFallbackPercent,
+          activeLevel: rawVocabMod?.activeLevel || "A1",
+          levels: [
+            {
+              level: rawVocabMod?.activeLevel || "A1",
+              total: vocabTotalFallback,
+              completed: vocabLearnedFallback,
+              percent: vocabFallbackPercent,
+            },
+          ],
+        },
+      }
+    : rawLevelModules;
   const overallPercent = Math.max(
     0,
     Math.min(100, Number(data.levelProgress?.overallRank?.averagePercent) || 0)
@@ -231,7 +263,6 @@ export function ProgressPage() {
       ? Math.max(0, Math.floor(Number(stats.videoCallSeconds) || 0))
       : Math.max(0, Math.floor((Number(stats.videoCallMinutes) || 0) * 60));
 
-  const weeklyActivity = Array.isArray(data.weeklyActivity) ? data.weeklyActivity : [];
   const purchasedCourses = Array.isArray(data.purchasedCourses) ? data.purchasedCourses : [];
   const calendar = data.streakCalendar || {
     monthLabel: "",
@@ -460,61 +491,6 @@ export function ProgressPage() {
               <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
             </div>
           </button>
-
-          {/* Compact Weekly Activity */}
-          {weeklyActivity.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#23304A] dark:bg-[#131C31] sm:p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
-                  Weekly Activity
-                </h2>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {data.weekRangeLabel}
-                </span>
-              </div>
-              <div className="mt-3 grid grid-cols-7 gap-1.5 text-center sm:gap-2">
-                {weeklyActivity.map((day) => {
-                  const activeCount = [
-                    day.patternsActive,
-                    day.vocabularyActive,
-                    day.readingActive,
-                    day.listeningActive,
-                    day.videoCallActive,
-                    day.practiceActive,
-                  ].filter(Boolean).length;
-                  return (
-                    <div
-                      key={day.date}
-                      className={`rounded-xl border py-2 ${
-                        day.isToday
-                          ? "border-[#0E6B3B]/50 bg-emerald-50/70 dark:border-emerald-500/50 dark:bg-emerald-950/30"
-                          : "border-slate-100 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/45"
-                      }`}
-                    >
-                      <p className="text-[10px] font-bold uppercase text-slate-400">
-                        {day.dayShort}
-                      </p>
-                      <p className="mt-0.5 font-display text-xs font-extrabold tabular-nums text-slate-900 dark:text-white">
-                        {day.dayNumber}
-                      </p>
-                      <div className="mt-1.5 flex justify-center gap-0.5">
-                        {[0, 1, 2].map((dot) => (
-                          <span
-                            key={dot}
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              activeCount > dot
-                                ? "bg-[#0E6B3B] dark:bg-emerald-400"
-                                : "bg-slate-200 dark:bg-slate-700"
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
         </>
       )}
 

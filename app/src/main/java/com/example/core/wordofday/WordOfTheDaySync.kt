@@ -25,9 +25,10 @@ object WordOfTheDaySync {
             return@withContext WordOfTheDayStorage.getCachedPool(context)
         }
 
-        val fromDedicatedEndpoint = fetchFromDedicatedEndpoint(baseUrl, token)
+        val fromDedicatedEndpoint = fetchFromDedicatedEndpoint(context, baseUrl, token)
         if (fromDedicatedEndpoint.isNotEmpty()) {
             WordOfTheDayStorage.saveCachedPool(context, fromDedicatedEndpoint)
+            WordOfTheDayStorage.saveCurrentEntry(context, fromDedicatedEndpoint.first())
             return@withContext fromDedicatedEndpoint
         }
 
@@ -59,8 +60,17 @@ object WordOfTheDaySync {
         )
     }
 
-    private fun fetchFromDedicatedEndpoint(baseUrl: String, token: String): List<WordOfTheDayEntry> {
+    private fun fetchFromDedicatedEndpoint(
+        context: Context,
+        baseUrl: String,
+        token: String
+    ): List<WordOfTheDayEntry> {
         val data = getJson("$baseUrl/api/vocabulary/word-of-the-day", token) ?: return emptyList()
+        data.optJSONObject("schedule")?.let { schedJson ->
+            val config = WordOfTheDayScheduleConfig.fromJson(schedJson)
+            WordOfTheDayStorage.saveScheduleConfig(context, config)
+            WordOfTheDayScheduler.scheduleMorningNotification(context)
+        }
         val out = mutableListOf<WordOfTheDayEntry>()
         WordOfTheDayEntry.fromJson(data.optJSONObject("wordOfTheDay"))?.let(out::add)
         val upcoming = data.optJSONArray("upcoming")

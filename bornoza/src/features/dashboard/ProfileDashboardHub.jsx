@@ -15,7 +15,7 @@ import { ProgressPage } from "@/features/dashboard/ProgressPage";
 
 const TABS = [
   { id: "progress", label: "Progress", icon: Activity },
-  { id: "profile", label: "Profile & Goal", icon: UserCircle2 },
+  { id: "profile", label: "Profile", icon: UserCircle2 },
   { id: "account", label: "Account", icon: ShieldCheck },
 ];
 

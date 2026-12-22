@@ -554,10 +554,9 @@ private fun StudentSidebarDrawerContent(
             val accountEntries = buildList {
                 add(
                     StudentSidebarEntry(
-                        label = "Profile & Goal",
+                        label = "Profile",
                         icon = Icons.Filled.ManageAccounts,
                         selected = false,
-                        badge = "${dailyGoalMin}m",
                         tag = "student_drawer_profile",
                         onClick = onOpenProfile
                     )

@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Sun,
   Users,
 } from "lucide-react";
@@ -93,6 +94,9 @@ const AdminNotificationsSection = lazy(() =>
 const AdminBackupSection = lazy(() =>
   import("./AdminBackupSection").then((m) => ({ default: m.AdminBackupSection }))
 );
+const AdminWordOfTheDaySection = lazy(() =>
+  import("./AdminWordOfTheDaySection").then((m) => ({ default: m.AdminWordOfTheDaySection }))
+);
 
 const ADMIN_NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -104,6 +108,7 @@ const ADMIN_NAV_ITEMS = [
   { id: "users", label: "User Management", icon: Users },
   { id: "payments", label: "Payments & Subscriptions", icon: CreditCard },
   { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "word_of_the_day", label: "Word of the Day", icon: Sparkles },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "apk", label: "Android App (APK)", icon: Smartphone },
   { id: "backups", label: "Backup & Restore", icon: DatabaseBackup },
@@ -245,6 +250,7 @@ export function AdminDashboardPage() {
               {section === "users" && <AdminUsersSection />}
               {section === "payments" && <AdminPaymentsSection />}
               {section === "notifications" && <AdminNotificationsSection />}
+              {section === "word_of_the_day" && <AdminWordOfTheDaySection />}
               {section === "analytics" && <AdminAnalyticsSection />}
               {section === "apk" && <AdminApkSection />}
               {section === "backups" && <AdminBackupSection />}

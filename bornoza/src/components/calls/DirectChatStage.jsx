@@ -7,6 +7,8 @@ import {
   CheckCheck,
   Clock,
   Loader2,
+  Mic,
+  MicOff,
   Phone,
   PhoneIncoming,
   PhoneMissed,
@@ -107,17 +109,30 @@ export function DirectChatStage({
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
+  const [isListening, setIsListening] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(false);
 
   const listEndRef = useRef(null);
   const inputRef = useRef(null);
   const lastMsgIsoRef = useRef(null);
   const localSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const recognitionRef = useRef(null);
+  const speechBaseDraftRef = useRef("");
 
   useEffect(() => {
     mountedRef.current = true;
+    if (typeof window !== "undefined") {
+      setSpeechSupported(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
+    }
     return () => {
       mountedRef.current = false;
+      try {
+        recognitionRef.current?.abort?.();
+      } catch {
+        // ignore cleanup abort errors
+      }
+      recognitionRef.current = null;
     };
   }, []);
 
@@ -309,10 +324,112 @@ export function DirectChatStage({
     [roomId]
   );
 
+  const stopVoiceInput = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+    }
+    if (mountedRef.current) {
+      setIsListening(false);
+    }
+  }, []);
+
+  const hideSoftKeyboard = useCallback(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+      inputRef.current.blur();
+    }
+    if (typeof document !== "undefined") {
+      const active = document.activeElement;
+      if (active && typeof active.blur === "function" && active !== document.body) {
+        active.blur();
+      }
+    }
+  }, []);
+
+  const toggleVoiceInput = useCallback(() => {
+    if (isListening) {
+      stopVoiceInput();
+      return;
+    }
+    if (typeof window === "undefined") return;
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setSendError("Voice typing is not supported in this browser. Try Chrome or Edge.");
+      return;
+    }
+    setSendError(null);
+    speechBaseDraftRef.current = draft.trim();
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = "en-US";
+      recognition.interimResults = true;
+      recognition.continuous = true;
+      recognition.maxAlternatives = 1;
+
+      let accumulatedFinal = "";
+
+      recognition.onstart = () => {
+        if (mountedRef.current) setIsListening(true);
+      };
+      recognition.onresult = (event) => {
+        if (!mountedRef.current) return;
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const result = event.results[i];
+          const text = String(result?.[0]?.transcript || "").trim();
+          if (!text) continue;
+          if (result.isFinal) {
+            accumulatedFinal = `${accumulatedFinal} ${text}`.trim();
+          } else {
+            interim = `${interim} ${text}`.trim();
+          }
+        }
+        const combined = [speechBaseDraftRef.current, accumulatedFinal, interim]
+          .filter(Boolean)
+          .join(" ")
+          .slice(0, 1000);
+        setDraft(combined);
+        requestAnimationFrame(() => resizeComposer(inputRef.current));
+      };
+      recognition.onerror = (event) => {
+        if (!mountedRef.current) return;
+        const code = event?.error;
+        if (code === "not-allowed" || code === "service-not-allowed") {
+          setSendError("Microphone permission denied. Allow mic access to use voice typing.");
+        } else if (code === "no-speech") {
+          setSendError("No speech detected. Tap the mic and try again.");
+        } else if (code && code !== "aborted") {
+          setSendError("Could not capture speech. Please try again.");
+        }
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+      recognition.onend = () => {
+        if (mountedRef.current) {
+          setIsListening(false);
+        }
+        recognitionRef.current = null;
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      recognitionRef.current = null;
+      setSendError("Could not start voice typing on this device.");
+    }
+  }, [draft, isListening, resizeComposer, stopVoiceInput]);
+
   const handleSend = (e) => {
     if (e) e.preventDefault();
     if (!roomId) return;
     setSendError(null);
+    stopVoiceInput();
 
     const validation = validateDirectTextMessage(draft);
     if (!validation.ok) {
@@ -342,14 +459,11 @@ export function DirectChatStage({
       sendError: null,
     };
 
-    // Immediately show message in chat & reset composer (WhatsApp style)
+    // Immediately show message in chat, reset composer & dismiss mobile keyboard
     setMessages((prev) => [...prev, optimisticMessage]);
     setDraft("");
     setReplyTo(null);
-    if (inputRef.current) {
-      inputRef.current.style.height = "auto";
-      inputRef.current.focus();
-    }
+    hideSoftKeyboard();
     scrollToBottom("smooth");
 
     void dispatchMessage({
@@ -756,7 +870,7 @@ export function DirectChatStage({
           )}
 
           <form onSubmit={handleSend} className="flex items-end gap-1.5">
-            <div className="flex min-h-[48px] flex-1 items-center rounded-[26px] bg-white px-4 py-1.5 shadow-sm ring-1 ring-slate-200/80 transition focus-within:ring-[#00A884] dark:bg-[#2A3942] dark:ring-transparent">
+            <div className="flex min-h-[48px] flex-1 items-center gap-1 rounded-[26px] bg-white pl-4 pr-1.5 py-1.5 shadow-sm ring-1 ring-slate-200/80 transition focus-within:ring-[#00A884] dark:bg-[#2A3942] dark:ring-transparent">
               <textarea
                 ref={inputRef}
                 rows={1}
@@ -768,11 +882,26 @@ export function DirectChatStage({
                 }}
                 onKeyDown={handleComposerKeyDown}
                 maxLength={1000}
-                placeholder="Message"
+                placeholder={isListening ? "Listening..." : "Message"}
                 aria-label="Type a text message (links not allowed)"
                 autoComplete="off"
                 className="max-h-32 w-full resize-none bg-transparent py-1.5 text-[15px] leading-[1.35] text-slate-900 placeholder-slate-500 outline-none dark:text-white dark:placeholder-[#8696A0]"
               />
+              {speechSupported && (
+                <button
+                  type="button"
+                  onClick={toggleVoiceInput}
+                  aria-label={isListening ? "Stop voice typing" : "Voice to text"}
+                  aria-pressed={isListening}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                    isListening
+                      ? "animate-pulse bg-rose-500 text-white shadow-sm"
+                      : "text-slate-500 hover:bg-slate-100 dark:text-[#AEBAC1] dark:hover:bg-white/10"
+                  }`}
+                >
+                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </button>
+              )}
             </div>
             <button
               type="submit"

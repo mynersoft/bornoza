@@ -357,22 +357,6 @@ fun StudentProfileDashboardScreen(
                             }
 
                             item {
-                                LearningActivitySection(
-                                    weekRangeLabel = data.weekRangeLabel,
-                                    weeklyActivity = data.weeklyActivity
-                                )
-                            }
-
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(10.dp)
-                                        .background(dashBandBg())
-                                )
-                            }
-
-                            item {
                                 RecentActivityTimelineSection(
                                     activities = data.recentActivities,
                                     onOpenRoute = onNavigateRoute

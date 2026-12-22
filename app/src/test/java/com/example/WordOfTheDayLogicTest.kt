@@ -2,6 +2,8 @@ package com.example
 
 import com.example.core.wordofday.WordOfTheDayEntry
 import com.example.core.wordofday.WordOfTheDayRules
+import com.example.core.wordofday.WordOfTheDayScheduleConfig
+import com.example.core.wordofday.WordOfTheDaySlot
 import com.example.data.repository.WordLookupCandidates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,5 +85,31 @@ class WordOfTheDayLogicTest {
         assertTrue(WordLookupCandidates.build("friend's").contains("friend"))
         assertTrue(WordLookupCandidates.build("went").contains("go"))
         assertTrue(WordLookupCandidates.build("children").contains("child"))
+    }
+
+    @Test
+    fun threeDailySlotsDeduplicateIndependentlyAndParseTimesSafely() {
+        assertFalse(WordOfTheDayRules.shouldNotifyForSlot("2026-11-27:morning", "2026-11-27", WordOfTheDaySlot.MORNING))
+        assertTrue(WordOfTheDayRules.shouldNotifyForSlot("2026-11-27:morning", "2026-11-27", WordOfTheDaySlot.LUNCH))
+        assertTrue(WordOfTheDayRules.shouldNotifyForSlot("2026-11-27:lunch", "2026-11-27", WordOfTheDaySlot.EVENING))
+
+        assertEquals(8 to 30, WordOfTheDayRules.parseHourMinute("08:30", 8, 0))
+        assertEquals(13 to 0, WordOfTheDayRules.parseHourMinute("bad-time", 13, 0))
+        assertEquals(19 to 0, WordOfTheDayRules.parseHourMinute("25:99", 19, 0))
+
+        val cfg = WordOfTheDayScheduleConfig(
+            enabled = true,
+            morningTime = "07:45",
+            lunchTime = "13:15",
+            eveningTime = "20:00"
+        )
+        assertEquals(7 to 45, cfg.timeForSlot(WordOfTheDaySlot.MORNING))
+        assertEquals(13 to 15, cfg.timeForSlot(WordOfTheDaySlot.LUNCH))
+        assertEquals(20 to 0, cfg.timeForSlot(WordOfTheDaySlot.EVENING))
+
+        val entry = WordOfTheDayEntry(word = "Resilient", meaning = "স্থিতিস্থাপক")
+        assertTrue(WordOfTheDayRules.formatNotificationTitleForSlot(entry, WordOfTheDaySlot.MORNING).contains("Morning"))
+        assertTrue(WordOfTheDayRules.formatNotificationTitleForSlot(entry, WordOfTheDaySlot.LUNCH).contains("Lunchtime"))
+        assertTrue(WordOfTheDayRules.formatNotificationTitleForSlot(entry, WordOfTheDaySlot.EVENING).contains("Evening"))
     }
 }

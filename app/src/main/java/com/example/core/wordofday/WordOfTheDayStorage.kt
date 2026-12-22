@@ -11,6 +11,8 @@ object WordOfTheDayStorage {
     private const val KEY_LAST_NOTIFIED_DATE = "last_notified_date"
     private const val KEY_CURRENT_ENTRY = "current_entry_json"
     private const val KEY_LAST_SYNC_DATE = "last_sync_date"
+    private const val KEY_LAST_NOTIFIED_SLOT_KEY = "last_notified_slot_key"
+    private const val KEY_SCHEDULE_CONFIG = "schedule_config_json"
     private const val MAX_SHOWN_HISTORY = 250
 
     private fun prefs(context: Context) =
@@ -24,6 +26,30 @@ object WordOfTheDayStorage {
 
     fun markNotifiedToday(context: Context, dateKey: String = todayDateKey()) {
         prefs(context).edit().putString(KEY_LAST_NOTIFIED_DATE, dateKey).apply()
+    }
+
+    fun getLastNotifiedSlotKey(context: Context, slot: WordOfTheDaySlot): String? =
+        prefs(context).getString("${KEY_LAST_NOTIFIED_SLOT_KEY}_${slot.id}", null)
+
+    fun markNotifiedForSlot(
+        context: Context,
+        slot: WordOfTheDaySlot,
+        dateKey: String = todayDateKey()
+    ) {
+        prefs(context).edit()
+            .putString("${KEY_LAST_NOTIFIED_SLOT_KEY}_${slot.id}", "${dateKey}:${slot.id}")
+            .putString(KEY_LAST_NOTIFIED_DATE, dateKey)
+            .apply()
+    }
+
+    fun saveScheduleConfig(context: Context, config: WordOfTheDayScheduleConfig) {
+        prefs(context).edit().putString(KEY_SCHEDULE_CONFIG, config.toJson().toString()).apply()
+    }
+
+    fun getScheduleConfig(context: Context): WordOfTheDayScheduleConfig {
+        val raw = prefs(context).getString(KEY_SCHEDULE_CONFIG, null) ?: return WordOfTheDayScheduleConfig()
+        val json = runCatching { JSONObject(raw) }.getOrNull()
+        return WordOfTheDayScheduleConfig.fromJson(json)
     }
 
     fun getLastSyncDate(context: Context): String? =

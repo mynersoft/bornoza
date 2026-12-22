@@ -1,10 +1,15 @@
 package com.example.feature.call
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +47,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -79,6 +85,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -449,8 +457,36 @@ fun TalkRoomChatBody(
     onStartVideoCall: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var draft by rememberSaveable(room.id) { mutableStateOf("") }
     val listState = rememberLazyListState()
+
+    val voiceInputLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotBlank()) {
+                draft = listOf(draft.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ").take(1000)
+            }
+        }
+    }
+
+    val startVoiceInput = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message...")
+        }
+        runCatching {
+            voiceInputLauncher.launch(intent)
+        }.onFailure {
+            Toast.makeText(context, "Voice typing is not available on this device.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
@@ -663,6 +699,20 @@ fun TalkRoomChatBody(
                         placeholder = { Text("Message ${room.effectiveMemberCount} students...") },
                         maxLines = 4,
                         shape = RoundedCornerShape(24.dp),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { startVoiceInput() },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("talk_room_voice_input_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Mic,
+                                    contentDescription = "Voice to text",
+                                    tint = waGreen
+                                )
+                            }
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("talk_room_message_input")
@@ -679,6 +729,8 @@ fun TalkRoomChatBody(
                             .clickable(enabled = canSend) {
                                 val toSend = draft.trim()
                                 draft = ""
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
                                 onSendMessage(toSend)
                             }
                             .testTag("talk_room_send_button")

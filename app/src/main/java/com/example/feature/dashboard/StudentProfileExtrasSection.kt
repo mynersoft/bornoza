@@ -140,7 +140,7 @@ fun LearningReportOverviewSection(
                 color = emeraldSoft
             ) {
                 Text(
-                    text = "${data.user.learningLevel} · ${dailyGoalMin}m/day",
+                    text = data.user.learningLevel,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = emerald,
@@ -159,37 +159,6 @@ fun LearningReportOverviewSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Today's Study Goal ($todayMin / $dailyGoalMin min)",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textPrimary
-                        )
-                        Text(
-                            text = "$todayPercent%",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (todayPercent >= 100) emerald else textMuted
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { todayFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(6.dp)),
-                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                        trackColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
-                        strokeCap = StrokeCap.Round
-                    )
-                }
-
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

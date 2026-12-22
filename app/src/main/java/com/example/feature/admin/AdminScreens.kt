@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Close
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -655,6 +657,8 @@ private fun AdminDashboardHub(
                                         5 -> "Courses & Lessons"
                                         6 -> "Course Purchase History"
                                         7 -> "Listening (YouTube)"
+                                        8 -> "Word of the Day"
+                                        9 -> "Backup & Restore"
                                         else -> "Overview & Quick Actions"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -729,7 +733,7 @@ private fun AdminDashboardHub(
                 ) {
                     if (!isWideScreen) {
                         ScrollableTabRow(
-                            selectedTabIndex = activeTab.coerceIn(0, 7),
+                            selectedTabIndex = activeTab.coerceIn(0, 9),
                             edgePadding = 12.dp,
                             modifier = Modifier.widthIn(max = 600.dp)
                         ) {
@@ -780,6 +784,18 @@ private fun AdminDashboardHub(
                                 onClick = { onSelectTab(7) },
                                 text = { Text("Listening (${listeningState.summary.total})") },
                                 modifier = Modifier.testTag("admin_tab_listening")
+                            )
+                            Tab(
+                                selected = activeTab == 8,
+                                onClick = { onSelectTab(8) },
+                                text = { Text("Word of Day") },
+                                modifier = Modifier.testTag("admin_tab_word_of_day")
+                            )
+                            Tab(
+                                selected = activeTab == 9,
+                                onClick = { onSelectTab(9) },
+                                text = { Text("Backup") },
+                                modifier = Modifier.testTag("admin_tab_backup")
                             )
                         }
                     }
@@ -938,6 +954,18 @@ private fun AdminDashboardHub(
                             contentAlignment = Alignment.TopCenter
                         ) {
                             AdminListeningPanel(vm = listeningAdminVm)
+                        }
+                        8 -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            AdminWordOfTheDayPanel()
+                        }
+                        9 -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            AdminBackupPanel()
                         }
                     }
                 }
@@ -1120,6 +1148,8 @@ private fun AdminSidebarDrawerContent(
                 NavEntry(2, "Vocabulary", Icons.Filled.Translate, "$vocabCount", "admin_drawer_vocabulary"),
                 NavEntry(3, "Reading Practice", Icons.Filled.AutoStories, "$readingCount", "admin_drawer_reading"),
                 NavEntry(7, "Listening (YouTube)", Icons.Filled.Headphones, "$listeningCount", "admin_drawer_listening"),
+                NavEntry(8, "Word of the Day", Icons.Filled.AutoAwesome, "3x", "admin_drawer_word_of_day"),
+                NavEntry(9, "Backup & Restore", Icons.Filled.Storage, null, "admin_drawer_backup"),
                 NavEntry(4, "Students", Icons.Filled.People, "$studentCount", "admin_drawer_students")
             )
 

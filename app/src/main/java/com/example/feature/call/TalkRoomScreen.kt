@@ -76,8 +76,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,6 +95,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.ui.SharedWordLookupSheetHost
+import com.example.core.ui.rememberSharedWordLookupController
+import com.example.data.repository.ChatRepository
 import com.example.domain.model.CallMode
 import com.example.domain.model.CallRoomMemberSummary
 import com.example.domain.model.CallRoomSummary
@@ -102,6 +107,7 @@ import com.example.feature.chat.ChatDateDivider
 import com.example.feature.chat.ChatMessageBubbleRow
 import com.example.feature.chat.formatDateDivider
 import com.example.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -460,8 +466,44 @@ fun TalkRoomChatBody(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    val chatRepo = remember { ChatRepository() }
+    val wordLookup = rememberSharedWordLookupController()
+    val translations = remember(room.id) { mutableStateMapOf<String, ChatTranslationEntry>() }
     var draft by rememberSaveable(room.id) { mutableStateOf("") }
     val listState = rememberLazyListState()
+
+    val onToggleTranslate: (ChatMessageItem) -> Unit = { msg ->
+        val current = translations[msg.id]
+        when {
+            current?.isLoading == true -> Unit
+            !current?.translatedText.isNullOrBlank() -> {
+                translations[msg.id] = current.copy(open = !current.open, error = null)
+            }
+            else -> {
+                translations[msg.id] = ChatTranslationEntry(open = true, isLoading = true)
+                scope.launch {
+                    chatRepo.translateToBangla(msg.text)
+                        .onSuccess { bn ->
+                            translations[msg.id] = ChatTranslationEntry(
+                                translatedText = bn,
+                                open = true,
+                                isLoading = false,
+                                error = null
+                            )
+                        }
+                        .onFailure { err ->
+                            translations[msg.id] = ChatTranslationEntry(
+                                translatedText = null,
+                                open = true,
+                                isLoading = false,
+                                error = err.message ?: "Could not translate."
+                            )
+                        }
+                }
+            }
+        }
+    }
 
     val voiceInputLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -632,8 +674,15 @@ fun TalkRoomChatBody(
                             if (currentDay.isNotBlank() && currentDay != prevDay) {
                                 ChatDateDivider(label = currentDay)
                             }
+                            val tr = translations[msg.id]
                             ChatMessageBubbleRow(
                                 msg = msg,
+                                translatedText = tr?.translatedText,
+                                isTranslating = tr?.isLoading == true,
+                                showTranslation = tr?.open == true,
+                                translationError = tr?.error,
+                                onToggleTranslate = { onToggleTranslate(msg) },
+                                onWordClick = { word -> wordLookup.lookup(word) },
                                 onReply = { onReply(msg) }
                             )
                         }
@@ -756,7 +805,16 @@ fun TalkRoomChatBody(
             }
         }
     }
+
+    SharedWordLookupSheetHost(controller = wordLookup)
 }
+
+private data class ChatTranslationEntry(
+    val translatedText: String? = null,
+    val open: Boolean = false,
+    val isLoading: Boolean = false,
+    val error: String? = null
+)
 
 @Composable
 private fun TalkRoomMemberStrip(

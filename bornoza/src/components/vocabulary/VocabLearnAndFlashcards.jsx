@@ -9,8 +9,10 @@ import {
   Check,
   CloudUpload,
   FlipHorizontal2,
+  Pencil,
   Volume2,
 } from "lucide-react";
+import { ClickableWordsText } from "@/components/common/WordLookupModal";
 import { formatSyncTimeLabel } from "@/lib/dailySyncUtils";
 import { speakText } from "@/lib/speech";
 import {
@@ -58,6 +60,9 @@ export function VocabWordDetailDeckView({
   onMove,
   onToggleBookmark,
   onKnowWord,
+  isAdmin = false,
+  onEditWord,
+  onWordClick,
 }) {
   const currentWord = deck[currentIndex] || null;
   const flatCategories = React.useMemo(() => flattenDeckCategories(categories), [categories]);
@@ -86,14 +91,27 @@ export function VocabWordDetailDeckView({
         onBack={onBack}
         actions={
           currentWord ? (
-            <button
-              type="button"
-              onClick={() => onToggleBookmark(currentWord)}
-              className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#D97706] transition hover:bg-[#FEF3C7]/70 dark:text-[#F3B44B] dark:hover:bg-[#3E2B0D]/60"
-              aria-label="Bookmark word"
-            >
-              <Bookmark className={`h-5 w-5 ${isFav ? "fill-current" : ""}`} />
-            </button>
+            <div className="flex items-center gap-1">
+              {isAdmin && onEditWord && currentWord.id && (
+                <button
+                  type="button"
+                  onClick={() => onEditWord(currentWord)}
+                  className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#0E6B3B] transition hover:bg-[#D1FAE5]/70 dark:text-[#52B788] dark:hover:bg-[#163D28]/70"
+                  aria-label="Edit word"
+                  title="Edit word (Admin)"
+                >
+                  <Pencil className="h-4.5 w-4.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onToggleBookmark(currentWord)}
+                className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#D97706] transition hover:bg-[#FEF3C7]/70 dark:text-[#F3B44B] dark:hover:bg-[#3E2B0D]/60"
+                aria-label="Bookmark word"
+              >
+                <Bookmark className={`h-5 w-5 ${isFav ? "fill-current" : ""}`} />
+              </button>
+            </div>
           ) : null
         }
       />
@@ -202,7 +220,7 @@ export function VocabWordDetailDeckView({
                       <div className="min-w-0 flex-1">
                         {ex.en && (
                           <p className="text-base font-medium text-[#111827] dark:text-[#F0F7F2]">
-                            {ex.en}
+                            <ClickableWordsText text={ex.en} onWordClick={onWordClick} />
                           </p>
                         )}
                         {ex.bn && (
@@ -232,12 +250,14 @@ export function VocabWordDetailDeckView({
                   <p className="text-sm font-bold text-[#0E6B3B] dark:text-[#52B788]">Synonyms</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {currentWord.synonyms.map((s) => (
-                      <span
+                      <button
                         key={s}
-                        className="rounded-[10px] bg-[#D1FAE5] px-2.5 py-1 text-sm text-[#111827] dark:bg-[#163D28] dark:text-[#F0F7F2]"
+                        type="button"
+                        onClick={() => onWordClick?.(s)}
+                        className="rounded-[10px] bg-[#D1FAE5] px-2.5 py-1 text-sm text-[#111827] transition hover:brightness-95 dark:bg-[#163D28] dark:text-[#F0F7F2]"
                       >
                         {s}
-                      </span>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -247,12 +267,14 @@ export function VocabWordDetailDeckView({
                   <p className="text-sm font-bold text-[#D97706] dark:text-[#F3B44B]">Antonyms</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {currentWord.antonyms.map((a) => (
-                      <span
+                      <button
                         key={a}
-                        className="rounded-[10px] bg-[#FEF3C7] px-2.5 py-1 text-sm text-[#111827] dark:bg-[#3E2B0D] dark:text-[#F0F7F2]"
+                        type="button"
+                        onClick={() => onWordClick?.(a)}
+                        className="rounded-[10px] bg-[#FEF3C7] px-2.5 py-1 text-sm text-[#111827] transition hover:brightness-95 dark:bg-[#3E2B0D] dark:text-[#F0F7F2]"
                       >
                         {a}
-                      </span>
+                      </button>
                     ))}
                   </div>
                 </div>

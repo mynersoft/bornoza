@@ -141,7 +141,6 @@ test("All student & admin reading routes enforce requireStudent / requireAdmin a
     ["../src/app/api/v1/reading/passages/[id]/route.js", 1],
     ["../src/app/api/v1/reading/passages/[id]/progress/route.js", 1],
     ["../src/app/api/v1/reading/passages/[id]/attempt/route.js", 1],
-    ["../src/app/api/v1/reading/word-lookup/route.js", 1],
     ["../src/app/api/v1/reading/vocabulary/save/route.js", 1],
     ["../src/app/api/v1/reading/settings/route.js", 2],
   ];
@@ -152,6 +151,13 @@ test("All student & admin reading routes enforce requireStudent / requireAdmin a
     assert.ok((src.match(/\bawait\s+requireStudent\(/g) || []).length >= expected, `${routeFile} must use requireStudent`);
     assert.ok(!/body\.userId|searchParams\.get\(["']userId/.test(src), `${routeFile} must not trust client userId`);
   }
+
+  const lookupFull = path.join(__dirname, "../src/app/api/v1/reading/word-lookup/route.js");
+  assert.ok(fs.existsSync(lookupFull), "Missing word-lookup route");
+  const lookupSrc = fs.readFileSync(lookupFull, "utf8");
+  assert.ok(lookupSrc.includes("requireRateLimit("), "word-lookup must enforce rate limiting");
+  assert.ok(lookupSrc.includes("resolveOptionalStudent("), "word-lookup must use resolveOptionalStudent for optional auth");
+  assert.ok(!/body\.userId|searchParams\.get\(["']userId/.test(lookupSrc), "word-lookup must not trust client userId");
 
   for (const [routeFile, expected] of [
     ["../src/app/api/v1/admin/reading/passages/route.js", 2],

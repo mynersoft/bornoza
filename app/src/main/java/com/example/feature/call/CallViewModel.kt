@@ -222,7 +222,7 @@ class CallViewModel(
     fun reportDirectCallUnavailable(student: ChatStudentSummary) {
         val reason = when {
             student.inCall -> "${student.name} is currently in another call. Try again when they are free."
-            !student.isOnline -> "${student.name} is offline right now. Video calls only connect to online students."
+            !student.isOnline -> "Missed call"
             else -> "${student.name} is unavailable right now."
         }
         _lobby.update { it.copy(error = reason) }
@@ -258,6 +258,12 @@ class CallViewModel(
                 videoEnabled = videoEnabled
             )
                 .onSuccess { joined ->
+                    if (joined.room.status.equals("missed", ignoreCase = true)) {
+                        val peerLabel = joined.room.targetName.ifBlank { "Student" }
+                        _lobby.update { it.copy(busy = false, error = "Missed call — $peerLabel") }
+                        loadLobby(silent = true)
+                        return@onSuccess
+                    }
                     _lobby.update { it.copy(busy = false) }
                     beginEngineSession(
                         appContext = appContext,

@@ -12,12 +12,19 @@ import {
   Loader2,
   Lock,
   Pause,
+  Pencil,
   Play,
   Volume2,
 } from "lucide-react";
 import { RichHtmlContent } from "@/components/common/RichHtmlContent";
 import { CefrBadge } from "@/components/common/UiPrimitives";
+import {
+  ClickableWordsText,
+  WordLookupModal,
+  useWordLookup,
+} from "@/components/common/WordLookupModal";
 import { useAuth } from "@/components/providers/AuthContext";
+import { VocabWordEditModal } from "@/components/vocabulary/VocabWordEditModal";
 import { VocabVerbFormsLine } from "@/components/vocabulary/VocabUi";
 import { apiRequest } from "@/lib/apiClient";
 import {
@@ -64,11 +71,30 @@ function getSafeVideoEmbedUrl(rawUrl) {
 }
 
 export function WordSeoDetailView({ word, prevWord = null, nextWord = null }) {
-  const examples = Array.isArray(word?.examples)
-    ? word.examples.filter((ex) => ex?.en || ex?.bn)
+  const { firebaseUser, isAdmin } = useAuth();
+  const [localWord, setLocalWord] = useState(word);
+  const [editOpen, setEditOpen] = useState(false);
+  const [saveNotice, setSaveNotice] = useState("");
+  const {
+    lookupWord,
+    lookupLoading,
+    savingWord,
+    saveFeedback,
+    handleWordClick,
+    closeLookup,
+    handleSaveWordToBookmark,
+  } = useWordLookup({ uid: firebaseUser?.uid || "anon" });
+
+  useEffect(() => {
+    setLocalWord(word);
+  }, [word]);
+
+  const activeWord = localWord || word;
+  const examples = Array.isArray(activeWord?.examples)
+    ? activeWord.examples.filter((ex) => ex?.en || ex?.bn)
     : [];
-  const synonyms = Array.isArray(word?.synonyms) ? word.synonyms : [];
-  const antonyms = Array.isArray(word?.antonyms) ? word.antonyms : [];
+  const synonyms = Array.isArray(activeWord?.synonyms) ? activeWord.synonyms : [];
+  const antonyms = Array.isArray(activeWord?.antonyms) ? activeWord.antonyms : [];
 
   return (
     <div className="space-y-3.5">
@@ -87,18 +113,38 @@ export function WordSeoDetailView({ word, prevWord = null, nextWord = null }) {
               Learn Word
             </h1>
             <p className="text-xs text-[#6B7280] dark:text-[#A7BDB0]">
-              {word.level} · {word.partOfSpeech}
-              {word.categoryName ? ` · ${word.categoryName}` : ""}
+              {activeWord.level} · {activeWord.partOfSpeech}
+              {activeWord.categoryName ? ` · ${activeWord.categoryName}` : ""}
             </p>
           </div>
         </div>
+        {isAdmin && activeWord?.id && (
+          <button
+            type="button"
+            onClick={() => {
+              setSaveNotice("");
+              setEditOpen(true);
+            }}
+            className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#0E6B3B] transition hover:bg-[#D1FAE5]/70 dark:text-[#52B788] dark:hover:bg-[#163D28]/70"
+            aria-label="Edit word"
+            title="Edit word (Admin)"
+          >
+            <Pencil className="h-4.5 w-4.5" />
+          </button>
+        )}
       </div>
 
-      {word.imageUrl && (
+      {saveNotice && (
+        <div className="rounded-[14px] border border-[#0E6B3B]/35 bg-[#D1FAE5] px-3.5 py-2 text-xs font-semibold text-[#0E6B3B] dark:border-[#52B788]/35 dark:bg-[#163D28] dark:text-[#A7F3D0]">
+          {saveNotice}
+        </div>
+      )}
+
+      {activeWord.imageUrl && (
         <div className="relative h-[170px] w-full overflow-hidden rounded-[18px]">
           <Image
-            src={word.imageUrl}
-            alt={word.word}
+            src={activeWord.imageUrl}
+            alt={activeWord.word}
             fill
             unoptimized
             sizes="(max-width: 640px) 100vw, 560px"
@@ -111,15 +157,15 @@ export function WordSeoDetailView({ word, prevWord = null, nextWord = null }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-[8px] bg-[#D1FAE5] px-2 py-1 text-xs font-bold text-[#0E6B3B] dark:bg-[#163D28] dark:text-[#52B788]">
-              {word.level}
+              {activeWord.level}
             </span>
             <span className="rounded-[8px] bg-[#FEF3C7] px-2 py-1 text-xs font-medium text-[#D97706] dark:bg-[#3E2B0D] dark:text-[#F3B44B]">
-              {word.partOfSpeech}
+              {activeWord.partOfSpeech}
             </span>
           </div>
-          {word.categoryName && (
+          {activeWord.categoryName && (
             <span className="text-xs font-medium text-[#6B7280] dark:text-[#A7BDB0]">
-              {word.categoryName}
+              {activeWord.categoryName}
             </span>
           )}
         </div>
@@ -127,18 +173,18 @@ export function WordSeoDetailView({ word, prevWord = null, nextWord = null }) {
         <div className="mt-3 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="break-words font-display text-3xl font-bold text-[#111827] sm:text-4xl dark:text-[#F0F7F2]">
-              {word.word}
+              {activeWord.word}
             </h2>
-            {word.pronunciation && (
+            {activeWord.pronunciation && (
               <p className="mt-0.5 text-base text-[#6B7280] dark:text-[#A7BDB0]">
-                {word.pronunciation}
+                {activeWord.pronunciation}
               </p>
             )}
-            <VocabVerbFormsLine word={word} />
+            <VocabVerbFormsLine word={activeWord} />
           </div>
           <button
             type="button"
-            onClick={() => speakText(word.word)}
+            onClick={() => speakText(activeWord.word)}
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[#D1FAE5] text-[#0E6B3B] transition hover:brightness-95 dark:bg-[#163D28] dark:text-[#52B788]"
             aria-label="Listen pronunciation"
           >
@@ -148,7 +194,7 @@ export function WordSeoDetailView({ word, prevWord = null, nextWord = null }) {
 
         <div className="mt-3 rounded-[14px] bg-[#D1FAE5]/70 p-4 dark:bg-[#163D28]/75">
           <p className="font-display text-xl font-bold text-[#0E6B3B] sm:text-2xl dark:text-[#52B788]">
-            {word.meaning}
+            {activeWord.meaning}
           </p>
         </div>
       </div>
@@ -164,7 +210,7 @@ export function WordSeoDetailView({ word, prevWord = null, nextWord = null }) {
                 <div className="min-w-0 flex-1">
                   {ex.en && (
                     <p className="text-base font-medium text-[#111827] dark:text-[#F0F7F2]">
-                      {ex.en}
+                      <ClickableWordsText text={ex.en} onWordClick={handleWordClick} />
                     </p>
                   )}
                   {ex.bn && (
@@ -266,14 +312,47 @@ export function WordSeoDetailView({ word, prevWord = null, nextWord = null }) {
           </Link>
         )}
       </div>
+
+      <VocabWordEditModal
+        open={editOpen}
+        word={activeWord}
+        onClose={() => setEditOpen(false)}
+        onSaved={(updatedWord) => {
+          setLocalWord(updatedWord);
+          setSaveNotice(`Updated "${updatedWord.word}".`);
+        }}
+      />
+
+      <WordLookupModal
+        lookupWord={lookupWord}
+        lookupLoading={lookupLoading}
+        savingWord={savingWord}
+        saveFeedback={saveFeedback}
+        onClose={closeLookup}
+        onSaveToBookmark={handleSaveWordToBookmark}
+      />
     </div>
   );
 }
 
 export function PassageSeoDetailView({ passage, prevPassage = null, nextPassage = null }) {
+  const { firebaseUser } = useAuth();
   const [expandedBanglaIds, setExpandedBanglaIds] = useState({});
   const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
   const [isPlayingAll, setIsPlayingAll] = useState(false);
+  const {
+    lookupWord,
+    lookupLoading,
+    savingWord,
+    saveFeedback,
+    handleWordClick,
+    closeLookup,
+    handleSaveWordToBookmark,
+  } = useWordLookup({
+    uid: firebaseUser?.uid || "anon",
+    passageId: passage?.id || passage?._id || null,
+    level: passage?.level || null,
+  });
 
   useEffect(() => {
     return () => {
@@ -350,7 +429,7 @@ export function PassageSeoDetailView({ passage, prevPassage = null, nextPassage 
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <p className="flex-1 text-base leading-relaxed text-slate-900 dark:text-slate-100">
-                    {s.en}
+                    <ClickableWordsText text={s.en} onWordClick={handleWordClick} />
                   </p>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {s.bn && (
@@ -493,6 +572,15 @@ export function PassageSeoDetailView({ passage, prevPassage = null, nextPassage 
           </div>
         </div>
       </div>
+
+      <WordLookupModal
+        lookupWord={lookupWord}
+        lookupLoading={lookupLoading}
+        savingWord={savingWord}
+        saveFeedback={saveFeedback}
+        onClose={closeLookup}
+        onSaveToBookmark={handleSaveWordToBookmark}
+      />
     </div>
   );
 }
@@ -508,6 +596,15 @@ export function PatternSeoDetailView({
   const hasPremiumAccess = Boolean(isAdmin || backendUser?.hasActiveSubscription);
   const [unlockedPattern, setUnlockedPattern] = useState(null);
   const [unlocking, setUnlocking] = useState(false);
+  const {
+    lookupWord,
+    lookupLoading,
+    savingWord,
+    saveFeedback,
+    handleWordClick,
+    closeLookup,
+    handleSaveWordToBookmark,
+  } = useWordLookup({ uid: firebaseUser?.uid || "anon" });
 
   useEffect(() => {
     let active = true;
@@ -658,7 +755,7 @@ export function PatternSeoDetailView({
                   </p>
                   <div className="mt-2 flex items-center justify-between gap-3">
                     <p className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-                      {ex.en}
+                      <ClickableWordsText text={ex.en} onWordClick={handleWordClick} />
                     </p>
                     <button
                       type="button"
@@ -724,6 +821,15 @@ export function PatternSeoDetailView({
           </div>
         </div>
       )}
+
+      <WordLookupModal
+        lookupWord={lookupWord}
+        lookupLoading={lookupLoading}
+        savingWord={savingWord}
+        saveFeedback={saveFeedback}
+        onClose={closeLookup}
+        onSaveToBookmark={handleSaveWordToBookmark}
+      />
     </div>
   );
 }

@@ -25,6 +25,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.common.IsoTimeCompat
 import com.example.domain.model.ChatMessageItem
 import com.example.domain.model.ChatReplyQuote
+import com.example.feature.reading.ui.ClickableWordSentenceText
 import com.example.ui.theme.LocalIsDarkTheme
 import kotlin.math.abs
 
@@ -96,6 +99,12 @@ fun ChatMessageItem.displayTextForViewer(): String = text
 fun ChatMessageBubbleRow(
     msg: ChatMessageItem,
     isHighlighted: Boolean = false,
+    translatedText: String? = null,
+    isTranslating: Boolean = false,
+    showTranslation: Boolean = false,
+    translationError: String? = null,
+    onToggleTranslate: (() -> Unit)? = null,
+    onWordClick: ((String) -> Unit)? = null,
     onReply: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -115,12 +124,24 @@ fun ChatMessageBubbleRow(
             OutgoingBubble(
                 msg = msg,
                 timeLabel = timeLabel,
+                translatedText = translatedText,
+                isTranslating = isTranslating,
+                showTranslation = showTranslation,
+                translationError = translationError,
+                onToggleTranslate = onToggleTranslate,
+                onWordClick = onWordClick,
                 onReply = onReply
             )
         } else {
             IncomingBubble(
                 msg = msg,
                 timeLabel = timeLabel,
+                translatedText = translatedText,
+                isTranslating = isTranslating,
+                showTranslation = showTranslation,
+                translationError = translationError,
+                onToggleTranslate = onToggleTranslate,
+                onWordClick = onWordClick,
                 onReply = onReply
             )
         }
@@ -131,6 +152,12 @@ fun ChatMessageBubbleRow(
 private fun IncomingBubble(
     msg: ChatMessageItem,
     timeLabel: String,
+    translatedText: String?,
+    isTranslating: Boolean,
+    showTranslation: Boolean,
+    translationError: String?,
+    onToggleTranslate: (() -> Unit)?,
+    onWordClick: ((String) -> Unit)?,
     onReply: () -> Unit
 ) {
     val context = LocalContext.current
@@ -237,11 +264,58 @@ private fun IncomingBubble(
                         msg.replyTo?.let { quote ->
                             ReplyQuoteCard(quote = quote, isOutgoingBubble = false)
                         }
-                        SelectionContainer {
-                            Text(
+                        if (onWordClick != null) {
+                            ClickableWordSentenceText(
                                 text = msg.displayTextForViewer(),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (isDark) Color(0xFFF1F5F3) else Color(0xFF111827)
+                                highlightedVocabWords = emptySet(),
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    color = if (isDark) Color(0xFFF1F5F3) else Color(0xFF111827)
+                                ),
+                                onWordTap = onWordClick
+                            )
+                        } else {
+                            SelectionContainer {
+                                Text(
+                                    text = msg.displayTextForViewer(),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (isDark) Color(0xFFF1F5F3) else Color(0xFF111827)
+                                )
+                            }
+                        }
+                        if (showTranslation || isTranslating || !translationError.isNullOrBlank()) {
+                            MessageTranslationBox(
+                                translatedText = translatedText,
+                                isTranslating = isTranslating,
+                                error = translationError,
+                                isOutgoingBubble = false
+                            )
+                        }
+                    }
+                }
+                if (onToggleTranslate != null && msg.displayTextForViewer().isNotBlank()) {
+                    IconButton(
+                        onClick = onToggleTranslate,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(36.dp)
+                            .testTag("chat_translate_${msg.id}")
+                    ) {
+                        if (isTranslating) {
+                            CircularProgressIndicator(
+                                strokeWidth = 1.8.dp,
+                                color = Color(0xFF00A884),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Translate,
+                                contentDescription = if (showTranslation) {
+                                    "Hide Bangla translation"
+                                } else {
+                                    "Translate message to Bangla"
+                                },
+                                tint = if (showTranslation) Color(0xFF00A884) else mutedColor,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -291,9 +365,16 @@ private fun IncomingBubble(
 private fun OutgoingBubble(
     msg: ChatMessageItem,
     timeLabel: String,
+    translatedText: String?,
+    isTranslating: Boolean,
+    showTranslation: Boolean,
+    translationError: String?,
+    onToggleTranslate: (() -> Unit)?,
+    onWordClick: ((String) -> Unit)?,
     onReply: () -> Unit
 ) {
     val context = LocalContext.current
+    val mutedColor = if (LocalIsDarkTheme.current) Color(0xFF9CA3AF) else Color(0xFF6B7280)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -321,12 +402,32 @@ private fun OutgoingBubble(
                 msg.replyTo?.let { quote ->
                     ReplyQuoteCard(quote = quote, isOutgoingBubble = true)
                 }
-                SelectionContainer {
-                    Text(
+                if (onWordClick != null) {
+                    ClickableWordSentenceText(
                         text = msg.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.Normal
+                        highlightedVocabWords = emptySet(),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = Color.White,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        onWordTap = onWordClick
+                    )
+                } else {
+                    SelectionContainer {
+                        Text(
+                            text = msg.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+                }
+                if (showTranslation || isTranslating || !translationError.isNullOrBlank()) {
+                    MessageTranslationBox(
+                        translatedText = translatedText,
+                        isTranslating = isTranslating,
+                        error = translationError,
+                        isOutgoingBubble = true
                     )
                 }
             }
@@ -334,9 +435,37 @@ private fun OutgoingBubble(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.padding(top = 2.dp, end = 4.dp)
         ) {
+            if (onToggleTranslate != null && msg.text.isNotBlank()) {
+                IconButton(
+                    onClick = onToggleTranslate,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(28.dp)
+                        .testTag("chat_translate_${msg.id}")
+                ) {
+                    if (isTranslating) {
+                        CircularProgressIndicator(
+                            strokeWidth = 1.8.dp,
+                            color = Color(0xFF00A884),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = if (showTranslation) {
+                                "Hide Bangla translation"
+                            } else {
+                                "Translate your message to Bangla"
+                            },
+                            tint = if (showTranslation) Color(0xFF00A884) else mutedColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
             IconButton(
                 onClick = { copyChatText(context, msg.text) },
                 modifier = Modifier
@@ -347,7 +476,7 @@ private fun OutgoingBubble(
                 Icon(
                     imageVector = Icons.Filled.ContentCopy,
                     contentDescription = "Copy your message",
-                    tint = if (LocalIsDarkTheme.current) Color(0xFF9CA3AF) else Color(0xFF6B7280),
+                    tint = mutedColor,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -355,7 +484,67 @@ private fun OutgoingBubble(
                 Text(
                     text = timeLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (LocalIsDarkTheme.current) Color(0xFF9CA3AF) else Color(0xFF6B7280)
+                    color = mutedColor
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageTranslationBox(
+    translatedText: String?,
+    isTranslating: Boolean,
+    error: String?,
+    isOutgoingBubble: Boolean
+) {
+    val isDark = LocalIsDarkTheme.current
+    val bg = when {
+        isOutgoingBubble -> Color.Black.copy(alpha = 0.22f)
+        isDark -> Color(0xFF102A22)
+        else -> Color(0xFFEAF7F1)
+    }
+    val labelColor = when {
+        isOutgoingBubble -> Color(0xFFA7F3D0)
+        isDark -> Color(0xFF34D399)
+        else -> Color(0xFF0F766E)
+    }
+    val bodyColor = when {
+        isOutgoingBubble -> Color.White
+        isDark -> Color(0xFFD1FAE5)
+        else -> Color(0xFF115E59)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = bg,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "বাংলা",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = labelColor
+            )
+            when {
+                isTranslating -> Text(
+                    text = "অনুবাদ হচ্ছে...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = bodyColor.copy(alpha = 0.85f)
+                )
+                !error.isNullOrBlank() -> Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isOutgoingBubble) Color(0xFFFECACA) else Color(0xFFDC2626)
+                )
+                !translatedText.isNullOrBlank() -> Text(
+                    text = translatedText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = bodyColor
                 )
             }
         }

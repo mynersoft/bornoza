@@ -126,6 +126,16 @@ class ChatRepository {
         parseMessage(data.getJSONObject("message"))
     }
 
+    suspend fun translateToBangla(text: String): Result<String> = safeCall {
+        val cleaned = text.trim()
+        require(cleaned.isNotEmpty()) { "Message is empty." }
+        val payload = JSONObject().put("text", cleaned.take(1000))
+        val data = requestJson("POST", "/api/chat/translate", payload)
+        data.optString("translatedText").trim().ifBlank {
+            throw IllegalStateException("Translation unavailable.")
+        }
+    }
+
     suspend fun fetchIncomingNotifications(
         afterIso: String? = null,
         limit: Int = 25

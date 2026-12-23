@@ -122,7 +122,7 @@ class TalkRoomLogicTest {
 
         assertTrue(CallRepository.canInitiateDirectCall(onlineFree))
         assertFalse(CallRepository.canInitiateDirectCall(onlineBusy))
-        assertFalse(CallRepository.canInitiateDirectCall(offlineFree))
+        assertTrue(CallRepository.canInitiateDirectCall(offlineFree))
 
         val busyFromRooms = CallRepository.collectBusyUserIds(
             listOf(

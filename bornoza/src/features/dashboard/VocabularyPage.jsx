@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CelebrationModal } from "@/components/common/UiPrimitives";
+import { WordLookupModal, useWordLookup } from "@/components/common/WordLookupModal";
 import { VocabDashboardView } from "@/components/vocabulary/VocabDashboardView";
 import {
   VocabAnalyticsView,
@@ -20,6 +21,7 @@ import {
   VocabReviewView,
   VocabSentenceBuildView,
 } from "@/components/vocabulary/VocabPracticeViews";
+import { VocabWordEditModal } from "@/components/vocabulary/VocabWordEditModal";
 import { useAuth } from "@/components/providers/AuthContext";
 import { useDailySync } from "@/components/providers/DailySyncProvider";
 import { apiRequest } from "@/lib/apiClient";
@@ -37,9 +39,19 @@ import { buildWordSeoPath } from "@/lib/seoSlugs";
 import { speakText } from "@/lib/speech";
 
 export function VocabularyPage() {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, isAdmin } = useAuth();
   const { syncSettings, pendingCount, syncing, syncNow } = useDailySync();
   const uid = firebaseUser?.uid || "anon";
+  const [editingWord, setEditingWord] = useState(null);
+  const {
+    lookupWord,
+    lookupLoading,
+    savingWord: savingLookupWord,
+    saveFeedback: lookupSaveFeedback,
+    handleWordClick,
+    closeLookup,
+    handleSaveWordToBookmark,
+  } = useWordLookup({ uid });
 
   const [screen, setScreen] = useState("dashboard");
   const [returnStack, setReturnStack] = useState([]);
@@ -1023,6 +1035,9 @@ export function VocabularyPage() {
           }
           onToggleBookmark={handleToggleBookmark}
           onKnowWord={handleKnowWord}
+          isAdmin={Boolean(isAdmin)}
+          onEditWord={(w) => setEditingWord(w)}
+          onWordClick={handleWordClick}
         />
       )}
 
@@ -1235,6 +1250,33 @@ export function VocabularyPage() {
           setReturnStack([]);
           setScreen("dashboard");
         }}
+      />
+
+      <VocabWordEditModal
+        open={Boolean(editingWord)}
+        word={editingWord}
+        onClose={() => setEditingWord(null)}
+        onSaved={(updatedWord) => {
+          setDeck((prev) =>
+            prev.map((w) => (String(w.id) === String(updatedWord.id) ? { ...w, ...updatedWord } : w))
+          );
+          setBrowserWords((prev) =>
+            prev.map((w) => (String(w.id) === String(updatedWord.id) ? { ...w, ...updatedWord } : w))
+          );
+          setBookmarks((prev) =>
+            prev.map((w) => (String(w.id) === String(updatedWord.id) ? { ...w, ...updatedWord } : w))
+          );
+          setBanner({ tone: "success", text: `Updated "${updatedWord.word}".` });
+        }}
+      />
+
+      <WordLookupModal
+        lookupWord={lookupWord}
+        lookupLoading={lookupLoading}
+        savingWord={savingLookupWord}
+        saveFeedback={lookupSaveFeedback}
+        onClose={closeLookup}
+        onSaveToBookmark={handleSaveWordToBookmark}
       />
     </div>
   );

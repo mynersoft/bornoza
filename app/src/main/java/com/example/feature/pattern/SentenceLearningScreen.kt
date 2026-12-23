@@ -716,6 +716,7 @@ private fun PatternExplanationScreen(
 ) {
     val context = LocalContext.current
     val audioPlayer = rememberPatternAudioPlayer(context)
+    val wordLookup = com.example.core.ui.rememberSharedWordLookupController()
     val pattern = state.pattern
     val listState = rememberLazyListState()
     val isDark = LocalIsDarkTheme.current
@@ -941,7 +942,8 @@ private fun PatternExplanationScreen(
                             ExampleSentenceCard(
                                 index = index,
                                 example = example,
-                                onPlayEn = { audioPlayer.play(example.en) }
+                                onPlayEn = { audioPlayer.play(example.en) },
+                                onWordClick = { token -> wordLookup.lookup(token) }
                             )
                         }
                     }
@@ -982,13 +984,15 @@ private fun PatternExplanationScreen(
             }
         }
     }
+    com.example.core.ui.SharedWordLookupSheetHost(controller = wordLookup)
 }
 
 @Composable
 private fun ExampleSentenceCard(
     index: Int,
     example: PatternExample,
-    onPlayEn: () -> Unit
+    onPlayEn: () -> Unit,
+    onWordClick: (String) -> Unit
 ) {
     val accentGreen = patternAccent()
     val cardBg = patternCardBg()
@@ -1015,12 +1019,16 @@ private fun ExampleSentenceCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    example.en,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = darkText,
-                    modifier = Modifier.weight(1f)
+                com.example.feature.reading.ui.ClickableWordSentenceText(
+                    text = example.en,
+                    highlightedVocabWords = emptySet(),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = darkText
+                    ),
+                    modifier = Modifier.weight(1f),
+                    onWordTap = onWordClick
                 )
                 IconButton(
                     onClick = onPlayEn,

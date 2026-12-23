@@ -1307,6 +1307,10 @@ export function CallSessionProvider({ children }) {
             topic: withVideo ? "1-on-1 Video Practice" : "1-on-1 Audio Practice",
           },
         });
+        if (res.missedCall || res.room?.status === "missed") {
+          setBanner("Missed call");
+          return false;
+        }
         if (res.room) {
           await enterCallRoom(res, withVideo);
           return true;

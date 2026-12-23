@@ -309,7 +309,10 @@ test("Direct & random video calls enforce online-only and not-in-another-call ac
     .map((rel) => fs.readFileSync(path.join(backendRoot, rel), "utf8"))
     .join("\n");
 
-  assert.ok(callSrc.includes("STUDENT_OFFLINE"));
+  assert.equal(callSrc.includes("offline right now"), false);
+  assert.ok(callSrc.includes("missedCall: true"));
+  assert.ok(callSrc.includes('status: "missed"'));
+  assert.ok(callSrc.includes("call_missed"));
   assert.ok(callSrc.includes("STUDENT_BUSY"));
   assert.ok(callSrc.includes("CALLER_BUSY"));
   assert.ok(callSrc.includes("requireOnline: true"));

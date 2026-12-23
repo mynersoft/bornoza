@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -101,7 +102,10 @@ fun WordDetailDeckScreen(
     categories: List<VocabCategorySummary> = emptyList(),
     activeCategoryId: String = "",
     onSelectTempLevel: ((String) -> Unit)? = null,
-    onSelectCategory: ((String) -> Unit)? = null
+    onSelectCategory: ((String) -> Unit)? = null,
+    isAdmin: Boolean = false,
+    onEditWord: ((VocabWord) -> Unit)? = null,
+    onWordClick: ((String) -> Unit)? = null
 ) {
     val pal = vocabPalette()
     val context = LocalContext.current
@@ -138,6 +142,20 @@ fun WordDetailDeckScreen(
                 onBack = onBack,
                 actions = {
                     if (currentWord != null) {
+                        if (isAdmin && onEditWord != null && currentWord.id.isNotBlank()) {
+                            IconButton(
+                                onClick = { onEditWord(currentWord) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("vocab_edit_word_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Edit word",
+                                    tint = pal.primary
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { onToggleBookmark(currentWord.id) },
                             modifier = Modifier
@@ -371,12 +389,24 @@ fun WordDetailDeckScreen(
                                             ) {
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     if (ex.en.isNotBlank()) {
-                                                        Text(
-                                                            text = ex.en,
-                                                            style = MaterialTheme.typography.bodyLarge,
-                                                            fontWeight = FontWeight.Medium,
-                                                            color = pal.textPrimary
-                                                        )
+                                                        if (onWordClick != null) {
+                                                            com.example.feature.reading.ui.ClickableWordSentenceText(
+                                                                text = ex.en,
+                                                                highlightedVocabWords = emptySet(),
+                                                                style = MaterialTheme.typography.bodyLarge.copy(
+                                                                    color = pal.textPrimary,
+                                                                    fontWeight = FontWeight.Medium
+                                                                ),
+                                                                onWordTap = onWordClick
+                                                            )
+                                                        } else {
+                                                            Text(
+                                                                text = ex.en,
+                                                                style = MaterialTheme.typography.bodyLarge,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = pal.textPrimary
+                                                            )
+                                                        }
                                                     }
                                                     if (ex.bn.isNotBlank()) {
                                                         Text(

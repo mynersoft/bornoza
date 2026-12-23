@@ -26,6 +26,7 @@ import {
   requireStudent,
 } from "@/lib/routeAuth";
 import CallRoom from "@/models/CallRoom";
+import Notification from "@/models/Notification";
 import User from "@/models/User";
 
 export const runtime = "nodejs";
@@ -129,7 +130,7 @@ async function createCallRoom(userDoc, body = {}) {
     const presenceCutoff = new Date(Date.now() - ONLINE_PRESENCE_WINDOW_MS);
     const [targetUser, activeRooms, onlineUserIds] = await Promise.all([
       User.findOne({ _id: targetId, status: "active" })
-        .select("_id name learningLevel role")
+        .select("_id name learningLevel role firebaseUid")
         .lean(),
       CallRoom.find({ status: { $in: ["ringing", "active"] } })
         .select("_id mode status hostUserId targetUserId participants.userId")
@@ -178,17 +179,32 @@ async function createCallRoom(userDoc, body = {}) {
         String(existing.hostUserId) === uid &&
         !onlineUserIds.has(targetIdStr);
       if (existingParticipants.length === 0 || targetIsInitiating) {
-        existing.status = "ended";
+        const now = new Date();
+        existing.status = targetIsInitiating ? "missed" : "ended";
         existing.endedReason = targetIsInitiating ? "offline" : "superseded";
-        existing.endedAt = new Date();
+        existing.endedAt = now;
         existing.participants = [];
         await existing.save();
         if (targetIsInitiating) {
-          throw new AppError(
-            409,
-            "STUDENT_OFFLINE",
-            `${targetUser.name || "This student"} is offline right now. Video calls only connect to online students.`
-          );
+          const plainMissed = existing.toObject();
+          if (targetUser.firebaseUid) {
+            Notification.create({
+              userId: String(targetUser.firebaseUid),
+              type: "call_missed",
+              title: "Missed call",
+              message: `${userDoc.name || "Learner"} tried to call you.`,
+              actionRoute: "/bornoza-talk",
+              actionLabel: "Call Back",
+              source: "system",
+            }).catch(() => {});
+          }
+          return {
+            room: serializeCallRoom(plainMissed, uid),
+            missedCall: true,
+            status: "missed",
+            message: "Missed call",
+            transport: buildClientJoinTransportConfig({ room: plainMissed, user: userDoc, env: process.env }),
+          };
         }
       } else {
         const alreadyJoined = existingParticipants.some((p) => String(p.userId) === uid);
@@ -216,11 +232,45 @@ async function createCallRoom(userDoc, body = {}) {
     }
 
     if (!onlineUserIds.has(targetIdStr)) {
-      throw new AppError(
-        409,
-        "STUDENT_OFFLINE",
-        `${targetUser.name || "This student"} is offline right now. Video calls only connect to online students.`
-      );
+      const now = new Date();
+      const missedRoom = await CallRoom.create({
+        mode: "direct",
+        visibility: "private",
+        title: `${userDoc.name || "Learner"} & ${targetUser.name || "Learner"}`,
+        topic: String(body?.topic || "1-on-1 English Video Call").trim().slice(0, 160),
+        learningLevel: "all",
+        hostUserId: userDoc._id,
+        hostName: userDoc.name || "Learner",
+        targetUserId: targetUser._id,
+        targetName: targetUser.name || "Learner",
+        invitedUserIds: [userDoc._id, targetUser._id],
+        participants: [],
+        maxParticipants: 2,
+        status: "missed",
+        endedReason: "offline",
+        provider: providerConfig.provider,
+        startedAt: now,
+        endedAt: now,
+      });
+      if (targetUser.firebaseUid) {
+        Notification.create({
+          userId: String(targetUser.firebaseUid),
+          type: "call_missed",
+          title: "Missed call",
+          message: `${userDoc.name || "Learner"} tried to call you.`,
+          actionRoute: "/bornoza-talk",
+          actionLabel: "Call Back",
+          source: "system",
+        }).catch(() => {});
+      }
+      const plainMissed = missedRoom.toObject();
+      return {
+        room: serializeCallRoom(plainMissed, uid),
+        missedCall: true,
+        status: "missed",
+        message: "Missed call",
+        transport: buildClientJoinTransportConfig({ room: plainMissed, user: userDoc, env: process.env }),
+      };
     }
 
     const created = await CallRoom.create({

@@ -110,3 +110,64 @@ describe("Word of the Day 3x daily notifications & Admin CEFR selection", () => 
     assert.match(svc, /lastSentSlotKey === slotKey/);
   });
 });
+
+describe("Admin edit vocabulary, offline missed calls, word lookup, and chat Bangla translate", () => {
+  it("enables Admin inline vocabulary editing on both Learn Word deck and SEO word page", () => {
+    const modal = readRel("src/components/vocabulary/VocabWordEditModal.jsx");
+    const deck = readRel("src/components/vocabulary/VocabLearnAndFlashcards.jsx");
+    const vocabPage = readRel("src/features/dashboard/VocabularyPage.jsx");
+    const seoViews = readRel("src/features/seo/SeoDetailViews.jsx");
+
+    assert.match(modal, /updateVocabWord/);
+    assert.match(deck, /isAdmin && onEditWord/);
+    assert.match(deck, /Pencil/);
+    assert.match(vocabPage, /VocabWordEditModal/);
+    assert.match(seoViews, /VocabWordEditModal/);
+    assert.match(seoViews, /setLocalWord/);
+  });
+
+  it("logs missed calls instead of showing offline error messages", () => {
+    const notif = readRel("src/models/Notification.js");
+    const roomsRoute = readRel("src/app/api/calls/rooms/route.js");
+    const callCtx = readRel("src/components/providers/CallSessionContext.jsx");
+
+    assert.match(notif, /"call_missed"/);
+    assert.doesNotMatch(roomsRoute, /offline right now/i);
+    assert.match(roomsRoute, /missedCall:\s*true/);
+    assert.match(roomsRoute, /status:\s*"missed"/);
+    assert.match(roomsRoute, /firebaseUid/);
+    assert.match(callCtx, /Missed call/);
+  });
+
+  it("wires reusable WordLookupModal and public-safe word-lookup endpoint across pages", () => {
+    const lookupRoute = readRel("src/app/api/v1/reading/word-lookup/route.js");
+    const readingHelpers = readRel("src/lib/readingHelpers.js");
+    const deck = readRel("src/components/vocabulary/VocabLearnAndFlashcards.jsx");
+    const seoViews = readRel("src/features/seo/SeoDetailViews.jsx");
+    const chat = readRel("src/components/calls/DirectChatStage.jsx");
+
+    assert.match(lookupRoute, /resolveOptionalStudent/);
+    assert.match(lookupRoute, /requireRateLimit/);
+    assert.match(readingHelpers, /if \(vocabDoc && userId\)/);
+    assert.match(deck, /ClickableWordsText/);
+    assert.match(seoViews, /ClickableWordsText/);
+    assert.match(seoViews, /WordLookupModal/);
+    assert.match(chat, /ClickableWordsText/);
+    assert.match(chat, /WordLookupModal/);
+  });
+
+  it("adds authenticated English-to-Bangla translation endpoint and chat language icon button", () => {
+    const route = readRel("src/app/api/chat/translate/route.js");
+    const chat = readRel("src/components/calls/DirectChatStage.jsx");
+
+    assert.match(route, /requireStudent/);
+    assert.match(route, /MAX_TEXT_LENGTH = 1000/);
+    assert.match(route, /alreadyBangla/);
+    assert.match(route, /translateViaGoogleGtx/);
+    assert.match(route, /translateViaMyMemory/);
+    assert.match(chat, /\/api\/chat\/translate/);
+    assert.match(chat, /<Languages/);
+    assert.match(chat, /Translate to Bangla/);
+  });
+});
+

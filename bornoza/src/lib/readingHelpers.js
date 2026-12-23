@@ -340,7 +340,7 @@ export async function lookupReadingWord({ userId, rawWord, passageId = null }) {
 
   let inUserVocabulary = false;
   let isBookmarked = false;
-  if (vocabDoc) {
+  if (vocabDoc && userId) {
     const existingProg = await UserVocabularyProgress.findOne({
       userId,
       vocabularyId: vocabDoc._id,

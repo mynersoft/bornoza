@@ -6,7 +6,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -16,9 +21,15 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.core.common.UiState
 import com.example.core.ui.CelebrationOverlay
+import com.example.core.ui.SharedWordLookupSheetHost
 import com.example.core.ui.SystemBarsAppearance
+import com.example.core.ui.rememberSharedWordLookupController
+import com.example.data.repository.VocabularyRepository
+import com.example.domain.model.VocabWord
+import com.example.feature.admin.AdminApi
 import com.example.ui.theme.EnglishAITheme
 import com.example.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.launch
 
 private object VocabRoutes {
     const val DASHBOARD = "vocab_dashboard"
@@ -62,9 +73,18 @@ fun VocabularyRoute(
     val tempCategoryId by vm.tempCategoryId.collectAsStateWithLifecycle()
     val deckSource by vm.deckSource.collectAsStateWithLifecycle()
     val isReadOnlyDeck by vm.isReadOnlyDeck.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val wordLookup = rememberSharedWordLookupController()
+    val vocabRepo = remember(context) { VocabularyRepository(context.applicationContext) }
+    var isAdmin by remember { mutableStateOf(false) }
+    var editingWord by remember { mutableStateOf<VocabWord?>(null) }
+    var savingEdit by remember { mutableStateOf(false) }
+    var editError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         vm.ensureCategoriesLoaded()
+        isAdmin = runCatching { AdminApi.isAdmin() }.getOrDefault(false)
     }
 
     val autoPronounce = (settingsState as? UiState.Success)?.data?.autoPronounce ?: true
@@ -198,7 +218,13 @@ fun VocabularyRoute(
                 onToggleBookmark = { id -> vm.toggleBookmark(id) },
                 onKnowWord = { id, knows -> vm.markWordLearned(id, knows) },
                 onWordShown = { id -> vm.refreshDeckWord(id) },
-                readOnlyMode = isReadOnlyDeck
+                readOnlyMode = isReadOnlyDeck,
+                isAdmin = isAdmin,
+                onEditWord = { w ->
+                    editError = null
+                    editingWord = w
+                },
+                onWordClick = { token -> wordLookup.lookup(token) }
             )
         }
 
@@ -303,4 +329,37 @@ fun VocabularyRoute(
                 )
             }
         }
+
+    editingWord?.let { target ->
+        AdminWordFormDialog(
+            initial = target,
+            categories = resolvedCategories,
+            saving = savingEdit,
+            errorMessage = editError,
+            onDismiss = {
+                if (!savingEdit) {
+                    editingWord = null
+                    editError = null
+                }
+            },
+            onSave = { updated ->
+                savingEdit = true
+                editError = null
+                scope.launch {
+                    vocabRepo.adminSaveWord(updated.copy(id = target.id))
+                        .onSuccess {
+                            savingEdit = false
+                            editingWord = null
+                            vm.refreshDeckWord(target.id)
+                        }
+                        .onFailure { err ->
+                            savingEdit = false
+                            editError = err.message ?: "Failed to update word."
+                        }
+                }
+            }
+        )
+    }
+
+    SharedWordLookupSheetHost(controller = wordLookup)
 }

@@ -9,6 +9,7 @@ export const NOTIFICATION_TYPES = [
   "system",
   "admin_message",
   "word_of_the_day",
+  "call_missed",
 ];
 
 const notificationSchema = new mongoose.Schema(

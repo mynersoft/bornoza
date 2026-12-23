@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCheck,
   Clock,
+  Languages,
   Loader2,
   Mic,
   MicOff,
@@ -20,6 +21,12 @@ import {
   X,
 } from "lucide-react";
 import { StudentAvatar } from "@/components/common/UiPrimitives";
+import {
+  ClickableWordsText,
+  WordLookupModal,
+  useWordLookup,
+} from "@/components/common/WordLookupModal";
+import { useAuth } from "@/components/providers/AuthContext";
 import { apiRequest } from "@/lib/apiClient";
 import {
   containsBlockedLink,
@@ -100,6 +107,7 @@ export function DirectChatStage({
   onStartVideoCall,
 }) {
   const isDark = useIsDarkMode();
+  const { firebaseUser } = useAuth();
   const [roomId, setRoomId] = useState(null);
   const [peer, setPeer] = useState(initialPeer);
   const [messages, setMessages] = useState([]);
@@ -111,6 +119,16 @@ export function DirectChatStage({
   const [replyTo, setReplyTo] = useState(null);
   const [isListening, setIsListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
+  const [translations, setTranslations] = useState({});
+  const {
+    lookupWord,
+    lookupLoading,
+    savingWord,
+    saveFeedback,
+    handleWordClick,
+    closeLookup,
+    handleSaveWordToBookmark,
+  } = useWordLookup({ uid: firebaseUser?.uid || "anon" });
 
   const listEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -236,6 +254,85 @@ export function DirectChatStage({
       window.clearInterval(timer);
     };
   }, [roomId, scrollToBottom]);
+
+  const refreshCallEvents = useCallback(async () => {
+    if (!roomId) return;
+    try {
+      const data = await apiRequest(`/api/chat/rooms/${roomId}/messages?limit=60`);
+      if (!mountedRef.current) return;
+      if (Array.isArray(data?.callEvents)) {
+        setCallEvents(data.callEvents);
+        scrollToBottom("smooth");
+      }
+      if (data?.peer) setPeer((prev) => ({ ...prev, ...data.peer }));
+    } catch {
+      // silent retry on next poll/load
+    }
+  }, [roomId, scrollToBottom]);
+
+  const handleToggleTranslate = useCallback(
+    async (msg) => {
+      if (!msg?.id || !msg?.text) return;
+      const existing = translations[msg.id];
+      if (existing?.loading) return;
+      if (existing?.text) {
+        setTranslations((prev) => ({
+          ...prev,
+          [msg.id]: { ...prev[msg.id], open: !prev[msg.id].open, error: null },
+        }));
+        return;
+      }
+      setTranslations((prev) => ({
+        ...prev,
+        [msg.id]: { text: "", open: true, loading: true, error: null },
+      }));
+      try {
+        const res = await apiRequest("/api/chat/translate", {
+          method: "POST",
+          body: { text: msg.text },
+        });
+        if (!mountedRef.current) return;
+        const translatedText = String(res?.translatedText || "").trim();
+        if (!translatedText) {
+          throw new Error("Translation unavailable.");
+        }
+        setTranslations((prev) => ({
+          ...prev,
+          [msg.id]: {
+            text: translatedText,
+            open: true,
+            loading: false,
+            error: null,
+          },
+        }));
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setTranslations((prev) => ({
+          ...prev,
+          [msg.id]: {
+            text: "",
+            open: true,
+            loading: false,
+            error: err instanceof Error ? err.message : "Could not translate.",
+          },
+        }));
+      }
+    },
+    [translations]
+  );
+
+  const handleCallTrigger = useCallback(
+    async (starter) => {
+      if (!starter || !peer?.id) return;
+      const started = await starter(peer.id);
+      if (started === false) {
+        window.setTimeout(() => {
+          void refreshCallEvents();
+        }, 300);
+      }
+    },
+    [peer?.id, refreshCallEvents]
+  );
 
   const draftHasLink = useMemo(() => containsBlockedLink(draft), [draft]);
 
@@ -541,7 +638,7 @@ export function DirectChatStage({
           <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
-              onClick={() => onStartVideoCall?.(peer?.id)}
+              onClick={() => void handleCallTrigger(onStartVideoCall)}
               className="flex h-12 w-12 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10"
               aria-label={`Video call ${peer?.name || "student"}`}
               title="Video call"
@@ -550,7 +647,7 @@ export function DirectChatStage({
             </button>
             <button
               type="button"
-              onClick={() => onStartAudioCall?.(peer?.id)}
+              onClick={() => void handleCallTrigger(onStartAudioCall)}
               className="flex h-12 w-12 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10"
               aria-label={`Voice call ${peer?.name || "student"}`}
               title="Voice call"
@@ -693,29 +790,52 @@ export function DirectChatStage({
               const msg = row.data;
               const isSending = msg.deliveryStatus === "sending";
               const isFailed = msg.deliveryStatus === "failed";
+              const tr = translations[msg.id];
+              const isTrOpen = Boolean(tr?.open);
+              const isTrLoading = Boolean(tr?.loading);
               return (
                 <div key={row.key} className={spacingClass}>
                   <div
-                    className={`group flex items-end gap-1.5 ${
+                    className={`group flex items-end gap-1 ${
                       msg.isMine ? "justify-end" : "justify-start"
                     }`}
                   >
                     {msg.isMine && !isSending && !isFailed && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReplyTo(msg);
-                          inputRef.current?.focus();
-                        }}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-black/10 group-hover:opacity-100 focus:opacity-100 dark:text-slate-300 dark:hover:bg-white/10"
-                        aria-label="Reply to message"
-                      >
-                        <Reply className="h-4 w-4" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyTo(msg);
+                            inputRef.current?.focus();
+                          }}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-black/10 group-hover:opacity-100 focus:opacity-100 dark:text-slate-300 dark:hover:bg-white/10"
+                          aria-label="Reply to message"
+                        >
+                          <Reply className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleTranslate(msg)}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition hover:bg-black/10 dark:hover:bg-white/10 ${
+                            isTrOpen
+                              ? "bg-[#00A884]/15 text-[#0E6B3B] dark:text-[#25D366]"
+                              : "text-slate-500 dark:text-[#8696A0]"
+                          }`}
+                          aria-label={isTrOpen ? "Hide Bangla translation" : "Translate to Bangla"}
+                          aria-pressed={isTrOpen}
+                          title={isTrOpen ? "Hide Bangla translation" : "Translate to Bangla"}
+                        >
+                          {isTrLoading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00A884]" />
+                          ) : (
+                            <Languages className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
                     )}
 
                     <div
-                      className={`relative max-w-[82%] rounded-2xl px-3 py-1.5 shadow-2xs ${
+                      className={`relative max-w-[80%] rounded-2xl px-3 py-1.5 shadow-2xs ${
                         msg.isMine
                           ? `${row.isFirstInGroup ? "rounded-tr-none" : ""} bg-[#D9FDD3] text-slate-900 dark:bg-[#005C4B] dark:text-[#E9EDEF]`
                           : `${row.isFirstInGroup ? "rounded-tl-none" : ""} bg-white text-slate-900 dark:bg-[#202C33] dark:text-[#E9EDEF]`
@@ -752,7 +872,9 @@ export function DirectChatStage({
                       )}
 
                       <div className="flow-root whitespace-pre-wrap break-words text-[14.5px] leading-[1.38]">
-                        <span>{msg.text}</span>
+                        <span>
+                          <ClickableWordsText text={msg.text} onWordClick={handleWordClick} />
+                        </span>
                         <span
                           className="float-right ml-2.5 mt-1.5 inline-flex items-center gap-1 whitespace-nowrap text-[10px] leading-none text-slate-500 dark:text-white/65"
                           aria-label={
@@ -786,20 +908,67 @@ export function DirectChatStage({
                           )}
                         </span>
                       </div>
+
+                      {isTrOpen && (
+                        <div
+                          className={`mt-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug ${
+                            msg.isMine
+                              ? "bg-black/10 text-slate-900 dark:bg-black/25 dark:text-emerald-50"
+                              : "bg-teal-50 text-teal-950 dark:bg-[#102A22] dark:text-emerald-100"
+                          }`}
+                        >
+                          <p
+                            className={`text-[10px] font-bold uppercase tracking-wide ${
+                              msg.isMine
+                                ? "text-[#0E6B3B] dark:text-emerald-300"
+                                : "text-[#0F766E] dark:text-[#34D399]"
+                            }`}
+                          >
+                            বাংলা
+                          </p>
+                          {isTrLoading ? (
+                            <p className="opacity-80">অনুবাদ হচ্ছে...</p>
+                          ) : tr?.error ? (
+                            <p className="text-rose-600 dark:text-rose-300">{tr.error}</p>
+                          ) : (
+                            <p>{tr?.text}</p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {!msg.isMine && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReplyTo(msg);
-                          inputRef.current?.focus();
-                        }}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-black/10 group-hover:opacity-100 focus:opacity-100 dark:text-slate-300 dark:hover:bg-white/10"
-                        aria-label="Reply to message"
-                      >
-                        <Reply className="h-4 w-4" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleTranslate(msg)}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition hover:bg-black/10 dark:hover:bg-white/10 ${
+                            isTrOpen
+                              ? "bg-[#00A884]/15 text-[#0E6B3B] dark:text-[#25D366]"
+                              : "text-slate-500 dark:text-[#8696A0]"
+                          }`}
+                          aria-label={isTrOpen ? "Hide Bangla translation" : "Translate to Bangla"}
+                          aria-pressed={isTrOpen}
+                          title={isTrOpen ? "Hide Bangla translation" : "Translate to Bangla"}
+                        >
+                          {isTrLoading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00A884]" />
+                          ) : (
+                            <Languages className="h-4 w-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyTo(msg);
+                            inputRef.current?.focus();
+                          }}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-black/10 group-hover:opacity-100 focus:opacity-100 dark:text-slate-300 dark:hover:bg-white/10"
+                          aria-label="Reply to message"
+                        >
+                          <Reply className="h-4 w-4" />
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -914,6 +1083,15 @@ export function DirectChatStage({
           </form>
         </div>
       </div>
+
+      <WordLookupModal
+        lookupWord={lookupWord}
+        lookupLoading={lookupLoading}
+        savingWord={savingWord}
+        saveFeedback={saveFeedback}
+        onClose={closeLookup}
+        onSaveToBookmark={handleSaveWordToBookmark}
+      />
     </div>
   );
 }

@@ -346,7 +346,7 @@ private fun AdminWordsTab(
 }
 
 @Composable
-private fun AdminWordFormDialog(
+internal fun AdminWordFormDialog(
     initial: VocabWord?,
     categories: List<VocabCategorySummary>,
     saving: Boolean,

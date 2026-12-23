@@ -20,6 +20,11 @@ import {
   LoadingSkeleton,
   StatusBanner,
 } from "@/components/common/UiPrimitives";
+import {
+  ClickableWordsText,
+  WordLookupModal,
+  useWordLookup,
+} from "@/components/common/WordLookupModal";
 import { useAuth } from "@/components/providers/AuthContext";
 import { useDailySync } from "@/components/providers/DailySyncProvider";
 import { ApiError, apiRequest } from "@/lib/apiClient";
@@ -60,6 +65,15 @@ export function PatternsPage() {
   const { syncSettings } = useDailySync();
   const uid = firebaseUser?.uid || "guest";
   const hasPremiumAccess = Boolean(isAdmin || backendUser?.hasActiveSubscription);
+  const {
+    lookupWord,
+    lookupLoading,
+    savingWord: savingLookupWord,
+    saveFeedback: lookupSaveFeedback,
+    handleWordClick,
+    closeLookup,
+    handleSaveWordToBookmark,
+  } = useWordLookup({ uid });
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -403,7 +417,7 @@ export function PatternsPage() {
                   </p>
                   <div className="mt-2 flex items-center justify-between gap-3">
                     <p className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-                      {ex.en}
+                      <ClickableWordsText text={ex.en} onWordClick={handleWordClick} />
                     </p>
                     <button
                       type="button"
@@ -487,6 +501,15 @@ export function PatternsPage() {
             মনে রাখুন: এই Pattern দিয়ে নিজের জীবনের বাক্য তৈরি করে অনুশীলন করুন।
           </p>
         </div>
+
+        <WordLookupModal
+          lookupWord={lookupWord}
+          lookupLoading={lookupLoading}
+          savingWord={savingLookupWord}
+          saveFeedback={lookupSaveFeedback}
+          onClose={closeLookup}
+          onSaveToBookmark={handleSaveWordToBookmark}
+        />
       </div>
     );
   }

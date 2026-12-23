@@ -571,7 +571,7 @@ class CallRepository {
         }
 
         fun canInitiateDirectCall(student: ChatStudentSummary): Boolean {
-            return student.id.isNotBlank() && student.isOnline && !student.inCall
+            return student.id.isNotBlank() && !student.inCall
         }
 
         fun filterRandomCallCandidates(
